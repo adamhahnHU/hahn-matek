@@ -2624,7 +2624,7 @@ dependencies = [
  "thiserror 2.0.21",
  "ttf-parser",
  "typst",
- "typst-assets",
+ "typst-layout",
  "typst-pdf",
  "usvg 0.50.0",
  "zip",

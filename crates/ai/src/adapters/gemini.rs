@@ -134,7 +134,10 @@ pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
 }
 
 pub async fn complete(http: &reqwest::Client, call: &Call<'_>) -> Result<RawAnswer, AiError> {
-    let url = join_url(call.base_url, &format!("/v1beta/models/{}:generateContent", call.model));
+    let url = join_url(
+        call.base_url,
+        &format!("/v1beta/models/{}:generateContent", call.model),
+    );
     let req = http
         .post(url)
         .timeout(call.timeout)
@@ -236,7 +239,11 @@ mod tests {
             },
         ];
         let schema = json!({"type":"object","properties":{"a":{"type":"string"}},"required":["a"]});
-        for (t, word) in [(Thinking::Low, "LOW"), (Thinking::Medium, "MEDIUM"), (Thinking::High, "HIGH")] {
+        for (t, word) in [
+            (Thinking::Low, "LOW"),
+            (Thinking::Medium, "MEDIUM"),
+            (Thinking::High, "HIGH"),
+        ] {
             let body = serde_json::to_value(build_request(&call(&parts, Some(&schema), t))).unwrap();
             assert_eq!(body["generationConfig"]["thinkingConfig"]["thinkingLevel"], word);
             assert_eq!(body["generationConfig"]["maxOutputTokens"], 65_536);
@@ -270,6 +277,9 @@ mod tests {
             parse_response(&json!({"promptFeedback":{"blockReason":"SAFETY"}})),
             Err(AiError::BadResponse)
         );
-        assert_eq!(retry_delay(&json!({"error":{"details":[{"retryDelay":"1.5s"}]}})), Some(2));
+        assert_eq!(
+            retry_delay(&json!({"error":{"details":[{"retryDelay":"1.5s"}]}})),
+            Some(2)
+        );
     }
 }

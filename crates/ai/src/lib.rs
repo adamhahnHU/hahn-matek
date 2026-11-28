@@ -264,7 +264,10 @@ mod tests {
         assert!(!vision_capable(ProviderKind::OpenAiCompatible, "deepseek-v4-pro"));
         assert!(vision_capable(ProviderKind::OpenAiCompatible, "deepseek-flash"));
         assert!(vision_capable(ProviderKind::Anthropic, "claude-custom-9"));
-        assert!(!vision_capable(ProviderKind::OpenAiCompatible, "some-custom-model"));
+        assert!(!vision_capable(
+            ProviderKind::OpenAiCompatible,
+            "some-custom-model"
+        ));
     }
 
     #[test]

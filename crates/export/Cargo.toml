@@ -16,15 +16,15 @@ thiserror.workspace = true
 zip.workspace = true
 typst = "0.15.1"
 typst-pdf = "0.15.1"
-typst-assets = { version = "0.15.1", features = ["fonts"] }
-resvg = "0.50"
-usvg = "0.50"
+typst-layout = "0.15.1"
+# No system fonts: SVG figures are rasterized with the embedded fonts only (ADR-008 acceptance check 1).
+resvg = { version = "0.50", default-features = false, features = ["text"] }
+roxmltree.workspace = true
 
 [dev-dependencies]
 lopdf = "0.47"
 pdf-extract = "0.12"
 ttf-parser = "0.25"
-roxmltree.workspace = true
 tempfile.workspace = true
 
 [lints]

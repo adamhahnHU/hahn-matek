@@ -124,9 +124,7 @@ pub async fn complete(
 
 fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
     let choice = v.pointer("/choices/0").ok_or(AiError::BadResponse)?;
-    if choice
-        .pointer("/message/refusal")
-        .is_some_and(|r| !r.is_null())
+    if choice.pointer("/message/refusal").is_some_and(|r| !r.is_null())
         || choice.get("finish_reason").and_then(Value::as_str) == Some("content_filter")
     {
         return Err(AiError::BadResponse);
@@ -182,7 +180,12 @@ mod tests {
         assert_eq!(b["reasoning_effort"], "medium");
         let b = build_body(&call, &Format::JsonObject);
         assert_eq!(b["response_format"]["type"], "json_object");
-        assert!(b["messages"][0]["content"].as_str().unwrap().contains("JSON Schema"));
+        assert!(
+            b["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .contains("JSON Schema")
+        );
         assert!(!b.to_string().contains("temperature"));
     }
 }

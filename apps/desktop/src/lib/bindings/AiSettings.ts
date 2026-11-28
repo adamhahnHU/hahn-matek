@@ -20,4 +20,13 @@ budget_mode: boolean,
 /**
  * Automatic failover to the fallback vendor on outages/quota (only if its key exists).
  */
-allow_fallback: boolean, };
+allow_fallback: boolean, 
+/**
+ * Tier 1 second-vendor model. Absent = automatic from the ADR-009 table (the tier's `Fallback` default, or the
+ * `Primary` default when the teacher moved the primary to the fallback vendor).
+ */
+fast_fallback?: TierConfig, 
+/**
+ * Tier 2 second-vendor model (same rules as `fast_fallback`).
+ */
+reasoning_fallback?: TierConfig, };

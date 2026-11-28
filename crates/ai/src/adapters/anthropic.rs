@@ -125,7 +125,8 @@ mod tests {
             },
             Part::Text("t".into()),
         ];
-        let schema = json!({"type":"object","properties":{"x":{"type":"string","minLength":1}},"required":["x"]});
+        let schema =
+            json!({"type":"object","properties":{"x":{"type":"string","minLength":1}},"required":["x"]});
         let call = Call {
             base_url: "http://x",
             model: "claude-sonnet-5-5",
@@ -139,8 +140,15 @@ mod tests {
         let b = build_body(&call);
         assert_eq!(b["output_config"]["effort"], "high");
         assert_eq!(b["output_config"]["format"]["type"], "json_schema");
-        assert_eq!(b["output_config"]["format"]["schema"]["additionalProperties"], false);
-        assert!(b["output_config"]["format"]["schema"]["properties"]["x"].get("minLength").is_none());
+        assert_eq!(
+            b["output_config"]["format"]["schema"]["additionalProperties"],
+            false
+        );
+        assert!(
+            b["output_config"]["format"]["schema"]["properties"]["x"]
+                .get("minLength")
+                .is_none()
+        );
         assert_eq!(b["messages"][0]["content"][0]["source"]["type"], "base64");
         assert_eq!(b["fallbacks"], "default");
         assert_eq!(b["messages"].as_array().unwrap().len(), 1, "no assistant prefill");

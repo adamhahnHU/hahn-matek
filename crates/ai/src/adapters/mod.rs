@@ -133,7 +133,9 @@ mod tests {
         assert_eq!(map_status(StatusCode::NOT_FOUND, &h), AiError::ModelNotFound);
         assert_eq!(
             map_status(StatusCode::TOO_MANY_REQUESTS, &h),
-            AiError::Quota { retry_after: Some(17) }
+            AiError::Quota {
+                retry_after: Some(17)
+            }
         );
         assert_eq!(map_status(StatusCode::SERVICE_UNAVAILABLE, &h), AiError::Server);
         assert_eq!(map_status(StatusCode::BAD_REQUEST, &h), AiError::BadResponse);

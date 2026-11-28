@@ -83,7 +83,10 @@ pub fn is_free_form(schema: &Value) -> bool {
             .get("properties")
             .and_then(Value::as_object)
             .is_none_or(Map::is_empty);
-        let open_extra = matches!(obj.get("additionalProperties"), Some(Value::Object(_)) | Some(Value::Bool(true)));
+        let open_extra = matches!(
+            obj.get("additionalProperties"),
+            Some(Value::Object(_)) | Some(Value::Bool(true))
+        );
         return no_props || open_extra;
     }
     false
@@ -157,8 +160,15 @@ pub fn to_gemini_schema(schema: &Value) -> Option<Value> {
     }
     for (k, v) in obj {
         match k.as_str() {
-            "type" | "$schema" | "title" | "default" | "examples" | "additionalProperties" | "minLength"
-            | "maxLength" | "pattern" => {}
+            "type"
+            | "$schema"
+            | "title"
+            | "default"
+            | "examples"
+            | "additionalProperties"
+            | "minLength"
+            | "maxLength"
+            | "pattern" => {}
             "description" | "format" | "minItems" | "maxItems" | "minimum" | "maximum" | "required" => {
                 out.insert(k.clone(), v.clone());
             }
@@ -239,7 +249,11 @@ fn close_objects(schema: &Value, require_all: bool) -> Option<Value> {
             }
             "items" => close_objects(v, require_all)?,
             "anyOf" | "oneOf" | "allOf" => {
-                let conv: Option<Vec<Value>> = v.as_array()?.iter().map(|s| close_objects(s, require_all)).collect();
+                let conv: Option<Vec<Value>> = v
+                    .as_array()?
+                    .iter()
+                    .map(|s| close_objects(s, require_all))
+                    .collect();
                 Value::Array(conv?)
             }
             _ => v.clone(),

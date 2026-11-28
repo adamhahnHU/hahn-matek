@@ -192,6 +192,13 @@ mod tests {
     }
 
     #[test]
+    fn best_available_always_returns_a_store() {
+        // Linux CI/dev has no Secret Service → memory fallback; a desktop with a keyring → persistent store.
+        let store = best_available();
+        assert_eq!(store.is_persistent(), KeyringStore::probe());
+    }
+
+    #[test]
     fn entry_names_are_distinct() {
         let names: std::collections::HashSet<_> = ALL_PROVIDERS.iter().map(|p| entry_name(*p)).collect();
         assert_eq!(names.len(), 3);
