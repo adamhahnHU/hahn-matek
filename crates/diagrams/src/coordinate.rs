@@ -26,7 +26,12 @@ impl Plot {
         self.x_min + sx / self.ux
     }
     fn rect(&self) -> Rect {
-        Rect { x0: 0.0, y0: 0.0, x1: self.w, y1: self.h }
+        Rect {
+            x0: 0.0,
+            y0: 0.0,
+            x1: self.w,
+            y1: self.h,
+        }
     }
 }
 
@@ -98,11 +103,13 @@ fn units(xs: f64, ys: f64) -> (f64, f64) {
     }
 }
 
-const STEPS: [f64; 12] = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0];
+const STEPS: [f64; 12] = [
+    1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0,
+];
 
 /// (tick step, label step) in world units.
 fn steps(u: f64, label_px: f64) -> (f64, f64) {
-    let tick = STEPS.iter().copied().find(|k| k * u >= 5.0).unwrap_or(5000.0);
+    let tick = STEPS.iter().copied().find(|k| k * u >= 8.0).unwrap_or(5000.0);
     let label = STEPS
         .iter()
         .copied()
@@ -208,7 +215,10 @@ fn clip_runs(runs: &[Vec<P>], r: &Rect) -> Vec<Vec<P>> {
             out.push(cur);
         }
     }
-    out.into_iter().filter(|r| r.len() >= 2).map(|r| simplify(&r, 0.15)).collect()
+    out.into_iter()
+        .filter(|r| r.len() >= 2)
+        .map(|r| simplify(&r, 0.15))
+        .collect()
 }
 
 // ------------------------------------------------------------------ key points
@@ -234,7 +244,9 @@ fn bisect(g: &dyn Fn(f64) -> Option<f64>, mut a: f64, mut b: f64) -> Option<f64>
 /// Zeros of `g` on `[a, b]`: sign changes plus tangential zeros (local minima of |g| that reach 0).
 fn zeros(g: &dyn Fn(f64) -> Option<f64>, a: f64, b: f64, tol: f64) -> Vec<f64> {
     let n = 1500;
-    let xs: Vec<f64> = (0..=n).map(|i| a + (b - a) * f64::from(i) / f64::from(n)).collect();
+    let xs: Vec<f64> = (0..=n)
+        .map(|i| a + (b - a) * f64::from(i) / f64::from(n))
+        .collect();
     let vs: Vec<Option<f64>> = xs.iter().map(|&x| g(x)).collect();
     // Identically zero (e.g. the same function twice) → no isolated points.
     if vs.iter().all(|v| v.is_some_and(|v| v.abs() < tol)) {
@@ -242,15 +254,17 @@ fn zeros(g: &dyn Fn(f64) -> Option<f64>, a: f64, b: f64, tol: f64) -> Vec<f64> {
     }
     let mut out = Vec::new();
     for i in 0..n as usize {
-        let (Some(v0), Some(v1)) = (vs[i], vs[i + 1]) else { continue };
+        let (Some(v0), Some(v1)) = (vs[i], vs[i + 1]) else {
+            continue;
+        };
         if v0 == 0.0 {
             out.push(xs[i]);
-        } else if (v0 < 0.0) != (v1 < 0.0) && v1 != 0.0 {
-            if let Some(r) = bisect(g, xs[i], xs[i + 1])
-                && g(r).is_some_and(|v| v.abs() < tol.max(1e-6))
-            {
-                out.push(r);
-            }
+        } else if (v0 < 0.0) != (v1 < 0.0)
+            && v1 != 0.0
+            && let Some(r) = bisect(g, xs[i], xs[i + 1])
+            && g(r).is_some_and(|v| v.abs() < tol.max(1e-6))
+        {
+            out.push(r);
         }
         if i > 0
             && let Some(vp) = vs[i - 1]
@@ -346,7 +360,10 @@ fn key_points(spec: &CoordinateSpec) -> Vec<(f64, f64)> {
 
 /// Visible points along the clipped curve at the given arc-length fractions.
 fn points_along(polys: &[Vec<P>], fractions: &[f64]) -> Vec<P> {
-    let total: f64 = polys.iter().flat_map(|r| r.windows(2).map(|w| w[0].dist(w[1]))).sum();
+    let total: f64 = polys
+        .iter()
+        .flat_map(|r| r.windows(2).map(|w| w[0].dist(w[1])))
+        .sum();
     if total <= 0.0 {
         return Vec::new();
     }
@@ -384,7 +401,14 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     let xs = spec.x_max - spec.x_min;
     let ys = spec.y_max - spec.y_min;
     let (ux, uy) = units(xs, ys);
-    let plot = Plot { x_min: spec.x_min, y_max: spec.y_max, ux, uy, w: xs * ux, h: ys * uy };
+    let plot = Plot {
+        x_min: spec.x_min,
+        y_max: spec.y_max,
+        ux,
+        uy,
+        w: xs * ux,
+        h: ys * uy,
+    };
     let bounds = plot.rect();
     let mut svg = Svg::new();
     svg.include(p(0.0, 0.0));
@@ -397,13 +421,17 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         .fold(0.0, f64::max)
         + 8.0;
     let (xt, xl) = steps(ux, x_label_px.max(14.0));
-    let (yt, yl) = steps(uy, 15.0);
+    let (yt, yl) = steps(uy, 20.0);
     let x_ticks = multiples(spec.x_min, spec.x_max, xt);
     let y_ticks = multiples(spec.y_min, spec.y_max, yt);
 
     // Grid.
     if spec.grid {
-        let gs = Stroke { color: GRID, width: 0.5, dash: None };
+        let gs = Stroke {
+            color: GRID,
+            width: 0.5,
+            dash: None,
+        };
         for &x in &x_ticks {
             let sx = plot.s(x, 0.0).x;
             svg.line(p(sx, 0.0), p(sx, plot.h), &gs);
@@ -427,11 +455,14 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     svg.arrow(y_tip, p(0.0, -1.0), 9.0, 3.5);
     obs.segs.push((p(0.0, origin.y), x_tip));
     obs.segs.push((p(origin.x, plot.h), y_tip));
-    obs.rects.push(svg.text(p(x_tip.x - 2.0, origin.y - 8.0), "x", LABEL, Anchor::Middle));
-    obs.rects.push(svg.text(p(origin.x + 8.0, y_tip.y + 9.0), "y", LABEL, Anchor::Start));
+    obs.rects
+        .push(svg.text(p(x_tip.x - 2.0, origin.y - 8.0), "x", LABEL, Anchor::Middle));
+    obs.rects
+        .push(svg.text(p(origin.x + 8.0, y_tip.y + 9.0), "y", LABEL, Anchor::Start));
     let show_origin = spec.x_min <= 0.0 && spec.x_max >= 0.0 && spec.y_min <= 0.0 && spec.y_max >= 0.0;
     if show_origin {
-        obs.rects.push(svg.text(p(origin.x - 5.0, origin.y + 15.0), "O", LABEL - 1.0, Anchor::End));
+        obs.rects
+            .push(svg.text(p(origin.x - 5.0, origin.y + 15.0), "O", LABEL - 1.0, Anchor::End));
     }
 
     // Ticks and tick labels.
@@ -444,7 +475,8 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         svg.line(p(sx, origin.y - 3.0), p(sx, origin.y + 3.0), &tick);
         let li = (x / xl).round();
         if spec.tick_labels && (x / xl - li).abs() < 1e-9 && !(show_origin && x == 0.0) {
-            obs.rects.push(svg.text(p(sx, origin.y + 15.0), &hu(x), SMALL, Anchor::Middle));
+            obs.rects
+                .push(svg.text(p(sx, origin.y + 15.0), &hu(x), SMALL, Anchor::Middle));
         }
     }
     for &y in &y_ticks {
@@ -455,7 +487,8 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         svg.line(p(origin.x - 3.0, sy), p(origin.x + 3.0, sy), &tick);
         let li = (y / yl).round();
         if spec.tick_labels && (y / yl - li).abs() < 1e-9 && !(show_origin && y == 0.0) {
-            obs.rects.push(svg.text(p(origin.x - 6.0, sy + 4.0), &hu(y), SMALL, Anchor::End));
+            obs.rects
+                .push(svg.text(p(origin.x - 6.0, sy + 4.0), &hu(y), SMALL, Anchor::End));
         }
     }
 
@@ -463,7 +496,11 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     let mut curves = Vec::new();
     for fp in &spec.functions {
         let polys = clip_runs(&trace(&fp.family, &plot, spec.y_min), &bounds);
-        let stroke = if fp.dashed { Stroke::dash(1.6, "7 4") } else { Stroke::solid(1.6) };
+        let stroke = if fp.dashed {
+            Stroke::dash(1.6, "7 4")
+        } else {
+            Stroke::solid(1.6)
+        };
         for poly in &polys {
             svg.polyline(poly, &stroke);
             obs.add_polyline(poly);
@@ -498,7 +535,12 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     }
     for &d in &dots {
         svg.dot(d, 2.6);
-        obs.rects.push(Rect { x0: d.x - 3.0, y0: d.y - 3.0, x1: d.x + 3.0, y1: d.y + 3.0 });
+        obs.rects.push(Rect {
+            x0: d.x - 3.0,
+            y0: d.y - 3.0,
+            x1: d.x + 3.0,
+            y1: d.y + 3.0,
+        });
     }
     for (q, text) in &labelled {
         let cands = [
@@ -550,7 +592,12 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         format!("Koordináta-rendszer: {}", formulas.join("; "))
     };
     let (svg, width, height) = svg.finish(8.0);
-    Ok(RenderedDiagram { svg, width, height, alt_hu })
+    Ok(RenderedDiagram {
+        svg,
+        width,
+        height,
+        alt_hu,
+    })
 }
 
 #[cfg(test)]
@@ -568,9 +615,19 @@ mod tests {
             tick_labels: true,
             functions: fs
                 .into_iter()
-                .map(|family| FunctionPlot { name: "f".into(), family, dashed: false, show_label: true })
+                .map(|family| FunctionPlot {
+                    name: "f".into(),
+                    family,
+                    dashed: false,
+                    show_label: true,
+                })
                 .collect(),
-            points: vec![MarkedPoint { x: 1.0, y: 1.0, label: "P".into(), show_coords: true }],
+            points: vec![MarkedPoint {
+                x: 1.0,
+                y: 1.0,
+                label: "P".into(),
+                show_coords: true,
+            }],
             auto_key_points: true,
         }
     }
@@ -578,11 +635,18 @@ mod tests {
     #[test]
     fn key_points_found() {
         let s = spec(vec![
-            FunctionFamily::Quadratic { a: 1.0, b: 0.0, c: -4.0 },
+            FunctionFamily::Quadratic {
+                a: 1.0,
+                b: 0.0,
+                c: -4.0,
+            },
             FunctionFamily::Linear { m: 2.0, b: -3.0 },
         ]);
         let kp = key_points(&s);
-        let has = |x: f64, y: f64| kp.iter().any(|&(a, b)| (a - x).abs() < 1e-6 && (b - y).abs() < 1e-6);
+        let has = |x: f64, y: f64| {
+            kp.iter()
+                .any(|&(a, b)| (a - x).abs() < 1e-6 && (b - y).abs() < 1e-6)
+        };
         assert!(has(2.0, 0.0) && has(-2.0, 0.0) && has(0.0, -4.0) && has(1.5, 0.0));
         // x² − 4 = 2x − 3 → x = 1 ± √2
         assert!(has(1.0 - 2f64.sqrt(), -2.0 * 2f64.sqrt() - 1.0));
@@ -590,8 +654,16 @@ mod tests {
 
     #[test]
     fn tangent_root_and_identical_functions() {
-        let s = spec(vec![FunctionFamily::Quadratic { a: 1.0, b: -2.0, c: 1.0 }]);
-        assert!(key_points(&s).iter().any(|&(x, y)| (x - 1.0).abs() < 1e-4 && y.abs() < 1e-9));
+        let s = spec(vec![FunctionFamily::Quadratic {
+            a: 1.0,
+            b: -2.0,
+            c: 1.0,
+        }]);
+        assert!(
+            key_points(&s)
+                .iter()
+                .any(|&(x, y)| (x - 1.0).abs() < 1e-4 && y.abs() < 1e-9)
+        );
         let same = FunctionFamily::Linear { m: 1.0, b: 0.0 };
         let s = spec(vec![same.clone(), same]);
         assert!(key_points(&s).len() < 5);

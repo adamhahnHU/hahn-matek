@@ -17,7 +17,11 @@ pub fn validate(f: &FunctionFamily) -> Result<(), DiagramError> {
             finite(&[base, a, h, k]) && base > 0.0 && (base - 1.0).abs() > 1e-12
         }
     };
-    if ok { Ok(()) } else { Err(DiagramError::InvalidDimension) }
+    if ok {
+        Ok(())
+    } else {
+        Err(DiagramError::InvalidDimension)
+    }
 }
 
 /// Value at `x` (`None` outside the domain).
@@ -120,12 +124,21 @@ fn term(coef: f64, var: &str) -> Option<(bool, String)> {
 
 /// `x − h` (or `x` when `h = 0`).
 fn shifted(h: f64) -> String {
-    join_terms(&[term(1.0, "x"), term(-h, "")].into_iter().flatten().collect::<Vec<_>>())
+    join_terms(
+        &[term(1.0, "x"), term(-h, "")]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// `x` or `(x − h)` for use as a function argument / denominator.
 fn arg(h: f64) -> String {
-    if is_zero(h) { "x".to_owned() } else { format!("({})", shifted(h)) }
+    if is_zero(h) {
+        "x".to_owned()
+    } else {
+        format!("({})", shifted(h))
+    }
 }
 
 /// `a·core + k` with coefficient simplification; `space` puts a space after the coefficient (`2 sin x`).
@@ -164,19 +177,35 @@ fn trig(name: &str, a: f64, b: f64, c: f64, d: f64) -> String {
 }
 
 fn base_str(base: f64) -> String {
-    if (base - E).abs() < 1e-9 { "e".to_owned() } else { hu(base) }
+    if (base - E).abs() < 1e-9 {
+        "e".to_owned()
+    } else {
+        hu(base)
+    }
 }
 
 /// Right-hand side of the formula with label markup (`^{…}`, `_{…}`), Hungarian notation.
 pub fn formula_rhs(f: &FunctionFamily) -> String {
     use FunctionFamily::*;
     match *f {
-        Linear { m, b } => join_terms(&[term(m, "x"), term(b, "")].into_iter().flatten().collect::<Vec<_>>()),
-        Quadratic { a, b, c } => {
-            join_terms(&[term(a, "x²"), term(b, "x"), term(c, "")].into_iter().flatten().collect::<Vec<_>>())
-        }
+        Linear { m, b } => join_terms(
+            &[term(m, "x"), term(b, "")]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+        ),
+        Quadratic { a, b, c } => join_terms(
+            &[term(a, "x²"), term(b, "x"), term(c, "")]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>(),
+        ),
         Sqrt { a, h, k } => {
-            let core = if is_zero(h) { "√x".to_owned() } else { format!("√({})", shifted(h)) };
+            let core = if is_zero(h) {
+                "√x".to_owned()
+            } else {
+                format!("√({})", shifted(h))
+            };
             scaled(a, &core, k, false)
         }
         Abs { a, h, k } => scaled(a, &format!("|{}|", shifted(h)), k, false),
@@ -208,7 +237,11 @@ pub fn formula_rhs(f: &FunctionFamily) -> String {
             } else {
                 format!("log_{{{}}}", hu(base))
             };
-            let core = if is_zero(h) { format!("{name} x") } else { format!("{name}({})", shifted(h)) };
+            let core = if is_zero(h) {
+                format!("{name} x")
+            } else {
+                format!("{name}({})", shifted(h))
+            };
             scaled(a, &core, k, true)
         }
     }
@@ -217,7 +250,11 @@ pub fn formula_rhs(f: &FunctionFamily) -> String {
 /// Full label: `f(x) = 2x − 3` (or `y = …` without a name).
 pub fn formula(name: &str, f: &FunctionFamily) -> String {
     let name = name.trim();
-    if name.is_empty() { format!("y = {}", formula_rhs(f)) } else { format!("{name}(x) = {}", formula_rhs(f)) }
+    if name.is_empty() {
+        format!("y = {}", formula_rhs(f))
+    } else {
+        format!("{name}(x) = {}", formula_rhs(f))
+    }
 }
 
 #[cfg(test)]
@@ -231,34 +268,227 @@ mod tests {
         assert_eq!(formula("f", &Linear { m: 0.5, b: 0.0 }), "f(x) = 0,5x");
         assert_eq!(formula("f", &Linear { m: -1.0, b: 1.0 }), "f(x) = −x + 1");
         assert_eq!(formula("f", &Linear { m: 0.0, b: -2.0 }), "f(x) = −2");
-        assert_eq!(formula("g", &Quadratic { a: 1.0, b: 0.0, c: -4.0 }), "g(x) = x² − 4");
-        assert_eq!(formula("g", &Quadratic { a: -2.0, b: 1.0, c: 0.0 }), "g(x) = −2x² + x");
-        assert_eq!(formula("h", &Sqrt { a: 1.0, h: 1.0, k: 0.0 }), "h(x) = √(x − 1)");
-        assert_eq!(formula("h", &Sqrt { a: 2.0, h: 0.0, k: -1.0 }), "h(x) = 2√x − 1");
-        assert_eq!(formula("f", &Abs { a: 1.0, h: 1.0, k: 0.0 }), "f(x) = |x − 1|");
-        assert_eq!(formula("f", &Abs { a: -1.0, h: -2.0, k: 3.0 }), "f(x) = −|x + 2| + 3");
-        assert_eq!(formula("f", &Reciprocal { a: 1.0, h: 0.0, k: 0.0 }), "f(x) = 1/x");
-        assert_eq!(formula("f", &Reciprocal { a: -2.0, h: 1.0, k: 3.0 }), "f(x) = −2/(x − 1) + 3");
-        assert_eq!(formula("f", &Sin { a: 1.0, b: 1.0, c: 0.0, d: 0.0 }), "f(x) = sin x");
-        assert_eq!(formula("f", &Sin { a: 2.0, b: 2.0, c: 0.0, d: 1.0 }), "f(x) = 2 sin 2x + 1");
         assert_eq!(
-            formula("f", &Cos { a: -1.0, b: 1.0, c: std::f64::consts::FRAC_PI_2, d: 0.0 }),
+            formula(
+                "g",
+                &Quadratic {
+                    a: 1.0,
+                    b: 0.0,
+                    c: -4.0
+                }
+            ),
+            "g(x) = x² − 4"
+        );
+        assert_eq!(
+            formula(
+                "g",
+                &Quadratic {
+                    a: -2.0,
+                    b: 1.0,
+                    c: 0.0
+                }
+            ),
+            "g(x) = −2x² + x"
+        );
+        assert_eq!(
+            formula(
+                "h",
+                &Sqrt {
+                    a: 1.0,
+                    h: 1.0,
+                    k: 0.0
+                }
+            ),
+            "h(x) = √(x − 1)"
+        );
+        assert_eq!(
+            formula(
+                "h",
+                &Sqrt {
+                    a: 2.0,
+                    h: 0.0,
+                    k: -1.0
+                }
+            ),
+            "h(x) = 2√x − 1"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Abs {
+                    a: 1.0,
+                    h: 1.0,
+                    k: 0.0
+                }
+            ),
+            "f(x) = |x − 1|"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Abs {
+                    a: -1.0,
+                    h: -2.0,
+                    k: 3.0
+                }
+            ),
+            "f(x) = −|x + 2| + 3"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Reciprocal {
+                    a: 1.0,
+                    h: 0.0,
+                    k: 0.0
+                }
+            ),
+            "f(x) = 1/x"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Reciprocal {
+                    a: -2.0,
+                    h: 1.0,
+                    k: 3.0
+                }
+            ),
+            "f(x) = −2/(x − 1) + 3"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Sin {
+                    a: 1.0,
+                    b: 1.0,
+                    c: 0.0,
+                    d: 0.0
+                }
+            ),
+            "f(x) = sin x"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Sin {
+                    a: 2.0,
+                    b: 2.0,
+                    c: 0.0,
+                    d: 1.0
+                }
+            ),
+            "f(x) = 2 sin 2x + 1"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Cos {
+                    a: -1.0,
+                    b: 1.0,
+                    c: std::f64::consts::FRAC_PI_2,
+                    d: 0.0
+                }
+            ),
             "f(x) = −cos(x − π/2)"
         );
-        assert_eq!(formula("f", &Exp { base: 2.0, a: 1.0, h: 0.0, k: 0.0 }), "f(x) = 2^{x}");
-        assert_eq!(formula("f", &Exp { base: 0.5, a: 3.0, h: 1.0, k: -1.0 }), "f(x) = 3 · 0,5^{x − 1} − 1");
-        assert_eq!(formula("f", &Log { base: 2.0, a: 1.0, h: 0.0, k: 0.0 }), "f(x) = log_{2} x");
-        assert_eq!(formula("f", &Log { base: 10.0, a: 2.0, h: -1.0, k: 0.0 }), "f(x) = 2 lg(x + 1)");
+        assert_eq!(
+            formula(
+                "f",
+                &Exp {
+                    base: 2.0,
+                    a: 1.0,
+                    h: 0.0,
+                    k: 0.0
+                }
+            ),
+            "f(x) = 2^{x}"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Exp {
+                    base: 0.5,
+                    a: 3.0,
+                    h: 1.0,
+                    k: -1.0
+                }
+            ),
+            "f(x) = 3 · 0,5^{x − 1} − 1"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Log {
+                    base: 2.0,
+                    a: 1.0,
+                    h: 0.0,
+                    k: 0.0
+                }
+            ),
+            "f(x) = log_{2} x"
+        );
+        assert_eq!(
+            formula(
+                "f",
+                &Log {
+                    base: 10.0,
+                    a: 2.0,
+                    h: -1.0,
+                    k: 0.0
+                }
+            ),
+            "f(x) = 2 lg(x + 1)"
+        );
         assert_eq!(formula("", &Linear { m: 1.0, b: 0.0 }), "y = x");
     }
 
     #[test]
     fn domains() {
-        assert_eq!(eval(&Sqrt { a: 1.0, h: 1.0, k: 0.0 }, 0.0), None);
-        assert_eq!(eval(&Log { base: 2.0, a: 1.0, h: 0.0, k: 0.0 }, 8.0), Some(3.0));
-        let iv = intervals(&Reciprocal { a: 1.0, h: 0.0, k: 0.0 }, -5.0, 5.0, -5.0, 5.0);
+        assert_eq!(
+            eval(
+                &Sqrt {
+                    a: 1.0,
+                    h: 1.0,
+                    k: 0.0
+                },
+                0.0
+            ),
+            None
+        );
+        assert_eq!(
+            eval(
+                &Log {
+                    base: 2.0,
+                    a: 1.0,
+                    h: 0.0,
+                    k: 0.0
+                },
+                8.0
+            ),
+            Some(3.0)
+        );
+        let iv = intervals(
+            &Reciprocal {
+                a: 1.0,
+                h: 0.0,
+                k: 0.0,
+            },
+            -5.0,
+            5.0,
+            -5.0,
+            5.0,
+        );
         assert_eq!(iv.len(), 2);
         assert!(iv[0].1 < 0.0 && iv[1].0 > 0.0);
-        assert!(validate(&Log { base: 1.0, a: 1.0, h: 0.0, k: 0.0 }).is_err());
+        assert!(
+            validate(&Log {
+                base: 1.0,
+                a: 1.0,
+                h: 0.0,
+                k: 0.0
+            })
+            .is_err()
+        );
     }
 }

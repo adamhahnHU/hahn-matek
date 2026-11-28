@@ -1,0 +1,27 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="358px" height="242px" viewBox="-179 -121 358 242">
+<rect x="-179" y="-121" width="358" height="242" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hm28148e68-in0"><circle cx="-45" cy="0" r="80" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm28148e68-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-125,0 A80,80 0 1 0 35,0 A80,80 0 1 0 -125,0 Z"/></clipPath>
+<clipPath id="hm28148e68-in1"><circle cx="45" cy="0" r="80" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm28148e68-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-35,0 A80,80 0 1 0 125,0 A80,80 0 1 0 -35,0 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hm28148e68-in0)"><g clip-path="url(#hm28148e68-out1)">
+<path d="M-126,-78 L-124,-80 M-126,-72 L-118,-80 M-126,-66 L-112,-80 M-126,-60 L-106,-80 M-126,-54 L-100,-80 M-126,-48 L-94,-80 M-126,-42 L-88,-80 M-126,-36 L-82,-80 M-126,-30 L-76,-80 M-126,-24 L-70,-80 M-126,-18 L-64,-80 M-126,-12 L-58,-80 M-126,-6 L-52,-80 M-126,0 L-46,-80 M-126,6 L-40,-80 M-126,12 L-34,-80 M-126,18 L-28,-80 M-126,24 L-22,-80 M-126,30 L-16,-80 M-126,36 L-10,-80 M-126,42 L-4,-80 M-126,48 L0,-78 M-126,54 L0,-72 M-126,60 L0,-66 M-126,66 L0,-60 M-126,72 L0,-54 M-126,78 L0,-48 M-122,80 L0,-42 M-116,80 L0,-36 M-110,80 L0,-30 M-104,80 L0,-24 M-98,80 L0,-18 M-92,80 L0,-12 M-86,80 L0,-6 M-80,80 L0,0 M-74,80 L0,6 M-68,80 L0,12 M-62,80 L0,18 M-56,80 L0,24 M-50,80 L0,30 M-44,80 L0,36 M-38,80 L0,42 M-32,80 L0,48 M-26,80 L0,54 M-20,80 L0,60 M-14,80 L0,66 M-8,80 L0,72 M-2,80 L0,78" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g>
+<circle cx="-45" cy="0" r="80" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="45" cy="0" r="80" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-170" y="-112" width="340" height="224" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-161" y="-91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="-111.2" y="-60.42" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="111.2" y="-60.42" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<rect x="-94.6" y="-7.4" width="29.2" height="17.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="-80" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">1; 2</text>
+<text x="0" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">3</text>
+<text x="80" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">4; 5</text>
+<text x="160" y="102" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000">6</text>
+</svg>

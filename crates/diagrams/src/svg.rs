@@ -33,13 +33,25 @@ pub struct Stroke {
 
 impl Stroke {
     pub const fn solid(width: f64) -> Stroke {
-        Stroke { color: INK, width, dash: None }
+        Stroke {
+            color: INK,
+            width,
+            dash: None,
+        }
     }
     pub const fn dashed(width: f64) -> Stroke {
-        Stroke { color: INK, width, dash: Some("5 3") }
+        Stroke {
+            color: INK,
+            width,
+            dash: Some("5 3"),
+        }
     }
     pub const fn dash(width: f64, pattern: &'static str) -> Stroke {
-        Stroke { color: INK, width, dash: Some(pattern) }
+        Stroke {
+            color: INK,
+            width,
+            dash: Some(pattern),
+        }
     }
 }
 
@@ -97,15 +109,19 @@ fn push_chunk(out: &mut Vec<Span>, chunk: &str, script: Script) {
             return;
         }
         let n = run.chars().count();
-        let italic = letter
-            && ((n == 1 && run != "π") || (n <= 4 && run.chars().all(|ch| ch.is_ascii_uppercase())));
+        let italic =
+            letter && ((n == 1 && run != "π") || (n <= 4 && run.chars().all(|ch| ch.is_ascii_uppercase())));
         if let Some(last) = out.last_mut()
             && last.italic == italic
             && last.script == script
         {
             last.text.push_str(run);
         } else {
-            out.push(Span { text: std::mem::take(run), italic, script });
+            out.push(Span {
+                text: std::mem::take(run),
+                italic,
+                script,
+            });
         }
         run.clear();
     };
@@ -162,7 +178,8 @@ pub fn plain(s: &str) -> String {
 
 fn char_w(ch: char) -> f64 {
     match ch {
-        'i' | 'l' | 'j' | '.' | ',' | ';' | ':' | '|' | '\'' | '!' | '(' | ')' | '[' | ']' | ' ' | 'f' | 't' => 0.32,
+        'i' | 'l' | 'j' | '.' | ',' | ';' | ':' | '|' | '\'' | '!' | '(' | ')' | '[' | ']' | ' ' | 'f'
+        | 't' => 0.32,
         'm' | 'w' | 'M' | 'W' => 0.82,
         c if c.is_uppercase() => 0.68,
         '−' | '+' | '=' | '<' | '>' | '≤' | '≥' | '·' => 0.62,
@@ -195,7 +212,12 @@ pub fn text_rect(pos: P, label: &str, size: f64, anchor: Anchor) -> Rect {
         Anchor::Middle => pos.x - w / 2.0,
         Anchor::End => pos.x - w,
     };
-    Rect { x0, y0: pos.y - asc, x1: x0 + w, y1: pos.y + desc }
+    Rect {
+        x0,
+        y0: pos.y - asc,
+        x1: x0 + w,
+        y1: pos.y + desc,
+    }
 }
 
 /// Baseline position that visually centers a label (anchor middle) on `center`.
@@ -219,7 +241,10 @@ fn sa(s: &Stroke) -> String {
 }
 
 fn pts_attr(pts: &[P]) -> String {
-    pts.iter().map(|q| format!("{},{}", c(q.x), c(q.y))).collect::<Vec<_>>().join(" ")
+    pts.iter()
+        .map(|q| format!("{},{}", c(q.x), c(q.y)))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Svg {
@@ -239,7 +264,15 @@ impl Svg {
 
     fn include_stroked(&mut self, pts: &[P], width: f64) {
         for q in pts {
-            self.include_rect(&Rect { x0: q.x, y0: q.y, x1: q.x, y1: q.y }.inflate(width / 2.0));
+            self.include_rect(
+                &Rect {
+                    x0: q.x,
+                    y0: q.y,
+                    x1: q.x,
+                    y1: q.y,
+                }
+                .inflate(width / 2.0),
+            );
         }
     }
 
@@ -280,7 +313,15 @@ impl Svg {
     }
 
     pub fn circle(&mut self, ctr: P, r: f64, s: &Stroke, fill: &str) {
-        self.include_rect(&Rect { x0: ctr.x - r, y0: ctr.y - r, x1: ctr.x + r, y1: ctr.y + r }.inflate(s.width / 2.0));
+        self.include_rect(
+            &Rect {
+                x0: ctr.x - r,
+                y0: ctr.y - r,
+                x1: ctr.x + r,
+                y1: ctr.y + r,
+            }
+            .inflate(s.width / 2.0),
+        );
         let _ = writeln!(
             self.body,
             r#"<circle cx="{}" cy="{}" r="{}" fill="{fill}"{}/>"#,
@@ -292,7 +333,15 @@ impl Svg {
     }
 
     pub fn ellipse(&mut self, ctr: P, rx: f64, ry: f64, s: &Stroke, fill: &str) {
-        self.include_rect(&Rect { x0: ctr.x - rx, y0: ctr.y - ry, x1: ctr.x + rx, y1: ctr.y + ry }.inflate(s.width));
+        self.include_rect(
+            &Rect {
+                x0: ctr.x - rx,
+                y0: ctr.y - ry,
+                x1: ctr.x + rx,
+                y1: ctr.y + ry,
+            }
+            .inflate(s.width),
+        );
         let _ = writeln!(
             self.body,
             r#"<ellipse cx="{}" cy="{}" rx="{}" ry="{}" fill="{fill}"{}/>"#,
@@ -332,7 +381,11 @@ impl Svg {
     /// Path with explicit data; `extent` points are included in the viewBox.
     pub fn path(&mut self, d: &str, extent: &[P], s: &Stroke, fill: &str) {
         self.include_stroked(extent, s.width);
-        let _ = writeln!(self.body, r#"<path d="{d}" fill="{fill}"{} stroke-linecap="round"/>"#, sa(s));
+        let _ = writeln!(
+            self.body,
+            r#"<path d="{d}" fill="{fill}"{} stroke-linecap="round"/>"#,
+            sa(s)
+        );
     }
 
     /// Filled black dot.
@@ -368,7 +421,9 @@ impl Svg {
             c(end.x),
             c(end.y)
         );
-        let ext: Vec<P> = (0..=8).map(|k| ctr + P::polar(a0 + delta * f64::from(k) / 8.0) * r).collect();
+        let ext: Vec<P> = (0..=8)
+            .map(|k| ctr + P::polar(a0 + delta * f64::from(k) / 8.0) * r)
+            .collect();
         self.path(&d, &ext, s, "none");
     }
 
@@ -437,7 +492,15 @@ impl Svg {
 
     /// Finalizes the document. The viewBox is the integer-rounded bounding box plus `margin`.
     pub fn finish(self, margin: f64) -> (String, f64, f64) {
-        let bb = self.bb.unwrap_or(Rect { x0: 0.0, y0: 0.0, x1: 10.0, y1: 10.0 }).inflate(margin);
+        let bb = self
+            .bb
+            .unwrap_or(Rect {
+                x0: 0.0,
+                y0: 0.0,
+                x1: 10.0,
+                y1: 10.0,
+            })
+            .inflate(margin);
         let x0 = bb.x0.floor();
         let y0 = bb.y0.floor();
         let w = (bb.x1.ceil() - x0).max(1.0);

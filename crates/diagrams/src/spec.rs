@@ -4,8 +4,9 @@
 //! form edits. Rendering is a pure function of the spec, so re-opening a diagram restores every parameter.
 //!
 //! Text fields (`label`, vertex/side/angle names …) are plain Unicode typed by the teacher. Rendering rules:
-//! a `_` followed by characters renders the rest as a subscript (`m_a` → m with subscript a); numbers produced by the
-//! renderer itself always use the Hungarian decimal comma (`2,5`).
+//! `_` followed by a run of letters/digits (or `_{…}`) renders that run as a subscript (`m_a` → m with subscript a,
+//! `x_1 = 2`); `^` / `^{…}` likewise renders a superscript. Single letters render italic (variables), words (`cm`,
+//! `sin`) upright. Numbers produced by the renderer itself always use the Hungarian decimal comma (`2,5`) and `−`.
 
 use std::collections::BTreeMap;
 

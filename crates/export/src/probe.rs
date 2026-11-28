@@ -87,6 +87,17 @@ fn probe_decimal_comma_candidates() {
         "$num$",
         "$-0\",\"25$",
         "$P(2\",\"5; -1)$",
+        "$3 \",\" 5$",
+        "$3 class(\"normal\", \",\")5$",
+        "$x = 3\",\"5 dot 2$",
+        "$arrow(A B)$",
+        "$arrow(v)$",
+        "$op(\"tg\") x$",
+        "$op(\"ctg\") alpha$",
+        "$tg x$",
+        "$sin x$",
+        "$30 degree$",
+        "$10 \" cm\"$",
     ];
     for c in cands {
         let src = format!("{PRE}{}", c.replace("$num$", "$#[3,5]$"));

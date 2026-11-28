@@ -1,0 +1,40 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="399px" height="279px" viewBox="-15 -24 399 279">
+<rect x="-15" y="-24" width="399" height="279" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="0" y1="120" x2="370" y2="120" fill="none" stroke="#000" stroke-width="1.2"/>
+<line x1="180" y1="240" x2="180" y2="-10" fill="none" stroke="#000" stroke-width="1.2"/>
+<polygon points="374,120 365,123.5 365,116.5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<polygon points="180,-14 183.5,-5 176.5,-5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="372" y="112" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="188" y="-5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">y</tspan></text>
+<text x="175" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="14" text-anchor="end" fill="#000"><tspan font-style="italic">O</tspan></text>
+<line x1="0" y1="117" x2="0" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="0" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−3</text>
+<line x1="60" y1="117" x2="60" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="60" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−2</text>
+<line x1="120" y1="117" x2="120" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="120" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−1</text>
+<line x1="240" y1="117" x2="240" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="240" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">1</text>
+<line x1="300" y1="117" x2="300" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="300" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">2</text>
+<line x1="360" y1="117" x2="360" y2="123" fill="none" stroke="#000" stroke-width="1"/>
+<text x="360" y="135" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">3</text>
+<line x1="177" y1="240" x2="183" y2="240" fill="none" stroke="#000" stroke-width="1"/>
+<text x="174" y="244" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−2</text>
+<line x1="177" y1="180" x2="183" y2="180" fill="none" stroke="#000" stroke-width="1"/>
+<text x="174" y="184" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−1</text>
+<line x1="177" y1="60" x2="183" y2="60" fill="none" stroke="#000" stroke-width="1"/>
+<text x="174" y="64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">1</text>
+<line x1="177" y1="0" x2="183" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="174" y="4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">2</text>
+<circle cx="270" cy="60" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="60" cy="180" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="180" cy="120" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="275" y="54" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(1,5; 1)</text>
+<text x="65" y="174" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">Q</tspan></text>
+<text x="185" y="114" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">A</tspan> &amp; <tspan font-style="italic">B</tspan> &lt;<tspan font-style="italic">x</tspan>&gt;</text>
+</svg>

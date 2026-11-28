@@ -102,7 +102,11 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             h: 3.0,
             r: 2.0,
             angle_deg: 60.0,
-            labels: BTreeMap::from([("a".into(), "a".into()), ("b".into(), "b".into()), ("c".into(), "c".into())]),
+            labels: BTreeMap::from([
+                ("a".into(), "a".into()),
+                ("b".into(), "b".into()),
+                ("c".into(), "c".into()),
+            ]),
             vertex_labels: true,
             show_height: false,
             show_radius: false,
@@ -121,7 +125,10 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             step: 1.0,
             label_every: 1,
             intervals: vec![IntervalSpec {
-                from: Some(Endpoint { value: -2.0, closed: true }),
+                from: Some(Endpoint {
+                    value: -2.0,
+                    closed: true,
+                }),
                 to: None,
                 label: "x ≥ −2".into(),
             }],

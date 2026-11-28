@@ -1,0 +1,32 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="260px" height="258px" viewBox="-10 -9 260 258">
+<rect x="-10" y="-9" width="260" height="258" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="120" cy="120" r="120" fill="none" stroke="#000" stroke-width="1"/>
+<circle cx="120" cy="120" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="128.12" y="116.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">K</tspan></text>
+<polygon points="16.08,180 223.92,180 120,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M42.08,180 A26,26 0 0 0 29.08,157.48" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="42.77" y="169.69" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">α</tspan></text>
+<path d="M210.92,157.48 A26,26 0 0 0 197.92,180" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="197.23" y="169.69" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">β</tspan></text>
+<path d="M107,22.52 A26,26 0 0 0 133,22.52" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="120" y="36" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">γ</tspan></text>
+<line x1="223.92" y1="180" x2="68.04" y2="90" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="5 3"/>
+<path d="M76.7,95 A10,10 0 0 0 73.04,81.34" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="72.39" cy="88.84" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="138.62" y="152.84" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan><tspan baseline-shift="sub" font-size="10.5" font-style="italic">q</tspan></text>
+<line x1="16.08" y1="180" x2="171.96" y2="90" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="194.48" y1="137" x2="201.41" y2="133" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="142.52" y1="47" x2="149.44" y2="43" fill="none" stroke="#000" stroke-width="1"/>
+<text x="108.61" y="147.37" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">s</tspan><tspan baseline-shift="sub" font-size="10.5" font-style="italic">p</tspan></text>
+<line x1="120" y1="0" x2="120" y2="180" fill="none" stroke="#000" stroke-width="1" stroke-dasharray="8 2 2 2"/>
+<text x="128.13" y="113.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">f</tspan><tspan baseline-shift="sub" font-size="10.5" font-style="italic">c</tspan></text>
+<text x="182.2" y="89.19" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="57.8" y="89.19" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<text x="120" y="197" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">c</tspan></text>
+<text x="3.61" y="192.64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="16" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
+<text x="236.39" y="192.64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="16" text-anchor="middle" fill="#000"><tspan font-style="italic">Q</tspan></text>
+</svg>

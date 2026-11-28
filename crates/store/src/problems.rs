@@ -306,17 +306,35 @@ fn set_tags(conn: &Connection, problem_id: i32, tags: &[String]) -> Result<()> {
         [problem_id],
     )?;
     for t in tags {
+        let tag_id = match tag_ids(conn, t)?.first() {
+            Some(id) => *id,
+            None => {
+                conn.execute("INSERT INTO tags (name) VALUES (?1)", [t])?;
+                conn.last_insert_rowid()
+            }
+        };
         conn.execute(
-            "INSERT INTO tags (name) VALUES (?1) ON CONFLICT(name) DO NOTHING",
-            [t],
-        )?;
-        conn.execute(
-            "INSERT OR IGNORE INTO problem_tags (problem_id, tag_id)
-             SELECT ?1, id FROM tags WHERE name = ?2",
-            params![problem_id, t],
+            "INSERT OR IGNORE INTO problem_tags (problem_id, tag_id) VALUES (?1, ?2)",
+            params![problem_id, tag_id],
         )?;
     }
     Ok(())
+}
+
+/// Ids of tags whose name equals `name` ignoring (Unicode) case — SQLite's NOCASE only folds ASCII, so `Ősz`
+/// and `ősz` are matched here.
+pub(crate) fn tag_ids(conn: &Connection, name: &str) -> Result<Vec<i64>> {
+    let wanted = name.trim().to_lowercase();
+    let mut stmt = conn.prepare_cached("SELECT id, name FROM tags")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+    let mut ids = Vec::new();
+    for row in rows {
+        let (id, n) = row?;
+        if n.to_lowercase() == wanted {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
 }
 
 fn load_tags(conn: &Connection, problem_id: i32) -> Result<Vec<String>> {

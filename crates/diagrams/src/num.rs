@@ -16,9 +16,17 @@ fn trim_zeros(mut s: String) -> String {
 /// Hungarian number with at most `dec` decimals: decimal comma, true minus sign (`−`), trimmed zeros.
 pub fn hu_dec(v: f64, dec: usize) -> String {
     if !v.is_finite() {
-        return if v.is_nan() { "?".to_owned() } else if v > 0.0 { "∞".to_owned() } else { "−∞".to_owned() };
+        return if v.is_nan() {
+            "?".to_owned()
+        } else if v > 0.0 {
+            "∞".to_owned()
+        } else {
+            "−∞".to_owned()
+        };
     }
-    trim_zeros(format!("{v:.dec$}")).replace('-', "\u{2212}").replace('.', ",")
+    trim_zeros(format!("{v:.dec$}"))
+        .replace('-', "\u{2212}")
+        .replace('.', ",")
 }
 
 /// Hungarian number with at most 3 decimals (`2,5`, `−3`, `0,125`).
@@ -44,7 +52,7 @@ pub fn is_one(v: f64) -> bool {
 
 /// A positive value as a "nice" multiple of π (`π`, `π/2`, `2π/3`) when it is one and is not a short decimal.
 pub fn pi_form(v: f64) -> Option<String> {
-    if !(v > 0.0) || ((v * 1000.0).round() - v * 1000.0).abs() < 1e-9 {
+    if v.is_nan() || v <= 0.0 || ((v * 1000.0).round() - v * 1000.0).abs() < 1e-9 {
         return None;
     }
     let q = v / std::f64::consts::PI;
@@ -52,8 +60,16 @@ pub fn pi_form(v: f64) -> Option<String> {
         let num = q * den;
         if (num - num.round()).abs() < 1e-6 && num.round() >= 1.0 {
             let n = num.round();
-            let top = if n == 1.0 { "π".to_owned() } else { format!("{}π", hu(n)) };
-            return Some(if den == 1.0 { top } else { format!("{top}/{}", hu(den)) });
+            let top = if n == 1.0 {
+                "π".to_owned()
+            } else {
+                format!("{}π", hu(n))
+            };
+            return Some(if den == 1.0 {
+                top
+            } else {
+                format!("{top}/{}", hu(den))
+            });
         }
     }
     None

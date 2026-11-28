@@ -1,0 +1,42 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="366px" height="322px" viewBox="-183 -151 366 322">
+<rect x="-183" y="-151" width="366" height="322" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hm897fa9a7-in0"><circle cx="-45" cy="-28" r="78" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm897fa9a7-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-123,-28 A78,78 0 1 0 33,-28 A78,78 0 1 0 -123,-28 Z"/></clipPath>
+<clipPath id="hm897fa9a7-in1"><circle cx="45" cy="-28" r="78" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm897fa9a7-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-33,-28 A78,78 0 1 0 123,-28 A78,78 0 1 0 -33,-28 Z"/></clipPath>
+<clipPath id="hm897fa9a7-in2"><circle cx="0" cy="50" r="78" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm897fa9a7-out2"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-78,50 A78,78 0 1 0 78,50 A78,78 0 1 0 -78,50 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hm897fa9a7-out0)"><g clip-path="url(#hm897fa9a7-out1)"><g clip-path="url(#hm897fa9a7-out2)">
+<path d="M-174,-138 L-170,-142 M-174,-132 L-164,-142 M-174,-126 L-158,-142 M-174,-120 L-152,-142 M-174,-114 L-146,-142 M-174,-108 L-140,-142 M-174,-102 L-134,-142 M-174,-96 L-128,-142 M-174,-90 L-122,-142 M-174,-84 L-116,-142 M-174,-78 L-110,-142 M-174,-72 L-104,-142 M-174,-66 L-98,-142 M-174,-60 L-92,-142 M-174,-54 L-86,-142 M-174,-48 L-80,-142 M-174,-42 L-74,-142 M-174,-36 L-68,-142 M-174,-30 L-62,-142 M-174,-24 L-56,-142 M-174,-18 L-50,-142 M-174,-12 L-44,-142 M-174,-6 L-38,-142 M-174,0 L-32,-142 M-174,6 L-26,-142 M-174,12 L-20,-142 M-174,18 L-14,-142 M-174,24 L-8,-142 M-174,30 L-2,-142 M-174,36 L4,-142 M-174,42 L10,-142 M-174,48 L16,-142 M-174,54 L22,-142 M-174,60 L28,-142 M-174,66 L34,-142 M-174,72 L40,-142 M-174,78 L46,-142 M-174,84 L52,-142 M-174,90 L58,-142 M-174,96 L64,-142 M-174,102 L70,-142 M-174,108 L76,-142 M-174,114 L82,-142 M-174,120 L88,-142 M-174,126 L94,-142 M-174,132 L100,-142 M-174,138 L106,-142 M-174,144 L112,-142 M-174,150 L118,-142 M-174,156 L124,-142 M-174,162 L130,-142 M-168,162 L136,-142 M-162,162 L142,-142 M-156,162 L148,-142 M-150,162 L154,-142 M-144,162 L160,-142 M-138,162 L166,-142 M-132,162 L172,-142 M-126,162 L174,-138 M-120,162 L174,-132 M-114,162 L174,-126 M-108,162 L174,-120 M-102,162 L174,-114 M-96,162 L174,-108 M-90,162 L174,-102 M-84,162 L174,-96 M-78,162 L174,-90 M-72,162 L174,-84 M-66,162 L174,-78 M-60,162 L174,-72 M-54,162 L174,-66 M-48,162 L174,-60 M-42,162 L174,-54 M-36,162 L174,-48 M-30,162 L174,-42 M-24,162 L174,-36 M-18,162 L174,-30 M-12,162 L174,-24 M-6,162 L174,-18 M0,162 L174,-12 M6,162 L174,-6 M12,162 L174,0 M18,162 L174,6 M24,162 L174,12 M30,162 L174,18 M36,162 L174,24 M42,162 L174,30 M48,162 L174,36 M54,162 L174,42 M60,162 L174,48 M66,162 L174,54 M72,162 L174,60 M78,162 L174,66 M84,162 L174,72 M90,162 L174,78 M96,162 L174,84 M102,162 L174,90 M108,162 L174,96 M114,162 L174,102 M120,162 L174,108 M126,162 L174,114 M132,162 L174,120 M138,162 L174,126 M144,162 L174,132 M150,162 L174,138 M156,162 L174,144 M162,162 L174,150 M168,162 L174,156 M174,162 L174,162" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g></g>
+<g clip-path="url(#hm897fa9a7-out0)"><g clip-path="url(#hm897fa9a7-out1)"><g clip-path="url(#hm897fa9a7-in2)">
+<path d="M-78,36 L-76,34 M-78,42 L-70,34 M-78,48 L-64,34 M-78,54 L-58,34 M-78,60 L-52,34 M-78,66 L-46,34 M-78,72 L-40,34 M-78,78 L-34,34 M-78,84 L-28,34 M-78,90 L-22,34 M-78,96 L-16,34 M-78,102 L-10,34 M-78,108 L-4,34 M-78,114 L2,34 M-78,120 L8,34 M-78,126 L14,34 M-74,128 L20,34 M-68,128 L26,34 M-62,128 L32,34 M-56,128 L38,34 M-50,128 L44,34 M-44,128 L50,34 M-38,128 L56,34 M-32,128 L62,34 M-26,128 L68,34 M-20,128 L74,34 M-14,128 L78,36 M-8,128 L78,42 M-2,128 L78,48 M4,128 L78,54 M10,128 L78,60 M16,128 L78,66 M22,128 L78,72 M28,128 L78,78 M34,128 L78,84 M40,128 L78,90 M46,128 L78,96 M52,128 L78,102 M58,128 L78,108 M64,128 L78,114 M70,128 L78,120 M76,128 L78,126" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g></g>
+<g clip-path="url(#hm897fa9a7-in0)"><g clip-path="url(#hm897fa9a7-in1)"><g clip-path="url(#hm897fa9a7-out2)">
+<path d="M-34,-92 L-34,-92 M-34,-86 L-28,-92 M-34,-80 L-22,-92 M-34,-74 L-16,-92 M-34,-68 L-10,-92 M-34,-62 L-4,-92 M-34,-56 L2,-92 M-34,-50 L8,-92 M-34,-44 L14,-92 M-34,-38 L20,-92 M-34,-32 L26,-92 M-34,-26 L32,-92 M-34,-20 L34,-88 M-28,-20 L34,-82 M-22,-20 L34,-76 M-16,-20 L34,-70 M-10,-20 L34,-64 M-4,-20 L34,-58 M2,-20 L34,-52 M8,-20 L34,-46 M14,-20 L34,-40 M20,-20 L34,-34 M26,-20 L34,-28 M32,-20 L34,-22" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g></g>
+<circle cx="-45" cy="-28" r="78" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="45" cy="-28" r="78" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="0" cy="50" r="78" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-172" y="-140" width="344" height="300" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-165" y="-132.9" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="-163" y="-119" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">H</tspan></text>
+<rect x="-117.56" y="-100.9" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="-109.78" y="-87" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<rect x="102" y="-100.9" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="109.78" y="-87" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<rect x="-7.78" y="131.7" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="0" y="145.6" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-76" y="-38.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">12</text>
+<rect x="-5.9" y="-61.4" width="11.8" height="17.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="0" y="-48.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">5</text>
+<text x="46" y="29.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">3</text>
+<rect x="152.2" y="137.5" width="11.8" height="17.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="162" y="150" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000">2</text>
+</svg>

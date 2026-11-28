@@ -128,8 +128,9 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
 
     let mut svg = Svg::new();
     let (inc, inr) = incircle(&v);
-    let centroid = (v[0] + v[1] + v[2]) * (1.0 / 3.0);
-    let min_side = (0..3).map(|i| v[i].dist(v[(i + 1) % 3])).fold(f64::INFINITY, f64::min);
+    let min_side = (0..3)
+        .map(|i| v[i].dist(v[(i + 1) % 3]))
+        .fold(f64::INFINITY, f64::min);
 
     if spec.circumcircle {
         let (o, r) = circumcenter(v[0], v[1], v[2]);
@@ -186,7 +187,13 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
         equal_ticks(&mut svg, m, w, 1);
         let dir = (m - v[i]).norm().perp();
         let dir = if dir.dot(u - m) > 0.0 { dir } else { -dir };
-        svg.label_toward(v[i].lerp(m, 0.55), dir, 3.0, &format!("s_{}", index_letter(spec, i)), LABEL);
+        svg.label_toward(
+            v[i].lerp(m, 0.55),
+            dir,
+            3.0,
+            &format!("s_{}", index_letter(spec, i)),
+            LABEL,
+        );
     }
     if let Some(vx) = spec.bisector {
         let i = idx(vx);
@@ -196,7 +203,13 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
         svg.line(v[i], d, &Stroke::dash(1.0, "8 2 2 2"));
         let dir = (d - v[i]).norm().perp();
         let dir = if dir.dot(w - d) > 0.0 { dir } else { -dir };
-        svg.label_toward(v[i].lerp(d, 0.6), dir, 3.0, &format!("f_{}", index_letter(spec, i)), LABEL);
+        svg.label_toward(
+            v[i].lerp(d, 0.6),
+            dir,
+            3.0,
+            &format!("f_{}", index_letter(spec, i)),
+            LABEL,
+        );
     }
 
     // Side labels at midpoints, pushed outward.
@@ -213,15 +226,14 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
     }
 
     // Vertex labels outside, along the external bisector direction.
-    for i in 0..3 {
+    for (i, vi) in v.iter().enumerate() {
         let label = spec.vertex_labels[i].trim();
         if label.is_empty() {
             continue;
         }
-        let dir = (v[i] - inc).norm();
-        let dir = if dir.len() > 0.0 { dir } else { (v[i] - centroid).norm() };
+        let dir = (*vi - inc).norm();
         let gap = if spec.circumcircle { 6.0 } else { 4.0 };
-        svg.label_toward(v[i], dir, gap, label, VERTEX_SIZE);
+        svg.label_toward(*vi, dir, gap, label, VERTEX_SIZE);
     }
 
     let mut alt = format!("{} háromszög", template_name(spec.template));
@@ -236,7 +248,12 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
         alt.push_str(&dims.join(", "));
     }
     let (svg, width, height) = svg.finish(8.0);
-    Ok(RenderedDiagram { svg, width, height, alt_hu: alt })
+    Ok(RenderedDiagram {
+        svg,
+        width,
+        height,
+        alt_hu: alt,
+    })
 }
 
 #[cfg(test)]
@@ -246,12 +263,30 @@ mod tests {
     #[test]
     fn invalid_triangles_rejected() {
         let g = TriangleTemplate::General;
-        assert_eq!(effective_sides(g, [1.0, 2.0, 3.0]), Err(DiagramError::InvalidTriangle));
-        assert_eq!(effective_sides(g, [1.0, 1.0, 5.0]), Err(DiagramError::InvalidTriangle));
-        assert_eq!(effective_sides(g, [0.0, 1.0, 1.0]), Err(DiagramError::InvalidTriangle));
-        assert_eq!(effective_sides(g, [-3.0, 4.0, 5.0]), Err(DiagramError::InvalidTriangle));
-        assert_eq!(effective_sides(g, [f64::NAN, 4.0, 5.0]), Err(DiagramError::InvalidTriangle));
-        assert_eq!(effective_sides(TriangleTemplate::Isosceles, [2.0, 9.0, 4.0]), Err(DiagramError::InvalidTriangle));
+        assert_eq!(
+            effective_sides(g, [1.0, 2.0, 3.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
+        assert_eq!(
+            effective_sides(g, [1.0, 1.0, 5.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
+        assert_eq!(
+            effective_sides(g, [0.0, 1.0, 1.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
+        assert_eq!(
+            effective_sides(g, [-3.0, 4.0, 5.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
+        assert_eq!(
+            effective_sides(g, [f64::NAN, 4.0, 5.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
+        assert_eq!(
+            effective_sides(TriangleTemplate::Isosceles, [2.0, 9.0, 4.0]),
+            Err(DiagramError::InvalidTriangle)
+        );
         assert!(effective_sides(g, [3.0, 4.0, 5.0]).is_ok());
         assert!(effective_sides(TriangleTemplate::Isosceles, [2.0, 9.0, 3.9]).is_ok());
         let r = effective_sides(TriangleTemplate::Right, [6.0, 8.0, 1.0]).unwrap();

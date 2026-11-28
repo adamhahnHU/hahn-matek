@@ -22,27 +22,47 @@ pub fn layout(n: u8) -> Layout {
     if n == 2 {
         Layout {
             circles: vec![(p(-45.0, 0.0), 80.0), (p(45.0, 0.0), 80.0)],
-            rect: Rect { x0: -170.0, y0: -112.0, x1: 170.0, y1: 112.0 },
+            rect: Rect {
+                x0: -170.0,
+                y0: -112.0,
+                x1: 170.0,
+                y1: 112.0,
+            },
             label_angle: vec![-0.75 * PI, -0.25 * PI],
         }
     } else {
         Layout {
-            circles: vec![(p(-45.0, -28.0), 78.0), (p(45.0, -28.0), 78.0), (p(0.0, 50.0), 78.0)],
-            rect: Rect { x0: -172.0, y0: -140.0, x1: 172.0, y1: 160.0 },
+            circles: vec![
+                (p(-45.0, -28.0), 78.0),
+                (p(45.0, -28.0), 78.0),
+                (p(0.0, 50.0), 78.0),
+            ],
+            rect: Rect {
+                x0: -172.0,
+                y0: -140.0,
+                x1: 172.0,
+                y1: 160.0,
+            },
             label_angle: vec![-0.75 * PI, -0.25 * PI, 0.5 * PI],
         }
     }
 }
 
 fn mask_at(l: &Layout, q: P) -> u8 {
-    l.circles.iter().enumerate().fold(0u8, |m, (i, (ctr, r))| if q.dist(*ctr) < *r { m | (1 << i) } else { m })
+    l.circles.iter().enumerate().fold(
+        0u8,
+        |m, (i, (ctr, r))| if q.dist(*ctr) < *r { m | (1 << i) } else { m },
+    )
 }
 
 pub fn region_id(mask: u8, n: u8) -> String {
     if mask == 0 {
         return "out".to_owned();
     }
-    (0..n).filter(|i| mask & (1 << i) != 0).map(|i| char::from(b'a' + i)).collect()
+    (0..n)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| char::from(b'a' + i))
+        .collect()
 }
 
 fn parse_region(id: &str, n: u8) -> Option<u8> {
@@ -124,7 +144,14 @@ fn region_paths(l: &Layout, n: u8, universe: bool) -> Vec<VennRegion> {
             }
             let mid = ctr + P::polar((a0 + a1) / 2.0) * r;
             let others = mask_at(l, mid) & !(1 << i);
-            arcs.push(Arc { circle: i, from, to, a0, a1, others });
+            arcs.push(Arc {
+                circle: i,
+                from,
+                to,
+                a0,
+                a1,
+                others,
+            });
         }
     }
     let mut out = Vec::new();
@@ -166,7 +193,15 @@ fn region_paths(l: &Layout, n: u8, universe: bool) -> Vec<VennRegion> {
                 let a = &arcs[k];
                 let r = l.circles[a.circle].1;
                 let large = u8::from(a.a1 - a.a0 > PI);
-                let _ = write!(d, " A{},{} 0 {large} {} {},{}", c(r), c(r), u8::from(fwd), c(pts[to].x), c(pts[to].y));
+                let _ = write!(
+                    d,
+                    " A{},{} 0 {large} {} {},{}",
+                    c(r),
+                    c(r),
+                    u8::from(fwd),
+                    c(pts[to].x),
+                    c(pts[to].y)
+                );
                 if to == first {
                     break;
                 }
@@ -177,7 +212,10 @@ fn region_paths(l: &Layout, n: u8, universe: bool) -> Vec<VennRegion> {
             }
             d.push_str(" Z ");
         }
-        out.push(VennRegion { id: region_id(mask, n), path: d.trim_end().to_owned() });
+        out.push(VennRegion {
+            id: region_id(mask, n),
+            path: d.trim_end().to_owned(),
+        });
     }
     out
 }
@@ -210,7 +248,9 @@ fn region_geometry(l: &Layout, mask: u8) -> Option<(Rect, P)> {
 }
 
 fn fnv(s: &str) -> u32 {
-    s.bytes().fold(0x811c_9dc5u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+    s.bytes().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
 }
 
 fn hatch_path(area: &Rect) -> String {
@@ -243,15 +283,29 @@ fn set_labels(spec: &VennSpec) -> Vec<String> {
 
 fn universe_label(spec: &VennSpec) -> String {
     let u = spec.universe_label.trim();
-    if u.is_empty() { "H".to_owned() } else { u.to_owned() }
+    if u.is_empty() {
+        "H".to_owned()
+    } else {
+        u.to_owned()
+    }
 }
 
 /// Set notation for a region, e.g. `(A ∩ B) ∖ C`.
 fn notation(mask: u8, names: &[String], universe: &str) -> String {
-    let inside: Vec<&str> = (0..names.len()).filter(|i| mask & (1 << i) != 0).map(|i| names[i].as_str()).collect();
-    let outside: Vec<&str> = (0..names.len()).filter(|i| mask & (1 << i) == 0).map(|i| names[i].as_str()).collect();
+    let inside: Vec<&str> = (0..names.len())
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| names[i].as_str())
+        .collect();
+    let outside: Vec<&str> = (0..names.len())
+        .filter(|i| mask & (1 << i) == 0)
+        .map(|i| names[i].as_str())
+        .collect();
     let group = |v: &[&str], op: &str| {
-        if v.len() > 1 { format!("({})", v.join(op)) } else { v.join(op) }
+        if v.len() > 1 {
+            format!("({})", v.join(op))
+        } else {
+            v.join(op)
+        }
     };
     if mask == 0 {
         return format!("{universe} ∖ {}", group(&outside, " ∪ "));
@@ -264,7 +318,11 @@ fn notation(mask: u8, names: &[String], universe: &str) -> String {
 }
 
 fn validate(spec: &VennSpec) -> Result<(), DiagramError> {
-    if spec.set_count == 2 || spec.set_count == 3 { Ok(()) } else { Err(DiagramError::InvalidCount) }
+    if spec.set_count == 2 || spec.set_count == 3 {
+        Ok(())
+    } else {
+        Err(DiagramError::InvalidCount)
+    }
 }
 
 pub fn regions(spec: &VennSpec) -> Vec<VennRegion> {
@@ -290,7 +348,7 @@ pub fn render(spec: &VennSpec) -> Result<RenderedDiagram, DiagramError> {
 
     // Clip paths: inside circle i, and inside the universe but outside circle i (even-odd).
     if !shaded.is_empty() {
-        let r = l.rect.inflate(2.0);
+        let r = l.rect;
         let mut defs = String::new();
         for (i, (ctr, rad)) in l.circles.iter().enumerate() {
             let _ = writeln!(
@@ -328,7 +386,9 @@ pub fn render(spec: &VennSpec) -> Result<RenderedDiagram, DiagramError> {
 
     let hatch = Stroke::solid(0.8);
     for &mask in &shaded {
-        let Some((bb, _)) = region_geometry(&l, mask) else { continue };
+        let Some((bb, _)) = region_geometry(&l, mask) else {
+            continue;
+        };
         let mut open = String::new();
         let mut close = String::new();
         for i in 0..n {
@@ -346,17 +406,27 @@ pub fn render(spec: &VennSpec) -> Result<RenderedDiagram, DiagramError> {
         svg.raw("\n");
     }
 
+    let out_shaded = shaded.contains(&0);
     for (ctr, r) in &l.circles {
         svg.circle(*ctr, *r, &MAIN, "none");
     }
     if spec.universe {
         svg.rect(&l.rect, &MAIN, "none");
-        svg.text(p(l.rect.x0 + 9.0, l.rect.y0 + 21.0), &uni, SET_SIZE, Anchor::Start);
+        let pos = p(l.rect.x0 + 9.0, l.rect.y0 + 21.0);
+        if out_shaded {
+            svg.knockout(&text_rect(pos, &uni, SET_SIZE, Anchor::Start).inflate(2.0));
+        }
+        svg.text(pos, &uni, SET_SIZE, Anchor::Start);
     }
     for (i, name) in names.iter().enumerate() {
         let (ctr, r) = l.circles[i];
         let dir = P::polar(l.label_angle[i]);
-        svg.label_toward(ctr + dir * r, dir, 4.0, name, SET_SIZE);
+        let center = crate::svg::label_center(ctr + dir * r, dir, 4.0, name, SET_SIZE);
+        let pos = crate::svg::baseline_for_center(center, SET_SIZE);
+        if out_shaded {
+            svg.knockout(&text_rect(pos, name, SET_SIZE, Anchor::Middle).inflate(2.0));
+        }
+        svg.text(pos, name, SET_SIZE, Anchor::Middle);
     }
 
     for (id, text) in &spec.region_texts {
@@ -390,12 +460,20 @@ pub fn render(spec: &VennSpec) -> Result<RenderedDiagram, DiagramError> {
         names_plain.join(", ")
     );
     if !shaded.is_empty() {
-        let parts: Vec<String> = shaded.iter().map(|m| notation(*m, &names_plain, &plain(&uni))).collect();
+        let parts: Vec<String> = shaded
+            .iter()
+            .map(|m| notation(*m, &names_plain, &plain(&uni)))
+            .collect();
         alt.push_str(", satírozva: ");
         alt.push_str(&parts.join("; "));
     }
     let (svg, width, height) = svg.finish(8.0);
-    Ok(RenderedDiagram { svg, width, height, alt_hu: alt })
+    Ok(RenderedDiagram {
+        svg,
+        width,
+        height,
+        alt_hu: alt,
+    })
 }
 
 #[cfg(test)]
@@ -415,7 +493,12 @@ mod tests {
         for n in [2u8, 3] {
             let l = layout(n);
             for r in region_paths(&l, n, true) {
-                assert!(r.path.starts_with('M') && r.path.ends_with('Z'), "{}: {}", r.id, r.path);
+                assert!(
+                    r.path.starts_with('M') && r.path.ends_with('Z'),
+                    "{}: {}",
+                    r.id,
+                    r.path
+                );
                 let mask = parse_region(&r.id, n).unwrap();
                 assert!(region_geometry(&l, mask).is_some(), "{}", r.id);
             }

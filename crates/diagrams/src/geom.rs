@@ -18,7 +18,11 @@ impl P {
     }
     pub fn norm(self) -> P {
         let l = self.len();
-        if l > 1e-12 { p(self.x / l, self.y / l) } else { p(1.0, 0.0) }
+        if l > 1e-12 {
+            p(self.x / l, self.y / l)
+        } else {
+            p(1.0, 0.0)
+        }
     }
     /// Rotated by +90° in screen coordinates.
     pub fn perp(self) -> P {
@@ -83,7 +87,12 @@ pub struct Rect {
 
 impl Rect {
     pub fn empty() -> Rect {
-        Rect { x0: f64::INFINITY, y0: f64::INFINITY, x1: f64::NEG_INFINITY, y1: f64::NEG_INFINITY }
+        Rect {
+            x0: f64::INFINITY,
+            y0: f64::INFINITY,
+            x1: f64::NEG_INFINITY,
+            y1: f64::NEG_INFINITY,
+        }
     }
     pub fn is_empty(&self) -> bool {
         self.x0 > self.x1 || self.y0 > self.y1
@@ -103,7 +112,12 @@ impl Rect {
         }
     }
     pub fn inflate(&self, d: f64) -> Rect {
-        Rect { x0: self.x0 - d, y0: self.y0 - d, x1: self.x1 + d, y1: self.y1 + d }
+        Rect {
+            x0: self.x0 - d,
+            y0: self.y0 - d,
+            x1: self.x1 + d,
+            y1: self.y1 + d,
+        }
     }
     pub fn intersects(&self, o: &Rect) -> bool {
         self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
@@ -127,7 +141,12 @@ pub fn clip_segment(a: P, b: P, r: &Rect) -> Option<(P, P)> {
     let d = b - a;
     let mut t0 = 0.0_f64;
     let mut t1 = 1.0_f64;
-    for (pk, qk) in [(-d.x, a.x - r.x0), (d.x, r.x1 - a.x), (-d.y, a.y - r.y0), (d.y, r.y1 - a.y)] {
+    for (pk, qk) in [
+        (-d.x, a.x - r.x0),
+        (d.x, r.x1 - a.x),
+        (-d.y, a.y - r.y0),
+        (d.y, r.y1 - a.y),
+    ] {
         if pk.abs() < 1e-15 {
             if qk < 0.0 {
                 return None;
@@ -165,7 +184,11 @@ pub fn simplify(pts: &[P], tol: f64) -> Vec<P> {
         let l = ab.len();
         let mut best = (0.0, i);
         for (k, q) in pts.iter().enumerate().take(j).skip(i + 1) {
-            let dist = if l < 1e-12 { q.dist(a) } else { (ab.cross(*q - a) / l).abs() };
+            let dist = if l < 1e-12 {
+                q.dist(a)
+            } else {
+                (ab.cross(*q - a) / l).abs()
+            };
             if dist > best.0 {
                 best = (dist, k);
             }
@@ -176,7 +199,11 @@ pub fn simplify(pts: &[P], tol: f64) -> Vec<P> {
             stack.push((best.1, j));
         }
     }
-    pts.iter().zip(keep).filter(|(_, k)| *k).map(|(q, _)| *q).collect()
+    pts.iter()
+        .zip(keep)
+        .filter(|(_, k)| *k)
+        .map(|(q, _)| *q)
+        .collect()
 }
 
 /// Foot of the perpendicular from `v` to line `u`–`w`, with the line parameter `t`.

@@ -728,7 +728,7 @@ problem(
     statement_markdown_math=r"""Adott a $k$ kör, amelynek egyenlete $x^2 + y^2 + 2x - 6y - 15 = 0$, valamint a $P(2{,}5; -1)$ pont.
 
 a) Határozza meg a kör $K$ középpontjának koordinátáit és a kör sugarát! *(4 pont)*
-b) Döntse el, hogy a $P$ pont a körön belül vagy a körön kívül helyezkedik-el! Válaszát indokolja! *(3 pont)*
+b) Döntse el, hogy a $P$ pont a körön belül vagy a körön kívül helyezkedik el! Válaszát indokolja! *(3 pont)*
 c) Írja fel a $K$ és a $P$ ponton átmenő egyenes egyenletét! *(5 pont)*""",
     solution_markdown_math=r"""**a)** Teljes négyzetté alakítással:
 
@@ -925,11 +925,13 @@ def write_bar_chart(path):
     for i, c in enumerate(counts):
         x0 = left + gap + i * (bar_w + gap)
         y0 = bottom - c * unit
-        d.rectangle([x0, y0, x0 + bar_w, bottom - 1], fill=255, outline=0, width=2)
-        for k in range(int(x0) - int(bottom - y0), int(x0 + bar_w), 10):  # hatching
-            d.line([(max(k, x0), bottom - 1 - (max(k, x0) - k)),
-                    (min(k + (bottom - y0), x0 + bar_w), bottom - 1 - (min(k + (bottom - y0), x0 + bar_w) - k))],
-                   fill=0, width=1)
+        bh = int(bottom - y0)
+        bar = Image.new("L", (bar_w, bh), 255)
+        bd = ImageDraw.Draw(bar)
+        for k in range(0, bar_w + bh, 12):  # diagonal hatching, print-safe
+            bd.line([(k, 0), (k - bh, bh)], fill=0, width=1)
+        img.paste(bar, (int(x0), int(y0)))
+        d.rectangle([x0, y0, x0 + bar_w, bottom - 1], outline=0, width=2)
         label = str(i + 1)
         tw = d.textlength(label, font=font)
         d.text((x0 + bar_w / 2 - tw / 2, bottom + 8), label, fill=0, font=font)

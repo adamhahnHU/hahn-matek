@@ -117,11 +117,19 @@ impl Store {
             f.push("p.source_id = ?", v.to_string());
         }
         if let Some(t) = q.tag.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            f.push(
-                "EXISTS (SELECT 1 FROM problem_tags pt JOIN tags t ON t.id = pt.tag_id
-                         WHERE pt.problem_id = p.id AND t.name = ?)",
-                t.to_string(),
-            );
+            let tag_ids = crate::problems::tag_ids(&self.conn, t)?;
+            if tag_ids.is_empty() {
+                f.wheres.push("0".into());
+            } else {
+                let list = tag_ids
+                    .iter()
+                    .map(i64::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                f.wheres.push(format!(
+                    "EXISTS (SELECT 1 FROM problem_tags pt WHERE pt.problem_id = p.id AND pt.tag_id IN ({list}))"
+                ));
+            }
         }
         if let Some(v) = q.exam_year {
             f.push("s.exam_year = ?", i64::from(v));

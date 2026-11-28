@@ -86,8 +86,20 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
     for (k, iv) in spec.intervals.iter().enumerate() {
         let y = levels[k];
         let clamp = |v: f64| v.clamp(spec.min, spec.max);
-        let from_x = iv.from.map_or(left_end, |e| if e.value < spec.min { left_end } else { x(clamp(e.value)) });
-        let to_x = iv.to.map_or(right_tip, |e| if e.value > spec.max { right_tip } else { x(clamp(e.value)) });
+        let from_x = iv.from.map_or(left_end, |e| {
+            if e.value < spec.min {
+                left_end
+            } else {
+                x(clamp(e.value))
+            }
+        });
+        let to_x = iv.to.map_or(right_tip, |e| {
+            if e.value > spec.max {
+                right_tip
+            } else {
+                x(clamp(e.value))
+            }
+        });
         let left_open_end = iv.from.is_none_or(|e| e.value < spec.min);
         let right_open_end = iv.to.is_none_or(|e| e.value > spec.max);
         let a = if left_open_end { from_x + 9.0 } else { from_x };
@@ -127,12 +139,23 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
             .intervals
             .iter()
             .zip(&captions)
-            .map(|(iv, n)| if iv.label.trim().is_empty() { n.clone() } else { format!("{} ({n})", plain(iv.label.trim())) })
+            .map(|(iv, n)| {
+                if iv.label.trim().is_empty() {
+                    n.clone()
+                } else {
+                    format!("{} ({n})", plain(iv.label.trim()))
+                }
+            })
             .collect();
         format!("Számegyenes: {}", labels.join(" és "))
     };
     let (svg, width, height) = svg.finish(8.0);
-    Ok(RenderedDiagram { svg, width, height, alt_hu: alt })
+    Ok(RenderedDiagram {
+        svg,
+        width,
+        height,
+        alt_hu: alt,
+    })
 }
 
 #[cfg(test)]
@@ -142,12 +165,25 @@ mod tests {
     #[test]
     fn notation() {
         let iv = IntervalSpec {
-            from: Some(Endpoint { value: -2.0, closed: true }),
-            to: Some(Endpoint { value: 2.5, closed: false }),
+            from: Some(Endpoint {
+                value: -2.0,
+                closed: true,
+            }),
+            to: Some(Endpoint {
+                value: 2.5,
+                closed: false,
+            }),
             label: String::new(),
         };
         assert_eq!(interval_notation(&iv), "[−2; 2,5[");
-        let iv = IntervalSpec { from: None, to: Some(Endpoint { value: 5.0, closed: true }), label: String::new() };
+        let iv = IntervalSpec {
+            from: None,
+            to: Some(Endpoint {
+                value: 5.0,
+                closed: true,
+            }),
+            label: String::new(),
+        };
         assert_eq!(interval_notation(&iv), "]−∞; 5]");
     }
 }

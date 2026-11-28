@@ -1807,9 +1807,7 @@ version = "0.24.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f"
 dependencies = [
- "fontconfig-parser",
  "log",
- "memmap2",
  "slotmap",
  "tinyvec",
 ]
@@ -2626,7 +2624,6 @@ dependencies = [
  "typst",
  "typst-layout",
  "typst-pdf",
- "usvg 0.50.0",
  "zip",
 ]
 
@@ -5158,15 +5155,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c"
 dependencies = [
  "bytemuck",
- "gif",
- "image-webp",
  "log",
  "pico-args",
  "rgb",
  "svgtypes",
  "tiny-skia",
  "usvg 0.50.0",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -7436,7 +7430,6 @@ checksum = "bdb896f04730b97805bbc3191fc57e4bf03face0f14577dd42e783c4d8c98802"
 dependencies = [
  "base64 0.23.1",
  "data-url",
- "flate2",
  "fontdb 0.24.0",
  "harfrust",
  "imagesize 0.15.0",

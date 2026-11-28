@@ -14,11 +14,19 @@ const VERTEX_SIZE: f64 = 15.0;
 const NAMES: [&str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 fn positive(vals: &[f64]) -> Result<(), DiagramError> {
-    if vals.iter().all(|v| v.is_finite() && *v > 0.0) { Ok(()) } else { Err(DiagramError::InvalidDimension) }
+    if vals.iter().all(|v| v.is_finite() && *v > 0.0) {
+        Ok(())
+    } else {
+        Err(DiagramError::InvalidDimension)
+    }
 }
 
 fn angle_ok(deg: f64) -> Result<(), DiagramError> {
-    if deg.is_finite() && deg > 0.0 && deg < 180.0 { Ok(()) } else { Err(DiagramError::InvalidDimension) }
+    if deg.is_finite() && deg > 0.0 && deg < 180.0 {
+        Ok(())
+    } else {
+        Err(DiagramError::InvalidDimension)
+    }
 }
 
 fn label<'a>(spec: &'a ShapeSpec, key: &str) -> Option<&'a str> {
@@ -102,7 +110,12 @@ fn quad(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
         _ => {
             // Kite: symmetry axis AC = d1 (= a) vertical, BD = d2 (= b) crossing it at 70 % of the height.
             positive(&[a, b])?;
-            [p(0.0, 0.0), p(b / 2.0, -0.7 * a), p(0.0, -a), p(-b / 2.0, -0.7 * a)]
+            [
+                p(0.0, 0.0),
+                p(b / 2.0, -0.7 * a),
+                p(0.0, -a),
+                p(-b / 2.0, -0.7 * a),
+            ]
         }
     };
     let tf = fit(&model);
@@ -170,7 +183,11 @@ fn sub3(a: V3, b: V3) -> V3 {
 }
 
 fn cross3(a: V3, b: V3) -> V3 {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 fn dot3(a: V3, b: V3) -> f64 {
@@ -178,9 +195,11 @@ fn dot3(a: V3, b: V3) -> f64 {
 }
 
 /// Draws a convex polyhedron: an edge is visible when one of its faces faces the viewer.
-fn polyhedron(svg: &mut Svg, verts: &[V3], faces: &[&[usize]], v2: &[P]) {
+fn polyhedron(svg: &mut Svg, verts: &[V3], faces: &[&[usize]], v2: &[P]) -> Vec<(usize, usize)> {
     let n = verts.len() as f64;
-    let ctr = verts.iter().fold([0.0; 3], |acc, q| [acc[0] + q[0] / n, acc[1] + q[1] / n, acc[2] + q[2] / n]);
+    let ctr = verts.iter().fold([0.0; 3], |acc, q| {
+        [acc[0] + q[0] / n, acc[1] + q[1] / n, acc[2] + q[2] / n]
+    });
     let sight = [-K, -K, 1.0];
     let mut edges: Vec<(usize, usize, bool)> = Vec::new();
     for f in faces {
@@ -203,6 +222,47 @@ fn polyhedron(svg: &mut Svg, verts: &[V3], faces: &[&[usize]], v2: &[P]) {
     }
     for &(i, j, _) in edges.iter().filter(|e| e.2) {
         svg.line(v2[i], v2[j], &MAIN);
+    }
+    edges.into_iter().map(|(i, j, _)| (i, j)).collect()
+}
+
+/// Direction in the middle of the widest angular gap between the edges meeting at vertex `i`.
+fn free_direction(v: &[P], edges: &[(usize, usize)], i: usize) -> P {
+    let mut angles: Vec<f64> = edges
+        .iter()
+        .filter_map(|&(a, b)| {
+            if a == i {
+                Some(b)
+            } else if b == i {
+                Some(a)
+            } else {
+                None
+            }
+        })
+        .map(|j| (v[j] - v[i]).angle())
+        .collect();
+    if angles.is_empty() {
+        return p(0.0, -1.0);
+    }
+    angles.sort_by(f64::total_cmp);
+    let mut best = (0.0, 0.0);
+    for k in 0..angles.len() {
+        let a0 = angles[k];
+        let a1 = if k + 1 < angles.len() {
+            angles[k + 1]
+        } else {
+            angles[0] + std::f64::consts::TAU
+        };
+        if a1 - a0 > best.0 + 1e-9 {
+            best = (a1 - a0, (a0 + a1) / 2.0);
+        }
+    }
+    P::polar(best.1)
+}
+
+fn solid_vertex_labels(svg: &mut Svg, v: &[P], edges: &[(usize, usize)], count: usize) {
+    for (i, q) in v.iter().take(count).enumerate() {
+        svg.label_toward(*q, free_direction(v, edges, i), 3.0, NAMES[i], VERTEX_SIZE);
     }
 }
 
@@ -227,9 +287,15 @@ fn box_solid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
     let model: Vec<P> = verts.iter().map(|q| proj(*q)).collect();
     let tf = fit(&model);
     let v: Vec<P> = model.into_iter().map(&tf).collect();
-    let faces: [&[usize]; 6] = [&[0, 1, 2, 3], &[4, 5, 6, 7], &[0, 1, 5, 4], &[3, 2, 6, 7], &[0, 3, 7, 4], &[1, 2, 6, 5]];
-    polyhedron(svg, &verts, &faces, &v);
-    let ctr = centroid(&v);
+    let faces: [&[usize]; 6] = [
+        &[0, 1, 2, 3],
+        &[4, 5, 6, 7],
+        &[0, 1, 5, 4],
+        &[3, 2, 6, 7],
+        &[0, 3, 7, 4],
+        &[1, 2, 6, 5],
+    ];
+    let edges = polyhedron(svg, &verts, &faces, &v);
     if let Some(t) = label(spec, "d") {
         svg.line(v[0], v[6], &HIDDEN);
         let at = v[0].lerp(v[6], 0.6);
@@ -249,7 +315,7 @@ fn box_solid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
         }
     }
     if spec.vertex_labels {
-        vertex_labels(svg, &v, ctr, 8);
+        solid_vertex_labels(svg, &v, &edges, 8);
     }
     Ok(())
 }
@@ -257,14 +323,20 @@ fn box_solid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
 fn pyramid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
     positive(&[spec.a, spec.h])?;
     let (a, h) = (spec.a, spec.h);
-    let verts: Vec<V3> = vec![[0.0, 0.0, 0.0], [a, 0.0, 0.0], [a, 0.0, a], [0.0, 0.0, a], [a / 2.0, h, a / 2.0]];
+    let verts: Vec<V3> = vec![
+        [0.0, 0.0, 0.0],
+        [a, 0.0, 0.0],
+        [a, 0.0, a],
+        [0.0, 0.0, a],
+        [a / 2.0, h, a / 2.0],
+    ];
     let foot3 = [a / 2.0, 0.0, a / 2.0];
     let mut model: Vec<P> = verts.iter().map(|q| proj(*q)).collect();
     model.push(proj(foot3));
     let tf = fit(&model);
     let v: Vec<P> = model.into_iter().map(&tf).collect();
     let faces: [&[usize]; 5] = [&[0, 1, 2, 3], &[0, 1, 4], &[1, 2, 4], &[2, 3, 4], &[3, 0, 4]];
-    polyhedron(svg, &verts, &faces, &v[..5]);
+    let edges = polyhedron(svg, &verts, &faces, &v[..5]);
     let t = v[5];
     if spec.show_height {
         svg.line(v[4], t, &HIDDEN);
@@ -280,8 +352,7 @@ fn pyramid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
         edge_label_dir(svg, v[2], v[4], p(1.0, 0.0), s);
     }
     if spec.vertex_labels {
-        let ctr = centroid(&v[..5]);
-        vertex_labels(svg, &v[..5], ctr, 5);
+        solid_vertex_labels(svg, &v[..5], &edges, 5);
     }
     Ok(())
 }
@@ -290,9 +361,25 @@ fn pyramid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
 
 /// Half ellipse arc (screen): front = lower half (through `+ry`), back = upper half.
 fn half_ellipse(ctr: P, rx: f64, ry: f64, front: bool) -> (String, Vec<P>) {
-    let (from, to) = if front { (ctr - p(rx, 0.0), ctr + p(rx, 0.0)) } else { (ctr + p(rx, 0.0), ctr - p(rx, 0.0)) };
-    let d = format!("M{},{} A{},{} 0 0 0 {},{}", c(from.x), c(from.y), c(rx), c(ry), c(to.x), c(to.y));
-    let ext = if front { vec![from, to, ctr + p(0.0, ry)] } else { vec![from, to, ctr - p(0.0, ry)] };
+    let (from, to) = if front {
+        (ctr - p(rx, 0.0), ctr + p(rx, 0.0))
+    } else {
+        (ctr + p(rx, 0.0), ctr - p(rx, 0.0))
+    };
+    let d = format!(
+        "M{},{} A{},{} 0 0 0 {},{}",
+        c(from.x),
+        c(from.y),
+        c(rx),
+        c(ry),
+        c(to.x),
+        c(to.y)
+    );
+    let ext = if front {
+        vec![from, to, ctr + p(0.0, ry)]
+    } else {
+        vec![from, to, ctr - p(0.0, ry)]
+    };
     (d, ext)
 }
 
@@ -335,10 +422,30 @@ fn round_solid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
             let ry = 0.3 * rx;
             let apex = p(0.0, -hh);
             // Tangent points of the silhouette lines on the base ellipse.
-            let (tx, ty) = if hh > ry * 1.05 { (rx * (1.0 - (ry / hh).powi(2)).sqrt(), -ry * ry / hh) } else { (rx, 0.0) };
-            let back = format!("M{},{} A{},{} 0 0 0 {},{}", c(tx), c(ty), c(rx), c(ry), c(-tx), c(ty));
+            let (tx, ty) = if hh > ry * 1.05 {
+                (rx * (1.0 - (ry / hh).powi(2)).sqrt(), -ry * ry / hh)
+            } else {
+                (rx, 0.0)
+            };
+            let back = format!(
+                "M{},{} A{},{} 0 0 0 {},{}",
+                c(tx),
+                c(ty),
+                c(rx),
+                c(ry),
+                c(-tx),
+                c(ty)
+            );
             svg.path(&back, &[p(tx, ty), p(-tx, ty), p(0.0, -ry)], &HIDDEN, "none");
-            let front = format!("M{},{} A{},{} 0 1 0 {},{}", c(-tx), c(ty), c(rx), c(ry), c(tx), c(ty));
+            let front = format!(
+                "M{},{} A{},{} 0 1 0 {},{}",
+                c(-tx),
+                c(ty),
+                c(rx),
+                c(ry),
+                c(tx),
+                c(ty)
+            );
             svg.path(&front, &[p(-rx, 0.0), p(rx, 0.0), p(0.0, ry)], &MAIN, "none");
             svg.line(apex, p(-tx, ty), &MAIN);
             svg.line(apex, p(tx, ty), &MAIN);
@@ -392,7 +499,11 @@ fn round_solid(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
 pub fn render(spec: &ShapeSpec) -> Result<RenderedDiagram, DiagramError> {
     let mut svg = Svg::new();
     match spec.shape {
-        ShapeKind::Rectangle | ShapeKind::Parallelogram | ShapeKind::Trapezoid | ShapeKind::Rhombus | ShapeKind::Kite => {
+        ShapeKind::Rectangle
+        | ShapeKind::Parallelogram
+        | ShapeKind::Trapezoid
+        | ShapeKind::Rhombus
+        | ShapeKind::Kite => {
             quad(spec, &mut svg)?;
         }
         ShapeKind::Cube | ShapeKind::Cuboid => box_solid(spec, &mut svg)?,
@@ -409,5 +520,10 @@ pub fn render(spec: &ShapeSpec) -> Result<RenderedDiagram, DiagramError> {
         }
     }
     let (svg, width, height) = svg.finish(8.0);
-    Ok(RenderedDiagram { svg, width, height, alt_hu: alt })
+    Ok(RenderedDiagram {
+        svg,
+        width,
+        height,
+        alt_hu: alt,
+    })
 }

@@ -43,7 +43,7 @@ fn is_func_like(kind: &Kind) -> bool {
 }
 
 /// `(space_before, space_after)` for the node at `i`.
-fn spacing(row: &[Node], i: usize) -> (bool, bool) {
+pub(crate) fn spacing(row: &[Node], i: usize) -> (bool, bool) {
     let kind = &row[i].kind;
     if is_sign(kind) {
         let b = is_binary_position(row, i);
