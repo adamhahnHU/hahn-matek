@@ -67,7 +67,10 @@ impl Task {
 
 /// Gemini 4: thinking tokens count toward the output cap, so every call sets at least this much.
 pub const GEMINI_MIN_MAX_OUTPUT_TOKENS: u32 = 32_768;
-const _: () = assert!(GEMINI_MIN_MAX_OUTPUT_TOKENS >= 32_768, "ADR-009: Gemini 4 output cap");
+const _: () = assert!(
+    GEMINI_MIN_MAX_OUTPUT_TOKENS >= 32_768,
+    "ADR-009: Gemini 4 output cap"
+);
 
 /// Role of a default within its tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
