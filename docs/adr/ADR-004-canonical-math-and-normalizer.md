@@ -17,7 +17,7 @@ smartboard view and the search index. SPEC §3.1 asks for one deterministic norm
    `Matrix`, `SetName(ℕℤℚℝ)`, `Unknown{raw}` …). Unknown commands are preserved verbatim and produce a lint warning,
    never data loss.
 3. **Normalizer = AST → AST rewrite passes** (each a pure function with its own tests):
-   decimal period → `{,}`; `\tan`/`\cot` → `\operatorname{tg}`/`\operatorname{ctg}`; scalar `*`/`\times` → `\cdot`
+   decimal period → `{,}`; `\tan`/`\cot` **and the common Hungarian input macros `\tg`/`\ctg`** → `\operatorname{tg}`/`\operatorname{ctg}`; scalar `*`/`\times` → `\cdot`
    (`\times` kept for vector cross product context, e.g. between `\vec` operands); coordinate/interval comma → `;`
    (`P(2{,}5; -1)`, `[1; 4]`, `]a; b[`); ASCII relations → `\le \ge \neq \pm`; `\mathbf{v}` → `\vec{v}`;
    bare `N Z Q R` in set context → `\mathbb{…}`; units spaced (`10\text{ cm}`); degrees `^\circ`.

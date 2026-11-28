@@ -1,6 +1,6 @@
 # ADR-009 — Provider-agnostic dual-tier AI router and default models
 
-- Status: Accepted
+- Status: Accepted (revision 3, 2026-11-28: official API details verified by the product owner)
 - Date: 2026-11-28
 - Spec: §5.6, §2.2 zone 5, INV-04 (offline degradation), INV-09
 
@@ -16,56 +16,63 @@
      rejected on Sonnet 5.5 (leave adaptive thinking on and set `output_config.effort`); the server-side refusal
      `fallbacks` option is enabled by default for Sonnet 5.5 calls (beta `server-side-fallback-2026-07-01`,
      `fallbacks: "default"`); check `stop_reason` (incl. `refusal`) before reading content.
-   - `gemini` — native `generateContent` with `responseSchema` and inline image data.
+   - `gemini` — native `generateContent` with `responseSchema` and inline image data. **Gemini 4 constraints (verified):**
+     - `thinkingConfig.thinkingLevel` is **always sent explicitly** (`LOW` / `MEDIUM` / `HIGH`) — the server default is `HIGH`,
+       which would silently make cheap OCR calls slow and expensive;
+     - `temperature`, `topP`, `topK` are **never sent** (fixed on Gemini 4; the adapter's request type has no such fields);
+     - `maxOutputTokens` is **≥ 32 768** on every call, because thinking tokens count toward the output cap (a lower cap
+       truncates the answer after the model has "thought");
+     - **implicit caching only**: the adapter makes no explicit cache API calls; prompts are ordered stable-first
+       (system prompt → schema/instructions → per-request content) so implicit prefix caching can hit.
+4. **Capability-aware routing:** each model entry declares `vision: bool`. Requests containing images are routed only to
+   vision-capable models; a text-only model (e.g. `deepseek-v4-pro`) is never offered for Tier 1 and a request with image
+   parts to it is rejected before any network call (`AiError::ModelLacksVision`), with failover to the next vision model.
 3. **Every response is validated locally** against the requested schema (`jsonschema` crate) before use; invalid →
    one automatic repair retry → Hungarian error state. Prompts and responses are never shown raw to the teacher.
-4. **Settings (per tier):** provider, base URL, model ID, API key, timeout. Keys are stored in the **Windows Credential
+5. **Settings (per tier):** provider, base URL, model ID, API key, timeout. Keys are stored in the **Windows Credential
    Manager** via `keyring` 4 (never in SQLite, never in backups, never in logs). A `[ Kapcsolat tesztelése ]` button sends
    a tiny request and reports in Hungarian (*"Sikeres kapcsolat."* / *"A kulcs nem érvényes."* / *"Nincs internetkapcsolat."*).
-5. **Offline / failure degradation:** AI actions are disabled with a calm hint (*"Ehhez internetkapcsolat szükséges."*);
+6. **Offline / failure degradation:** AI actions are disabled with a calm hint (*"Ehhez internetkapcsolat szükséges."*);
    inbox jobs wait in `preprocessed` with the retry button; nothing else in the app depends on AI.
 
-## Default model IDs (revised 2026-11-28 after product-owner input: "best affordable math model + a cheap but solid one; two vendors are fine")
+## Default model IDs (revision 3 — official details verified by the product owner on 2026-11-28)
 
-### What actually matters for this workload
-- **Math correctness is saturated.** Public MathArena AIME 2026 snapshots (2026-11-13) put DeepSeek V4-Pro at ~96.7 % and
-  V4-Flash at ~95.8 %; NAT 2020 high-school problems (even *emelt*) are far easier than AIME. And every Tier 2 answer goes
-  through the deterministic verifier (ADR-007) anyway. So the differentiators are **natural Hungarian pedagogical prose**
-  (Modellmegoldás is read by students), **reliable structured output**, and **handwriting OCR quality** — not raw math score.
-- **Volume is tiny** (one teacher). Rough monthly estimate, heavy use: ~100 photos (≈ 0.2 M input / 0.15 M output tokens)
-  and ~20 sheets × 8 problems of B Csoport + Modellmegoldás (≈ 1–2 M output tokens including thinking).
-  OCR costs cents to ~1–2 USD/month on any candidate, so pick Tier 1 for quality. Tier 2 is where price is noticeable.
+The sandbox open items of revision 2 (unverifiable IDs/prices) are **closed** by these confirmed values:
 
-| Tier | Role | Provider / model ID | Thinking | List price (in / out per MTok) | Est. heavy month |
-| --- | --- | --- | --- | --- | --- |
-| 2 | **Primary** (B Csoport, Modellmegoldás, parity audit) | Google `gemini-4-carbon` | `high` for Modellmegoldás, `medium` for B Csoport mutation (verifier-gated) | $2 / $10, reportedly **$4 / $20 from 2026-12-01** | ≈ $10–40 |
-| 2 | Fallback (second vendor / outage / budget mode) | DeepSeek `deepseek-v4-pro` | max | ≈ $0.66–1.32 / $1.98–3.96 (peak/off-peak) | ≈ $2–8 |
-| 2 | Selectable | Google `gemini-4-hydrogen`, Anthropic `claude-sonnet-5-5`, Alibaba `qwen3.8-max` (OpenAI-compatible) | — | $1.50/$7.50 · $2/$10 · $2/$6 | — |
-| 1 | **Primary** (Vision OCR, tagging, diagram bbox) | Google `gemini-4-hydrogen` | `low` | $1.50 / $7.50 | ≈ $1–2 |
-| 1 | Fallback (second vendor) | DeepSeek `deepseek-flash` (V4.1 Flash, native vision) | — | ≈ $0.15–0.30 / $0.60–1.20 | < $0.20 |
-| 1 | Selectable (cheapest) | Google `gemini-3.5-flash-lite`, Anthropic `claude-haiku-5-5` | — | very low · $0.10 / $0.50 | cents |
+| Model ID | Price (in / out per MTok) | Access | Vision | Use |
+| --- | --- | --- | --- | --- |
+| `gemini-4-hydrogen` | $1.50 / $7.50 | free + paid tiers | yes | **Default for Tier 1 and Tier 2** |
+| `gemini-4-carbon` | $4 / $20 from 2026-12-01 | paid only | yes | Optional *high-precision* Tier 2 choice in Settings |
+| `gemini-3.5-flash-lite` | $0.30 / $2.50 | — | yes | Selectable budget Tier 1 |
+| `deepseek-flash` | $0.30 / $1.20 (peak) | — | **yes** | Second-vendor fallback, Tier 1 |
+| `deepseek-v4-pro` | $1.32 / $3.96 (peak) | — | **no** | Second-vendor fallback, Tier 2 — **text-only routing enforced** |
+| `claude-sonnet-5-5`, `claude-haiku-5-5` | $2 / $10 · $0.10 / $0.50 | — | yes | Selectable |
 
-Why this shape:
-- **One Google key covers both primaries** (simplest setup wizard); DeepSeek is the second vendor for automatic failover
-  (5xx/timeouts/quota) and a "takarékos mód" budget switch. Qwen 3.8 Max is not a budget option ($2/$6 flagship pricing), so it
-  is selectable but not a default.
-- **Tier 1 = Hydrogen rather than Flash-Lite:** handwriting OCR mistakes cost the teacher review time, while the price
-  difference at this volume is ~1 USD/month. Flash-Lite stays one click away.
-- **Thinking level is a per-tier setting** (`low|medium|high`), shown in Hungarian as *Gyors / Közepes / Alapos*; the router
-  maps it to each provider's parameter (Gemini thinking level, DeepSeek reasoning mode, Anthropic `output_config.effort`).
-- **Privacy note:** DeepSeek is hosted in China. It is a fallback only, and photos are sent to it only if the teacher enables
-  the second vendor in Settings (off until a DeepSeek key is entered).
+### Defaults per task
+| Task | Tier | Model | `thinkingLevel` |
+| --- | --- | --- | --- |
+| Vision OCR, metadata tagging, diagram bounding boxes | 1 | `gemini-4-hydrogen` | `LOW` (explicit) |
+| B Csoport mutation (output is verifier-gated, ADR-007) | 2 | `gemini-4-hydrogen` | `MEDIUM` |
+| Modellmegoldás, difficulty-parity audit | 2 | `gemini-4-hydrogen` | `HIGH` |
+| Fallback when Google fails (5xx/timeout/quota) or "takarékos mód" | 1 / 2 | `deepseek-flash` / `deepseek-v4-pro` | provider equivalent |
 
-### Verification debt (must close in Phase 2/3, not assumed)
-- Model IDs and prices above come from search results and aggregators; the official Google/DeepSeek docs hosts were not
-  reachable from the build sandbox. The Settings connection test validates the ID live.
-- Phase 3 runs a **small local OCR eval** (≈ 20 real handwritten photos from the teacher, Hungarian text + formulas) across
-  Hydrogen, Flash-Lite and `deepseek-flash` before the Tier 1 default is frozen.
-- Phase 2 measures actual tokens per B Csoport sheet and per Modellmegoldás to replace the estimates above and to decide
-  whether `medium` thinking suffices for Modellmegoldás.
+Rationale:
+- Math correctness is saturated for this level (public MathArena AIME 2026 snapshots: DeepSeek V4-Pro ≈ 96.7 %, V4-Flash ≈
+  95.8 %; NAT 2020 problems are far easier) and every Tier 2 output is checked by the deterministic verifier. Hungarian
+  pedagogical prose, structured-output reliability and handwriting OCR quality are the differentiators.
+- **One model, one Google key** for both tiers keeps the setup wizard to a single key; the thinking level, not the model,
+  separates cheap OCR from careful derivations. Hydrogen's free tier lets the teacher try everything before paying.
+- **Carbon** stays one click away (*"Legpontosabb (drágább) modell"* in Settings) for teachers who want maximum precision;
+  at $4/$20 it is ≈ 2.7× Hydrogen's price.
+- DeepSeek (hosted in China) is off until a DeepSeek key is entered; photos go there only as a Tier 1 fallback.
+- Rough heavy month (≈ 100 photos; ≈ 20 sheets × 8 problems with B Csoport + Modellmegoldás, ≈ 1–2 M output tokens incl.
+  thinking): Hydrogen ≈ $1–2 (Tier 1) + ≈ $8–15 (Tier 2). Phase 2 replaces this with measured tokens per task.
 
-Base URLs: `https://generativelanguage.googleapis.com`, `https://api.deepseek.com`, `https://api.anthropic.com`,
-Alibaba Model Studio international OpenAI-compatible endpoint (configured when selected).
+### Remaining validation (not blocking)
+- Phase 3 still runs a small local OCR eval (≈ 20 of the teacher's real handwritten photos) across `gemini-4-hydrogen`
+  (`LOW`), `gemini-3.5-flash-lite` and `deepseek-flash` to confirm `LOW` is enough for handwriting.
+
+Base URLs: `https://generativelanguage.googleapis.com`, `https://api.deepseek.com`, `https://api.anthropic.com`.
 
 ## Consequences
 - Swapping provider/model is a Settings change, no rebuild. Default IDs live in one Rust constant table with a

@@ -22,5 +22,5 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [014](ADR-014-verification-harness.md) | Verification harness, Stop hook and CI | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
-The official DeepSeek and Google AI docs hosts could not be reached from the Phase 0 build sandbox; model IDs in ADR-009
-come from search results and are deliberately kept as editable defaults with an in-app connection test.
+AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build
+sandbox) and then **verified against the official APIs by the product owner** (ADR-009 revision 3).

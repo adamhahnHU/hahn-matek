@@ -55,6 +55,26 @@ Trade-off: we maintain an OMML emitter (~1 000 lines incl. tests). Mitigation: *
 (`pandoc out.docx -t json` must find `Math` nodes for every formula and the expected text), and the gate 6 test
 inspects `word/document.xml` directly.
 
+## Phase 1 acceptance checks (added 2026-11-28 at product-owner request)
+1. **Fonts fully embedded, identical on Windows and Linux.** Every font the template uses (Libertinus Serif regular /
+   italic / bold / bold-italic for text, New Computer Modern Math for formulas) is compiled into the binary
+   (`include_bytes!`), and the Typst `World` performs **no system font discovery**. Tests assert:
+   - each embedded text font has glyphs for `ő ű Ő Ű` (and the rest of the Hungarian alphabet) in every style used;
+   - the produced PDF embeds only these fonts (no fallback font appears) and text extraction of a fixture containing
+     `ő ű Ő Ű` returns those exact characters;
+   - the same fixture yields byte-identical PDFs on the Linux and Windows CI jobs (Typst output is deterministic given
+     identical fonts and inputs; creation date is fixed in tests).
+2. **Tricky Hungarian math matrix**, shared by the Typst snapshot tests, the OMML snapshot tests, the Pandoc round-trip
+   oracle and the seed bank (ADR-014): decimal commas (`3{,}5`, `-0{,}25`), `\tg` / `\ctg` (input macros normalized to
+   `\operatorname{tg}` / `\operatorname{ctg}`), two-letter vectors (`\overrightarrow{AB}`), single-letter vectors
+   (`\vec{v}`), `n`-th roots (`\sqrt[3]{x}`), equation systems (`\begin{cases} … \end{cases}`), semicolon coordinates and
+   intervals (`P(2{,}5; -1)`, `[1; 4]`, `]a; b[`), degrees and spaced units, and **inline figures** (a parametric SVG and a
+   raster image inside a problem block, kept on the same page as the problem header).
+   For each case the tests assert: Typst renders tight decimal commas and upright `tg`/`ctg`; OMML contains the expected
+   structures (`m:rad` with `m:deg` for the cube root, `m:acc`/`m:groupChr` arrow over both letters, `m:eqArr` or
+   `m:d`+`m:eqArr` for systems, `m:func` with `tg`); Pandoc reading the `.docx` back yields `Math` nodes whose content
+   matches the canonical form after normalization.
+
 ## Consequences
 - Gate 5 asserts `Ok`, `%PDF-` header and page count from the in-process compiler (instead of a CLI exit code).
 - No `tauri-plugin-shell`; the app spawns no external processes at all.
