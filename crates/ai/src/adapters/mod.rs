@@ -1,0 +1,142 @@
+//! Wire adapters (raw HTTPS via `reqwest` + rustls). Each adapter turns one [`Call`] into exactly one HTTP request
+//! (the OpenAI-compatible adapter may send a second one when the host rejects `json_schema`) and maps every failure to
+//! an [`AiError`]. Adapters never log keys, prompts or response bodies.
+
+pub mod anthropic;
+pub mod gemini;
+pub mod openai;
+
+use std::time::Duration;
+
+use reqwest::StatusCode;
+use reqwest::header::{HeaderMap, RETRY_AFTER};
+use serde_json::Value;
+
+use crate::{AiError, Part, Thinking, Usage};
+
+/// One provider call, fully resolved by the router.
+#[derive(Debug, Clone, Copy)]
+pub struct Call<'a> {
+    pub base_url: &'a str,
+    pub model: &'a str,
+    pub key: &'a str,
+    pub timeout: Duration,
+    pub system: &'a str,
+    pub parts: &'a [Part],
+    pub schema: Option<&'a Value>,
+    pub thinking: Thinking,
+}
+
+/// Raw provider answer before local validation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawAnswer {
+    pub text: String,
+    pub usage: Usage,
+}
+
+pub(crate) fn join_url(base: &str, path: &str) -> String {
+    format!("{}{}", base.trim_end_matches('/'), path)
+}
+
+/// Sends a request and reads the body. Transport errors: connect/DNS → `Offline`, client timeout → `Timeout`.
+pub(crate) async fn send(req: reqwest::RequestBuilder) -> Result<(StatusCode, HeaderMap, String), AiError> {
+    let resp = req.send().await.map_err(map_transport)?;
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let body = resp.text().await.map_err(|e| {
+        if e.is_timeout() {
+            AiError::Timeout
+        } else {
+            AiError::Server
+        }
+    })?;
+    Ok((status, headers, body))
+}
+
+pub(crate) fn map_transport(e: reqwest::Error) -> AiError {
+    // Connect/DNS/TLS failures and malformed base URLs (builder errors) all mean "this host cannot be reached as
+    // configured" → Offline. Only a timeout after the connection was made is a real `Timeout`.
+    if e.is_timeout() && !e.is_connect() {
+        AiError::Timeout
+    } else {
+        AiError::Offline
+    }
+}
+
+/// `Retry-After` in seconds (HTTP-date form is ignored).
+pub(crate) fn retry_after(headers: &HeaderMap) -> Option<u64> {
+    headers
+        .get(RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|s| s.is_finite() && *s >= 0.0)
+        .map(|s| s.ceil() as u64)
+}
+
+/// Status mapping shared by all providers (provider-specific cases are handled before calling this).
+pub(crate) fn map_status(status: StatusCode, headers: &HeaderMap) -> AiError {
+    match status.as_u16() {
+        401 | 403 => AiError::InvalidKey,
+        404 => AiError::ModelNotFound,
+        408 => AiError::Timeout,
+        429 => AiError::Quota {
+            retry_after: retry_after(headers),
+        },
+        500..=599 => AiError::Server,
+        _ => AiError::BadResponse,
+    }
+}
+
+pub(crate) fn parse_body(body: &str) -> Result<Value, AiError> {
+    serde_json::from_str(body).map_err(|_| AiError::BadResponse)
+}
+
+pub(crate) fn base64(bytes: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Text parts joined in order (used where a provider wants one string).
+pub(crate) fn joined_text(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .filter_map(|p| match p {
+            Part::Text(t) => Some(t.as_str()),
+            Part::Image { .. } => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+pub(crate) fn effort_word(t: Thinking) -> &'static str {
+    match t {
+        Thinking::Low => "low",
+        Thinking::Medium => "medium",
+        Thinking::High => "high",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::header::HeaderValue;
+
+    #[test]
+    fn status_mapping() {
+        let mut h = HeaderMap::new();
+        h.insert(RETRY_AFTER, HeaderValue::from_static("17"));
+        assert_eq!(map_status(StatusCode::UNAUTHORIZED, &h), AiError::InvalidKey);
+        assert_eq!(map_status(StatusCode::FORBIDDEN, &h), AiError::InvalidKey);
+        assert_eq!(map_status(StatusCode::NOT_FOUND, &h), AiError::ModelNotFound);
+        assert_eq!(
+            map_status(StatusCode::TOO_MANY_REQUESTS, &h),
+            AiError::Quota { retry_after: Some(17) }
+        );
+        assert_eq!(map_status(StatusCode::SERVICE_UNAVAILABLE, &h), AiError::Server);
+        assert_eq!(map_status(StatusCode::BAD_REQUEST, &h), AiError::BadResponse);
+        assert_eq!(join_url("https://x/", "/v1/messages"), "https://x/v1/messages");
+    }
+}

@@ -9,6 +9,23 @@ publish.workspace = true
 
 [dependencies]
 hm-math-core.workspace = true
+hm-store.workspace = true
+hm-diagrams.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+typst = "0.15.1"
+typst-pdf = "0.15.1"
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+resvg = "0.50"
+usvg = "0.50"
+
+[dev-dependencies]
+lopdf = "0.47"
+pdf-extract = "0.12"
+ttf-parser = "0.25"
+roxmltree.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

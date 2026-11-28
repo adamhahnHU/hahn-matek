@@ -1,9 +1,28 @@
 //! `hm-ai` — provider-agnostic dual-tier AI router (ADR-009, Phase 2).
+//!
+//! * [`Router`] resolves a [`Task`] to its tier's configured model, enforces vision capability, fetches the key from a
+//!   [`secrets::SecretStore`], calls one of the three wire [`adapters`], validates structured JSON locally (one repair
+//!   retry) and fails over to the tier's second-vendor model on outages.
+//! * [`pipeline`]: B Csoport mutation (verifier-gated, ADR-007), whole-sheet Group B + parity, Modellmegoldás.
+//! * [`settings`]: teacher-editable configuration, IPC views, connection test.
+//!
+//! Network calls happen only here (and in `hm-capture`); every test mocks HTTP with `wiremock`.
 
+pub mod adapters;
+pub mod error;
 pub mod pipeline;
+pub mod prompts;
+pub mod router;
+pub mod schema;
+pub mod secrets;
 pub mod settings;
 
+pub use error::AiError;
+pub use router::Router;
+pub use secrets::{KeyringStore, MemoryStore, SecretStore, best_available};
+
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 /// Workload tier (SPEC §5.6).
@@ -18,7 +37,7 @@ pub enum Tier {
 }
 
 /// Wire protocol of a configured provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum ProviderKind {
@@ -140,9 +159,113 @@ pub fn eligible_models(task: Task) -> impl Iterator<Item = &'static ModelDefault
         .filter(move |m| m.tier == task.tier() && (!task.needs_vision() || m.vision))
 }
 
+/// Whether a model accepts image input. Known IDs come from [`DEFAULT_MODELS`]; unknown custom IDs are treated as
+/// vision-capable only for Gemini and Anthropic (all their current chat models accept images), never for
+/// OpenAI-compatible hosts, where text-only models are common (e.g. `deepseek-v4-pro`).
+pub fn vision_capable(provider: ProviderKind, model: &str) -> bool {
+    match DEFAULT_MODELS.iter().find(|m| m.model == model) {
+        Some(m) => m.vision,
+        None => matches!(provider, ProviderKind::Gemini | ProviderKind::Anthropic),
+    }
+}
+
+/// One user content part.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Part {
+    Text(String),
+    Image { mime: String, bytes: Vec<u8> },
+}
+
+/// A provider-neutral request. Prompt order is stable-first: `system` (constant per task) → schema → `parts`
+/// (per-request content), so Gemini's implicit prefix caching can hit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiRequest {
+    pub task: Task,
+    pub system: String,
+    pub parts: Vec<Part>,
+    /// JSON Schema for structured output; the answer is validated locally against it.
+    pub schema: Option<Value>,
+    /// Overrides [`Task::default_thinking`].
+    pub thinking: Option<Thinking>,
+}
+
+impl AiRequest {
+    pub fn new(task: Task, system: impl Into<String>) -> Self {
+        Self {
+            task,
+            system: system.into(),
+            parts: Vec::new(),
+            schema: None,
+            thinking: None,
+        }
+    }
+
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.parts.push(Part::Text(text.into()));
+        self
+    }
+
+    pub fn image(mut self, mime: impl Into<String>, bytes: Vec<u8>) -> Self {
+        self.parts.push(Part::Image {
+            mime: mime.into(),
+            bytes,
+        });
+        self
+    }
+
+    pub fn schema(mut self, schema: Value) -> Self {
+        self.schema = Some(schema);
+        self
+    }
+
+    pub fn thinking(mut self, thinking: Thinking) -> Self {
+        self.thinking = Some(thinking);
+        self
+    }
+
+    pub fn has_images(&self) -> bool {
+        self.parts.iter().any(|p| matches!(p, Part::Image { .. }))
+    }
+
+    pub fn effective_thinking(&self) -> Thinking {
+        self.thinking.unwrap_or_else(|| self.task.default_thinking())
+    }
+}
+
+/// Token usage (summed over the repair retry, if any).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub input_tokens: u64,
+    /// Includes thinking tokens where the provider reports them separately.
+    pub output_tokens: u64,
+}
+
+/// A successful answer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AiResponse {
+    /// Parsed and schema-validated JSON (only when the request had a schema).
+    pub json: Option<Value>,
+    pub text: String,
+    /// Model ID that produced the answer.
+    pub model: String,
+    pub provider: ProviderKind,
+    pub usage: Usage,
+    /// True when the tier's second-vendor model answered (failover, vision routing or budget mode).
+    pub used_fallback: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vision_capability_lookup() {
+        assert!(vision_capable(ProviderKind::Gemini, "gemini-4-hydrogen"));
+        assert!(!vision_capable(ProviderKind::OpenAiCompatible, "deepseek-v4-pro"));
+        assert!(vision_capable(ProviderKind::OpenAiCompatible, "deepseek-flash"));
+        assert!(vision_capable(ProviderKind::Anthropic, "claude-custom-9"));
+        assert!(!vision_capable(ProviderKind::OpenAiCompatible, "some-custom-model"));
+    }
 
     #[test]
     fn hydrogen_is_primary_for_both_tiers_with_second_vendor_fallback() {
