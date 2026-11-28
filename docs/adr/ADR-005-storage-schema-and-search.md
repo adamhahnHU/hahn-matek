@@ -35,7 +35,7 @@
    `source_id`, tags) in one statement. The Phase 0 skeleton already contains a test proving
    `diszkriminans → diszkrimináns`, `szogfuggveny → szögfüggvény`, `terfogat → térfogat`, `gyok → gyök`, `ötödik ← otodik`
    with a `source_id` filter.
-6. **Copy semantics:** "ÁTMÁSOLÁS A LAPRA" copies a snapshot into the worksheet (Total Commander *copy*); editing on the
+6. **Copy semantics (confirmed by the product owner, 2026-11-28):** "ÁTMÁSOLÁS A LAPRA" copies a snapshot into the worksheet (Total Commander *copy*); editing on the
    sheet does not change the bank unless the teacher chooses *"Változtatás mentése a bankba is"*.
 7. **Backup:** zip of a `VACUUM INTO` snapshot + `assets/` (consistent while the app runs).
 

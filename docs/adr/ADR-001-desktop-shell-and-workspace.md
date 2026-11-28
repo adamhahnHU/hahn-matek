@@ -12,7 +12,7 @@ is not a separate deployable: it is a background worker inside Part 1 talking to
 ## Decision
 1. **Shell:** Tauri **2.13** (WebView2 on Windows). Plugins limited to what we need:
    `single-instance` (also prevents two `getUpdates` consumers → Telegram 409), `dialog`,
-   `notification` (Phase 3). No `shell` plugin — no external processes are spawned (see ADR-008).
+   `notification` (Phase 3). No `shell` plugin — no external processes are spawned (see ADR-008); sole exception: converting old `.doc` files through the teacher's own Word via COM (ADR-012).
 2. **Windows packaging:** NSIS, **per-user install** (no admin rights), `webviewInstallMode: embedBootstrapper`
    so installation works offline. Builds run on a `windows-latest` CI runner (ADR-014).
 3. **Data dir:** `%APPDATA%\HahnMatek\` resolved via `app.path().data_dir().join("HahnMatek")` — *not*

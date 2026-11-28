@@ -17,7 +17,7 @@ paths:
 - No `unwrap`/`expect` in non-test code (clippy `unwrap_used` is on). `unsafe` is forbidden workspace-wide.
 - SQLite: only through `hm-store`. Schema changes = new numbered file in `crates/store/migrations/` (never edit an
   applied migration after release). Multi-row writes (pack import, Telegram batch + offset) run in one transaction.
-- The app spawns **no external processes** (no Typst/Pandoc binaries, ADR-008) and makes network calls only in `hm-ai`
+- The app spawns **no external processes** (no Typst/Pandoc binaries, ADR-008; only exception: `.doc` conversion via the teacher's Word COM, ADR-012) and makes network calls only in `hm-ai`
   and `hm-capture`. Everything else must work offline (INV-04).
 - Secrets (AI keys, Telegram bot token) go to the OS keyring (`keyring` crate), never to SQLite, logs, or backups.
 - Long work (export, image processing, imports) runs off the UI thread (`spawn_blocking` / async) and reports progress events.
