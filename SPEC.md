@@ -615,3 +615,88 @@ No phase is complete based on model self-assertion alone. Build and run these **
     - Zero raw LaTeX visible in standard teacher workflows (`INV-01`).
     - Zero Visual Anti-Patterns from Section 7.2.
     - 100% idiomatic Hungarian UI labels (`INV-09`).
+
+
+---
+
+## Addendum A: Érettségi Archive First-Class Support (Phase 1 Schema & UI)
+
+### A.1 Schema & Problem Pack Extensions
+Extend the `sources` and `problems` tables (and `docs/schemas/hahnpack-v1.schema.json` with optional fields so existing packs remain valid):
+
+- **`sources` table additions:**
+  - `kind`: `TEXT NOT NULL DEFAULT 'own'` — enum: `'textbook' | 'erettsegi' | 'own' | 'worksheet'`.
+  - `exam_year`: `INTEGER NULL` (e.g., `2011`, `2024`).
+  - `exam_session`: `TEXT NULL` — enum: `'majus' | 'oktober' | 'februar'`.
+  - `exam_level`: `TEXT NULL` — enum: `'kozep' | 'emelt'`.
+- **`problems` table additions:**
+  - `exam_part`: `TEXT NULL` (e.g., `'I.'`, `'II/A.'`, `'II/B.'`, `'II.'`).
+  - `exam_number`: `INTEGER NULL` (official problem index within the exam paper, e.g., `1..18`, used for canonical exam-paper ordering).
+  - `official_points`: `INTEGER NULL` (official maximum points from the Oktatási Hivatal scoring guide).
+- **Index:** Composite index on `(source_id, exam_number)` and on `sources(kind, exam_year, exam_session, exam_level)` for instant filtering across 20+ years of exams.
+
+### A.2 Problem Bank Visual Separation & Filtering (Left Pane)
+- **Top-Level Scope Switcher:** Place a clear 3-way segmented control at the top of the Left Pane:
+  - `[ Minden feladat ]` | `[ Tankönyvek & Saját ]` | `[ Érettségi ]`
+- **Visual Distinction on Problem Cards:**
+  - Every problem whose source has `kind = 'erettsegi'` MUST be visually unmistakable from textbook/own problems even when viewing `[ Minden feladat ]`:
+    - Distinct left accent stripe + compact high-contrast metadata badge using existing ADR-013 design tokens (e.g., `ÉRETTSÉGI • 2011. május • Közép • II/13 • 12 p`).
+    - Non-érettségi cards retain the standard neutral border and muted source label (e.g., `Sokszínű Mat. 10. • 145/8`).
+- **Érettségi Filter Bar:** When `[ Érettségi ]` is active:
+  - Expose dedicated filter dropdowns/chips for **Év** (e.g., `Minden év`, `2026`, …, `2011`, …), **Időszak** (`Május` / `Október`), **Szint** (`Középszint` / `Emelt`), and **Rész** (`I.`, `II/A.`, `II/B.`), composable with **Témakör** and **FTS5 keyword search**.
+  - When a single specific Érettségi paper is selected (e.g., `2011. május – Középszint`), sort results strictly by `exam_number ASC` and render lightweight section dividers (`I. rész`, `II/A. rész`, `II/B. rész`) so the teacher can browse the full exam paper and drag-and-drop or click `+ Átmásolás` on any exercise.
+- **Phase 1 Seed Bank Requirement:** Include at least 6–8 realistic Hungarian Érettségi problems across at least two distinct years/sessions (e.g., `2011. május` and `2024. május`) inside the 30-problem Phase 1 seed bank so Érettségi filtering, visual differentiation, and canonical `exam_number` ordering are verified in Phase 1.
+
+---
+
+## Addendum B: Per-Problem Variant Generator ("Másik változat", Phase 3)
+
+### B.1 Shared Single-Problem Mutation Engine
+- Build the Phase 3 mutation pipeline around a single composable core function in `crates/ai`:
+  `mutate_single_problem(problem, mode: MutationMode)` where `MutationMode` is:
+  - `NumbersOnly` (*„Számok cseréje”*): Preserves wording, structure, and didactic objective while substituting new parameters and running the deterministic local math verifier (ADR-007).
+  - `StoryAndNumbers` (*„Új szöveges keret”*): Intended for word problems (*szöveges feladatok*); rewrites the real-world scenario/story and names into a fresh everyday Hungarian context AND refreshes the numbers while preserving the exact underlying mathematical model, difficulty, and clean solvability.
+- Whole-sheet `B Csoport` generation simply invokes `mutate_single_problem(..., NumbersOnly)` across all problems on the active sheet.
+
+### B.2 Right Pane Card UX
+- Every problem card on the active sheet exposes a clear action button **`[ ↻ Másik változat ]`** (always visible in the card toolbar, visually emphasized on hover — never hidden behind hover-only discovery).
+- Clicking it opens a compact two-option choice:
+  - `Számok cseréje (azonos szöveg)`
+  - `Új szöveges keret és számok`
+- **Non-Destructive Replacement (ADR-005 sheet isolation):**
+  - Replaces only the sheet's local copy of the problem (never mutating the original bank record).
+  - Immediately surfaces a compact inline banner on the card with **`[ ↶ Vissza az eredetire ]`**, **`[ ↻ Még egyet ]`**, and **`[ + Mentés a bankba ]`** (saves the new variant as a separate `own` problem in SQLite if the teacher wants to keep it).
+  - If the problem includes a parametric SVG diagram whose parameters changed, update the diagram parameters in lockstep; if it has a static raster image, warn clearly (*„Az ábra nem frissült automatikusan — ellenőrizze a számokat!”*).
+
+---
+
+## Addendum C: Phase 4 — AI Feladatsor Összeállító (Natural-Language Worksheet Composer)
+
+### C.1 Purpose & Core Invariant
+Enable the teacher to describe a desired lesson sheet or test in plain Hungarian (e.g., *"Csinálj egy feladatsort a holnapi órámra a 9-edikes diákoknak trigonometria bevezetésre"* or *"Készíts 45 perces középszintű érettségi gyakorlót valószínűségszámításból"*) and receive a ready-to-edit worksheet populated **exclusively from real problems in the local SQLite bank**.
+
+- **Hard Invariant (`INV-AI-NO-FABRICATION`):** The composer MUST NEVER invent problem statements or formulas. Its final structured output may only reference existing `problem.id` values returned by the local `search_bank` tool in the same session, and Rust rejects any unknown ID.
+
+### C.2 Architecture (Native Function Calling — No MCP)
+- Implemented in `crates/ai/src/composer.rs` and exposed via a single Tauri command bridging `store` and `ai`. No MCP server, no new crates, no extra database tables.
+- **Model Tier:** Uses Tier 1 (`gemini-4-hydrogen` with `thinking_level: "MEDIUM"` or `"LOW"`, fallback `deepseek-flash`).
+- **Execution Loop (max 3 tool rounds):**
+  1. Model receives the Hungarian request, the official NAT 2020 branch list, and one read-only tool:
+     `search_bank({ evfolyam?, szint?, temakor_fo?, nehezseg_max?, tipus?, source_kind?, exam_year_min?, exam_year_max?, exam_part?, keywords?, limit })`.
+  2. Rust executes the local SQLite/FTS5 query and returns up to 35 compact candidate summaries (ID, metadata, source/érettségi tag, points, truncated statement).
+  3. If results are sparse (e.g., grade 9 has no trigonometry exercises because they are tagged grade 10), the model may relax one filter on round 2 and retry.
+  4. Final structured JSON output returns:
+     - `suggested_title`: Hungarian title
+     - `document_type`: `'gyakorlo' | 'temazaro'`
+     - `selected_ids`: ordered list of existing `problem.id`s (easiest → hardest)
+     - `backup_pool_ids`: remaining relevant candidate IDs for zero-API swapping
+     - `note_hu`: 1–2 sentence Hungarian summary explaining the selection and any relaxed filter (e.g., *"9. évfolyamos trigonometria nincs a bankban, ezért 10. évfolyamos alapfeladatokból (★) válogattam."*)
+
+### C.3 UI & Ergonomics (Zero Chat Clutter)
+- No chat sidebar and no floating chatbot widget.
+- A single prominent button **`[ ✨ Összeállítás kérés alapján ]`** in the Right Pane toolbar and empty state opens a focused modal containing:
+  - One large Hungarian text box with rotating example placeholders.
+  - 4 one-click preset chips that pre-fill/assist the request: `Beugró (3 db)`, `Órai gyakorló (6–8 db)`, `Témazáró (45 perc)`, `Érettségi gyakorló (I. rész)`.
+  - One primary button: **`[ Feladatsor összeállítása ]`**.
+- **Zero-API Instant Swap:** While the generated sheet is open, each auto-picked card offers a **`[ ⇄ Másik hasonlót ]`** action that swaps in the next unused problem from `backup_pool_ids` locally in <5 ms without calling any AI API.
+- **Verification Gate (Phase 4):** Integration test with a mocked tool-calling LLM response proving: (a) fabricated IDs are rejected, (b) filter relaxation works when grade 9 returns 0 hits, (c) `source_kind = 'erettsegi'` filters strictly to past exams, and (d) `[ ⇄ Másik hasonlót ]` swaps without issuing a network request.
