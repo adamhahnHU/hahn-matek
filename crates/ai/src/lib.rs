@@ -1,10 +1,15 @@
 //! `hm-ai` — provider-agnostic dual-tier AI router (ADR-009, Phase 2).
 
+pub mod pipeline;
+pub mod settings;
+
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// Workload tier (SPEC §5.6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum Tier {
     /// Fast & low-cost: Vision OCR, metadata tagging, diagram bounding boxes.
     Fast,
@@ -13,8 +18,9 @@ pub enum Tier {
 }
 
 /// Wire protocol of a configured provider.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum ProviderKind {
     OpenAiCompatible,
     Anthropic,
@@ -22,8 +28,9 @@ pub enum ProviderKind {
 }
 
 /// Reasoning depth requested from a model; mapped per provider by the router (ADR-009).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum Thinking {
     Low,
     Medium,
@@ -73,8 +80,9 @@ const _: () = assert!(
 );
 
 /// Role of a default within its tier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum Role {
     /// Used unless the teacher changes Settings.
     Primary,

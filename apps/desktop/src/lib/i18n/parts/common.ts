@@ -1,0 +1,53 @@
+/** App-wide copy: window, top bar, status, generic errors. Owner: shell. */
+export const common = {
+  app: {
+    title: "Hahn-Matek",
+    untitledSheet: "Névtelen dolgozat",
+  },
+  topBar: {
+    previousTests: "Korábbi dolgozatok",
+    inbox: "Beérkezett fotók",
+    inboxSoon: "A telefonos fotóküldés a következő frissítéssel érkezik.",
+    telegram: "Telegram kapcsolat",
+    settings: "Beállítások",
+  },
+  split: {
+    divider: "Panelek közötti elválasztó — húzd, vagy használd a nyilakat",
+    backToSplit: "Vissza az osztott nézethez",
+  },
+  status: {
+    offlineReady: "Internet nélkül is működik",
+    offline: "Nincs internet — a mesterséges intelligencia funkciói szünetelnek, minden más működik.",
+    loading: "Betöltés…",
+    saving: "Mentés…",
+    saved: "Mentve",
+    loadError: "Nem sikerült megnyitni a feladatbankot. Indítsd újra a programot; ha a hiba megmarad, szólj nekünk.",
+    demoMode: "Bemutató mód: a változtatások nem kerülnek mentésre.",
+    welcomeSeeded: "Üdv! Betöltöttük a kezdő feladatgyűjteményt: 30 feladat, közte érettségi feladatok is.",
+  },
+  errors: {
+    unknown_command: "Ez a művelet ebben a programverzióban nem érhető el.",
+    invalid_args: "A műveletet nem sikerült végrehajtani. Próbáld újra.",
+    storage: "Nem sikerült elérni a feladatbankot. Próbáld újra; ha a hiba megmarad, indítsd újra a programot.",
+    not_found: "Ez az elem már nem található — lehet, hogy közben törölték.",
+    invalid_input: "Néhány adat hiányzik vagy hibás. Ellenőrizd a kiemelt mezőket.",
+    diagram: "Ezekkel az adatokkal az ábra nem rajzolható meg.",
+    export_failed: "A dokumentum elkészítése nem sikerült. Próbáld újra.",
+    file_write: "A fájlt nem sikerült menteni. Válassz másik helyet, vagy ellenőrizd, hogy nincs-e megnyitva másik programban.",
+    ai_offline: "Ehhez internetkapcsolat szükséges.",
+    ai_key_missing: "Ehhez először add meg a mesterséges intelligencia kulcsát a Beállításokban.",
+    ai_invalid_key: "A megadott kulcsot a szolgáltató nem fogadta el. Ellenőrizd a Beállításokban.",
+    ai_quota: "Elfogyott a szolgáltatónál elérhető keret. Próbáld később, vagy válts takarékos módra.",
+    ai_timeout: "A szolgáltató túl sokáig nem válaszolt. Próbáld újra.",
+    ai_bad_response: "A mesterséges intelligencia válasza nem volt használható. Próbáld újra.",
+    ai_server: "A szolgáltató most nem érhető el. Próbáld később.",
+  },
+  actions: {
+    close: "Bezárás",
+    cancel: "Mégse",
+    save: "Mentés",
+    delete: "Törlés",
+    confirmDelete: "Biztosan törlöd?",
+    retry: "Újra",
+  },
+} as const;

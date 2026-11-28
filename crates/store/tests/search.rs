@@ -163,4 +163,5 @@ fn schema_rejects_invalid_metadata() {
     assert!(bad_grade.is_err(), "grade 8 must be rejected");
     let counts = store.counts().unwrap();
     assert_eq!((counts.problems, counts.sources, counts.inbox_pending), (0, 0, 0));
+    assert_eq!(counts.worksheets, 0);
 }

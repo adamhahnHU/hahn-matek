@@ -39,6 +39,26 @@
    sheet does not change the bank unless the teacher chooses *"Változtatás mentése a bankba is"*.
 7. **Backup:** zip of a `VACUUM INTO` snapshot + `assets/` (consistent while the app runs).
 
+## Addendum A — Érettségi as a first-class source kind (migration `0002_erettsegi.sql`, 2026-11-28)
+Backward-compatible additions (new numbered migration; `0001` untouched):
+- `sources.kind TEXT NOT NULL DEFAULT 'own' CHECK (kind IN ('textbook','erettsegi','own','worksheet'))` — the coarse
+  scope used by the Feladatbank scope switcher. Backfilled from `category`: `tankonyv|feladatgyujtemeny → textbook`,
+  `erettsegi → erettsegi`, `sajat|egyeb → own`. `category` (SPEC §3.3) stays as the finer, teacher-facing label.
+- `sources.exam_year INTEGER NULL CHECK (exam_year BETWEEN 1990 AND 2100)`,
+  `sources.exam_session TEXT NULL CHECK (exam_session IN ('majus','oktober','februar'))`,
+  `sources.exam_level TEXT NULL CHECK (exam_level IN ('kozep','emelt'))`. One Érettségi source = one exam paper
+  (e.g. `erettsegi-2011-majus-kozep`), which makes "a single specific paper selected" a plain `source_id` filter.
+- `problems.exam_part TEXT NULL CHECK (exam_part IN ('I.','II.','II/A.','II/B.'))`, `problems.exam_number INTEGER NULL
+  CHECK (exam_number BETWEEN 1 AND 30)`, `problems.official_points INTEGER NULL CHECK (official_points >= 0)`.
+- Indexes: `problems(source_id, exam_number)` (canonical paper order) and
+  `sources(kind, exam_year, exam_session, exam_level)` (instant Év / Időszak / Szint filtering).
+- Ordering rules in `Store::search`: one Érettségi paper selected → `exam_number ASC` (the UI draws `I. rész` /
+  `II/A. rész` / `II/B. rész` dividers on `exam_part` changes); Érettségi scope without a single paper →
+  `exam_year DESC, session (május, október, február), exam_level, exam_number`; otherwise relevance (FTS rank) when a
+  keyword is given, else newest first.
+- The scope switcher maps to `kind`: *Minden feladat* = no filter, *Tankönyvek & Saját* = `kind <> 'erettsegi'` (problems
+  without a source included), *Érettségi* = `kind = 'erettsegi'`.
+
 ## Consequences
 - 20 000+ problems: FTS5 queries are well below the 50 ms budget; a benchmark test with 20k synthetic rows is part of
   Phase 1 gate 2.

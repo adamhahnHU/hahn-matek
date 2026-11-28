@@ -35,6 +35,15 @@
    magnitude of numbers) compared sheet-wide → *"A és B csoport nehézsége kiegyensúlyozott"* or a specific warning.
 5. Families not recognized → `generic` + mandatory amber badge (never silently green).
 
+## Forward note — Phase 3 (Addendum B, 2026-11-28)
+The verifier is invoked from a single composable entry point in `hm-ai`:
+`mutate_single_problem(problem, mode: MutationMode)` with `MutationMode::NumbersOnly` (*„Számok cseréje”*) and
+`MutationMode::StoryAndNumbers` (*„Új szöveges keret”*). Both modes run exactly the same deterministic gate described
+above; `StoryAndNumbers` additionally requires the family/invariants of the original to be preserved (same family code,
+same invariants), so a new story can never smuggle in a different mathematical model. Phase 2's whole-sheet B Csoport
+generation is just `NumbersOnly` applied to every problem on the sheet; the per-card *„Másik változat”* UI and
+`StoryAndNumbers` are Phase 3 work.
+
 ## Consequences
 - Gate 3 is plain `cargo test -p hm-math-core`: rejects `a=2,b=3,c=9`, `x=2` in `1/(x-2)`, non-integer root when the
   integer-root invariant is active, negative person counts; accepts valid variants.

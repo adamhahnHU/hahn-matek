@@ -7,6 +7,7 @@ members = [
     "crates/export",
     "crates/capture",
     "crates/ai",
+    "crates/app",
     "crates/cli",
     "apps/desktop/src-tauri",
 ]
@@ -25,6 +26,7 @@ hm-diagrams = { path = "crates/diagrams" }
 hm-export = { path = "crates/export" }
 hm-capture = { path = "crates/capture" }
 hm-ai = { path = "crates/ai" }
+hm-app = { path = "crates/app" }
 
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -34,6 +36,26 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1.29", features = ["v7", "serde"] }
 sha2 = "0.11"
 tracing = "0.1.44"
+ts-rs = { version = "12.0", features = ["serde-json-impl", "no-serde-warnings"] }
+num-bigint = "0.4"
+num-rational = "0.4"
+num-traits = "0.2"
+num-integer = "0.1"
+unicode-normalization = "0.1.26"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+base64 = "0.23"
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "time", "sync"] }
+async-trait = "0.1.92"
+jsonschema = { version = "0.63", default-features = false }
+keyring = "4.2"
+tiny_http = "0.12"
+# dev/test
+proptest = "1.12"
+insta = "1.49"
+roxmltree = "0.21"
+tempfile = "3.27"
+wiremock = "0.6.5"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -43,6 +65,15 @@ all = { level = "warn", priority = -1 }
 dbg_macro = "warn"
 todo = "warn"
 unwrap_used = "warn"
+
+# Dependencies are optimized even in dev/test builds: Typst, resvg and SQLite run 10-30x faster, which keeps the
+# sub-100 ms export gate and the 20k-row search benchmark meaningful under `cargo test` (ADR-014).
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.release]
 codegen-units = 1

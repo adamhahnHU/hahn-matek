@@ -1,13 +1,14 @@
 //! Hungarian math notation normalizer & linter (ADR-004).
 //!
-//! Phase 1 adds the LaTeX-subset parser, AST rewrite passes and emitters. Phase 0 fixes the
-//! public vocabulary so other crates and the UI can depend on it.
+//! Public vocabulary of the normalizer; the parser, AST passes and emitters live in sibling modules.
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// What a normalization pass changed or could not decide.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
+#[ts(export)]
 pub enum WarningCode {
     /// `3.5` → `3{,}5`
     DecimalPeriod,
@@ -32,17 +33,20 @@ pub enum WarningCode {
 }
 
 /// A linter finding, carried to the inbox review UI and the Group B gate.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct NotationWarning {
     pub code: WarningCode,
     /// Byte range in the *input* string.
+    #[ts(type = "[number, number]")]
     pub span: (usize, usize),
     /// Teacher-facing explanation in Hungarian (never mentions LaTeX).
     pub message_hu: String,
 }
 
 /// Result of normalizing one formula.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct Normalized {
     /// Canonical normalized LaTeX (idempotent: normalizing it again yields the same string).
     pub latex: String,

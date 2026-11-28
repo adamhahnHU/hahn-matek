@@ -14,6 +14,8 @@ export default defineConfig({
     host: host || false,
     ...(host ? { hmr: { protocol: "ws", host, port: 1421 } } : {}),
     watch: { ignored: ["**/src-tauri/**"] },
+    // Dev bridge (ADR-015): `cargo run -p hm-cli -- dev-server` serves the real backend on 127.0.0.1:1430.
+    proxy: { "/__hm": { target: "http://127.0.0.1:1430", rewrite: (p) => p.replace(/^\/__hm/, "") } },
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {

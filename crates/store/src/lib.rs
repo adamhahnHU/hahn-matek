@@ -68,10 +68,14 @@ impl Store {
             [],
             |r| r.get(0),
         )?;
+        let worksheets = self
+            .conn
+            .query_row("SELECT count(*) FROM worksheets", [], |r| r.get(0))?;
         Ok(model::Counts {
             problems,
             sources,
             inbox_pending,
+            worksheets,
         })
     }
 }

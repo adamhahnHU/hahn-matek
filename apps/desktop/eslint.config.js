@@ -28,6 +28,7 @@ export default ts.config(
     rules: {
       // UI copy lives in src/lib/i18n/hu.ts (INV-09); keep components free of ad-hoc strings where possible.
       "no-console": ["warn", { allow: ["warn", "error"] }],
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
 );

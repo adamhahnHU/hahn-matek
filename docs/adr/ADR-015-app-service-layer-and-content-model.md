@@ -1,0 +1,55 @@
+# ADR-015 — Application service layer, dev bridge, and the content document model
+
+- Status: Accepted
+- Date: 2026-11-28
+- Spec: §4, §5.2–5.4, INV-01, INV-02, INV-04, ADR-001 (thin shell), ADR-014 gate 10
+
+## Context
+Phases 1–2 add ~30 IPC commands (bank, sources, worksheets, diagrams, export, AI). Three needs pull in the same
+direction:
+1. ADR-001 wants the Tauri crate to stay a thin shell with no logic.
+2. Gate 10 needs screenshots of the *real* UI with the *real* seed bank; Playwright drives Chromium, not the
+   WebKitGTK/WebView2 webview inside Tauri.
+3. Many problem/sheet structures (Tiptap documents, figures, worksheets) are shared by the store, the exporters,
+   the AI pipelines and the UI and must never drift.
+
+## Decision
+### 1. `crates/app` (`hm-app`) — one dispatcher for every command
+`AppService::call(command: &str, args: serde_json::Value) -> Result<Value, CommandError>` owns the whole command table
+(documented in `crates/app/src/lib.rs`). It holds the store, the data/asset directories, the AI router and settings.
+- **Tauri** registers exactly one command, `call { cmd, args }`, forwarding to the dispatcher (plus native-only glue:
+  save dialogs, event emission). The shell stays a few dozen lines.
+- **Dev bridge:** `hahn-matek-cli dev-server [--db <path>] [--port 1430]` serves `POST /call` on **127.0.0.1 only**
+  (`tiny_http`), with the same dispatcher. Vite proxies `/__hm` to it, so `pnpm dev` in a normal browser runs against the
+  real backend. It is a developer tool; it is never started by the desktop app and never binds a non-loopback address.
+- **Mock:** when neither Tauri nor the bridge is reachable, the frontend falls back to an in-memory mock (`api/mock.ts`)
+  and shows a "Bemutató mód" notice — `pnpm dev` alone never shows a dead UI.
+- Errors cross as `CommandError` (`#[serde(tag = "code")]`); Hungarian copy lives in `hu.ts` (`errors.*`).
+
+### 2. Generated TypeScript bindings
+All IPC types derive `ts_rs::TS` and are written to `apps/desktop/src/lib/bindings/` by `cargo test`
+(`TS_RS_EXPORT_DIR` in `.cargo/config.toml`). The bindings are committed; `verify.sh` fails if `cargo test` leaves them
+modified (`git diff --exit-code apps/desktop/src/lib/bindings`), so Rust and TS cannot drift.
+
+### 3. Content document model (Tiptap JSON) and figures
+- `content_doc` / `solution_doc` are Tiptap/ProseMirror JSON with a fixed vocabulary: `doc`, `paragraph`, `text`
+  (marks `bold`/`italic`/`underline`), `hardBreak`, `mathInline{latex}`, `mathDisplay{latex}`,
+  `orderedList{start, type: "a" | "1"}` (`a` = Hungarian sub-parts *a)*, *b)*), `bulletList`, `listItem`,
+  `figure{ref, widthMm?}`.
+- `hm_math_core::doc` owns parsing (typed `Block`/`Inline` view for exporters), Markdown-math ⇄ document conversion
+  (packs, seed, AI output), math normalization of whole documents, plain-text extraction (FTS) and figure references.
+- Figures (`problems.diagrams`, `SheetItem.diagrams`) are `Figure::Parametric { id, spec: DiagramSpec, width_mm }` or
+  `Figure::Asset { id, path, mime, alt_hu, width_mm }` (path relative to `assets/`); documents reference them by id.
+  Parametric specs are re-editable; the SVG is always re-rendered from the spec (never stored stale).
+- Worksheets store a `WorksheetDoc` (header flags, layout toggles, `group_a`, `group_b`, sheet items as snapshots with
+  `origin_problem_id`, B items with `pair_id` and `verification`).
+
+### 4. Starter bank = built-in packs
+The 30-problem NAT 2020 seed (incl. 8 Érettségi problems from two papers) is stored as v1 Problem Pack lines
+(`crates/store/seed/`) and installed on first launch through the pack importer (ADR-006), with one bundled raster figure
+copied into `assets/seed/`.
+
+## Consequences
+- Every command is testable with plain `cargo test -p hm-app` (no webview).
+- The Tauri crate cannot accumulate logic: it has nothing to call but `AppService`.
+- Adding a command = one match arm in `hm-app` + one wrapper in `apps/desktop/src/lib/api/commands.ts`.
