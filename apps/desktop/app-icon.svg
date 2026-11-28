@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="64" y="64" width="896" height="896" rx="96" fill="#1E4A72"/>
+  <rect x="64" y="64" width="896" height="896" rx="96" fill="none" stroke="#12304B" stroke-width="16"/>
+  <!-- Radical sign: the "Matek" mark -->
+  <path d="M190 560 L285 510 L420 790 L620 230 L840 230" fill="none" stroke="#FFFFFF" stroke-width="64"
+        stroke-linecap="square" stroke-linejoin="miter"/>
+  <!-- Paper sheet under the radical -->
+  <rect x="560" y="360" width="250" height="320" fill="#FFFFFF"/>
+  <rect x="610" y="430" width="150" height="22" fill="#1E4A72"/>
+  <rect x="610" y="490" width="150" height="22" fill="#1E4A72"/>
+  <rect x="610" y="550" width="100" height="22" fill="#1E4A72"/>
+</svg>

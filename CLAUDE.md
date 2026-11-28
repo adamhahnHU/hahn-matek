@@ -13,11 +13,19 @@
 - Follow `SPEC.md` Section 7.2 strictly for UI craft (no cream/beige washes, no purple gradients, no pill-button spam, no icon-only mystery buttons).
 
 ## Verification Commands
-<!-- Claude: populate exact workspace commands here at the end of Phase 0 -->
-- Workspace tests: `TBD`
-- Typecheck & lint: `TBD`
-- Rust checks: `TBD`
-- Export E2E gate (Typst PDF + `.docx` OMML): `TBD`
+- Everything (what the Stop hook runs): `bash scripts/verify.sh fast` — add `full` for production build + export gates
+- Workspace tests: `cargo test --workspace` and `pnpm test` (Vitest, `apps/desktop`)
+- Typecheck & lint: `pnpm typecheck` (svelte-check) and `pnpm lint` (ESLint)
+- Rust checks: `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+- Export E2E gate (Typst PDF + `.docx` OMML): `cargo test -p hm-export --test export_gates -- --include-ignored`
+- Run the app: `pnpm tauri dev` (needs WebView2 on Windows / webkit2gtk-4.1 on Linux); UI only in a browser: `pnpm dev`
+- Gate → test map: `docs/adr/ADR-014-verification-harness.md`. Later-phase gates exist as `#[ignore]` placeholders.
+
+## Layout
+- `crates/math-core` (normalizer, verifier) · `crates/store` (SQLite, FTS5, packs) · `crates/export` (Typst, OOXML)
+  · `crates/diagrams` (SVG) · `crates/capture` (Telegram, inbox, image) · `crates/ai` (router) · `crates/cli`
+- `apps/desktop` (Svelte 5 UI; copy in `src/lib/i18n/hu.ts`, tokens in `src/styles/tokens.css`) · `apps/desktop/src-tauri` (thin shell)
+- Decisions: `docs/adr/` · Pack contract: `docs/schemas/hahnpack-v1.schema.json` · Path-scoped rules: `.claude/rules/`
 
 ## Workflow Conventions
 - Prefer parallel subagents when working on decoupled modules (e.g., `math-core` normalizer/verifier, Parametric SVG Diagram Studio, Dual-Pane UI, Typst/OMML Exporter, and Telegram Capture Bridge).

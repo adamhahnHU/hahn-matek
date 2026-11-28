@@ -1,0 +1,26 @@
+# Architecture Decision Records
+
+Each ADR records one decision: context, decision, trade-offs, consequences.
+Status values: `Accepted`, `Accepted (deviates from SPEC baseline)`, `Superseded by ADR-NNN`.
+An ADR is written **before** code that depends on it. Changing a decision means a new ADR that supersedes the old one.
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [001](ADR-001-desktop-shell-and-workspace.md) | Desktop shell (Tauri 2) and Rust/TS workspace layout | Accepted |
+| [002](ADR-002-frontend-stack.md) | Frontend stack: Svelte 5 + Vite + Tailwind v4 (reset theme) | Accepted |
+| [003](ADR-003-visual-math-editor.md) | Visual math editor: Tiptap 3 + MathLive with a custom Hungarian ribbon | Accepted |
+| [004](ADR-004-canonical-math-and-normalizer.md) | Canonical math representation and the Hungarian normalizer (`math-core`) | Accepted |
+| [005](ADR-005-storage-schema-and-search.md) | Storage: SQLite schema, `sources` registry, accent-folding FTS5 | Accepted |
+| [006](ADR-006-problem-pack-format.md) | Problem Pack format v1 (`*.hahnpack.zip`) and importer | Accepted |
+| [007](ADR-007-group-b-verification.md) | Group B mathematical sanity verification: pure-Rust structured verifier | Accepted |
+| [008](ADR-008-export-typst-and-ooxml.md) | Export: embedded Typst library + native OOXML/OMML writer | Accepted (deviates from SPEC baseline) |
+| [009](ADR-009-ai-router-and-models.md) | Provider-agnostic dual-tier AI router and default models | Accepted |
+| [010](ADR-010-telegram-capture-inbox.md) | Telegram Capture Bridge and the Capture Inbox protocol | Accepted |
+| [011](ADR-011-image-preprocessing.md) | Local handwriting image preprocessing | Accepted |
+| [012](ADR-012-legacy-docx-import.md) | Legacy teacher `.docx` import (pure Rust) | Accepted |
+| [013](ADR-013-visual-design-tokens.md) | Visual design system tokens ("Crisp Paper & Ink") | Accepted |
+| [014](ADR-014-verification-harness.md) | Verification harness, Stop hook and CI | Accepted |
+
+Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
+The official DeepSeek and Google AI docs hosts could not be reached from the Phase 0 build sandbox; model IDs in ADR-009
+come from search results and are deliberately kept as editable defaults with an in-app connection test.

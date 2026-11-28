@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/math-core",
+    "crates/store",
+    "crates/diagrams",
+    "crates/export",
+    "crates/capture",
+    "crates/ai",
+    "crates/cli",
+    "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "LicenseRef-Proprietary"
+publish = false
+
+[workspace.dependencies]
+hm-math-core = { path = "crates/math-core" }
+hm-store = { path = "crates/store" }
+hm-diagrams = { path = "crates/diagrams" }
+hm-export = { path = "crates/export" }
+hm-capture = { path = "crates/capture" }
+hm-ai = { path = "crates/ai" }
+
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+anyhow = "1.0.105"
+rusqlite = { version = "0.43", features = ["bundled"] }
+uuid = { version = "1.29", features = ["v7", "serde"] }
+sha2 = "0.11"
+tracing = "0.1.44"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = 3
+strip = "symbols"
+panic = "abort"
