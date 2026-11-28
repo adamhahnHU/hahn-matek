@@ -1,0 +1,18 @@
+[package]
+name = "hm-store"
+description = "Local SQLite store: schema/migrations, sources registry, accent-folding FTS5 search, Problem Pack import (ADR-005, ADR-006)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

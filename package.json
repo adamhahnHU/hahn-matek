@@ -1,0 +1,16 @@
+{
+  "name": "hahn-matek",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "pnpm --filter @hahn-matek/desktop dev",
+    "tauri": "pnpm --filter @hahn-matek/desktop tauri",
+    "typecheck": "pnpm --filter @hahn-matek/desktop typecheck",
+    "lint": "pnpm --filter @hahn-matek/desktop lint",
+    "test": "pnpm --filter @hahn-matek/desktop test",
+    "build": "pnpm --filter @hahn-matek/desktop build",
+    "verify": "bash scripts/verify.sh fast",
+    "verify:full": "bash scripts/verify.sh full"
+  }
+}

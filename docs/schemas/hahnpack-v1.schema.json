@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hahn-matek.local/schemas/hahnpack-v1.schema.json",
+  "title": "Hahn-Matek Problem Pack v1",
+  "description": "Contract between the post-core textbook seeding workstream and the Part 1 importer (SPEC §8, ADR-006). `manifest.json` validates against #/$defs/manifest; each line of `problems.jsonl` validates against #/$defs/problem.",
+  "$defs": {
+    "manifest": {
+      "type": "object",
+      "required": ["schema_version", "pack_id", "created_at", "source", "problem_count"],
+      "properties": {
+        "schema_version": { "const": 1 },
+        "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,80}$" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "source": { "$ref": "#/$defs/source" },
+        "problem_count": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "title", "short_label", "category"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,80}$" },
+        "title": { "type": "string", "minLength": 1 },
+        "short_label": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "category": { "enum": ["tankonyv", "feladatgyujtemeny", "erettsegi", "sajat", "egyeb"] },
+        "authors": { "type": ["string", "null"] },
+        "grade_hint": { "enum": [9, 10, 11, 12, null] },
+        "edition_year": { "type": ["string", "null"] },
+        "isbn": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "asset_ref": {
+      "type": "object",
+      "required": ["path"],
+      "properties": {
+        "path": { "type": "string", "pattern": "^assets/[^/\\\\]+\\.(png|svg|jpg|jpeg)$" },
+        "role": { "enum": ["figure", "solution_figure"], "default": "figure" },
+        "alt_hu": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "required": ["external_id", "evfolyam", "szint", "temakor_fo", "nehezseg", "tipus"],
+      "properties": {
+        "external_id": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "evfolyam": { "enum": [9, 10, 11, 12] },
+        "szint": { "enum": ["kozepszint", "emelt"] },
+        "temakor_fo": {
+          "enum": [
+            "gondolkodasi_modszerek",
+            "szamelmelet_algebra",
+            "fuggvenyek_analizis",
+            "geometria",
+            "valoszinuseg_statisztika"
+          ]
+        },
+        "temakor_al": { "type": "string" },
+        "nehezseg": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "tipus": { "enum": ["gyakorlo", "temazaro", "beugro"] },
+        "source_ref": { "type": "string" },
+        "chapter_hint": { "type": "string" },
+        "ajanlott_pontszam": { "type": "integer", "minimum": 0 },
+        "cimkek": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "statement_markdown_math": { "type": "string", "minLength": 1 },
+        "statement_doc": { "type": "object", "description": "Tiptap/ProseMirror JSON document" },
+        "solution_markdown_math": { "type": "string" },
+        "solution_doc": { "type": "object" },
+        "assets": { "type": "array", "items": { "$ref": "#/$defs/asset_ref" } }
+      },
+      "oneOf": [
+        { "required": ["statement_markdown_math"], "not": { "required": ["statement_doc"] } },
+        { "required": ["statement_doc"], "not": { "required": ["statement_markdown_math"] } }
+      ],
+      "additionalProperties": true
+    }
+  }
+}

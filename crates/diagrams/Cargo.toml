@@ -1,0 +1,14 @@
+[package]
+name = "hm-diagrams"
+description = "Parametric print-safe SVG diagram builders (SPEC 5.4 pathway 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[lints]
+workspace = true
