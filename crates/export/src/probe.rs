@@ -15,11 +15,19 @@ pub(crate) struct PlacedGlyph {
 }
 
 pub(crate) fn layout(markup: &str) -> PagedDocument {
-    let world = ExamWorld::new(markup.to_string(), vec![], Datetime::from_ymd(2026, 1, 1).unwrap()).unwrap();
+    let world = ExamWorld::new(
+        markup.to_string(),
+        vec![],
+        Datetime::from_ymd(2026, 1, 1).unwrap(),
+    )
+    .unwrap();
     let res = typst::compile::<PagedDocument>(&world);
     match res.output {
         Ok(doc) => doc,
-        Err(e) => panic!("compile failed: {:?}", e.iter().map(|d| d.message.to_string()).collect::<Vec<_>>()),
+        Err(e) => panic!(
+            "compile failed: {:?}",
+            e.iter().map(|d| d.message.to_string()).collect::<Vec<_>>()
+        ),
     }
 }
 
@@ -68,6 +76,10 @@ pub(crate) fn gaps(g: &[PlacedGlyph]) -> Vec<f64> {
 
 const PRE: &str = "#set page(width: auto, height: auto, margin: 0pt)\n#set text(font: \"Libertinus Serif\", size: 11pt, lang: \"hu\")\n#show math.equation: set text(font: \"New Computer Modern Math\")\n";
 
+pub(crate) fn math_glyphs(src: &str) -> Vec<PlacedGlyph> {
+    math(src)
+}
+
 fn math(src: &str) -> Vec<PlacedGlyph> {
     glyphs(&format!("{PRE}${src}$"))
 }
@@ -77,7 +89,10 @@ fn assert_tight(src: &str, from: usize, to: usize) {
     for (i, gap) in gaps(&g).iter().enumerate().skip(from).take(to - from) {
         assert!(gap.abs() < 0.01, "{src}: gap {i} = {gap:.3} pt in {g:?}");
     }
-    assert!(g.iter().all(|g| g.family == "New Computer Modern Math"), "{src}: {g:?}");
+    assert!(
+        g.iter().all(|g| g.family == "New Computer Modern Math"),
+        "{src}: {g:?}"
+    );
 }
 
 /// ADR-004 pitfall, pinned down: a bare comma between digits gets punctuation spacing (≈ 1/6 em after it),
@@ -111,7 +126,11 @@ fn vector_arrow_spans_both_letters() {
     let left = arrow.iter().map(|g| g.x).fold(f64::MAX, f64::min);
     let right = arrow.iter().map(|g| g.x + g.advance).fold(f64::MIN, f64::max);
     assert!(left <= a.x + 0.5, "arrow starts at {left}, A at {}", a.x);
-    assert!(right >= b.x + b.advance - 0.5, "arrow ends at {right}, B ends at {}", b.x + b.advance);
+    assert!(
+        right >= b.x + b.advance - 0.5,
+        "arrow ends at {right}, B ends at {}",
+        b.x + b.advance
+    );
     // A single-letter vector keeps a single accent.
     let v = math("arrow(v)");
     assert_eq!(v.iter().filter(|g| g.ch == "\u{20D7}").count(), 1, "{v:?}");
@@ -127,7 +146,10 @@ fn tg_ctg_upright_with_operator_spacing() {
         let word: String = g.iter().take(letters.len()).map(|g| g.ch.as_str()).collect();
         assert_eq!(word, letters, "{src} not upright: {g:?}");
         let gap = *gaps(&g).last().expect("gap");
-        assert!((gap - sin_gap).abs() < 0.01 && gap > 1.0, "{src}: {gap} vs sin {sin_gap}");
+        assert!(
+            (gap - sin_gap).abs() < 0.01 && gap > 1.0,
+            "{src}: {gap} vs sin {sin_gap}"
+        );
     }
 }
 

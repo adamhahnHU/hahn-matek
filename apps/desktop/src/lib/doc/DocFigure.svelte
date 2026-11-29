@@ -16,7 +16,7 @@
   let { figure, widthMm = null, variant }: Props = $props();
 
   // `undefined` = loading, `null` = failed.
-  let img: FigureImage | null | undefined = $state(undefined);
+  let img = $state<FigureImage | null | undefined>(undefined);
 
   $effect(() => {
     const f = figure;

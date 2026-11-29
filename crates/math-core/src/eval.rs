@@ -557,11 +557,10 @@ pub fn pow_value(base: &Value, exp: &Value) -> Result<Value, EvalError> {
         if bv.is_zero() && p < 0 {
             return Err(EvalError::DivisionByZero);
         }
-        if q <= 64 {
-            if let Some(root) = exact_root(bv, q) {
+        if q <= 64
+            && let Some(root) = exact_root(bv, q) {
                 return Ok(Value::Exact(rat_pow(&root, p)?));
             }
-        }
     }
     let (bf, ef) = (base.to_f64(), exp.to_f64());
     if bf < 0.0 && ef.fract() != 0.0 {
@@ -581,11 +580,10 @@ fn root_value(index: &Value, body: &Value) -> Result<Value, EvalError> {
     if body.signum() < 0 && n % 2 == 0 {
         return Err(EvalError::NegativeRadicand);
     }
-    if let Value::Exact(r) = body {
-        if let Some(x) = exact_root(r, n) {
+    if let Value::Exact(r) = body
+        && let Some(x) = exact_root(r, n) {
             return Ok(Value::Exact(x));
         }
-    }
     let f = body.to_f64();
     let r = if f < 0.0 { -(-f).powf(1.0 / f64::from(n)) } else { f.powf(1.0 / f64::from(n)) };
     approx(r)
@@ -620,11 +618,10 @@ fn log_value(base: &Value, x: &Value) -> Result<Value, EvalError> {
     if x.signum() <= 0 {
         return Err(EvalError::LogDomain);
     }
-    if let (Value::Exact(b), Value::Exact(v)) = (base, x) {
-        if let Some(k) = exact_log(b, v) {
+    if let (Value::Exact(b), Value::Exact(v)) = (base, x)
+        && let Some(k) = exact_log(b, v) {
             return Ok(Value::Exact(k));
         }
-    }
     approx(x.to_f64().ln() / base.to_f64().ln())
 }
 
@@ -666,8 +663,8 @@ fn trig(name: &str, arg: &Expr, env: &Env) -> Result<Value, EvalError> {
     };
     let ratio = |n: Value, d: Value| -> Result<Value, EvalError> {
         // exact special values for multiples of 45°
-        if let Some(dg) = &deg_exact {
-            if dg.is_integer() {
+        if let Some(dg) = &deg_exact
+            && dg.is_integer() {
                 let m = dg.to_integer().mod_floor(&BigInt::from(180)).to_i64().unwrap_or(-1);
                 let is_tan = name == "tg";
                 let t = match (m, is_tan) {
@@ -681,7 +678,6 @@ fn trig(name: &str, arg: &Expr, env: &Env) -> Result<Value, EvalError> {
                     return Ok(Value::Exact(t));
                 }
             }
-        }
         if d.is_zero() || d.to_f64().abs() < 1e-12 {
             return Err(EvalError::TrigUndefined);
         }

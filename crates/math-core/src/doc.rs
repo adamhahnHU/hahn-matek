@@ -309,6 +309,9 @@ fn figure_line(line: &str) -> Option<String> {
     Some(id.to_string())
 }
 
+/// Lines of a pending list: marker and, per item, its `(byte offset, line)` pairs.
+type PendingList<'a> = Option<(Marker, Vec<Vec<(usize, &'a str)>>)>;
+
 struct MdBuilder {
     warnings: Vec<NotationWarning>,
 }
@@ -381,12 +384,10 @@ fn push_text(cur: &mut Vec<Inline>, text: &str, bold: bool, italic: bool) {
         italic: i,
         underline: false,
     }) = cur.last_mut()
-    {
-        if *b == bold && *i == italic {
+        && *b == bold && *i == italic {
             t.push_str(text);
             return;
         }
-    }
     cur.push(Inline::Text {
         text: text.to_string(),
         bold,
@@ -440,7 +441,7 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
         off += l.len() + 1;
     }
     let mut para: Vec<(usize, &str)> = Vec::new();
-    let mut list: Option<(Marker, Vec<Vec<(usize, &str)>>)> = None;
+    let mut list: PendingList = None;
 
     fn flush_para(b: &mut MdBuilder, para: &mut Vec<(usize, &str)>, blocks: &mut Vec<Block>) {
         if !para.is_empty() {
@@ -450,7 +451,7 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
     }
     fn flush_list(
         b: &mut MdBuilder,
-        list: &mut Option<(Marker, Vec<Vec<(usize, &str)>>)>,
+        list: &mut PendingList,
         blocks: &mut Vec<Block>,
     ) {
         let Some((marker, items)) = list.take() else { return };
@@ -501,8 +502,8 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                 text.push_str(lines[j].1);
                 closed = lines[j].1.contains("$$");
             }
-            if closed {
-                if let Some(end) = text.find("$$") {
+            if closed
+                && let Some(end) = text.find("$$") {
                     let after = text[end + 2..].trim().to_string();
                     if after.is_empty() {
                         flush_list(&mut b, &mut list, &mut blocks);
@@ -512,7 +513,6 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                         continue;
                     }
                 }
-            }
         }
         if let Some(id) = figure_line(trimmed) {
             flush_para(&mut b, &mut para, &mut blocks);
@@ -673,17 +673,14 @@ pub fn to_markdown_math(doc: &Value) -> String {
 /// Normalizes every math node in a document (INV-02). Unknown node types are preserved.
 pub fn normalize_doc(doc: &Value) -> NormalizedDoc {
     fn walk(v: &mut Value, w: &mut Vec<NotationWarning>) {
-        if let Some(t) = v.get("type").and_then(Value::as_str) {
-            if t == "mathInline" || t == "mathDisplay" {
-                if let Some(latex) = v.pointer_mut("/attrs/latex") {
-                    if let Some(s) = latex.as_str() {
+        if let Some(t) = v.get("type").and_then(Value::as_str)
+            && (t == "mathInline" || t == "mathDisplay")
+                && let Some(latex) = v.pointer_mut("/attrs/latex")
+                    && let Some(s) = latex.as_str() {
                         let n = crate::normalize(s);
                         w.extend(n.warnings);
                         *latex = Value::String(n.latex);
                     }
-                }
-            }
-        }
         if let Some(Value::Array(children)) = v.get_mut("content") {
             for c in children {
                 walk(c, w);
@@ -771,11 +768,10 @@ pub fn plain_text(doc: &Value) -> String {
 /// Ids referenced by `figure` nodes, in document order.
 pub fn figure_refs(doc: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
-        if v.get("type").and_then(Value::as_str) == Some("figure") {
-            if let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str) {
+        if v.get("type").and_then(Value::as_str) == Some("figure")
+            && let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str) {
                 out.push(r.to_string());
             }
-        }
         if let Some(Value::Array(c)) = v.get("content") {
             for x in c {
                 walk(x, out);

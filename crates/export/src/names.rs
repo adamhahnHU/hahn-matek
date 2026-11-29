@@ -163,7 +163,10 @@ mod tests {
         let a = Variant::Student { group: Group::A };
         assert_eq!(suggested_file_name(&w, a, "pdf"), "10B_masodfoku_TZ_A.pdf");
         let b = Variant::Solutions { group: Group::B };
-        assert_eq!(suggested_file_name(&w, b, ".docx"), "10B_masodfoku_TZ_B_megoldas.docx");
+        assert_eq!(
+            suggested_file_name(&w, b, ".docx"),
+            "10B_masodfoku_TZ_B_megoldas.docx"
+        );
     }
 
     #[test]
@@ -177,12 +180,18 @@ mod tests {
             suggested_file_name(&ws("9. c Témazáró: Űrtartalom", DocType::Temazaro), g, "pdf"),
             "9C_urtartalom_TZ_A.pdf"
         );
-        assert_eq!(suggested_file_name(&ws("", DocType::Temazaro), g, "pdf"), "feladatlap_TZ_A.pdf");
+        assert_eq!(
+            suggested_file_name(&ws("", DocType::Temazaro), g, "pdf"),
+            "feladatlap_TZ_A.pdf"
+        );
         assert_eq!(
             suggested_file_name(&ws("11A trigonometria", DocType::Temazaro), g, "pdf"),
             "11A_trigonometria_TZ_A.pdf"
         );
         let name = suggested_file_name(&ws("Ünnepi \"feladat\" / próba?*", DocType::Gyakorlo), g, "pdf");
-        assert!(name.is_ascii() && !name.contains(['/', '"', '?', '*', ' ']), "{name}");
+        assert!(
+            name.is_ascii() && !name.contains(['/', '"', '?', '*', ' ']),
+            "{name}"
+        );
     }
 }

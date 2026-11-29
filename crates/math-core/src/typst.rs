@@ -164,13 +164,11 @@ fn accent(kind: AccentKind, body: &[Node]) -> String {
 }
 
 fn style(font: Font, body: &[Node]) -> String {
-    if font == Font::Bb {
-        if let [n] = body {
-            if let Kind::Letter(c @ ('N' | 'Z' | 'Q' | 'R' | 'C')) = n.kind {
+    if font == Font::Bb
+        && let [n] = body
+            && let Kind::Letter(c @ ('N' | 'Z' | 'Q' | 'R' | 'C')) = n.kind {
                 return format!("{c}{c}");
             }
-        }
-    }
     let a = arg(body);
     match font {
         Font::Rm => format!("upright({a})"),

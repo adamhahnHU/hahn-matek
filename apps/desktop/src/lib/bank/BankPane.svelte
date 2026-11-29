@@ -3,7 +3,6 @@
   Header · scope switcher + search · (Érettségi bar) · filters · toolbar · virtualized cards · batch footer.
 -->
 <script lang="ts">
-  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Eraser from "@lucide/svelte/icons/eraser";
@@ -139,8 +138,8 @@
           onkeydown={onSearchKey}
         />
         {#if f.text}
-          <div class="absolute top-1/2 right-1 -translate-y-1/2">
-            <Button variant="ghost" icon={X} label={b.search.clear} title={b.search.clearTitle} class="h-7" onclick={clearSearch} />
+          <div class="absolute top-1/2 right-0.5 -translate-y-1/2">
+            <Button variant="ghost" icon={X} label={b.search.clear} title={b.search.clearTitle} onclick={clearSearch} />
           </div>
         {/if}
       </div>

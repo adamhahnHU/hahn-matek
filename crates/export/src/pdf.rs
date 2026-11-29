@@ -66,11 +66,10 @@ pub(crate) fn export(
             }
         }
         let max_attempts = markup.formulas.len() + markup.figures.len() + 2;
-        let world = ExamWorld::new(markup.source, markup.files, today).ok_or_else(|| {
-            ExportError::Typeset {
+        let world =
+            ExamWorld::new(markup.source, markup.files, today).ok_or_else(|| ExportError::Typeset {
                 detail: "invalid virtual path".into(),
-            }
-        })?;
+            })?;
         let result = typst::compile::<PagedDocument>(&world);
         match result.output {
             Ok(doc) => {
@@ -80,10 +79,8 @@ pub(crate) fn export(
                     timestamp: None,
                     ..PdfOptions::default()
                 };
-                let bytes = typst_pdf::pdf(&doc, &options).map_err(|diags| {
-                    ExportError::PdfWrite {
-                        detail: describe(&world, &diags),
-                    }
+                let bytes = typst_pdf::pdf(&doc, &options).map_err(|diags| ExportError::PdfWrite {
+                    detail: describe(&world, &diags),
                 })?;
                 let page_count = u32::try_from(doc.pages().len()).unwrap_or(u32::MAX);
                 drop(doc);

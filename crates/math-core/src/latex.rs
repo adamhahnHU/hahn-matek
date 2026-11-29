@@ -224,11 +224,8 @@ fn node_str(node: &Node) -> String {
                 .map(|cells| cells.iter().map(|c| row_str(c)).collect::<Vec<_>>().join(" & "))
                 .collect::<Vec<_>>()
                 .join(" \\\\ ");
-            if !body.trim().is_empty() {
-                s.push(' ');
-                s.push_str(&body);
-                s.push(' ');
-            } else if rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1) {
+            let nonempty = !body.trim().is_empty() || rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1);
+            if nonempty {
                 s.push(' ');
                 s.push_str(&body);
                 s.push(' ');

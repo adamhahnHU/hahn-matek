@@ -35,7 +35,7 @@ export const editor = {
     subtitle: "Altéma",
     subtitlePlaceholder: "pl. Másodfokú egyenletek",
     dateText: "Dátum a lapon",
-    datePlaceholder: "üresen hagyva kitöltendő vonal",
+    datePlaceholder: "pl. 2026. december 3.",
     total: (n: number) => `Összesen: ${n} pont`,
   },
 

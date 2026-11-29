@@ -1,0 +1,189 @@
+/* Editor area styles that must reach Tiptap / MathLive DOM (not owned by Svelte components). Tokens only. */
+
+/* Hungarian sub-part markers a) b) c) and 1. 2. */
+@counter-style hm-alpha-paren {
+  system: extends lower-alpha;
+  suffix: ") ";
+}
+
+.hm-editor {
+  font-family: var(--font-paper);
+  font-size: 17.5px;
+  line-height: 1.55;
+  color: var(--color-ink);
+  outline: none;
+  min-height: 3.2em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  caret-color: var(--color-primary);
+}
+.hm-editor p + p,
+.hm-editor p + ol,
+.hm-editor p + ul,
+.hm-editor ol + p,
+.hm-editor ul + p {
+  margin-top: 0.45em;
+}
+.hm-editor ol,
+.hm-editor ul {
+  margin: 0.25em 0;
+  padding-left: 1.9em;
+}
+.hm-editor ol {
+  list-style: hm-alpha-paren;
+}
+.hm-editor ol[type="1"] {
+  list-style: decimal;
+}
+.hm-editor ul {
+  list-style: disc;
+}
+.hm-editor li::marker {
+  font-weight: 600;
+}
+.hm-editor li + li {
+  margin-top: 0.15em;
+}
+.hm-editor strong {
+  font-weight: 700;
+}
+.hm-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+
+/* Formula node views */
+.hm-mnode {
+  display: inline-block;
+  padding: 0 2px;
+  margin: 0 1px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font-size: 1.03em;
+  vertical-align: baseline;
+  transition: background-color 120ms;
+}
+.hm-mnode:hover {
+  background: var(--color-primary-subtle);
+}
+.hm-mnode-display {
+  display: block;
+  margin: 0.35em 0;
+  padding: 2px 0;
+  text-align: center;
+}
+.hm-mnode-selected {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.hm-mnode-active {
+  background: transparent;
+}
+.hm-mnode-active:hover {
+  background: transparent;
+}
+.hm-mempty {
+  display: inline-block;
+  padding: 0 0.4em;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-control);
+  color: var(--color-ink-muted);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* The one live math field */
+.hm-mfield {
+  display: inline-block;
+  min-width: 2.5em;
+  font-size: 18px;
+  padding: 1px 4px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  background: var(--color-paper);
+  box-shadow: 0 0 0 3px var(--color-primary-subtle);
+  --primary: var(--color-primary);
+  --caret-color: var(--color-primary);
+  --selection-background-color: var(--color-primary-subtle);
+  --contains-highlight-background-color: transparent;
+  --placeholder-color: var(--color-ink-muted);
+}
+.hm-mnode-display .hm-mfield {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  width: fit-content;
+  min-width: 6em;
+}
+.hm-mfield::part(menu-toggle),
+.hm-mfield::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
+/* Figures inside the editor */
+.hm-fignode {
+  margin: 0.5em 0;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+.hm-fignode img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.hm-fignode-editable {
+  cursor: pointer;
+}
+.hm-fignode-editable:hover,
+.hm-fignode-selected {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+/* MathLive's own popovers that could reveal source are never used. */
+.ML__keyboard,
+.ui-menu-container {
+  display: none !important;
+}
+
+/* The desk and the A4 sheet: real A4 proportions (210 × 297) and 20 mm margins at any pane width. */
+.hm-desk {
+  container-type: inline-size;
+  --sheet-w: min(794px, calc(100cqw - 32px));
+}
+.hm-sheet {
+  width: var(--sheet-w);
+  min-height: calc(var(--sheet-w) * 1.4142);
+  margin: 0 auto;
+  padding: calc(var(--sheet-w) * 0.0952);
+  background: var(--color-paper);
+  box-shadow: var(--shadow-paper);
+}
+.hm-sheet-width {
+  width: var(--sheet-w);
+  margin-left: auto;
+  margin-right: auto;
+}
+.hm-two-col {
+  column-count: 2;
+  column-gap: 2.2em;
+}
+.hm-two-col > * {
+  break-inside: avoid;
+}
+
+.hm-spin {
+  animation: hm-spin 0.9s linear infinite;
+}
+@keyframes hm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

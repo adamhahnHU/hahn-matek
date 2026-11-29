@@ -16,6 +16,7 @@ pub mod fonts;
 mod images;
 mod names;
 mod pdf;
+mod typst_fixups;
 mod typst_markup;
 mod world;
 mod xml;
@@ -118,10 +119,7 @@ impl DirAssets {
 impl AssetSource for DirAssets {
     fn read(&self, rel_path: &str) -> Option<Vec<u8>> {
         let rel = Path::new(rel_path);
-        if rel
-            .components()
-            .any(|c| !matches!(c, Component::Normal(_)))
-        {
+        if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
             return None;
         }
         std::fs::read(self.root.join(rel)).ok()

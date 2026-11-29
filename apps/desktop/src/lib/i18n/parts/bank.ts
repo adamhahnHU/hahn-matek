@@ -125,6 +125,7 @@ export const bank = {
     alreadyOnSheet: "Már a lapon",
     alreadyOnSheetTitle: "Ez a feladat már szerepel a lapon — ha kell, újra átmásolhatod.",
     details: "Részletek / Megoldás",
+    detailsShort: "Részletek",
     hideDetails: "Részletek elrejtése",
     select: (id: number) => `A(z) #${id} feladat kijelölése`,
     figures: (n: number) => `${n} ábra`,

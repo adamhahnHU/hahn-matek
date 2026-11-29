@@ -81,19 +81,25 @@ pub const A6_PI: Formula = f(r"\pi \approx 3{,}14", r#"pi approx 3","14"#);
 
 /// Every formula of group A (each appears exactly once in the student sheet).
 pub const GROUP_A_FORMULAS: [&Formula; 17] = [
-    &A1_A, &A1_B, &A1_EXPR, &A2_ROOT, &A2_QUAD, &A3_TG, &A3_PYTH, &A3_ANGLES, &A4_POINT, &A4_VEC,
-    &A4_AB, &A4_CM, &A5_CASES, &A5_R, &A6_CLOSED, &A6_OPEN, &A6_PI,
+    &A1_A, &A1_B, &A1_EXPR, &A2_ROOT, &A2_QUAD, &A3_TG, &A3_PYTH, &A3_ANGLES, &A4_POINT, &A4_VEC, &A4_AB,
+    &A4_CM, &A5_R, &A5_CASES, &A6_CLOSED, &A6_OPEN, &A6_PI,
 ];
 
 // Group B and solutions.
 pub const B1_A: Formula = f("a = 4{,}5", r#"a = 4","5"#);
 pub const B1_EXPR: Formula = d(r"\frac{a-1}{2} \cdot \sqrt{9}", "(a-1)/2 dot sqrt(9)");
 pub const B2_ROOT: Formula = f(r"\sqrt[3]{x} = 3", "root(3, x) = 3");
-pub const S1: Formula = d(r"\frac{3{,}5 - 0{,}25}{2} \cdot 4 = 6{,}5", r#"(3","5 - 0","25)/2 dot 4 = 6","5"#);
+pub const S1: Formula = d(
+    r"\frac{3{,}5 - 0{,}25}{2} \cdot 4 = 6{,}5",
+    r#"(3","5 - 0","25)/2 dot 4 = 6","5"#,
+);
 pub const S2A: Formula = f("x = 8", "x = 8");
-pub const S2B: Formula = f("x_1 = 2,\\ x_2 = 3", r#"x_1 = 2, med x_2 = 3"#);
-pub const S3: Formula = f(r"\operatorname{tg} 30^\circ \cdot \operatorname{ctg} 30^\circ = 1", r#"op("tg") 30 degree dot op("ctg") 30 degree = 1"#);
-pub const S5: Formula = f("x = 2,\\ y = 3", r#"x = 2, med y = 3"#);
+pub const S2B: Formula = f("x_1 = 2,\\ x_2 = 3", r#"x_1 = 2 \, space x_2 = 3"#);
+pub const S3: Formula = f(
+    r"\operatorname{tg} 30^\circ \cdot \operatorname{ctg} 30^\circ = 1",
+    r#"op("tg") 30 degree dot op("ctg") 30 degree = 1"#,
+);
+pub const S5: Formula = f("x = 2,\\ y = 3", r#"x = 2 \, space y = 3"#);
 
 /// All formulas the fixture uses anywhere (for the unit-test `to_typst` lookup).
 pub fn all_formulas() -> Vec<&'static Formula> {
@@ -214,10 +220,7 @@ pub fn fixture_exam() -> Worksheet {
             ]),
             display(&A1_EXPR),
         ]),
-        Some(doc(vec![
-            p(vec![t("Behelyettesítve:")]),
-            display(&S1),
-        ])),
+        Some(doc(vec![p(vec![t("Behelyettesítve:")]), display(&S1)])),
         vec![],
         meta(TemakorFo::SzamelmeletAlgebra, Some("Sokszínű 10. • 145/8")),
     );
@@ -225,7 +228,9 @@ pub fn fixture_exam() -> Worksheet {
         "a2",
         6,
         doc(vec![
-            p(vec![t("Oldd meg az alábbi egyenleteket a valós számok halmazán!")]),
+            p(vec![t(
+                "Oldd meg az alábbi egyenleteket a valós számok halmazán!",
+            )]),
             sub_parts(vec![vec![p(vec![m(&A2_ROOT)])], vec![p(vec![m(&A2_QUAD)])]]),
         ]),
         Some(doc(vec![sub_parts(vec![
@@ -249,7 +254,10 @@ pub fn fixture_exam() -> Worksheet {
                 i("Ő és Ű is számít."),
             ]),
         ]),
-        Some(doc(vec![p(vec![m(&S3), t(", mert a két érték egymás reciproka.")])])),
+        Some(doc(vec![p(vec![
+            m(&S3),
+            t(", mert a két érték egymás reciproka."),
+        ])])),
         vec![],
         meta(TemakorFo::Geometria, Some("Érettségi 2011. május • II/13")),
     );
@@ -271,7 +279,9 @@ pub fn fixture_exam() -> Worksheet {
             figure("fig-haromszog", Some(60.0)),
             p(vec![t("Számítsd ki a háromszög hegyesszögeit!")]),
         ]),
-        Some(doc(vec![p(vec![t("Pitagorasz-tétellel, majd szögfüggvényekkel.")])])),
+        Some(doc(vec![p(vec![t(
+            "Pitagorasz-tétellel, majd szögfüggvényekkel.",
+        )])])),
         vec![Figure::Parametric {
             id: "fig-haromszog".into(),
             spec: triangle_spec(),
@@ -286,7 +296,11 @@ pub fn fixture_exam() -> Worksheet {
             p(vec![t("Oldd meg az egyenletrendszert, ahol "), m(&A5_R), t("!")]),
             display(&A5_CASES),
         ]),
-        Some(doc(vec![p(vec![t("A két egyenletet összeadva "), m(&S5), t(".")])])),
+        Some(doc(vec![p(vec![
+            t("A két egyenletet összeadva "),
+            m(&S5),
+            t("."),
+        ])])),
         vec![],
         meta(TemakorFo::SzamelmeletAlgebra, None),
     );

@@ -197,9 +197,9 @@ fn node_str(node: &Node) -> String {
         Kind::Overset { body, .. } => row_str(body),
         Kind::Text { content, .. } => content.clone(),
         Kind::Style { font, body } => {
-            if *font == Font::Bb {
-                if let [n] = body.as_slice() {
-                    if let Kind::Letter(c) = n.kind {
+            if *font == Font::Bb
+                && let [n] = body.as_slice()
+                    && let Kind::Letter(c) = n.kind {
                         let m = match c {
                             'N' => Some('ℕ'),
                             'Z' => Some('ℤ'),
@@ -212,8 +212,6 @@ fn node_str(node: &Node) -> String {
                             return m.to_string();
                         }
                     }
-                }
-            }
             row_str(body)
         }
         Kind::Env { name, rows, .. } => {

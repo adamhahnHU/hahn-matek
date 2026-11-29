@@ -25,9 +25,15 @@ mod tests {
 
     #[test]
     fn escapes_markup_and_drops_controls() {
-        assert_eq!(escape("a<b & c>\"d\" 'e'"), "a&lt;b &amp; c&gt;&quot;d&quot; &apos;e&apos;");
+        assert_eq!(
+            escape("a<b & c>\"d\" 'e'"),
+            "a&lt;b &amp; c&gt;&quot;d&quot; &apos;e&apos;"
+        );
         assert_eq!(escape("x\u{0007}y\tz"), "xy\tz");
-        assert_eq!(escape("Győző tűzőgépe; ŐRZŐ, ŰRHAJÓ"), "Győző tűzőgépe; ŐRZŐ, ŰRHAJÓ");
+        assert_eq!(
+            escape("Győző tűzőgépe; ŐRZŐ, ŰRHAJÓ"),
+            "Győző tűzőgépe; ŐRZŐ, ŰRHAJÓ"
+        );
     }
 
     #[test]

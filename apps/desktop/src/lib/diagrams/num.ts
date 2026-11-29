@@ -15,8 +15,8 @@ const MINUS = "−";
 /** Removes spaces (incl. no-break / thin spaces) and unifies minus signs to ASCII `-`. */
 function clean(text: string): string {
   return text
-    .replace(/[\s   ]/g, "")
-    .replace(/[−–‒]/g, "-");
+    .replace(/[\s\u00a0\u202f\u2009]/g, "")
+    .replace(/[\u2212\u2013\u2012]/g, "-");
 }
 
 const PLAIN = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;

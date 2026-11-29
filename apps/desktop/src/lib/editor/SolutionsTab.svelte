@@ -1,0 +1,129 @@
+<!--
+  Modellmegoldás (SPEC §5.6 Pipeline B): A/B switch; each task with its number, a compact statement and the
+  solution on paper (from the bank copy or generated). Missing solutions get "Megoldás készítése (AI)";
+  solutions are edited with the same visual editor.
+-->
+<script lang="ts">
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Pencil from "@lucide/svelte/icons/pencil";
+  import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Sparkles from "@lucide/svelte/icons/sparkles";
+
+  import Button from "../components/Button.svelte";
+  import SegmentedControl from "../components/SegmentedControl.svelte";
+  import DocView from "../doc/DocView.svelte";
+  import { hu } from "../i18n/hu";
+  import { sheet } from "../state/sheet.svelte";
+  import { ai } from "./ai.svelte";
+  import AiNotice from "./AiNotice.svelte";
+  import EditableDoc from "./EditableDoc.svelte";
+  import PaperHeader from "./PaperHeader.svelte";
+  import type { GroupKey } from "./sheet-logic";
+
+  const s = hu.editor.solutions;
+  const group = $derived(sheet.solutionsGroup);
+  const items = $derived(sheet.items(group));
+  const missing = $derived(items.filter((i) => i.solution_doc == null).length);
+  const reason = $derived(ai.unavailable);
+</script>
+
+<div class="hm-sheet-width mb-4 flex flex-col gap-3">
+  <div class="flex flex-wrap items-center gap-3">
+    <SegmentedControl
+      label={s.groupSwitch}
+      value={group}
+      options={[
+        { value: "group_a", label: s.groupA },
+        { value: "group_b", label: s.groupB },
+      ]}
+      onchange={(v: GroupKey) => {
+        sheet.stopEditing();
+        sheet.solutionsGroup = v;
+      }}
+    />
+    <span class="ml-auto"></span>
+    {#if ai.solutionsRun}
+      <span class="inline-flex items-center gap-2 text-base text-ink" role="status" aria-live="polite">
+        <LoaderCircle size={18} class="hm-spin text-primary" aria-hidden="true" />{s.progress(ai.solutionsRun.done, ai.solutionsRun.total)}
+      </span>
+    {:else if items.length && missing === 0}
+      <span class="text-base text-ink-muted">{s.allDone}</span>
+    {:else if items.length}
+      <Button
+        variant="primary"
+        icon={Sparkles}
+        label={s.generateAll}
+        title={reason ?? s.generateAllTitle}
+        disabled={!!reason}
+        onclick={() => void ai.generateAllSolutions(group)}
+      />
+    {/if}
+  </div>
+  {#if reason && missing > 0}<p class="text-sm text-ink-muted">{reason}</p>{/if}
+  <AiNotice />
+</div>
+
+<div class="hm-sheet" role="region" aria-label={hu.editor.tabs.solutions}>
+  <PaperHeader ws={sheet.ws} group={group === "group_a" ? "A" : "B"} solutions />
+
+  {#if items.length === 0}
+    <p class="mt-10 text-center text-body text-ink-muted">{group === "group_a" ? s.emptyA : s.emptyB}</p>
+  {:else}
+    <div class="mt-6 flex flex-col gap-8">
+      {#each items as item, i (item.id)}
+        {@const busy = ai.solutionBusy.has(item.id)}
+        {@const editingIt = sheet.isEditing(group, item.id, "solution_doc")}
+        <article class="flex flex-col gap-2" data-hm-keep-editing={editingIt ? "" : undefined}>
+          <header class="flex items-baseline gap-2">
+            <h3 class="font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
+            {#if item.points != null}<span class="font-paper text-lg text-ink">({hu.editor.paper.points(item.points)})</span>{/if}
+            {#if item.meta.source_label}<span class="ml-1 truncate text-sm text-ink-muted">{item.meta.source_label}</span>{/if}
+          </header>
+          <div class="border-l-2 border-line pl-3 text-ink-muted">
+            <DocView doc={item.content_doc} figures={item.diagrams} variant="card" clamp={3} hideFigures />
+          </div>
+
+          {#if item.solution_doc == null && !editingIt}
+            <div class="flex flex-wrap items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5">
+              {#if busy}
+                <span class="inline-flex items-center gap-2 text-base text-ink" role="status">
+                  <LoaderCircle size={18} class="hm-spin text-primary" aria-hidden="true" />{s.generating}
+                </span>
+              {:else}
+                <span class="text-base text-ink-muted">{s.missing}</span>
+                <span class="ml-auto"></span>
+                <Button variant="secondary" icon={Pencil} label={s.edit} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "solution_doc" })} />
+                <Button
+                  variant="secondary"
+                  icon={Sparkles}
+                  label={s.generateOne}
+                  title={reason ?? undefined}
+                  disabled={!!reason}
+                  onclick={() => void ai.generateSolution(group, item.id)}
+                />
+              {/if}
+            </div>
+          {:else}
+            <div>
+              <p class="mb-1 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.solution}</p>
+              <EditableDoc {group} {item} field="solution_doc" placeholder={s.missing} label="{s.solution} — {hu.editor.paper.task(i + 1)}" />
+            </div>
+            <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">
+              {#if !editingIt}
+                <Button variant="secondary" icon={Pencil} label={s.edit} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "solution_doc" })} />
+              {/if}
+              <Button
+                variant="ghost"
+                icon={busy ? LoaderCircle : RefreshCw}
+                label={s.regenerateOne}
+                title={reason ?? undefined}
+                disabled={!!reason || busy}
+                onclick={() => void ai.generateSolution(group, item.id)}
+              />
+            </div>
+          {/if}
+        </article>
+      {/each}
+    </div>
+  {/if}
+</div>

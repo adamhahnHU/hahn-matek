@@ -16,7 +16,7 @@ export interface DocNode {
 /** Block children of a document, tolerating `null`, a bare block list, or malformed input. */
 export function docBlocks(doc: JsonValue | null | undefined): DocNode[] {
   if (!doc || typeof doc !== "object") return [];
-  if (Array.isArray(doc)) return doc.filter(isNode);
+  if (Array.isArray(doc)) return (doc as unknown[]).filter(isNode);
   const node = doc as unknown as DocNode;
   if (node.type === "doc") return (node.content ?? []).filter(isNode);
   return isNode(node) ? [node] : [];

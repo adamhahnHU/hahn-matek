@@ -190,8 +190,8 @@ pub(crate) fn merge_brace_comma(row: Row, _: RowCtx, _: &mut Warnings) -> Row {
         let mergeable = matches!(&node.kind, Kind::Number(n) if n.frac.is_none());
         if mergeable && matches!(it.peek().map(|n| &n.kind), Some(Kind::Group(g)) if g.len() == 1 && matches!(g[0].kind, Kind::Op(','))) {
             let group = it.next();
-            if let (Some(Kind::Number(next)), Kind::Number(cur)) = (it.peek().map(|n| n.kind.clone()), &node.kind) {
-                if next.frac.is_none() {
+            if let (Some(Kind::Number(next)), Kind::Number(cur)) = (it.peek().map(|n| n.kind.clone()), &node.kind)
+                && next.frac.is_none() {
                     let end = it.next().map_or(node.span.1, |n| n.span.1);
                     let mut lit = cur.clone();
                     lit.frac = Some(next.int);
@@ -199,7 +199,6 @@ pub(crate) fn merge_brace_comma(row: Row, _: RowCtx, _: &mut Warnings) -> Row {
                     out.push(Node::new(Kind::Number(lit), (node.span.0, end)));
                     continue;
                 }
-            }
             out.push(node);
             if let Some(g) = group {
                 out.push(g);
@@ -301,13 +300,12 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     let mut i = 0;
     while i < row.len() {
         if let Kind::Style { font: Font::Rm, body } = &row[i].kind {
-            if let [f] = body.as_slice() {
-                if matches!(f.kind, Kind::Func { .. }) {
+            if let [f] = body.as_slice()
+                && matches!(f.kind, Kind::Func { .. }) {
                     out.push(Node::new(f.kind.clone(), row[i].span));
                     i += 1;
                     continue;
                 }
-            }
             let word: Option<String> = body
                 .iter()
                 .map(|n| match n.kind {
@@ -315,13 +313,12 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                     _ => None,
                 })
                 .collect();
-            if let Some(word) = word {
-                if symbols::is_function(&word) {
+            if let Some(word) = word
+                && symbols::is_function(&word) {
                     out.push(func_node(&word, row[i].span));
                     i += 1;
                     continue;
                 }
-            }
         }
         // `{tg}x` (a deliberately grouped function word, e.g. read back from a Word document)
         if let Kind::Group(body) = &row[i].kind {
@@ -897,8 +894,8 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
         // Temperature: `20^\circ C` → `20\text{ °C}`
         if let Kind::Scripts { base, sub: None, sup: Some(sup) } = &row[i].kind {
             let is_deg = matches!(base.kind, Kind::Number(_)) && sup.len() == 1 && sym_is(&sup[0].kind, &["circ"]);
-            if is_deg {
-                if let Some(j) = next_index(&row, i) {
+            if is_deg
+                && let Some(j) = next_index(&row, i) {
                     let is_c = matches!(row[j].kind, Kind::Letter('C'))
                         || matches!(&row[j].kind, Kind::Text { content, .. } if content.trim() == "C")
                         || matches!(&row[j].kind, Kind::Style { font: Font::Rm, body } if body.len() == 1 && matches!(body[0].kind, Kind::Letter('C')));
@@ -912,7 +909,6 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                         continue;
                     }
                 }
-            }
         }
         if !matches!(row[i].kind, Kind::Number(_)) {
             i += 1;
@@ -941,8 +937,8 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                 .map(|s| (s, String::new())),
             _ => None,
         };
-        if let Some((unit, content)) = existing {
-            if is_unit(&unit) {
+        if let Some((unit, content)) = existing
+            && is_unit(&unit) {
                 let canonical = format!(" {unit}");
                 let is_text = matches!(node.kind, Kind::Text { .. });
                 if !is_text || content != canonical || space_node {
@@ -955,7 +951,6 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                 i += 2;
                 continue;
             }
-        }
         // Letter run (optionally ending in a scripted letter: `m^2`).
         let mut word = String::new();
         let mut end = j;

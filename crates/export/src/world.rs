@@ -37,11 +37,7 @@ pub(crate) struct ExamWorld {
 }
 
 impl ExamWorld {
-    pub(crate) fn new(
-        markup: String,
-        files: Vec<(String, Vec<u8>)>,
-        today: Datetime,
-    ) -> Option<Self> {
+    pub(crate) fn new(markup: String, files: Vec<(String, Vec<u8>)>, today: Datetime) -> Option<Self> {
         let main = Source::new(file_id(MAIN_PATH)?, markup);
         let mut map = HashMap::with_capacity(files.len());
         for (path, data) in files {

@@ -37,6 +37,9 @@
   const copying = $derived(bank.copying.has(card.id));
   const copiedAt = $derived(bank.copiedAt.get(card.id));
   const badge = $derived(erettsegiBadge(card));
+  let width = $state(0);
+  /** Narrow pane (e.g. 1280 px window, 50/50 split): keep the footer on one line. */
+  const narrow = $derived(width > 0 && width < 640);
   const onSheet = $derived.by(() => {
     void sheet.itemCount; // `originIds` may be a plain Set; the count changes whenever it does
     return sheet.originIds.has(card.id);
@@ -65,6 +68,8 @@
   }
 </script>
 
+<!-- Cards take part in the list's roving focus (↑/↓, Enter, Space, Ctrl+Enter are handled by ProblemList). -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <article
   data-card-index={index}
   tabindex={bank.focusIndex === index ? 0 : -1}
@@ -81,7 +86,7 @@
       <Checkbox checked={selected} hideLabel label={hu.bank.card.select(card.id)} onchange={() => bank.toggleSelected(card.id)} />
     </div>
 
-    <div class="min-w-0 flex-1">
+    <div class="min-w-0 flex-1" bind:clientWidth={width}>
       <button
         type="button"
         class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-control text-left text-base text-ink"
@@ -105,6 +110,9 @@
           <span class="text-line-strong" aria-hidden="true">|</span>
           <span class="font-semibold">{hu.bank.card.points(card.points)}</span>
         {/if}
+        {#if card.figure_count > 0}
+          <span class="inline-flex items-center gap-1 text-sm text-ink-muted"><ImageIcon size={14} aria-hidden="true" />{hu.bank.card.figures(card.figure_count)}</span>
+        {/if}
         {#if badge}
           <span class="rounded-control bg-ink px-2 py-0.5 text-sm font-semibold tracking-caps text-paper">{badge}</span>
         {/if}
@@ -121,16 +129,14 @@
 
       <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         {#if !badge}<span class="min-w-0 truncate text-sm text-ink-muted">{sourceLine(card)}</span>{/if}
-        {#if card.figure_count > 0 && !expanded}
-          <span class="inline-flex items-center gap-1 text-sm text-ink-muted"><ImageIcon size={14} aria-hidden="true" />{hu.bank.card.figures(card.figure_count)}</span>
-        {/if}
-        {#if card.has_solution && !expanded}
+        {#if card.has_solution && !expanded && !narrow}
           <span class="inline-flex items-center gap-1 text-sm text-ink-muted"><BookCheck size={14} aria-hidden="true" />{hu.bank.card.hasSolution}</span>
         {/if}
         <Button
           variant="ghost"
           icon={expanded ? ChevronUp : ChevronDown}
-          label={expanded ? hu.bank.card.hideDetails : hu.bank.card.details}
+          label={expanded ? hu.bank.card.hideDetails : narrow ? hu.bank.card.detailsShort : hu.bank.card.details}
+          title={hu.bank.card.details}
           aria-expanded={expanded}
           onclick={() => bank.toggleExpanded(card.id)}
         />

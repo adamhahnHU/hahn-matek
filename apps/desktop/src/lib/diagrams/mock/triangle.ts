@@ -5,7 +5,7 @@ import type { Vertex } from "../../bindings/Vertex";
 import { sidesFromInputs, triangleProblem } from "../model";
 import { add, angleArc, doc, dot, fail, len, line, mid, mul, poly, pt, rightMark, sub, text, unit, type Pt } from "./svg";
 
-const IDX: Record<Vertex, number> = { A: 0, B: 1, C: 2 };
+const IDX: Record<Vertex, number> = { a: 0, b: 1, c: 2 };
 const LOWER = ["a", "b", "c"];
 const GREEK = ["α", "β", "γ"];
 

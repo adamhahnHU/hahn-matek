@@ -38,9 +38,19 @@
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
 //! | `generate_group_b` | `{ items: SheetItem[] }` (group A) | [`GroupBResult`] — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |
+//! | `import_pack` | `{ path }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` |
+//!
+//! No-argument commands accept `{}` or `null`; every other command rejects unknown or missing fields
+//! (`invalid_args`). Errors are [`CommandError`] JSON objects, e.g. `{"code":"not_found"}`.
+
+mod convert;
+mod errors;
+mod service;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+pub use service::{AppService, EventSink, NoEvents};
 
 pub use hm_store::model::Counts;
 
@@ -152,4 +162,14 @@ pub enum CommandError {
     AiBadResponse,
     #[error("AI service error")]
     AiServer,
+    /// The configured model ID is unknown to the provider.
+    #[error("AI model not found")]
+    AiModelNotFound,
+    /// The task needs image input but no configured model accepts images.
+    #[error("AI model does not accept images")]
+    AiModelLacksVision,
+    /// A Problem Pack was rejected as a whole (nothing imported); `message_hu` is the importer's teacher-facing
+    /// Hungarian explanation (`PackError::message_hu`).
+    #[error("problem pack rejected")]
+    PackRejected { message_hu: String },
 }

@@ -101,7 +101,8 @@ pub fn extract(pdf: &[u8]) -> String {
     let mut prev: Option<&PlacedChar> = None;
     for c in &chars {
         if let Some(p) = prev {
-            let new_line = c.page != p.page || (c.y - p.y).abs() > 0.6 * p.size.max(c.size) || c.x < p.x - 1.0;
+            let new_line =
+                c.page != p.page || (c.y - p.y).abs() > 0.6 * p.size.max(c.size) || c.x < p.x - 1.0;
             if new_line {
                 out.push('\n');
             } else if c.ch != " " && !out.ends_with(' ') {
@@ -147,5 +148,8 @@ pub fn font_names(pdf: &[u8]) -> Vec<String> {
 }
 
 pub fn page_count(pdf: &[u8]) -> usize {
-    pdf_extract::Document::load_mem(pdf).expect("parse pdf").get_pages().len()
+    pdf_extract::Document::load_mem(pdf)
+        .expect("parse pdf")
+        .get_pages()
+        .len()
 }

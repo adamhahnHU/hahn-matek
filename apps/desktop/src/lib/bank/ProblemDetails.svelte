@@ -43,8 +43,8 @@
     <dl class="mt-4 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-base">
       <dt class="text-ink-muted">{hu.bank.details.source}</dt>
       <dd class="text-ink">
-        {source?.title ?? p.source?.short_label ?? hu.bank.card.noSource}{#if p.source_ref}<span class="text-ink-muted"> • </span>{p.source_ref}{/if}
-        {#if isExam && p.exam_number != null}<span class="text-ink-muted"> • </span>{hu.bank.exam.taskNumber(p.exam_number)}{/if}
+        {source?.title ?? p.source?.short_label ?? hu.bank.card.noSource}{#if p.source_ref}<span class="mx-1.5 text-ink-muted">•</span>{p.source_ref}{/if}
+        {#if isExam && p.exam_number != null}<span class="mx-1.5 text-ink-muted">•</span>{hu.bank.exam.taskNumber(p.exam_number)}{/if}
       </dd>
       {#if p.chapter_hint}
         <dt class="text-ink-muted">{hu.bank.details.chapter}</dt>

@@ -46,7 +46,10 @@ fn block(v: &Value) -> Result<Block, DocError> {
     Ok(match ty {
         "paragraph" => Block::Paragraph(children(v).iter().map(inline).collect::<Result<_, _>>()?),
         "mathDisplay" => Block::MathDisplay {
-            latex: attr(v, "latex").and_then(Value::as_str).unwrap_or_default().into(),
+            latex: attr(v, "latex")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
         },
         "orderedList" => Block::OrderedList {
             style: if attr(v, "type").and_then(Value::as_str) == Some("a") {
@@ -85,7 +88,10 @@ fn inline(v: &Value) -> Result<Inline, DocError> {
             }
         }
         "mathInline" => Inline::Math {
-            latex: attr(v, "latex").and_then(Value::as_str).unwrap_or_default().into(),
+            latex: attr(v, "latex")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .into(),
         },
         "hardBreak" => Inline::HardBreak,
         other => return Err(DocError::UnknownNode(other.into())),
@@ -164,11 +170,23 @@ fn pipeline_pdf_with_fixture_engines() {
     assert!(out.page_count >= 1);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let text = pdf_text(&out.bytes);
-    for word in ["Név:", "Osztály:", "Dátum:", "Csoport:", "Összesen:", "40", "pont", "feladat"] {
+    for word in [
+        "Név:",
+        "Osztály:",
+        "Dátum:",
+        "Csoport:",
+        "Összesen:",
+        "40",
+        "pont",
+        "feladat",
+    ] {
         assert!(text.contains(word), "missing {word:?} in {text}");
     }
     assert!(text.contains(common::HU_SAMPLE), "{text}");
-    assert!(text.contains("3,5") && text.contains("0,25") && !text.contains("3, 5"), "{text}");
+    assert!(
+        text.contains("3,5") && text.contains("0,25") && !text.contains("3, 5"),
+        "{text}"
+    );
     assert!(text.contains("1. oldal"), "{text}");
     if let Some(dir) = scratch_dir() {
         std::fs::write(dir.join("unit_temazaro_A.pdf"), &out.bytes).unwrap();
@@ -192,7 +210,10 @@ fn pipeline_pdf_variants_compile() {
             assert!(text.contains("Sokszínű 10."), "{text}");
         }
         if name == "unit_gyakorlo_A" {
-            assert!(!text.contains("Név:") && text.contains("2026. december 3."), "{text}");
+            assert!(
+                !text.contains("Név:") && text.contains("2026. december 3."),
+                "{text}"
+            );
         }
         if let Some(dir) = scratch_dir() {
             std::fs::write(dir.join(format!("{name}.pdf")), &out.bytes).unwrap();
@@ -214,17 +235,27 @@ fn broken_formula_and_figure_fall_back_with_warnings() {
     }
     let out = crate::pdf::export(&ws, STUDENT_A, assets(), &TEST_ENGINES).expect("pdf despite errors");
     let codes: Vec<WarningCode> = out.warnings.iter().map(|w| w.code).collect();
-    assert_eq!(codes.iter().filter(|c| **c == WarningCode::MathFallback).count(), 2, "{:?}", out.warnings);
-    assert!(codes.contains(&WarningCode::FigureUnavailable), "{:?}", out.warnings);
+    assert_eq!(
+        codes.iter().filter(|c| **c == WarningCode::MathFallback).count(),
+        2,
+        "{:?}",
+        out.warnings
+    );
+    assert!(
+        codes.contains(&WarningCode::FigureUnavailable),
+        "{:?}",
+        out.warnings
+    );
     assert!(out.warnings.iter().all(|w| w.task.is_some()));
 }
 
 #[test]
-fn real_engines_never_fail_on_stub_output() {
-    // Whatever state math-core / diagrams are in, the public API must produce a PDF (possibly with warnings).
+fn public_api_exports_with_real_engines() {
+    // The public API with the real math-core / diagrams engines.
     let ws = common::fixture_exam();
     let out = crate::export_pdf(&ws, STUDENT_A, assets()).expect("pdf");
     assert!(out.bytes.starts_with(b"%PDF-"));
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
 }
 
 #[test]
@@ -247,16 +278,103 @@ fn warm_compile_is_fast() {
         times.push(t.elapsed().as_secs_f64() * 1000.0);
     }
     times.sort_by(f64::total_cmp);
-    println!("warm compile (fixture engines): median {:.1} ms, all {times:.1?}", times[3]);
+    println!(
+        "warm compile (fixture engines): median {:.1} ms, all {times:.1?}",
+        times[3]
+    );
     assert!(times[3] < 100.0, "median {:.1} ms", times[3]);
 }
 
+/// Oracle for `hm_math_core::to_typst`: math-core's markup must lay out exactly like the encoding verified in
+/// `probe.rs` / the fixture table (same glyphs, same positions within 0.05 pt).
+#[test]
+fn real_to_typst_renders_like_verified_encoding() {
+    let mut bad = Vec::new();
+    for f in common::all_formulas() {
+        let raw = hm_math_core::to_typst(f.latex);
+        let real = crate::typst_fixups::apply(&raw);
+        let a = crate::probe::math_glyphs(&real);
+        let raw_glyphs = crate::probe::math_glyphs(&raw);
+        if raw_glyphs.len() != b_len(f.typst) || raw != real {
+            println!("RAW-DIFF {:40} raw={raw:40} fixed={real}", f.latex);
+        }
+        let b = crate::probe::math_glyphs(f.typst);
+        let same = a.len() == b.len()
+            && a.iter()
+                .zip(&b)
+                .all(|(x, y)| same_char(&x.ch, &y.ch) && ((x.x - a[0].x) - (y.x - b[0].x)).abs() < 0.05);
+        if !same {
+            let show = |g: &[crate::probe::PlacedGlyph]| {
+                g.iter()
+                    .map(|g| format!("{}@{:.2}", g.ch, g.x))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            bad.push(format!(
+                "{}\n   math-core: {real}\n      {}\n   verified : {}\n      {}",
+                f.latex,
+                show(&a),
+                f.typst,
+                show(&b)
+            ));
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} formula(s) differ:\n{}",
+        bad.len(),
+        bad.join("\n")
+    );
+}
+
+fn b_len(typst: &str) -> usize {
+    crate::probe::math_glyphs(typst).len()
+}
+
+/// U+00B7 MIDDLE DOT (math-core) and U+22C5 DOT OPERATOR (Typst `dot`) lay out identically.
+fn same_char(a: &str, b: &str) -> bool {
+    a == b || (matches!(a, "·" | "⋅") && matches!(b, "·" | "⋅"))
+}
+
+fn unzip(bytes: &[u8]) -> std::collections::BTreeMap<String, Vec<u8>> {
+    use std::io::Read;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut out = std::collections::BTreeMap::new();
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).unwrap();
+        let mut v = Vec::new();
+        f.read_to_end(&mut v).unwrap();
+        out.insert(f.name().unwrap().to_string(), v);
+    }
+    out
+}
 
 #[test]
-fn zz_compare_real_typst() {
-    for f in common::all_formulas() {
-        let real = hm_math_core::to_typst(f.latex);
-        let mark = if real == f.typst { "==" } else { "!=" };
-        println!("CMP {mark} {:45} real={real:45} mine={}", f.latex, f.typst);
+fn pipeline_docx_with_fixture_engines() {
+    let ws = common::fixture_exam();
+    let gy = common::fixture_gyakorlo();
+    for (name, ws, variant) in [
+        ("unit_temazaro_A", &ws, STUDENT_A),
+        ("unit_megoldas_A", &ws, Variant::Solutions { group: Group::A }),
+        ("unit_gyakorlo_A", &gy, STUDENT_A),
+    ] {
+        let out = crate::docx::export(ws, variant, assets(), &TEST_ENGINES).expect(name);
+        assert!(out.warnings.is_empty(), "{name}: {:?}", out.warnings);
+        let again = crate::docx::export(ws, variant, assets(), &TEST_ENGINES).unwrap();
+        assert_eq!(out.bytes, again.bytes, "{name}: not deterministic");
+        let files = unzip(&out.bytes);
+        for (path, data) in &files {
+            if path.ends_with(".xml") || path.ends_with(".rels") {
+                let text = std::str::from_utf8(data).unwrap();
+                roxmltree::Document::parse(text).unwrap_or_else(|e| panic!("{name} {path}: {e}"));
+            }
+        }
+        let doc = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+        assert!(doc.contains(common::HU_SAMPLE));
+        assert_eq!(doc.matches("<w:drawing>").count(), 2, "{name}");
+        assert_eq!(doc.matches("svgBlip").count(), 1, "{name}");
+        if let Some(dir) = scratch_dir() {
+            std::fs::write(dir.join(format!("{name}.docx")), &out.bytes).unwrap();
+        }
     }
 }

@@ -20,14 +20,6 @@ impl ImageKind {
             ImageKind::Svg => "svg",
         }
     }
-
-    pub fn mime(self) -> &'static str {
-        match self {
-            ImageKind::Png => "image/png",
-            ImageKind::Jpeg => "image/jpeg",
-            ImageKind::Svg => "image/svg+xml",
-        }
-    }
 }
 
 /// Detects the format from the file content (never trusts the stored mime type).
@@ -41,8 +33,7 @@ pub(crate) fn sniff(bytes: &[u8]) -> Option<ImageKind> {
     let head = &bytes[..bytes.len().min(1024)];
     let text = String::from_utf8_lossy(head);
     let t = text.trim_start_matches('\u{feff}').trim_start();
-    if (t.starts_with("<?xml") || t.starts_with("<svg") || t.starts_with("<!--")) && text.contains("<svg")
-    {
+    if (t.starts_with("<?xml") || t.starts_with("<svg") || t.starts_with("<!--")) && text.contains("<svg") {
         return Some(ImageKind::Svg);
     }
     None

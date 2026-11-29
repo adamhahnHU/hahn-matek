@@ -177,6 +177,7 @@ class BankStore {
 
   /** Ids in list order (selection may include rows not loaded any more; those keep selection order at the end). */
   orderedSelection(): number[] {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- local, non-reactive lookup table
     const pos = new Map<number, number>();
     this.items.forEach((it, i) => {
       if (it && this.selected.has(it.id)) pos.set(it.id, i);

@@ -2532,8 +2532,10 @@ dependencies = [
 name = "hm-app"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "hm-ai",
  "hm-diagrams",
+ "hm-export",
  "hm-math-core",
  "hm-store",
  "serde",
@@ -2542,6 +2544,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "ts-rs",
+ "uuid",
+ "wiremock",
 ]
 
 [[package]]

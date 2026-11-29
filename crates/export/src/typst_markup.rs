@@ -144,11 +144,7 @@ impl Gen<'_> {
             };
             let _ = writeln!(self.out, "#hm-title({}, {subtitle})", typst_str(&title));
             if sheet.total_points > 0 {
-                let _ = writeln!(
-                    self.out,
-                    "#align(right, hm-total({}))",
-                    sheet.total_points
-                );
+                let _ = writeln!(self.out, "#align(right, hm-total({}))", sheet.total_points);
             }
         } else {
             match sheet.doc_type {
@@ -225,11 +221,7 @@ impl Gen<'_> {
         }
         self.title_lines(sheet);
         if sheet.total_points > 0 {
-            let _ = writeln!(
-                self.out,
-                "#align(right, hm-total({}))",
-                sheet.total_points
-            );
+            let _ = writeln!(self.out, "#align(right, hm-total({}))", sheet.total_points);
         }
     }
 
@@ -267,9 +259,7 @@ impl Gen<'_> {
 
     fn task(&mut self, sheet: &Sheet, task: &Task) {
         self.task = task.number;
-        let points = task
-            .points
-            .map_or_else(|| "none".to_string(), |p| p.to_string());
+        let points = task.points.map_or_else(|| "none".to_string(), |p| p.to_string());
         let _ = writeln!(self.out, "\n#hm-task({}, {points})[", task.number);
         if sheet.solutions {
             if let Some(label) = &task.source_label {
@@ -310,11 +300,7 @@ impl Gen<'_> {
                 self.formula(latex, true);
                 self.out.push_str("\n\n");
             }
-            Block::OrderedList {
-                style,
-                start,
-                items,
-            } => {
+            Block::OrderedList { style, start, items } => {
                 let numbering = match style {
                     ListStyle::LowerAlpha => "a)",
                     ListStyle::Decimal => "1.",
@@ -387,13 +373,12 @@ impl Gen<'_> {
         let mut typst = String::new();
         let mut fallback = self.fallbacks.formulas.contains(&index);
         if !fallback {
-            typst = (self.engines.to_typst)(latex).trim().to_string();
+            typst = crate::typst_fixups::apply((self.engines.to_typst)(latex).trim());
             if typst.is_empty() {
                 typst = "\"\"".to_string();
             }
             if typst.contains('$') || typst::syntax::parse_math(&typst).diagnosis().errors {
-                self.precheck_failures
-                    .push((index, self.task, latex.to_string()));
+                self.precheck_failures.push((index, self.task, latex.to_string()));
                 fallback = true;
             }
         }
@@ -423,12 +408,8 @@ impl Gen<'_> {
         let placeholder = self.fallbacks.figures.contains(&index);
         let file = match (&fig.data, placeholder) {
             (_, true) | (FigureData::Placeholder, _) => None,
-            (FigureData::Svg { svg, .. }, false) => {
-                Some(("svg", svg.clone().into_bytes()))
-            }
-            (FigureData::Raster { bytes, kind, .. }, false) => {
-                Some((kind.extension(), bytes.clone()))
-            }
+            (FigureData::Svg { svg, .. }, false) => Some(("svg", svg.clone().into_bytes())),
+            (FigureData::Raster { bytes, kind, .. }, false) => Some((kind.extension(), bytes.clone())),
         };
         match file {
             Some((ext, bytes)) => {

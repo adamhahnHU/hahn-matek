@@ -346,8 +346,9 @@ function buildProblem(s: Seed, id = s.id): Problem {
     solution_doc: s.sol ? md(s.sol) : null,
     diagrams: s.figs ?? [],
     plain_text: plainText(content),
-    created_at: "2026-11-28T08:00:00Z",
-    updated_at: "2026-11-28T08:00:00Z",
+    // The Érettségi papers were imported first, so the newest-first default view opens on textbook problems.
+    created_at: s.part ? "2026-11-20T08:00:00Z" : "2026-11-28T08:00:00Z",
+    updated_at: s.part ? "2026-11-20T08:00:00Z" : "2026-11-28T08:00:00Z",
   };
 }
 
@@ -463,7 +464,7 @@ export function searchDb(db: Db, q: SearchQuery): SearchPage {
         num(a) - num(b)
       );
     });
-  } else hits.sort((a, b) => b.id - a.id);
+  } else hits.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
 
   const limit = q.limit > 0 ? q.limit : 100;
   return {

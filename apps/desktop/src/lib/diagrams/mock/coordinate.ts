@@ -103,7 +103,7 @@ export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
     let d = "";
     let pen = false;
     let prev: number | null = null;
-    let lastVisible: Pt | null = null;
+    const visible: Pt[] = [];
     for (let i = 0; i <= n; i++) {
       const x = s.x_min + (xr * i) / n;
       const y = g(x);
@@ -113,12 +113,14 @@ export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
       if (ok) {
         d += `${pen ? "L" : "M"}${r2(X(x))} ${r2(Y(y))}`;
         pen = true;
-        if (y >= s.y_min && y <= s.y_max) lastVisible = pt(X(x), Y(y));
+        if (y >= s.y_min + yr * 0.06 && y <= s.y_max - yr * 0.06) visible.push(pt(X(x), Y(y)));
       }
       prev = ok ? y : null;
     }
     curves.push(`<path d="${d}" fill="none" stroke="#000" stroke-width="2"${f.dashed ? ` stroke-dasharray="8 5"` : ""}/>`);
-    if (f.show_label && lastVisible) {
+    // Spread the labels along the curves so two formulas never sit on top of each other.
+    const at = visible[Math.floor((visible.length - 1) * (0.92 - 0.3 * idx))];
+    if (f.show_label && at) {
       const segs = formulaSegs(f.name, f.family)
         .map((sg) =>
           sg.kind === "normal"
@@ -126,8 +128,8 @@ export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
             : `<tspan baseline-shift="${sg.kind === "sup" ? "super" : "sub"}" font-size="11">${esc(sg.text)}</tspan>`,
         )
         .join("");
-      const lx = Math.min(lastVisible.x, W - 4);
-      const ly = Math.max(14, Math.min(H - 8, lastVisible.y + (idx % 2 ? 18 : -12)));
+      const lx = Math.max(140, Math.min(at.x - 8, W - 4));
+      const ly = Math.max(14, Math.min(H - 8, at.y + (idx % 2 ? 22 : -14)));
       labels.push(
         `<text x="${r2(lx)}" y="${r2(ly)}" font-size="16" text-anchor="end" font-style="italic" fill="#000" stroke="#fff" stroke-width="4" paint-order="stroke">${segs}</text>`,
       );

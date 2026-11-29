@@ -147,7 +147,7 @@ class SheetState {
     const item = this.ws.doc[group][index]!;
     this.ws.doc[group] = this.ws.doc[group].filter((i) => i.id !== id);
     if (this.editing?.itemId === id) this.editing = null;
-    this.lastRemoved = { group, index, item: $state.snapshot(item) as SheetItem, number: index + 1 };
+    this.lastRemoved = { group, index, item: JSON.parse(JSON.stringify(item)) as SheetItem, number: index + 1 };
     this.touch();
   }
 

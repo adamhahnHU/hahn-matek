@@ -71,11 +71,7 @@ pub(crate) struct ResolvedFigure {
 #[derive(Debug, Clone)]
 pub(crate) enum FigureData {
     /// Vector figure (parametric diagram or SVG asset). Size in CSS px (96 dpi user units).
-    Svg {
-        svg: String,
-        width: f64,
-        height: f64,
-    },
+    Svg { svg: String, width: f64, height: f64 },
     /// PNG / JPEG asset with its pixel size.
     Raster {
         bytes: Vec<u8>,
@@ -93,9 +89,7 @@ impl ResolvedFigure {
         let r = match &self.data {
             FigureData::Svg { width, height, .. } => height / width,
             FigureData::Raster {
-                width_px,
-                height_px,
-                ..
+                width_px, height_px, ..
             } => f64::from(*height_px) / f64::from(*width_px),
             FigureData::Placeholder => 0.5,
         };
@@ -220,12 +214,7 @@ fn prepare_task(
     }
 }
 
-fn parse_doc(
-    doc: &Value,
-    number: u32,
-    engines: &Engines,
-    warnings: &mut Vec<ExportWarning>,
-) -> Vec<Block> {
+fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<ExportWarning>) -> Vec<Block> {
     match (engines.parse)(doc) {
         Ok(blocks) => blocks,
         Err(e) => {
@@ -286,7 +275,10 @@ fn resolve_figure(
                     r.alt_hu,
                 ),
                 Ok(_) => (fail(format!("diagram {id:?} has an empty size")), String::new()),
-                Err(e) => (fail(format!("diagram {id:?} failed to render: {e}")), String::new()),
+                Err(e) => (
+                    fail(format!("diagram {id:?} failed to render: {e}")),
+                    String::new(),
+                ),
             };
             ResolvedFigure {
                 data,
