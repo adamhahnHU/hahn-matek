@@ -1,0 +1,121 @@
+/** Pure logic of the Importálás dialog: duplicate-choice flow and Word staging (unit-tested). */
+import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
+import type { Figure } from "../bindings/Figure";
+import type { PackPreview } from "../bindings/PackPreview";
+import type { ProblemInput } from "../bindings/ProblemInput";
+import type { Source } from "../bindings/Source";
+import type { StagedProblem } from "../bindings/StagedProblem";
+import type { TemakorFo } from "../bindings/TemakorFo";
+import type { WordImportResult } from "../bindings/WordImportResult";
+import type { JsonValue } from "../bindings/serde_json/JsonValue";
+import { emptyDoc, plain } from "../editor/sheet-logic";
+
+export const DUPLICATE_POLICIES: DuplicatePolicy[] = ["skip", "update", "keep_both"];
+
+/** The choice is only offered when something already exists — or when we cannot know (no preview, browser upload). */
+export function needsDuplicateChoice(preview: PackPreview | null): boolean {
+  return preview === null || preview.duplicate_count > 0;
+}
+
+/** Without duplicates the policy is irrelevant and stays the safe default („Kihagyás”). */
+export function effectivePolicy(preview: PackPreview | null, chosen: DuplicatePolicy): DuplicatePolicy {
+  return needsDuplicateChoice(preview) ? chosen : "skip";
+}
+
+/** Anything to load at all? (A preview with zero new problems and a „Kihagyás” policy would do nothing.) */
+export function packHasWork(preview: PackPreview, policy: DuplicatePolicy): boolean {
+  return preview.new_count > 0 || (preview.duplicate_count > 0 && policy !== "skip");
+}
+
+/** 0–100 for the progress bar. */
+export function progressPercent(done: number, total: number): number {
+  return total > 0 ? Math.min(100, Math.max(0, Math.round((done / total) * 100))) : 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Word staging
+
+export interface StagedRow {
+  key: number;
+  include: boolean;
+  label: string;
+  points: number | null;
+  content_doc: JsonValue;
+  solution_doc: JsonValue | null;
+  diagrams: Figure[];
+  warnings_hu: string[];
+  status: "pending" | "saved" | "failed";
+}
+
+export function rowsFromResult(r: WordImportResult): StagedRow[] {
+  return r.problems.map((p: StagedProblem, key) => ({
+    key,
+    include: true,
+    label: p.label,
+    points: p.points,
+    content_doc: plain<JsonValue>(p.content_doc ?? emptyDoc()),
+    solution_doc: p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
+    diagrams: plain<Figure[]>(p.diagrams),
+    warnings_hu: [...p.warnings_hu],
+    status: "pending",
+  }));
+}
+
+export const selectedRows = (rows: readonly StagedRow[]): StagedRow[] => rows.filter((r) => r.include && r.status !== "saved");
+
+export const setAll = (rows: readonly StagedRow[], include: boolean): StagedRow[] =>
+  rows.map((r) => (r.status === "saved" ? r : { ...r, include }));
+
+export interface StagingDefaults {
+  source_id: string | null;
+  evfolyam: number;
+  temakor_fo: TemakorFo;
+  /** Shown as the source reference on the card, e.g. the file name. */
+  fileName: string;
+}
+
+export function inputFromStaged(row: StagedRow, d: StagingDefaults): ProblemInput {
+  return {
+    id: null,
+    evfolyam: d.evfolyam,
+    szint: "kozepszint",
+    temakor_fo: d.temakor_fo,
+    temakor_al: null,
+    nehezseg: 2,
+    tipus: "temazaro",
+    source_id: d.source_id,
+    source_ref: row.label.trim() || null,
+    chapter_hint: null,
+    ajanlott_pontszam: row.points,
+    exam_part: null,
+    exam_number: null,
+    official_points: null,
+    cimkek: [],
+    content_doc: plain<JsonValue>(row.content_doc),
+    solution_doc: row.solution_doc == null ? null : plain<JsonValue>(row.solution_doc),
+    diagrams: plain<Figure[]>(row.diagrams),
+  };
+}
+
+/** The suggested home of imported old tests; created on approval when the teacher has no such source yet. */
+export const DEFAULT_SOURCE_ID = "sajat-regi-dolgozatok";
+
+export function defaultSource(title: string, shortLabel: string): Source {
+  return {
+    id: DEFAULT_SOURCE_ID,
+    title,
+    short_label: shortLabel,
+    category: "sajat",
+    kind: "own",
+    authors: null,
+    grade_hint: null,
+    edition_year: null,
+    isbn: null,
+    exam_year: null,
+    exam_session: null,
+    exam_level: null,
+    problem_count: 0,
+  };
+}
+
+export const sourceExists = (sources: readonly Source[], id: string | null): boolean => !!id && sources.some((s) => s.id === id);

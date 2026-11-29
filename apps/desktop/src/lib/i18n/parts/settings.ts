@@ -8,6 +8,7 @@ export const settings = {
   nav: {
     label: "A beállítások részei",
     ai: "Mesterséges intelligencia",
+    telegram: "Telegram kapcsolat",
     sources: "Források / Könyvek kezelése",
     about: "Névjegy",
   },
@@ -40,6 +41,9 @@ export const settings = {
       "claude-haiku-5-5": { name: "Anthropic Claude Haiku 5.5", desc: "Gyors, gondos magyar szövegezés." },
       "claude-sonnet-5-5": { name: "Anthropic Claude Sonnet 5.5", desc: "Alapos, igényes magyar magyarázatok." },
     },
+    needsKeyFirst: "Előbb add meg a szolgáltató kulcsát lent.",
+    offlineNote: "Nincs internetkapcsolat — a beállítások mentődnek, de a kapcsolat tesztelése csak internettel működik.",
+    noKeysNote: "Még nincs megadva hozzáférési kulcs, ezért a mesterséges intelligencia funkciói szünetelnek. Add meg lent a Google Gemini kulcsát.",
     customModel: "Egyéni beállítás",
     test: "Kapcsolat tesztelése",
     testing: "Ellenőrzés…",

@@ -24,6 +24,7 @@ import {
   itemFromProblem,
   moveItem,
   moveToGap,
+  newId,
   newWorksheet,
   totalPoints,
   type GroupKey,
@@ -93,6 +94,28 @@ class SheetState {
     const list = this.ws.doc.group_a;
     this.ws.doc.group_a = insertAt(list, at ?? list.length, items);
     if (this.tab !== "A") this.tab = "A";
+    this.touch();
+  }
+
+  /** Appends ready-made items (inbox approval, composer) to group A with fresh ids; returns the first 1-based number and the ids. */
+  addItems(items: SheetItem[]): { first: number; ids: string[] } {
+    const list = this.ws.doc.group_a;
+    const first = list.length + 1;
+    const fresh = items.map((i) => ({ ...(JSON.parse(JSON.stringify(i)) as SheetItem), id: newId() }));
+    this.ws.doc.group_a = insertAt(list, list.length, fresh);
+    if (this.tab !== "A") this.tab = "A";
+    this.touch();
+    return { first, ids: fresh.map((i) => i.id) };
+  }
+
+  /** Swaps one item for another in place, keeping its position (variants, composer swaps). The id of `item` is kept. */
+  replaceItem(group: GroupKey, id: string, item: SheetItem): void {
+    const i = this.indexOf(group, id);
+    if (i < 0) return;
+    const list = [...this.ws.doc[group]];
+    list[i] = JSON.parse(JSON.stringify(item)) as SheetItem;
+    this.ws.doc[group] = list;
+    if (this.editing?.itemId === id) this.editing = null;
     this.touch();
   }
 

@@ -22,6 +22,8 @@ export default defineConfig({
     // WebView2 is evergreen Chromium.
     target: "chrome120",
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // The bundle (MathLive + Tiptap) is loaded from disk by the desktop shell, never over a network.
+    chunkSizeWarningLimit: 3000,
   },
   test: {
     include: ["src/**/*.test.ts"],
