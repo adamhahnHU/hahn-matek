@@ -251,3 +251,12 @@ fn warm_compile_is_fast() {
     assert!(times[3] < 100.0, "median {:.1} ms", times[3]);
 }
 
+
+#[test]
+fn zz_compare_real_typst() {
+    for f in common::all_formulas() {
+        let real = hm_math_core::to_typst(f.latex);
+        let mark = if real == f.typst { "==" } else { "!=" };
+        println!("CMP {mark} {:45} real={real:45} mine={}", f.latex, f.typst);
+    }
+}

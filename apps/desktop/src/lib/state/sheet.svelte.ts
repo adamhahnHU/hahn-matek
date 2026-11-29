@@ -43,7 +43,7 @@ export interface RemovedItem {
   group: GroupKey;
   index: number;
   item: SheetItem;
-  /** Its B pair (removed together when an A item is deleted? — no: B pairs stay, see `removeItem`). */
+  /** 1-based task number it had (for the undo bar). */
   number: number;
 }
 

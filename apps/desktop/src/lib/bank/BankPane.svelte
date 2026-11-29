@@ -231,7 +231,7 @@
         disabled={bank.batchCopying}
         onclick={() => bank.copySelected()}
       />
-      <Button variant="ghost" icon={ChevronDown} label={b.batch.clear} onclick={() => bank.selected.clear()} />
+      <Button variant="ghost" icon={X} label={b.batch.clear} onclick={() => bank.selected.clear()} />
       <span class="ml-auto text-sm text-ink-muted">{b.batch.selected(bank.selected.size)}</span>
     </div>
   {/if}

@@ -401,7 +401,9 @@ impl<'a> ExprParser<'a> {
                 })
             }
             Kind::Scripts { base, sub, sup } if matches!(base.kind, Kind::Func { .. }) => {
-                let Kind::Func { name, .. } = &base.kind else { unreachable_err()? };
+                let Kind::Func { name, .. } = &base.kind else {
+                    return Err(EvalError::Unsupported("internal".into()));
+                };
                 let name = canonical_func(name);
                 let base_expr = match sub {
                     Some(s) if name == "log" => Some(b(expr_from_row(s)?)),
@@ -422,10 +424,6 @@ impl<'a> ExprParser<'a> {
             other => atom(other, node),
         }
     }
-}
-
-fn unreachable_err() -> Result<(), EvalError> {
-    Err(EvalError::Unsupported("internal".into()))
 }
 
 fn canonical_func(name: &str) -> String {
