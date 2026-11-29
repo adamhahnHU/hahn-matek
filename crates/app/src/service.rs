@@ -41,11 +41,20 @@ impl EventSink for NoEvents {
 
 /// The application service (`Send + Sync`; share it behind an `Arc`).
 pub struct AppService {
-    store: Arc<Mutex<Store>>,
-    assets_dir: PathBuf,
-    secrets: Arc<dyn SecretStore>,
-    router: RwLock<Router>,
+    pub(crate) store: Arc<Mutex<Store>>,
+    pub(crate) assets_dir: PathBuf,
+    pub(crate) secrets: Arc<dyn SecretStore>,
+    pub(crate) router: RwLock<Router>,
     seeded_now: bool,
+    // Phase 3–4 workstream state (each module owns its own struct).
+    #[allow(dead_code)] // read by the workstream modules once they land
+    pub(crate) capture: crate::cmd_capture::CaptureState,
+    #[allow(dead_code)]
+    pub(crate) import: crate::cmd_import::ImportState,
+    #[allow(dead_code)]
+    pub(crate) variant: crate::cmd_variant::VariantState,
+    #[allow(dead_code)]
+    pub(crate) composer: crate::cmd_composer::ComposerState,
 }
 
 impl std::fmt::Debug for AppService {
@@ -166,7 +175,7 @@ struct ItemArgs {
     item: SheetItem,
 }
 
-fn parse<T: DeserializeOwned>(args: Value) -> Result<T, CommandError> {
+pub(crate) fn parse<T: DeserializeOwned>(args: Value) -> Result<T, CommandError> {
     let args = if args.is_null() {
         Value::Object(Default::default())
     } else {
@@ -175,11 +184,11 @@ fn parse<T: DeserializeOwned>(args: Value) -> Result<T, CommandError> {
     serde_json::from_value(args).map_err(invalid_args)
 }
 
-fn to_json<T: Serialize>(v: T) -> Result<Value, CommandError> {
+pub(crate) fn to_json<T: Serialize>(v: T) -> Result<Value, CommandError> {
     serde_json::to_value(v).map_err(|_| CommandError::Storage)
 }
 
-fn join_error(_: tokio::task::JoinError) -> CommandError {
+pub(crate) fn join_error(_: tokio::task::JoinError) -> CommandError {
     CommandError::Storage
 }
 
@@ -266,6 +275,10 @@ impl AppService {
             secrets,
             router: RwLock::new(router),
             seeded_now,
+            capture: Default::default(),
+            import: Default::default(),
+            variant: Default::default(),
+            composer: Default::default(),
         })
     }
 
@@ -284,11 +297,11 @@ impl AppService {
         hm_export::warm_up();
     }
 
-    fn store(&self) -> Result<MutexGuard<'_, Store>, CommandError> {
+    pub(crate) fn store(&self) -> Result<MutexGuard<'_, Store>, CommandError> {
         self.store.lock().map_err(|_| CommandError::Storage)
     }
 
-    fn router(&self) -> Result<Router, CommandError> {
+    pub(crate) fn router(&self) -> Result<Router, CommandError> {
         self.router
             .read()
             .map(|r| r.clone())
@@ -330,7 +343,21 @@ impl AppService {
                     solution_doc: convert::model_solution_doc(&sol),
                 })
             }
-            _ => self.call_sync(cmd, args),
+            _ => {
+                if let Some(r) = crate::cmd_capture::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                if let Some(r) = crate::cmd_import::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                if let Some(r) = crate::cmd_variant::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                if let Some(r) = crate::cmd_composer::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                self.call_sync(cmd, args)
+            }
         }
     }
 
