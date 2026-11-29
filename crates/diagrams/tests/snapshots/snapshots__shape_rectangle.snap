@@ -1,0 +1,16 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="346px" height="248px" viewBox="-23 -20 346 248">
+<rect x="-23" y="-20" width="346" height="248" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="0" y1="200" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="96.05" y="154.17" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">d</tspan></text>
+<polygon points="0,200 300,200 300,0 0,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<text x="150" y="216" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan> = 6 cm</text>
+<text x="307.9" y="105.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<text x="-9.21" y="211.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="309.21" y="211.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="309.21" y="-1.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-9.21" y="-1.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

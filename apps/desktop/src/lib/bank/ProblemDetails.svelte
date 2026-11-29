@@ -1,0 +1,117 @@
+<!--
+  In-place expansion of a bank card (SPEC §5.2): full statement with full-size figures, source + reference,
+  chapter, tags and the stored Modellmegoldás. No modal; a 1 px divider separates it from the card header.
+-->
+<script lang="ts">
+  import BookOpenCheck from "@lucide/svelte/icons/book-open-check";
+  import ChevronUp from "@lucide/svelte/icons/chevron-up";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Tag from "@lucide/svelte/icons/tag";
+  import { slide } from "svelte/transition";
+
+  import Button from "../components/Button.svelte";
+  import DocView from "../doc/DocView.svelte";
+  import { hu } from "../i18n/hu";
+  import { examDate } from "./format";
+  import { bank } from "./store.svelte";
+
+  interface Props {
+    id: number;
+  }
+
+  let { id }: Props = $props();
+
+  const p = $derived(bank.details.get(id));
+  const failed = $derived(bank.detailErrors.has(id));
+  const source = $derived(p?.source_id ? bank.sources.find((s) => s.id === p.source_id) : undefined);
+  const solutionOpen = $derived(bank.solutionOpen.has(id));
+  const isExam = $derived(p?.source?.kind === "erettsegi");
+  const examLine = $derived.by(() => {
+    const s = p?.source;
+    if (!p || !s || s.kind !== "erettsegi") return null;
+    const parts = [examDate(s), s.exam_level ? hu.bank.exam.levels[s.exam_level] : null];
+    if (p.exam_part) parts.push(hu.bank.exam.partDivider(p.exam_part));
+    if (p.exam_number != null) parts.push(hu.bank.exam.taskNumber(p.exam_number));
+    return parts.filter(Boolean).join(", ");
+  });
+
+  function toggleSolution() {
+    if (solutionOpen) bank.solutionOpen.delete(id);
+    else bank.solutionOpen.add(id);
+  }
+
+  function filterTag(tag: string) {
+    bank.setFilters({ ...bank.filters, tag });
+  }
+</script>
+
+<div class="mt-3 border-t border-line pt-3" transition:slide={{ duration: 120 }}>
+  {#if p}
+    <DocView doc={p.content_doc} figures={p.diagrams} variant="paper" />
+
+    <dl class="mt-4 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-base">
+      <dt class="text-ink-muted">{hu.bank.details.source}</dt>
+      <dd class="text-ink">
+        {#if examLine}
+          {examLine}
+        {:else}
+          {source?.title ?? p.source?.short_label ?? hu.bank.card.noSource}{#if p.source_ref}<span class="mx-1.5 text-ink-muted">•</span>{p.source_ref}{/if}
+        {/if}
+        {#if isExam && source?.authors}<span class="block text-sm text-ink-muted">{source.authors}</span>{/if}
+      </dd>
+      {#if p.chapter_hint}
+        <dt class="text-ink-muted">{hu.bank.details.chapter}</dt>
+        <dd>{p.chapter_hint}</dd>
+      {/if}
+      {#if p.temakor_al}
+        <dt class="text-ink-muted">{hu.bank.details.subtopic}</dt>
+        <dd>{hu.bank.branchShort[p.temakor_fo]} • {p.temakor_al}</dd>
+      {/if}
+      <dt class="text-ink-muted">{hu.bank.details.type}</dt>
+      <dd>{hu.bank.tipus[p.tipus]}</dd>
+      {#if p.official_points != null || p.ajanlott_pontszam != null}
+        <dt class="text-ink-muted">{p.official_points != null ? hu.bank.details.officialPoints : hu.bank.details.points}</dt>
+        <dd>{hu.bank.card.points(p.official_points ?? p.ajanlott_pontszam ?? 0)}</dd>
+      {/if}
+      {#if p.cimkek.length}
+        <dt class="self-center text-ink-muted">{hu.bank.details.tags}</dt>
+        <dd class="flex flex-wrap gap-1.5">
+          {#each p.cimkek as tag (tag)}
+            <Button variant="ghost" icon={Tag} label={tag} title={hu.bank.details.tagTitle(tag)} onclick={() => filterTag(tag)} />
+          {/each}
+        </dd>
+      {/if}
+    </dl>
+
+    <div class="mt-3">
+      {#if p.solution_doc}
+        <Button
+          variant="secondary"
+          icon={solutionOpen ? ChevronUp : BookOpenCheck}
+          label={solutionOpen ? hu.bank.details.hideSolution : hu.bank.details.showSolution}
+          aria-expanded={solutionOpen}
+          onclick={toggleSolution}
+        />
+        {#if solutionOpen}
+          <section class="mt-3 border-l-2 border-primary pl-4" transition:slide={{ duration: 120 }} aria-label={hu.bank.details.solutionHeading}>
+            <h4 class="mb-1 text-sm font-bold tracking-caps text-primary uppercase">{hu.bank.details.solutionHeading}</h4>
+            <DocView doc={p.solution_doc} figures={p.diagrams} variant="paper" />
+          </section>
+        {/if}
+      {:else}
+        <p class="text-base text-ink-muted">{hu.bank.details.noSolution}</p>
+      {/if}
+    </div>
+  {:else if failed}
+    <div class="flex items-center gap-3 text-base text-ink">
+      <span>{hu.bank.details.failed}</span>
+      <Button variant="secondary" icon={RotateCcw} label={hu.bank.states.errorRetry} onclick={() => { bank.expanded.delete(id); bank.toggleExpanded(id); }} />
+    </div>
+  {:else}
+    <div class="flex flex-col gap-2" role="status" aria-label={hu.bank.details.loading}>
+      <span class="h-4 w-[90%] rounded-control bg-desk"></span>
+      <span class="h-4 w-[70%] rounded-control bg-desk"></span>
+      <span class="h-4 w-[40%] rounded-control bg-desk"></span>
+    </div>
+  {/if}
+</div>

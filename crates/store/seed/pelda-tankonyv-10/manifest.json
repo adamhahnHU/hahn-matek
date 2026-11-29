@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "pack_id": "hahn-matek-seed-pelda-tankonyv-10",
+  "created_at": "2026-11-28T09:00:00Z",
+  "source": {
+    "id": "pelda-tankonyv-10",
+    "title": "Példa tankönyv – Matematika 10.",
+    "short_label": "Példa tankönyv 10.",
+    "category": "tankonyv",
+    "kind": "textbook",
+    "authors": "Bemutató helykitöltő – a valódi tankönyvek később tölthetők be feladatcsomagként",
+    "grade_hint": 10,
+    "edition_year": "2026"
+  },
+  "problem_count": 10
+}

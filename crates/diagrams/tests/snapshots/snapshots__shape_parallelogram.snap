@@ -1,0 +1,18 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="346px" height="165px" viewBox="-23 -20 346 165">
+<rect x="-23" y="-20" width="346" height="165" fill="#fff" stroke="none" stroke-width="0"/>
+<polygon points="0,117.33 232.26,117.33 300,0 67.74,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="67.74" y1="0" x2="67.74" y2="117.33" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="5 3"/>
+<path d="M67.74,107.33 A10,10 0 0 1 77.74,117.33" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="70.92" cy="114.15" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="55.86" y="63.77" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan><tspan baseline-shift="sub" font-size="10.5" font-style="italic">a</tspan></text>
+<text x="116.13" y="133.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="275.51" y="69.18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<text x="-9.56" y="126.17" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="241.34" y="128.91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="309.56" y="1.36" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="58.66" y="-1.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

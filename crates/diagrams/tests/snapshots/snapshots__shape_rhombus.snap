@@ -1,0 +1,20 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="346px" height="192px" viewBox="-23 -24 346 192">
+<rect x="-23" y="-24" width="346" height="192" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="0" y1="139.89" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="94.61" y="112.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">e</tspan></text>
+<line x1="182.62" y1="139.89" x2="117.38" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<polygon points="0,139.89 182.62,139.89 300,0 117.38,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="117.38" y1="0" x2="117.38" y2="139.89" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="5 3"/>
+<path d="M117.38,129.89 A10,10 0 0 0 107.38,139.89" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="114.2" cy="136.71" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="126.53" y="75.05" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="91.31" y="155.89" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="-9.55" y="149.45" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="187.44" y="155.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="309.55" y="0.65" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="112.56" y="-5.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

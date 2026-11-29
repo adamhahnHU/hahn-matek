@@ -1,0 +1,99 @@
+<!--
+  Matematikai Eszköztár (ADR-003 §5, SPEC §5.3): shown above the paper while a block is edited — it lives outside
+  the scrolling sheet, so it can never cover the formula being edited. Row 1: text tools, new formula, undo, Kész.
+  Row 2: the four math groups as tabs; row 3: large glyph buttons with a Hungarian label under each.
+-->
+<script lang="ts">
+  import Bold from "@lucide/svelte/icons/bold";
+  import Check from "@lucide/svelte/icons/check";
+  import Italic from "@lucide/svelte/icons/italic";
+  import List from "@lucide/svelte/icons/list";
+  import ListOrdered from "@lucide/svelte/icons/list-ordered";
+  import Redo2 from "@lucide/svelte/icons/redo-2";
+  import Sigma from "@lucide/svelte/icons/sigma";
+  import SquareSigma from "@lucide/svelte/icons/square-sigma";
+  import Underline from "@lucide/svelte/icons/underline";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
+
+  import { mathMarkup } from "../doc/math";
+  import { hu } from "../i18n/hu";
+  import { editing } from "./editing.svelte";
+  import { RIBBON } from "./math/ribbon";
+  import ToolButton from "./ui/ToolButton.svelte";
+
+  const t = hu.editor.editing;
+  const group = $derived(RIBBON.find((g) => g.id === editing.ribbonGroup) ?? RIBBON[0]!);
+  const formulaOpen = $derived(editing.activeMath !== null);
+</script>
+
+<div class="hm-ribbon border-b border-line bg-paper" data-hm-keep-editing role="toolbar" aria-label={t.ribbonLabel}>
+  <div class="hm-scroll flex items-center gap-x-1 overflow-x-auto px-3 pt-1.5 pb-1 [&>*]:shrink-0">
+    <span class="mr-2 shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
+    <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
+    <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
+    <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
+    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+    <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
+    <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
+    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+    <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
+    <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
+    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+    <ToolButton icon={Undo2} label={t.undo} title="Ctrl+Z" disabled={!editing.marks.canUndo || formulaOpen} onclick={() => editing.command("undo")} />
+    <ToolButton icon={Redo2} label={t.redo} title="Ctrl+Y" disabled={!editing.marks.canRedo || formulaOpen} onclick={() => editing.command("redo")} />
+    <span class="ml-auto"></span>
+    <ToolButton icon={Check} label={t.done} title={t.doneTitle} variant="primary" onclick={() => editing.commit()} />
+  </div>
+
+  <div class="hm-scroll flex items-end gap-1 overflow-x-auto border-t border-line px-3 pt-1" role="tablist" aria-label={t.ribbonLabel}>
+    {#each RIBBON as g (g.id)}
+      {@const on = g.id === group.id}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={on}
+        class="-mb-px shrink-0 rounded-t-control border border-b-0 px-3 py-1 text-base whitespace-nowrap transition-colors {on
+          ? 'border-line bg-archive font-semibold text-ink'
+          : 'border-transparent text-ink-muted hover:text-ink'}"
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => (editing.ribbonGroup = g.id)}
+      >
+        {g.label}
+      </button>
+    {/each}
+    <p class="ml-auto hidden shrink-0 pb-1.5 text-sm text-ink-muted wide:block" aria-live="polite">{formulaOpen ? t.formulaActiveHint : t.formulaHint}</p>
+  </div>
+
+  <div class="hm-scroll flex gap-1 overflow-x-auto border-t border-line bg-archive px-3 py-1.5" role="group" aria-label={group.label}>
+    {#each group.items as it (it.key)}
+      {@const markup = mathMarkup(it.glyph)}
+      <button
+        type="button"
+        class="hm-rbtn flex min-h-[50px] min-w-[52px] shrink-0 flex-col items-center justify-between gap-0.5 rounded-control border border-line bg-paper px-1.5 pt-1 pb-0.5 text-ink transition-colors hover:border-primary hover:bg-primary-subtle"
+        class:min-w-[76px]={it.big}
+        title={it.tip}
+        aria-label={it.tip}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => editing.insertMath(it.template)}
+      >
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -- MathLive markup of our own fixed glyph templates -->
+        <span class="hm-rglyph flex flex-1 items-center" aria-hidden="true">{@html markup ?? ""}</span>
+        <span class="text-sm leading-tight text-ink-muted">{it.label}</span>
+      </button>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .hm-scroll {
+    scrollbar-width: thin;
+  }
+  .hm-rglyph {
+    font-size: 18px;
+    line-height: 1;
+    min-height: 22px;
+  }
+  .hm-rglyph :global(.ML__latex) {
+    pointer-events: none;
+  }
+</style>

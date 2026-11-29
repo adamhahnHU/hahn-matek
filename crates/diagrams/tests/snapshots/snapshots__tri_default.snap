@@ -1,0 +1,20 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="390px" height="218px" viewBox="-25 -26 390 218">
+<rect x="-25" y="-26" width="390" height="218" fill="#fff" stroke="none" stroke-width="0"/>
+<polygon points="0,163.2 340,163.2 217.6,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<path d="M26,163.2 A26,26 0 0 0 20.8,147.6" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="28.35" y="158.85" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">α</tspan></text>
+<path d="M324.4,142.4 A26,26 0 0 0 314,163.2" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="312.65" y="154.63" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">β</tspan></text>
+<path d="M204.8,9.6 A16,16 0 0 0 227.2,12.8" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="216.58" cy="7.13" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="288.61" y="79.34" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="101.08" y="76.41" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<text x="170" y="180.2" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">c</tspan></text>
+<text x="-10.9" y="172.27" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="16" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="350.87" y="174.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="16" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="219.3" y="-6.49" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="16" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+</svg>

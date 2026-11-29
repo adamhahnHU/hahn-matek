@@ -22,6 +22,14 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 step "cargo test"
 cargo test --workspace --locked
 
+# ts-rs regenerates the IPC bindings during `cargo test` (ADR-015). In CI they must match the committed files,
+# otherwise Rust and TypeScript have drifted.
+if [ -n "${CI:-}" ]; then
+  step "IPC bindings up to date"
+  git diff --exit-code -- apps/desktop/src/lib/bindings
+  test -z "$(git ls-files --others --exclude-standard -- apps/desktop/src/lib/bindings)"
+fi
+
 step "frontend typecheck"
 pnpm typecheck
 

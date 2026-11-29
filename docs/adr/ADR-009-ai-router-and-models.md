@@ -1,6 +1,6 @@
 # ADR-009 — Provider-agnostic dual-tier AI router and default models
 
-- Status: Accepted (revision 3, 2026-11-28: official API details verified by the product owner)
+- Status: Accepted (revision 4, 2026-11-28: official API specs re-verified by the product owner; forward notes for Phases 3–4)
 - Date: 2026-11-28
 - Spec: §5.6, §2.2 zone 5, INV-04 (offline degradation), INV-09
 
@@ -20,8 +20,9 @@
      - `thinkingConfig.thinkingLevel` is **always sent explicitly** (`LOW` / `MEDIUM` / `HIGH`) — the server default is `HIGH`,
        which would silently make cheap OCR calls slow and expensive;
      - `temperature`, `topP`, `topK` are **never sent** (fixed on Gemini 4; the adapter's request type has no such fields);
-     - `maxOutputTokens` is **≥ 32 768** on every call, because thinking tokens count toward the output cap (a lower cap
-       truncates the answer after the model has "thought");
+     - `maxOutputTokens` is left at the model default **65 536** (the adapter sends `65536` explicitly so a future server
+       default change cannot shrink it; the hard floor is **≥ 32 768**), because thinking tokens count toward the output
+       cap (a lower cap truncates the answer after the model has "thought");
      - **implicit caching only**: the adapter makes no explicit cache API calls; prompts are ordered stable-first
        (system prompt → schema/instructions → per-request content) so implicit prefix caching can hit.
 4. **Capability-aware routing:** each model entry declares `vision: bool`. Requests containing images are routed only to
@@ -34,6 +35,36 @@
    a tiny request and reports in Hungarian (*"Sikeres kapcsolat."* / *"A kulcs nem érvényes."* / *"Nincs internetkapcsolat."*).
 6. **Offline / failure degradation:** AI actions are disabled with a calm hint (*"Ehhez internetkapcsolat szükséges."*);
    inbox jobs wait in `preprocessed` with the retry button; nothing else in the app depends on AI.
+
+## Revision 4 — verified official API specs (2026-11-28)
+
+| Model ID | In / out per MTok | Access | Vision | Notes |
+| --- | --- | --- | --- | --- |
+| `gemini-4-hydrogen` | $1.50 / $7.50 | free + paid | yes | Default Tier 1 (`thinking_level: "low"`, sent explicitly — server default is `"high"`) and Tier 2 (`"medium"` for B Csoport, `"high"` for Modellmegoldás) |
+| `gemini-4-carbon` | $4 / $20 (pricing starts 2026-12-01) | **paid only** | yes | Optional *high-precision* Tier 2 tier, selectable in Settings |
+| `gemini-3.5-flash-lite` | $0.30 / $2.50 | — | yes | Budget Tier 1 |
+| `deepseek-flash` | $0.30 / $1.20 (peak) | — | **yes** | Tier 1 fallback (vision supported) |
+| `deepseek-v4-pro` | $1.32 / $3.96 (peak) | — | **no (text-only)** | Tier 2 fallback; **routing enforces text-only**: image-bearing requests never reach it (`AiError::ModelLacksVision` before any network call) |
+
+Gemini 4 request rules (enforced by the adapter's request type, unit-tested):
+1. **Implicit caching only** — no explicit `cachedContents` calls; prompts are ordered stable-first.
+2. **Never send `temperature`, `topP`, `topK`** — the request struct has no such fields.
+3. **`max_output_tokens`** left at the default `65536` (sent explicitly), never below `32768`.
+4. **`thinking_level` always explicit** (`low` / `medium` / `high`).
+
+Implementation notes (Phase 2): `AiSettings` carries optional `fast_fallback` / `reasoning_fallback` tier configs
+(defaulting to the second-vendor rows of the table). Schemas that Gemini's `responseSchema` subset cannot express (e.g.
+free-form diagram specs) are sent as `responseJsonSchema`; every answer is still validated locally with `jsonschema`.
+
+### Forward notes (not implemented in Phases 1–2)
+- **Phase 3 (Addendum B):** the mutation pipeline centers on
+  `hm_ai::mutate_single_problem(problem, MutationMode::{NumbersOnly, StoryAndNumbers})`. Phase 2's whole-sheet
+  B Csoport generator already calls this function per problem with `NumbersOnly`; `StoryAndNumbers` and the per-card
+  *„Másik változat”* UI arrive in Phase 3. See ADR-007.
+- **Phase 4 (Addendum C):** a native tool-calling worksheet composer in `crates/ai/src/composer.rs` (one read-only
+  `search_bank` tool, max 3 tool rounds, Tier 1 `gemini-4-hydrogen` with `thinking_level` `medium`/`low`, fallback
+  `deepseek-flash`). Its output may only reference problem IDs returned by `search_bank` in the same session; Rust rejects
+  unknown IDs (`INV-AI-NO-FABRICATION`). No MCP server, no new crates, no new tables.
 
 ## Default model IDs (revision 3 — official details verified by the product owner on 2026-11-28)
 

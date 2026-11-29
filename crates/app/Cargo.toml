@@ -1,0 +1,29 @@
+[package]
+name = "hm-app"
+description = "Application service layer: the IPC command surface shared by the Tauri shell and the dev bridge (ADR-015)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+hm-math-core.workspace = true
+hm-store.workspace = true
+hm-diagrams.workspace = true
+hm-export.workspace = true
+hm-ai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+ts-rs.workspace = true
+tokio.workspace = true
+base64.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+wiremock.workspace = true
+
+[lints]
+workspace = true

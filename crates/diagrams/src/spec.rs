@@ -1,0 +1,293 @@
+//! Parametric diagram descriptors (SPEC §5.4 pathway 3, ADR-015 contract).
+//!
+//! A [`DiagramSpec`] is what gets stored next to a problem (inside `Figure::Parametric`) and what the Diagram Studio
+//! form edits. Rendering is a pure function of the spec, so re-opening a diagram restores every parameter.
+//!
+//! Text fields (`label`, vertex/side/angle names …) are plain Unicode typed by the teacher. Rendering rules:
+//! `_` followed by a run of letters/digits (or `_{…}`) renders that run as a subscript (`m_a` → m with subscript a,
+//! `x_1 = 2`); `^` / `^{…}` likewise renders a superscript. Single letters render italic (variables), words (`cm`,
+//! `sin`) upright. Numbers produced by the renderer itself always use the Hungarian decimal comma (`2,5`) and `−`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// One parametric diagram (tagged by `kind`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DiagramSpec {
+    /// A. Koordináta-rendszer és függvényábrázolás
+    Coordinate(CoordinateSpec),
+    /// B. Háromszögek és euklideszi geometria
+    Triangle(TriangleSpec),
+    /// C. Négyszögek és térbeli testek
+    Shape(ShapeSpec),
+    /// D. Halmazábrák (Venn-diagramok)
+    Venn(VennSpec),
+    /// E. Számegyenes és intervallumok
+    NumberLine(NumberLineSpec),
+}
+
+// ---------------------------------------------------------------- A. coordinate system
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordinateSpec {
+    pub x_min: f64,
+    pub x_max: f64,
+    pub y_min: f64,
+    pub y_max: f64,
+    /// Light grid lines at every integer.
+    pub grid: bool,
+    /// Integer tick labels on both axes.
+    pub tick_labels: bool,
+    /// 1–3 functions.
+    pub functions: Vec<FunctionPlot>,
+    /// Extra marked points (teacher-defined).
+    pub points: Vec<MarkedPoint>,
+    /// Automatically mark roots, vertices and pairwise intersections of the plotted functions.
+    pub auto_key_points: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FunctionPlot {
+    /// Function name used in the label, e.g. `f`, `g`, `h`.
+    pub name: String,
+    pub family: FunctionFamily,
+    /// Draw dashed (to tell functions apart in black and white).
+    pub dashed: bool,
+    /// Show the formula label (`f(x) = 2x − 3`) next to the curve.
+    pub show_label: bool,
+}
+
+/// Function templates; the teacher fills in coefficients (no formula typing, INV-01).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum FunctionFamily {
+    /// `m·x + b`
+    Linear { m: f64, b: f64 },
+    /// `a·x² + b·x + c`
+    Quadratic { a: f64, b: f64, c: f64 },
+    /// `a·√(x − h) + k`
+    Sqrt { a: f64, h: f64, k: f64 },
+    /// `a·|x − h| + k`
+    Abs { a: f64, h: f64, k: f64 },
+    /// `a / (x − h) + k`
+    Reciprocal { a: f64, h: f64, k: f64 },
+    /// `a·sin(b·(x − c)) + d` (x in radians)
+    Sin { a: f64, b: f64, c: f64, d: f64 },
+    /// `a·cos(b·(x − c)) + d`
+    Cos { a: f64, b: f64, c: f64, d: f64 },
+    /// `a·base^(x − h) + k`
+    Exp { base: f64, a: f64, h: f64, k: f64 },
+    /// `a·log_base(x − h) + k`
+    Log { base: f64, a: f64, h: f64, k: f64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct MarkedPoint {
+    pub x: f64,
+    pub y: f64,
+    /// e.g. `P`; empty = no name.
+    pub label: String,
+    /// Append `(x; y)` with Hungarian notation.
+    pub show_coords: bool,
+}
+
+// ---------------------------------------------------------------- B. triangles
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TriangleTemplate {
+    /// Derékszögű — right angle at C, `c` is the hypotenuse.
+    Right,
+    /// Általános
+    General,
+    /// Egyenlő szárú — `a == b` (legs), `c` is the base.
+    Isosceles,
+    /// Egyenlő oldalú
+    Equilateral,
+}
+
+/// Vertex selector for altitude / median / bisector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Vertex {
+    A,
+    B,
+    C,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TriangleSpec {
+    pub template: TriangleTemplate,
+    /// Side lengths `[a, b, c]` (a opposite A …). The template's constraints are enforced by the renderer
+    /// (e.g. equilateral uses `a` for all three); invalid triangles yield `DiagramError::InvalidTriangle`.
+    pub sides: [f64; 3],
+    /// Vertex names, default `["A","B","C"]`; empty string hides one.
+    pub vertex_labels: [String; 3],
+    /// Side labels, e.g. `["a","b","c = 10 cm"]`; empty hides.
+    pub side_labels: [String; 3],
+    /// Angle labels at A, B, C, e.g. `["α","β","γ"]`; empty hides the label.
+    pub angle_labels: [String; 3],
+    /// Draw the angle arc at A, B, C.
+    pub angle_arcs: [bool; 3],
+    /// Hungarian right-angle mark (quarter arc with a central dot) at C for right triangles.
+    pub right_angle_mark: bool,
+    /// Dashed altitude from this vertex, with right-angle mark at the foot; label `m_a`/`m_b`/`m_c`.
+    pub altitude: Option<Vertex>,
+    pub median: Option<Vertex>,
+    pub bisector: Option<Vertex>,
+    pub circumcircle: bool,
+    pub incircle: bool,
+}
+
+// ---------------------------------------------------------------- C. quadrilaterals & solids
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ShapeKind {
+    // 2D
+    Parallelogram,
+    Trapezoid,
+    Rhombus,
+    Kite,
+    Rectangle,
+    // 3D (oblique/cavalier projection, hidden edges dashed)
+    Cube,
+    Cuboid,
+    Cylinder,
+    /// Négyzet alapú gúla
+    Pyramid,
+    Cone,
+    Sphere,
+}
+
+/// Dimensions are used per shape: rectangle `a,b`; parallelogram `a,b,angle_deg`; trapezoid `a` (long base),
+/// `c` (short base), `h`; rhombus `a, angle_deg`; kite `d1 = a`, `d2 = b`; cube `a`; cuboid `a,b,c`;
+/// cylinder/cone `r,h`; pyramid `a,h`; sphere `r`. Unused fields are ignored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ShapeSpec {
+    pub shape: ShapeKind,
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub h: f64,
+    pub r: f64,
+    pub angle_deg: f64,
+    /// Dimension labels keyed by `a`, `b`, `c`, `m` (height), `r`, `s` (slant/edge), `d` (diagonal).
+    /// Missing/empty key = not drawn.
+    pub labels: BTreeMap<String, String>,
+    /// Name vertices A, B, C, D (E, F, G, H for solids).
+    pub vertex_labels: bool,
+    /// Draw the (dashed) height segment `m`.
+    pub show_height: bool,
+    /// Draw the radius segment `r` (cylinder, cone, sphere).
+    pub show_radius: bool,
+}
+
+// ---------------------------------------------------------------- D. Venn diagrams
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct VennSpec {
+    /// 2 or 3 sets.
+    pub set_count: u8,
+    /// Set names, default `["A","B","C"]` (only the first `set_count` are used).
+    pub set_labels: Vec<String>,
+    /// Draw the universal set rectangle.
+    pub universe: bool,
+    /// Universe name, default `H`.
+    pub universe_label: String,
+    /// Shaded (crosshatched) elementary regions. Region id = the lowercase letters of the sets that contain the
+    /// region, in order (`a`, `b`, `ab`, `abc`, …); `out` = inside the universe but outside every set.
+    pub shaded: Vec<String>,
+    /// Optional text written into regions (elements or counts), keyed by region id.
+    pub region_texts: BTreeMap<String, String>,
+}
+
+// ---------------------------------------------------------------- E. number line
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NumberLineSpec {
+    pub min: f64,
+    pub max: f64,
+    /// Tick spacing (> 0).
+    pub step: f64,
+    /// Label every n-th tick (1 = all).
+    pub label_every: u32,
+    /// 1–2 intervals.
+    pub intervals: Vec<IntervalSpec>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct IntervalSpec {
+    /// `None` = unbounded to the left (arrow).
+    pub from: Option<Endpoint>,
+    /// `None` = unbounded to the right (arrow).
+    pub to: Option<Endpoint>,
+    /// Optional caption, e.g. `x ≥ −2`.
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Endpoint {
+    pub value: f64,
+    /// Closed (filled dot, `≤ ≥`) vs open (hollow circle, `< >`).
+    pub closed: bool,
+}
+
+// ---------------------------------------------------------------- outputs
+
+/// A rendered diagram: print-safe black-and-white SVG.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RenderedDiagram {
+    pub svg: String,
+    /// viewBox width/height in SVG user units (1 unit = 1 px at 96 dpi).
+    pub width: f64,
+    pub height: f64,
+    /// Short Hungarian description (accessibility / alt text), e.g. "Derékszögű háromszög, c = 10 cm".
+    pub alt_hu: String,
+}
+
+/// Clickable elementary region of a Venn diagram (Diagram Studio click-to-shade overlay; not part of the export).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct VennRegion {
+    pub id: String,
+    /// SVG path data in the same coordinate system as the rendered SVG.
+    pub path: String,
+}
+
+/// Why a spec cannot be rendered. Stable codes; Hungarian copy is chosen by the frontend.
+#[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize, Deserialize, TS)]
+#[serde(tag = "code", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DiagramError {
+    /// Sides violate the strict triangle inequality or are not positive.
+    #[error("invalid triangle")]
+    InvalidTriangle,
+    /// An axis/interval range is empty or inverted, or a step is not positive.
+    #[error("invalid range")]
+    InvalidRange,
+    /// A dimension is zero/negative/non-finite.
+    #[error("invalid dimension")]
+    InvalidDimension,
+    /// Too many/few functions, sets or intervals.
+    #[error("invalid count")]
+    InvalidCount,
+}

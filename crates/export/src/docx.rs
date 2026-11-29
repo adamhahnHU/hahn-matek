@@ -1,0 +1,958 @@
+//! Native `.docx` writer (ADR-008 §2, INV-05): hand-written OOXML parts, OMML equations from
+//! `hm_math_core::to_omml`, figures as 300 DPI PNG plus the original SVG (`asvg:svgBlip`, Word 2016+ vector).
+//!
+//! Numbering decision: task numbers (`1.`) and sub-part labels (`a)`) are written as **explicit text runs** with a
+//! hanging indent, not Word list numbering (`numbering.xml`). The app owns numbering (it renumbers on reorder); in
+//! Word, explicit labels survive copy-paste between documents, deleting a task and re-saving in older Word versions
+//! without list-restart surprises, and teachers can see and edit them directly.
+//!
+//! Fonts: Cambria for text and Cambria Math for equations. Both ship with every Office install on Windows and macOS
+//! and cover the whole Hungarian alphabet, so the editable document looks the same everywhere without embedding
+//! fonts; the PDF (the print path) uses the embedded Libertinus Serif / New Computer Modern Math.
+//!
+//! Output is deterministic: fixed entry order, fixed zip timestamps, no creation dates in `docProps/core.xml`.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+
+use hm_math_core::doc::{Block, Inline, ListStyle};
+use hm_store::model::{DocType, Worksheet};
+
+use crate::content::{self, Engines, FigureData, ResolvedFigure, Sheet, Task};
+use crate::images::{self, ImageKind};
+use crate::page::DOCX_RASTER_DPI;
+use crate::xml::escape;
+use crate::{AssetSource, DocxOutput, ExportError, ExportWarning, Variant, WarningCode};
+
+/// A4 in twips and 20 mm margins.
+const PAGE_W: u32 = 11906;
+const PAGE_H: u32 = 16838;
+const MARGIN: u32 = 1134;
+const TEXT_W: u32 = PAGE_W - 2 * MARGIN;
+/// 8 mm column gap.
+const COL_GAP: u32 = 454;
+const EMU_PER_MM: f64 = 36_000.0;
+
+const NS_W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const NS_WP: &str = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+const NS_A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const NS_PIC: &str = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+const NS_ASVG: &str = "http://schemas.microsoft.com/office/drawing/2016/SVG/main";
+const SVG_EXT_URI: &str = "{96DAC541-7B7A-43D3-8B79-37D633B846F1}";
+const REL_IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+/// Millimetres → EMU (English Metric Units, 36 000 per mm), rounded, at least 1.
+pub(crate) fn mm_to_emu(mm: f64) -> u64 {
+    let v = (mm * EMU_PER_MM).round();
+    if v.is_finite() && v >= 1.0 {
+        // Bounded by the page size in practice; saturating conversion for absurd inputs.
+        v.min(1.0e12) as u64
+    } else {
+        1
+    }
+}
+
+pub(crate) fn export(
+    ws: &Worksheet,
+    variant: Variant,
+    assets: &dyn AssetSource,
+    engines: &Engines,
+) -> Result<DocxOutput, ExportError> {
+    let mut warnings = Vec::new();
+    let sheet = content::prepare(ws, variant, assets, engines, &mut warnings)?;
+    let mut w = DocWriter {
+        body: String::with_capacity(32 * 1024),
+        engines,
+        media: Vec::new(),
+        rels: Vec::new(),
+        warnings: &mut warnings,
+        task: 0,
+        drawing_id: 0,
+        column_mm: if sheet.layout.two_columns {
+            (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
+        } else {
+            f64::from(TEXT_W) / 56.692_9
+        },
+    };
+    w.header(&sheet);
+    for task in &sheet.tasks {
+        w.task(&sheet, task);
+    }
+    w.final_section(&sheet);
+    let DocWriter {
+        body, media, rels, ..
+    } = w;
+    let bytes = package(ws, &sheet, &body, &media, &rels).map_err(|e| ExportError::DocxPackage {
+        detail: e.to_string(),
+    })?;
+    Ok(DocxOutput { bytes, warnings })
+}
+
+struct Media {
+    path: String,
+    bytes: Vec<u8>,
+}
+
+struct DocWriter<'a> {
+    body: String,
+    engines: &'a Engines,
+    media: Vec<Media>,
+    /// (rId, target) of image relationships.
+    rels: Vec<(String, String)>,
+    warnings: &'a mut Vec<ExportWarning>,
+    task: u32,
+    drawing_id: u32,
+    column_mm: f64,
+}
+
+/// Paragraph properties used by the writer.
+#[derive(Default, Clone)]
+struct Para<'s> {
+    style: Option<&'s str>,
+    keep_next: bool,
+    keep_lines: bool,
+    indent_left: u32,
+    hanging: u32,
+    align: Option<&'s str>,
+    extra: &'s str,
+}
+
+impl Para<'_> {
+    fn open(&self) -> String {
+        let mut p = String::from("<w:p><w:pPr>");
+        if let Some(s) = self.style {
+            let _ = write!(p, "<w:pStyle w:val=\"{s}\"/>");
+        }
+        if self.keep_next {
+            p.push_str("<w:keepNext/>");
+        }
+        if self.keep_lines {
+            p.push_str("<w:keepLines/>");
+        }
+        p.push_str(self.extra);
+        if self.indent_left > 0 || self.hanging > 0 {
+            let _ = write!(
+                p,
+                "<w:ind w:left=\"{}\" w:hanging=\"{}\"/>",
+                self.indent_left, self.hanging
+            );
+        }
+        if let Some(a) = self.align {
+            let _ = write!(p, "<w:jc w:val=\"{a}\"/>");
+        }
+        p.push_str("</w:pPr>");
+        p
+    }
+}
+
+fn run(text: &str, rpr: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let rpr = if rpr.is_empty() {
+        String::new()
+    } else {
+        format!("<w:rPr>{rpr}</w:rPr>")
+    };
+    format!(
+        "<w:r>{rpr}<w:t xml:space=\"preserve\">{}</w:t></w:r>",
+        escape(text)
+    )
+}
+
+impl DocWriter<'_> {
+    fn warn(&mut self, code: WarningCode, detail: String) {
+        self.warnings.push(ExportWarning {
+            code,
+            task: (self.task > 0).then_some(self.task),
+            detail,
+        });
+    }
+
+    // ---------------------------------------------------------------- header
+
+    fn header(&mut self, sheet: &Sheet) {
+        if sheet.solutions {
+            let title = format!("Modellmegoldás – ({}) csoport", sheet.group.letter());
+            self.simple_para("HMTitle", &title);
+            if !sheet.title.is_empty() {
+                self.simple_para("HMSubtitle", &sheet.title.clone());
+            }
+            self.total_line(sheet);
+        } else {
+            match sheet.doc_type {
+                DocType::Temazaro => {
+                    self.header_table(sheet);
+                    self.title_lines(sheet);
+                    self.total_line(sheet);
+                }
+                DocType::Gyakorlo => {
+                    self.title_lines(sheet);
+                    if sheet.header.date && !sheet.date.is_empty() {
+                        self.simple_para("HMMeta", &sheet.date.clone());
+                    }
+                    self.total_line(sheet);
+                }
+            }
+        }
+        // Rule under the header.
+        self.body
+            .push_str("<w:p><w:pPr><w:pStyle w:val=\"HMRule\"/></w:pPr></w:p>");
+        if sheet.layout.two_columns {
+            // End of the one-column header section; the body section below has two columns.
+            let _ = write!(
+                self.body,
+                "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:sectPr>{}</w:sectPr></w:pPr></w:p>",
+                section_props(1, true, false)
+            );
+        }
+    }
+
+    fn simple_para(&mut self, style: &str, text: &str) {
+        let _ = write!(
+            self.body,
+            "<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr>{}</w:p>",
+            run(text, "")
+        );
+    }
+
+    fn title_lines(&mut self, sheet: &Sheet) {
+        let title = if sheet.title.is_empty() {
+            "Feladatlap".to_string()
+        } else {
+            sheet.title.clone()
+        };
+        self.simple_para("HMTitle", &title);
+        if !sheet.subtitle.is_empty() {
+            self.simple_para("HMSubtitle", &sheet.subtitle.clone());
+        }
+    }
+
+    fn total_line(&mut self, sheet: &Sheet) {
+        if sheet.total_points == 0 {
+            return;
+        }
+        let _ = write!(
+            self.body,
+            "<w:p><w:pPr><w:pStyle w:val=\"HMTotal\"/></w:pPr>{}{}{}</w:p>",
+            run("Összesen: ", ""),
+            run(&sheet.total_points.to_string(), "<w:b/>"),
+            run(" pont", "")
+        );
+    }
+
+    /// Név / Osztály / Dátum / Csoport as a borderless table whose blank cells carry a crisp bottom border.
+    fn header_table(&mut self, sheet: &Sheet) {
+        let h = sheet.header;
+        // (label, is_blank, weight, fill)
+        let mut cells: Vec<(String, bool, u32, String)> = Vec::new();
+        if h.name {
+            cells.push(("Név:".into(), false, 0, String::new()));
+            cells.push((String::new(), true, 36, String::new()));
+        }
+        if h.class {
+            cells.push(("Osztály:".into(), false, 0, String::new()));
+            cells.push((String::new(), true, 12, String::new()));
+        }
+        if h.date {
+            cells.push(("Dátum:".into(), false, 0, String::new()));
+            cells.push((String::new(), true, 20, sheet.date.clone()));
+        }
+        if h.group {
+            cells.push(("Csoport:".into(), false, 0, sheet.group.letter().to_string()));
+        }
+        if cells.is_empty() {
+            return;
+        }
+        // Label widths are fixed; blanks share the rest proportionally.
+        let label_w = |s: &str| -> u32 {
+            match s {
+                "Név:" => 620,
+                "Osztály:" => 1000,
+                "Dátum:" => 860,
+                _ => 1250,
+            }
+        };
+        let fixed: u32 = cells.iter().filter(|c| !c.1).map(|c| label_w(&c.0) + 120).sum();
+        let weight: u32 = cells.iter().map(|c| c.2).sum();
+        let free = TEXT_W.saturating_sub(fixed);
+        let widths: Vec<u32> = cells
+            .iter()
+            .map(|c| {
+                if c.1 {
+                    (free * c.2).checked_div(weight).unwrap_or(0)
+                } else {
+                    label_w(&c.0) + 120
+                }
+            })
+            .collect();
+
+        let mut t = String::from(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/>\
+             <w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/>\
+             <w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>\
+             <w:tblCellMar><w:left w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"40\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid>",
+        );
+        for wdt in &widths {
+            let _ = write!(t, "<w:gridCol w:w=\"{wdt}\"/>");
+        }
+        t.push_str("</w:tblGrid><w:tr><w:trPr><w:trHeight w:val=\"440\"/></w:trPr>");
+        for ((label, blank, _, fill), wdt) in cells.iter().zip(&widths) {
+            let border = if *blank {
+                "<w:tcBorders><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/></w:tcBorders>"
+            } else {
+                ""
+            };
+            let content = if *blank {
+                run(fill, "")
+            } else if label == "Csoport:" {
+                format!("{}{}", run("Csoport: ", ""), run(fill, "<w:b/>"))
+            } else {
+                run(label, "")
+            };
+            let _ = write!(
+                t,
+                "<w:tc><w:tcPr><w:tcW w:w=\"{wdt}\" w:type=\"dxa\"/>{border}<w:vAlign w:val=\"bottom\"/></w:tcPr>\
+                 <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/>{}</w:pPr>{content}</w:p></w:tc>",
+                if !*blank && label == "Csoport:" {
+                    "<w:jc w:val=\"right\"/>"
+                } else {
+                    ""
+                }
+            );
+        }
+        t.push_str("</w:tr></w:tbl>");
+        self.body.push_str(&t);
+    }
+
+    // ---------------------------------------------------------------- tasks
+
+    fn task(&mut self, sheet: &Sheet, task: &Task) {
+        self.task = task.number;
+        // Heading: bold "1." + " feladat", points right-aligned on a tab stop.
+        let points = task.points.map(|p| format!("({p} pont)")).unwrap_or_default();
+        let _ = write!(
+            self.body,
+            "<w:p><w:pPr><w:pStyle w:val=\"HMTaskHeading\"/></w:pPr>{}{}{}</w:p>",
+            run(&format!("{}.", task.number), "<w:b/>"),
+            run(" feladat", ""),
+            if points.is_empty() {
+                String::new()
+            } else {
+                format!("<w:r><w:tab/></w:r>{}", run(&points, ""))
+            }
+        );
+        let mut paras: Vec<String> = Vec::new();
+        if sheet.solutions {
+            if let Some(label) = &task.source_label {
+                paras.push(format!(
+                    "{}{}</w:p>",
+                    Para {
+                        style: Some("HMSource"),
+                        ..Para::default()
+                    }
+                    .open(),
+                    run(label, "")
+                ));
+            }
+            self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
+            paras.push(format!(
+                "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
+                run("Megoldás:", "")
+            ));
+            match &task.solution {
+                Some(sol) => self.blocks(sol, task, "HMBody", 0, &mut paras),
+                None => paras.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMNoSolution\"/></w:pPr>{}</w:p>",
+                    run("Ehhez a feladathoz még nincs megoldás.", "")
+                )),
+            }
+        } else {
+            self.blocks(&task.body, task, "HMBody", 0, &mut paras);
+            if sheet.layout.answer_lines {
+                let n = task.points.map_or(4, |p| p.clamp(3, 8));
+                for _ in 0..n {
+                    paras.push("<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/></w:pPr></w:p>".to_string());
+                }
+            }
+        }
+        // Keep the whole task on one page: every paragraph but the last keeps with the next one.
+        let last = paras.len().saturating_sub(1);
+        for (i, p) in paras.into_iter().enumerate() {
+            let p = if i < last {
+                p.replacen("<w:pPr>", "<w:pPr><w:keepNext/>", 1)
+            } else {
+                p
+            };
+            self.body.push_str(&p);
+        }
+    }
+
+    fn blocks(&mut self, blocks: &[Block], task: &Task, style: &str, indent: u32, out: &mut Vec<String>) {
+        for b in blocks {
+            self.block(b, task, style, indent, None, out);
+        }
+    }
+
+    /// Writes one block. `label` = list label for the first paragraph of a list item (`a)`, `1.`, `•`).
+    fn block(
+        &mut self,
+        b: &Block,
+        task: &Task,
+        style: &str,
+        indent: u32,
+        label: Option<&str>,
+        out: &mut Vec<String>,
+    ) {
+        let hanging = if label.is_some() { 360 } else { 0 };
+        let para = Para {
+            style: Some(style),
+            keep_lines: true,
+            indent_left: indent,
+            hanging,
+            ..Para::default()
+        };
+        match b {
+            Block::Paragraph(inlines) => {
+                let mut p = para.open();
+                if let Some(l) = label {
+                    p.push_str(&run(l, ""));
+                    p.push_str("<w:r><w:tab/></w:r>");
+                }
+                for i in inlines {
+                    self.inline(i, &mut p);
+                }
+                p.push_str("</w:p>");
+                out.push(p);
+            }
+            Block::MathDisplay { latex } => {
+                if let Some(l) = label {
+                    // A list item starting with display math: label on its own line.
+                    out.push(format!("{}{}</w:p>", para.open(), run(l, "")));
+                }
+                let math = self.omml(latex, true);
+                let p = Para {
+                    style: Some(style),
+                    keep_lines: true,
+                    indent_left: indent,
+                    ..Para::default()
+                };
+                out.push(format!("{}{math}</w:p>", p.open()));
+            }
+            Block::OrderedList {
+                style: ls,
+                start,
+                items,
+            } => {
+                for (k, item) in items.iter().enumerate() {
+                    let n = (*start).max(1) as usize + k;
+                    let l = match ls {
+                        ListStyle::LowerAlpha => format!("{})", alpha_label(n)),
+                        ListStyle::Decimal => format!("{n}."),
+                    };
+                    self.list_item(item, task, style, indent, &l, out);
+                }
+            }
+            Block::BulletList { items } => {
+                for item in items {
+                    self.list_item(item, task, style, indent, "•", out);
+                }
+            }
+            Block::Figure { ref_id, width_mm } => {
+                if let Some(fig) = task.figures.get(ref_id) {
+                    let p = Para {
+                        style: Some("HMFigure"),
+                        indent_left: indent,
+                        ..Para::default()
+                    };
+                    let drawing = self.figure(fig, *width_mm);
+                    out.push(format!("{}{drawing}</w:p>", p.open()));
+                }
+            }
+        }
+    }
+
+    fn list_item(
+        &mut self,
+        item: &[Block],
+        task: &Task,
+        style: &str,
+        indent: u32,
+        label: &str,
+        out: &mut Vec<String>,
+    ) {
+        let inner = indent + 360;
+        for (j, b) in item.iter().enumerate() {
+            let l = (j == 0).then_some(label);
+            if let (Some(l), Block::OrderedList { .. } | Block::BulletList { .. } | Block::Figure { .. }) =
+                (l, b)
+            {
+                out.push(format!(
+                    "{}{}</w:p>",
+                    Para {
+                        style: Some(style),
+                        indent_left: inner,
+                        hanging: 360,
+                        ..Para::default()
+                    }
+                    .open(),
+                    run(l, "")
+                ));
+                self.block(b, task, style, inner, None, out);
+            } else {
+                self.block(b, task, style, inner, l, out);
+            }
+        }
+        if item.is_empty() {
+            out.push(format!(
+                "{}{}</w:p>",
+                Para {
+                    style: Some(style),
+                    indent_left: inner,
+                    hanging: 360,
+                    ..Para::default()
+                }
+                .open(),
+                run(label, "")
+            ));
+        }
+    }
+
+    fn inline(&mut self, i: &Inline, p: &mut String) {
+        match i {
+            Inline::Text {
+                text,
+                bold,
+                italic,
+                underline,
+            } => {
+                let mut rpr = String::new();
+                if *bold {
+                    rpr.push_str("<w:b/>");
+                }
+                if *italic {
+                    rpr.push_str("<w:i/>");
+                }
+                if *underline {
+                    rpr.push_str("<w:u w:val=\"single\"/>");
+                }
+                p.push_str(&run(text, &rpr));
+            }
+            Inline::Math { latex } => {
+                let m = self.omml(latex, false);
+                p.push_str(&m);
+            }
+            Inline::HardBreak => p.push_str("<w:r><w:br/></w:r>"),
+        }
+    }
+
+    /// OMML from math-core, verified to be a well-formed `m:oMath` / `m:oMathPara` fragment; otherwise a plain
+    /// (still editable) equation run + warning.
+    fn omml(&mut self, latex: &str, display: bool) -> String {
+        let xml = (self.engines.to_omml)(latex, display);
+        let xml = xml.trim();
+        let expected = if display { "oMathPara" } else { "oMath" };
+        if omml_is_valid(xml, expected) {
+            return xml.to_string();
+        }
+        // Inline OMML handed back for a display formula is acceptable: wrap it.
+        if display && omml_is_valid(xml, "oMath") {
+            return format!("<m:oMathPara>{xml}</m:oMathPara>");
+        }
+        self.warn(
+            WarningCode::MathFallback,
+            format!("to_omml produced invalid OMML for {latex:?}"),
+        );
+        let plain = (self.engines.to_plain_text)(latex);
+        let inner = format!(
+            "<m:oMath><m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t>{}</m:t></m:r></m:oMath>",
+            escape(plain.trim())
+        );
+        if display {
+            format!("<m:oMathPara>{inner}</m:oMathPara>")
+        } else {
+            inner
+        }
+    }
+
+    fn figure(&mut self, fig: &ResolvedFigure, width_override: Option<f64>) -> String {
+        let width = width_override
+            .filter(|w| w.is_finite() && *w >= 5.0)
+            .unwrap_or(fig.width_mm)
+            .min(self.column_mm);
+        let height = width * fig.aspect();
+        let index = self.media.len() + 1;
+        match &fig.data {
+            FigureData::Svg { svg, .. } => {
+                let Some((png, _, _)) = images::rasterize_svg(svg.as_bytes(), width, DOCX_RASTER_DPI) else {
+                    self.warn(
+                        WarningCode::FigureUnavailable,
+                        "SVG could not be rasterized".into(),
+                    );
+                    return placeholder_run();
+                };
+                let png_rel = self.add_media(format!("image{index}.png"), png);
+                let svg_rel = self.add_media(format!("image{index}.svg"), svg.clone().into_bytes());
+                self.drawing(&png_rel, Some(&svg_rel), width, height, &fig.alt)
+            }
+            FigureData::Raster { bytes, kind, .. } => {
+                let ext = match kind {
+                    ImageKind::Jpeg => "jpeg",
+                    ImageKind::Png | ImageKind::Svg => kind.extension(),
+                };
+                let rel = self.add_media(format!("image{index}.{ext}"), bytes.clone());
+                self.drawing(&rel, None, width, height, &fig.alt)
+            }
+            FigureData::Placeholder => placeholder_run(),
+        }
+    }
+
+    fn add_media(&mut self, name: String, bytes: Vec<u8>) -> String {
+        let rid = format!("rIdImg{}", self.rels.len() + 1);
+        self.rels.push((rid.clone(), format!("media/{name}")));
+        self.media.push(Media {
+            path: format!("word/media/{name}"),
+            bytes,
+        });
+        rid
+    }
+
+    fn drawing(
+        &mut self,
+        rid: &str,
+        svg_rid: Option<&str>,
+        width_mm: f64,
+        height_mm: f64,
+        alt: &str,
+    ) -> String {
+        self.drawing_id += 1;
+        let id = self.drawing_id;
+        let (cx, cy) = (mm_to_emu(width_mm), mm_to_emu(height_mm));
+        let ext = svg_rid
+            .map(|s| {
+                format!(
+                    "<a:extLst><a:ext uri=\"{SVG_EXT_URI}\"><asvg:svgBlip xmlns:asvg=\"{NS_ASVG}\" r:embed=\"{s}\"/></a:ext></a:extLst>"
+                )
+            })
+            .unwrap_or_default();
+        let alt = escape(alt);
+        format!(
+            "<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
+             <wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>\
+             <wp:docPr id=\"{id}\" name=\"Ábra {id}\" descr=\"{alt}\"/>\
+             <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\
+             <a:graphic><a:graphicData uri=\"{NS_PIC}\"><pic:pic>\
+             <pic:nvPicPr><pic:cNvPr id=\"{id}\" name=\"Ábra {id}\" descr=\"{alt}\"/><pic:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></pic:cNvPicPr></pic:nvPicPr>\
+             <pic:blipFill><a:blip r:embed=\"{rid}\">{ext}</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
+             <pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>\
+             </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"
+        )
+    }
+
+    fn final_section(&mut self, sheet: &Sheet) {
+        let cols = if sheet.layout.two_columns { 2 } else { 1 };
+        let _ = write!(
+            self.body,
+            "<w:sectPr>{}</w:sectPr>",
+            section_props(cols, true, sheet.layout.two_columns)
+        );
+    }
+}
+
+fn placeholder_run() -> String {
+    run("(ábra helye)", "<w:i/><w:color w:val=\"404040\"/>")
+}
+
+/// `a`, `b`, … `z`, `aa`, …
+fn alpha_label(n: usize) -> String {
+    let mut n = n.max(1);
+    let mut s = Vec::new();
+    while n > 0 {
+        n -= 1;
+        s.push(b'a' + (n % 26) as u8);
+        n /= 26;
+    }
+    s.reverse();
+    String::from_utf8_lossy(&s).into_owned()
+}
+
+fn section_props(cols: u32, footer: bool, continuous: bool) -> String {
+    let mut s = String::new();
+    if footer {
+        s.push_str("<w:footerReference w:type=\"default\" r:id=\"rIdFooter\"/>");
+    }
+    if continuous {
+        s.push_str("<w:type w:val=\"continuous\"/>");
+    }
+    let _ = write!(
+        s,
+        "<w:pgSz w:w=\"{PAGE_W}\" w:h=\"{PAGE_H}\"/>\
+         <w:pgMar w:top=\"{MARGIN}\" w:right=\"{MARGIN}\" w:bottom=\"{MARGIN}\" w:left=\"{MARGIN}\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/>\
+         <w:cols w:num=\"{cols}\" w:space=\"{COL_GAP}\"/>"
+    );
+    s
+}
+
+/// Parses `xml` (with the namespaces the document declares) and checks the root is `m:<expected>`.
+fn omml_is_valid(xml: &str, expected: &str) -> bool {
+    if xml.is_empty() {
+        return false;
+    }
+    let wrapped = format!("<root xmlns:m=\"{NS_M}\" xmlns:w=\"{NS_W}\">{xml}</root>");
+    let Ok(doc) = roxmltree::Document::parse(&wrapped) else {
+        return false;
+    };
+    let mut elems = doc.root_element().children().filter(roxmltree::Node::is_element);
+    match (elems.next(), elems.next()) {
+        (Some(e), None) => e.tag_name().namespace() == Some(NS_M) && e.tag_name().name() == expected,
+        _ => false,
+    }
+}
+
+// -------------------------------------------------------------------- package parts
+
+fn document_xml(body: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+         <w:document xmlns:w=\"{NS_W}\" xmlns:m=\"{NS_M}\" xmlns:r=\"{NS_R}\" xmlns:wp=\"{NS_WP}\" \
+         xmlns:a=\"{NS_A}\" xmlns:pic=\"{NS_PIC}\"><w:body>{body}</w:body></w:document>"
+    )
+}
+
+fn styles_xml() -> String {
+    let rule_border =
+        "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"1\" w:color=\"000000\"/></w:pBdr>";
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<w:styles xmlns:w=\"{NS_W}\">\
+<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Cambria\" w:hAnsi=\"Cambria\" w:eastAsia=\"Cambria\" w:cs=\"Cambria\"/>\
+<w:sz w:val=\"23\"/><w:szCs w:val=\"23\"/><w:lang w:val=\"hu-HU\" w:eastAsia=\"hu-HU\" w:bidi=\"ar-SA\"/></w:rPr></w:rPrDefault>\
+<w:pPrDefault><w:pPr><w:spacing w:after=\"100\" w:line=\"264\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>\
+<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>\
+<w:pPr><w:jc w:val=\"both\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMBody\"><w:name w:val=\"Feladat szövege\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMTitle\"><w:name w:val=\"Feladatlap címe\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"HMSubtitle\"/><w:qFormat/>\
+<w:pPr><w:keepNext/><w:spacing w:before=\"240\" w:after=\"40\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"32\"/><w:szCs w:val=\"32\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMSubtitle\"><w:name w:val=\"Feladatlap alcíme\"/><w:basedOn w:val=\"Normal\"/><w:qFormat/>\
+<w:pPr><w:keepNext/><w:spacing w:after=\"60\"/><w:jc w:val=\"center\"/></w:pPr><w:rPr><w:i/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMMeta\"><w:name w:val=\"Dátum sor\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepNext/><w:spacing w:after=\"0\"/><w:jc w:val=\"left\"/></w:pPr><w:rPr><w:sz w:val=\"21\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMTotal\"><w:name w:val=\"Összpontszám\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepNext/><w:spacing w:after=\"0\"/><w:jc w:val=\"right\"/></w:pPr><w:rPr><w:sz w:val=\"21\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMRule\"><w:name w:val=\"Fejléc vonal\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr>{rule_border}<w:spacing w:before=\"0\" w:after=\"200\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr><w:rPr><w:sz w:val=\"8\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMHeaderCell\"><w:name w:val=\"Fejléc cella\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"0\" w:after=\"20\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMTaskHeading\"><w:name w:val=\"Feladat fejléce\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"HMBody\"/><w:qFormat/>\
+<w:pPr><w:keepNext/><w:keepLines/><w:tabs><w:tab w:val=\"right\" w:pos=\"{TEXT_W}\"/></w:tabs><w:spacing w:before=\"220\" w:after=\"60\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMFigure\"><w:name w:val=\"Ábra\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepLines/><w:spacing w:before=\"60\" w:after=\"60\"/><w:jc w:val=\"center\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMAnswerLine\"><w:name w:val=\"Kidolgozási sor\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:pBdr><w:between w:val=\"dotted\" w:sz=\"4\" w:space=\"1\" w:color=\"404040\"/><w:bottom w:val=\"dotted\" w:sz=\"4\" w:space=\"1\" w:color=\"404040\"/></w:pBdr>\
+<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"425\" w:lineRule=\"exact\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMSource\"><w:name w:val=\"Forrás\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepNext/><w:spacing w:after=\"40\"/><w:jc w:val=\"left\"/></w:pPr><w:rPr><w:color w:val=\"404040\"/><w:sz w:val=\"17\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMStatement\"><w:name w:val=\"Feladat szövege (megoldásban)\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:pBdr><w:left w:val=\"single\" w:sz=\"6\" w:space=\"6\" w:color=\"404040\"/></w:pBdr><w:ind w:left=\"170\"/></w:pPr><w:rPr><w:sz w:val=\"20\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMSolutionLabel\"><w:name w:val=\"Megoldás címke\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"100\" w:after=\"40\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"20\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMNoSolution\"><w:name w:val=\"Hiányzó megoldás\"/><w:basedOn w:val=\"Normal\"/>\
+<w:rPr><w:i/><w:color w:val=\"404040\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:jc w:val=\"center\"/><w:spacing w:after=\"0\"/></w:pPr><w:rPr><w:color w:val=\"404040\"/><w:sz w:val=\"18\"/></w:rPr></w:style>\
+</w:styles>"
+    )
+}
+
+fn settings_xml() -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<w:settings xmlns:w=\"{NS_W}\" xmlns:m=\"{NS_M}\"><w:autoHyphenation/><w:defaultTabStop w:val=\"708\"/>\
+<w:characterSpacingControl w:val=\"doNotCompress\"/>\
+<m:mathPr><m:mathFont m:val=\"Cambria Math\"/><m:brkBin m:val=\"before\"/><m:brkBinSub m:val=\"--\"/>\
+<m:smallFrac m:val=\"0\"/><m:dispDef/><m:lMargin m:val=\"0\"/><m:rMargin m:val=\"0\"/><m:defJc m:val=\"centerGroup\"/>\
+<m:wrapIndent m:val=\"1440\"/><m:intLim m:val=\"subSup\"/><m:naryLim m:val=\"undOvr\"/></m:mathPr>\
+<w:themeFontLang w:val=\"hu-HU\"/>\
+<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"15\"/></w:compat>\
+</w:settings>"
+    )
+}
+
+fn footer_xml() -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<w:ftr xmlns:w=\"{NS_W}\"><w:p><w:pPr><w:pStyle w:val=\"Footer\"/></w:pPr>\
+<w:fldSimple w:instr=\" PAGE \"><w:r><w:t>1</w:t></w:r></w:fldSimple>\
+<w:r><w:t xml:space=\"preserve\">. oldal / </w:t></w:r>\
+<w:fldSimple w:instr=\" NUMPAGES \"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>"
+    )
+}
+
+fn content_types_xml() -> String {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
+<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
+<Default Extension=\"xml\" ContentType=\"application/xml\"/>\
+<Default Extension=\"png\" ContentType=\"image/png\"/>\
+<Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/>\
+<Default Extension=\"svg\" ContentType=\"image/svg+xml\"/>\
+<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
+<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>\
+<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>\
+<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>\
+<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
+<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>\
+</Types>"
+        .to_string()
+}
+
+fn root_rels_xml() -> String {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>\
+<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>\
+<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>\
+</Relationships>"
+        .to_string()
+}
+
+fn document_rels_xml(images: &[(String, String)]) -> String {
+    let mut s = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">\
+<Relationship Id=\"rIdStyles\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>\
+<Relationship Id=\"rIdSettings\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>\
+<Relationship Id=\"rIdFooter\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>",
+    );
+    for (id, target) in images {
+        let _ = write!(
+            s,
+            "<Relationship Id=\"{id}\" Type=\"{REL_IMAGE}\" Target=\"{}\"/>",
+            escape(target)
+        );
+    }
+    s.push_str("</Relationships>");
+    s
+}
+
+fn core_xml(title: &str) -> String {
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
+xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" \
+xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\
+<dc:title>{}</dc:title><dc:creator>Hahn-Matek</dc:creator><dc:language>hu-HU</dc:language></cp:coreProperties>",
+        escape(title)
+    )
+}
+
+fn app_xml() -> String {
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
+<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\">\
+<Application>Hahn-Matek</Application></Properties>"
+        .to_string()
+}
+
+fn package(
+    ws: &Worksheet,
+    sheet: &Sheet,
+    body: &str,
+    media: &[Media],
+    rels: &[(String, String)],
+) -> zip::result::ZipResult<Vec<u8>> {
+    let mut zw = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .last_modified_time(zip::DateTime::default());
+    let stored = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored)
+        .last_modified_time(zip::DateTime::default());
+    let title = if sheet.solutions {
+        format!("{} – Modellmegoldás ({})", ws.title, sheet.group.letter())
+    } else {
+        format!("{} – ({}) csoport", ws.title, sheet.group.letter())
+    };
+    let parts: [(&str, String); 9] = [
+        ("[Content_Types].xml", content_types_xml()),
+        ("_rels/.rels", root_rels_xml()),
+        ("docProps/core.xml", core_xml(&title)),
+        ("docProps/app.xml", app_xml()),
+        ("word/document.xml", document_xml(body)),
+        ("word/styles.xml", styles_xml()),
+        ("word/settings.xml", settings_xml()),
+        ("word/footer1.xml", footer_xml()),
+        ("word/_rels/document.xml.rels", document_rels_xml(rels)),
+    ];
+    for (name, data) in parts {
+        zw.start_file(name, opts)?;
+        zw.write_all(data.as_bytes())?;
+    }
+    for m in media {
+        // PNG/JPEG are already compressed.
+        let o = if m.path.ends_with(".svg") { opts } else { stored };
+        zw.start_file(m.path.as_str(), o)?;
+        zw.write_all(&m.bytes)?;
+    }
+    Ok(zw.finish()?.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn emu_conversion() {
+        assert_eq!(mm_to_emu(1.0), 36_000);
+        assert_eq!(mm_to_emu(70.0), 2_520_000);
+        assert_eq!(mm_to_emu(25.4), 914_400); // one inch
+        assert_eq!(mm_to_emu(-3.0), 1);
+        assert_eq!(mm_to_emu(f64::NAN), 1);
+    }
+
+    #[test]
+    fn alpha_labels() {
+        assert_eq!(alpha_label(1), "a");
+        assert_eq!(alpha_label(2), "b");
+        assert_eq!(alpha_label(26), "z");
+        assert_eq!(alpha_label(27), "aa");
+    }
+
+    #[test]
+    fn omml_validation() {
+        assert!(omml_is_valid(
+            "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>",
+            "oMath"
+        ));
+        assert!(!omml_is_valid(
+            "<m:oMath><m:r><m:t>x<5</m:t></m:r></m:oMath>",
+            "oMath"
+        ));
+        assert!(!omml_is_valid("<m:oMath/><m:oMath/>", "oMath"));
+        assert!(!omml_is_valid("<w:p/>", "oMath"));
+        assert!(omml_is_valid(
+            "<m:oMathPara><m:oMath/></m:oMathPara>",
+            "oMathPara"
+        ));
+    }
+
+    #[test]
+    fn styles_and_parts_are_well_formed() {
+        for xml in [
+            styles_xml(),
+            settings_xml(),
+            footer_xml(),
+            content_types_xml(),
+            root_rels_xml(),
+            document_rels_xml(&[("rIdImg1".into(), "media/image1.png".into())]),
+            core_xml("Győző <&> ŐRZŐ"),
+            app_xml(),
+        ] {
+            roxmltree::Document::parse(&xml).expect(&xml);
+        }
+        assert!(styles_xml().contains("w:val=\"hu-HU\""));
+    }
+}

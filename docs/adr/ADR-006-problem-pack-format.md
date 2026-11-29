@@ -26,6 +26,18 @@ Optional: `temakor_al`, `source_ref`, `chapter_hint`, `ajanlott_pontszam`, `cimk
 - `statement_doc`: Tiptap JSON for lossless tool-to-tool transfer.
 - `temakor_fo` enum: `gondolkodasi_modszerek | szamelmelet_algebra | fuggvenyek_analizis | geometria | valoszinuseg_statisztika`.
 
+### Addendum A optional fields (2026-11-28, still `schema_version: 1`)
+Added as **optional** properties so every existing v1 pack stays valid (v1 readers already ignore unknown optional fields):
+- `manifest.source`: `kind` (`textbook | erettsegi | own | worksheet`; when absent it is derived from `category`),
+  `exam_year` (integer), `exam_session` (`majus | oktober | februar`), `exam_level` (`kozep | emelt`).
+- problem line: `exam_part` (`I. | II. | II/A. | II/B.`), `exam_number` (1–30), `official_points` (integer ≥ 0).
+The JSON Schema enforces that `exam_*` source fields are only meaningful together with `kind: "erettsegi"` (documented,
+not rejected, to stay lenient towards seeding tools).
+
+The built-in starter bank (SPEC §5.1) is itself expressed as v1 packs embedded in `hm-store` and installed on first launch
+through the same import code path — so the seed exercises the importer, the normalizer and the dedup rules on every
+fresh install.
+
 ### Importer guarantees (Phase 3)
 1. Validate manifest (`schema_version == 1`, else Hungarian error *"Ez a feladatcsomag egy újabb programverzióhoz készült."*).
 2. Upsert `sources` from `manifest.source`.

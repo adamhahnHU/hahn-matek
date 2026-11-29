@@ -21,10 +21,6 @@ impl DataDirs {
         &self.root
     }
 
-    pub fn database(&self) -> PathBuf {
-        self.root.join("matek.db")
-    }
-
     pub fn assets(&self) -> PathBuf {
         self.root.join("assets")
     }

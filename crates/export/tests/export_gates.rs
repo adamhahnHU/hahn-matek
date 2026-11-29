@@ -1,9 +1,538 @@
-//! SPEC §10.2 gates 5 and 6 — export end-to-end gates. Implemented in Phase 1.
+//! SPEC §10.2 gates 5 and 6 — export end-to-end gates (ADR-008 Phase 1 acceptance checks, ADR-014).
+//!
+//! Both gates export the shared fixture (`tests/common/mod.rs`) through the public API with the real
+//! `hm-math-core` and `hm-diagrams` engines. Samples are written to `$HM_EXPORT_SAMPLES` when that is set.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::time::Instant;
+
+use common::pdf_text;
+use hm_export::{Group, Variant, export_docx, export_pdf};
+
+const STUDENT_A: Variant = Variant::Student { group: Group::A };
+
+fn save(name: &str, bytes: &[u8]) {
+    if let Ok(dir) = std::env::var("HM_EXPORT_SAMPLES") {
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+}
+
+// ====================================================================== gate 5: Typst PDF
 
 #[test]
-#[ignore = "Phase 1: embedded Typst PDF compile (ADR-008)"]
-fn typst_pdf_gate() {}
+fn typst_pdf_gate() {
+    let ws = common::fixture_exam();
+    let assets = common::FixtureAssets::new();
+    let out = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(
+        out.warnings.is_empty(),
+        "unexpected warnings: {:#?}",
+        out.warnings
+    );
+    assert!(out.bytes.starts_with(b"%PDF-"), "not a PDF");
+    assert!(out.page_count >= 1);
+    assert_eq!(pdf_text::page_count(&out.bytes), out.page_count as usize);
+    save("gate_temazaro_A.pdf", &out.bytes);
+
+    // Text: Hungarian header words, ő ű Ő Ű exactly, tight decimal commas.
+    let text = pdf_text::extract(&out.bytes);
+    for needle in [
+        "Név:",
+        "Osztály:",
+        "Dátum:",
+        "Csoport: A",
+        "Összesen: 40 pont",
+        "1. feladat",
+        "(5 pont)",
+        common::HU_SAMPLE,
+        "Ő és Ű is számít.",
+        "1. oldal / 1",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in:\n{text}");
+    }
+    for decimal in ["3,5", "0,25", "2,5", "3,14"] {
+        assert!(text.contains(decimal), "decimal {decimal} not tight in:\n{text}");
+    }
+    assert!(!text.contains("3, 5") && !text.contains("3 ,5"), "{text}");
+
+    // Only the embedded fonts, no fallback.
+    let fonts = pdf_text::font_names(&out.bytes);
+    let allowed = [
+        "LibertinusSerif-Regular",
+        "LibertinusSerif-Italic",
+        "LibertinusSerif-Bold",
+        "LibertinusSerif-BoldItalic",
+        "NewCMMath-Book",
+    ];
+    assert!(!fonts.is_empty());
+    assert!(
+        fonts.iter().all(|f| allowed.contains(&f.as_str())),
+        "unexpected fonts: {fonts:?}"
+    );
+    assert!(fonts.iter().any(|f| f == "NewCMMath-Book"), "{fonts:?}");
+
+    // Deterministic: byte-identical on repeat (no creation date, stable document id).
+    let again = export_pdf(&ws, STUDENT_A, &assets).unwrap();
+    assert!(again.bytes == out.bytes, "PDF output is not byte-identical");
+
+    // Other variants compile too.
+    let gy = common::fixture_gyakorlo();
+    for (name, ws, variant) in [
+        ("gate_temazaro_B.pdf", &ws, Variant::Student { group: Group::B }),
+        ("gate_megoldas_A.pdf", &ws, Variant::Solutions { group: Group::A }),
+        ("gate_gyakorlo_A.pdf", &gy, STUDENT_A),
+    ] {
+        let o = export_pdf(ws, variant, &assets).expect(name);
+        assert!(o.warnings.is_empty(), "{name}: {:#?}", o.warnings);
+        let t = pdf_text::extract(&o.bytes);
+        match name {
+            "gate_temazaro_B.pdf" => assert!(t.contains("Csoport: B") && t.contains("4,5"), "{t}"),
+            "gate_megoldas_A.pdf" => {
+                assert!(t.contains("Modellmegoldás – (A) csoport"), "{t}");
+                assert!(t.contains("Ehhez a feladathoz még nincs megoldás."), "{t}");
+                assert!(t.contains("Érettségi 2011. május"), "{t}");
+                assert!(t.contains("6,5"), "{t}");
+            }
+            _ => assert!(!t.contains("Név:") && t.contains("2026. december 3."), "{t}"),
+        }
+        save(name, &o.bytes);
+    }
+}
+
+/// Warm compile of the fixture well under 100 ms (SPEC §5.7). Two numbers are printed: "repeat" (identical input,
+/// Typst's memoization fully hits — the preview-refresh case) and "fresh" (memoization cache cleared before every
+/// run — the worst case for a changed sheet). Both must stay under the budget.
+#[test]
+fn typst_pdf_gate_warm_compile_under_100ms() {
+    let ws = common::fixture_exam();
+    let assets = common::FixtureAssets::new();
+    hm_export::warm_up();
+    export_pdf(&ws, STUDENT_A, &assets).unwrap();
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let mut repeat = Vec::new();
+    for _ in 0..9 {
+        let t = Instant::now();
+        export_pdf(&ws, STUDENT_A, &assets).unwrap();
+        repeat.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    let mut fresh = Vec::new();
+    for _ in 0..9 {
+        typst::comemo::evict(0);
+        let t = Instant::now();
+        export_pdf(&ws, STUDENT_A, &assets).unwrap();
+        fresh.push(t.elapsed().as_secs_f64() * 1e3);
+    }
+    let (r, f) = (median(repeat.clone()), median(fresh.clone()));
+    println!("warm PDF export of the fixture: repeat median {r:.1} ms {repeat:.1?}");
+    println!("warm PDF export of the fixture: fresh  median {f:.1} ms {fresh:.1?}");
+    assert!(r < 100.0, "repeat median {r:.1} ms");
+    assert!(f < 100.0, "fresh median {f:.1} ms");
+}
+
+/// Every embedded font has glyphs for the whole Hungarian alphabet (ADR-008 acceptance check 1).
+#[test]
+fn embedded_fonts_cover_hungarian_alphabet() {
+    let lower = "aábcdeéfghiíjklmnoóöőpqrstuúüűvwxyz";
+    let alphabet: String = lower.chars().chain(lower.to_uppercase().chars()).collect();
+    assert_eq!(hm_export::fonts::EMBEDDED_FONTS.len(), 5);
+    for font in hm_export::fonts::EMBEDDED_FONTS.iter() {
+        let face = ttf_parser::Face::parse(font.data, 0).expect(font.file);
+        let missing: String = alphabet
+            .chars()
+            .filter(|c| face.glyph_index(*c).is_none())
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "{} ({}) lacks {missing:?}",
+            font.file,
+            font.style
+        );
+    }
+}
+
+// ====================================================================== gate 6: .docx + OMML
+
+const NS_M: &str = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+const NS_W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+fn unzip(bytes: &[u8]) -> BTreeMap<String, Vec<u8>> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).expect("zip");
+    let mut out = BTreeMap::new();
+    for i in 0..z.len() {
+        let mut f = z.by_index(i).unwrap();
+        let mut v = Vec::new();
+        f.read_to_end(&mut v).unwrap();
+        out.insert(f.name().unwrap().to_string(), v);
+    }
+    out
+}
+
+fn m_text(node: roxmltree::Node) -> String {
+    node.descendants()
+        .filter(|n| n.has_tag_name((NS_M, "t")))
+        .filter_map(|n| n.text())
+        .collect()
+}
+
+fn png_size(png: &[u8]) -> (u32, u32) {
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "not a PNG");
+    let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+    let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+    (w, h)
+}
 
 #[test]
-#[ignore = "Phase 1: native .docx with OMML (ADR-008)"]
-fn docx_omml_gate() {}
+fn docx_omml_gate() {
+    let ws = common::fixture_exam();
+    let assets = common::FixtureAssets::new();
+    let out = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(
+        out.warnings.is_empty(),
+        "unexpected warnings: {:#?}",
+        out.warnings
+    );
+    save("gate_temazaro_A.docx", &out.bytes);
+    let again = export_docx(&ws, STUDENT_A, &assets).unwrap();
+    assert!(again.bytes == out.bytes, ".docx output is not byte-identical");
+
+    let files = unzip(&out.bytes);
+    for part in [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "word/document.xml",
+        "word/styles.xml",
+        "word/_rels/document.xml.rels",
+        "docProps/core.xml",
+        "docProps/app.xml",
+    ] {
+        assert!(files.contains_key(part), "missing part {part}");
+    }
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let doc = roxmltree::Document::parse(xml).expect("document.xml well-formed");
+
+    // One editable equation per formula (INV-05), no formula leaked as plain text.
+    let omaths: Vec<roxmltree::Node> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_M, "oMath")))
+        .collect();
+    assert!(
+        omaths.len() >= common::GROUP_A_FORMULAS.len(),
+        "{} m:oMath for {} formulas",
+        omaths.len(),
+        common::GROUP_A_FORMULAS.len()
+    );
+    let display = common::GROUP_A_FORMULAS.iter().filter(|f| f.display).count();
+    let paras = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_M, "oMathPara")))
+        .count();
+    assert_eq!(paras, display, "display equations");
+    let body_text: String = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "t")))
+        .filter_map(|n| n.text())
+        .collect();
+    assert!(
+        !body_text.contains('\\'),
+        "raw LaTeX leaked into text runs: {body_text}"
+    );
+
+    // Expected OMML structures.
+    let has = |name: &str| doc.descendants().any(|n| n.has_tag_name((NS_M, name)));
+    assert!(has("f"), "no m:f (fraction)");
+    let rad_deg = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_M, "rad")))
+        .filter_map(|r| r.children().find(|c| c.has_tag_name((NS_M, "deg"))))
+        .any(|deg| m_text(deg) == "3");
+    assert!(rad_deg, "no m:rad with m:deg = 3 (cube root)");
+    let arrow_over_ab = doc.descendants().any(|n| {
+        (n.has_tag_name((NS_M, "acc")) || n.has_tag_name((NS_M, "groupChr")))
+            && n.descendants().any(|c| {
+                c.has_tag_name((NS_M, "chr"))
+                    && c.attribute((NS_M, "val"))
+                        .is_some_and(|v| ["\u{20D7}", "\u{2192}"].contains(&v))
+            })
+            && n.children()
+                .find(|c| c.has_tag_name((NS_M, "e")))
+                .is_some_and(|e| m_text(e).replace(' ', "") == "AB")
+    });
+    assert!(arrow_over_ab, "no arrow accent spanning AB");
+    assert!(has("eqArr"), "no m:eqArr (cases)");
+    let tg_func = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_M, "func")))
+        .filter_map(|f| f.children().find(|c| c.has_tag_name((NS_M, "fName"))))
+        .any(|n| m_text(n) == "tg");
+    assert!(tg_func, "no m:func named tg");
+    let ctg_func = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_M, "fName")))
+        .any(|n| m_text(n) == "ctg");
+    assert!(ctg_func, "no m:func named ctg");
+    let all_math: String = omaths.iter().map(|m| m_text(*m)).collect();
+    for decimal in ["3,5", "0,25", "2,5"] {
+        assert!(
+            all_math.contains(decimal),
+            "decimal comma {decimal} missing in OMML: {all_math}"
+        );
+    }
+
+    // Header table cells.
+    let cell_texts: Vec<String> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "tc")))
+        .map(|tc| {
+            tc.descendants()
+                .filter(|n| n.has_tag_name((NS_W, "t")))
+                .filter_map(|n| n.text())
+                .collect()
+        })
+        .collect();
+    for label in ["Név:", "Osztály:", "Dátum:"] {
+        assert!(
+            cell_texts.iter().any(|c| c == label),
+            "no header cell {label}: {cell_texts:?}"
+        );
+    }
+    assert!(cell_texts.iter().any(|c| c == "Csoport: A"), "{cell_texts:?}");
+    let bordered_blanks = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "tcBorders")))
+        .filter(|b| b.children().any(|c| c.has_tag_name((NS_W, "bottom"))))
+        .count();
+    assert_eq!(bordered_blanks, 3, "blank cells with a bottom border");
+    assert!(body_text.contains(common::HU_SAMPLE), "{body_text}");
+
+    // Language.
+    let styles = std::str::from_utf8(&files["word/styles.xml"]).unwrap();
+    assert!(styles.contains("w:lang w:val=\"hu-HU\""), "no hu-HU language");
+
+    // Images: every r:embed resolves to a part in the zip.
+    let rels_xml = std::str::from_utf8(&files["word/_rels/document.xml.rels"]).unwrap();
+    let rels_doc = roxmltree::Document::parse(rels_xml).unwrap();
+    let rels: BTreeMap<String, String> = rels_doc
+        .descendants()
+        .filter(|n| n.has_tag_name("Relationship"))
+        .map(|n| {
+            (
+                n.attribute("Id").unwrap().into(),
+                n.attribute("Target").unwrap().into(),
+            )
+        })
+        .collect();
+    let target = |rid: &str| -> Vec<u8> {
+        let t = rels.get(rid).unwrap_or_else(|| panic!("dangling r:embed {rid}"));
+        files
+            .get(&format!("word/{t}"))
+            .unwrap_or_else(|| panic!("missing image part {t}"))
+            .clone()
+    };
+    let blips: Vec<roxmltree::Node> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "blip")
+        .collect();
+    assert_eq!(blips.len(), 2, "one blip per figure");
+    let svg_blips: Vec<roxmltree::Node> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "svgBlip")
+        .collect();
+    assert_eq!(svg_blips.len(), 1, "svgBlip for the parametric figure only");
+    // Parametric triangle: PNG at ≥ 300 DPI for its printed width (60 mm, from the figure node) + its SVG.
+    let tri_blip = blips
+        .iter()
+        .find(|b| b.descendants().any(|d| d.tag_name().name() == "svgBlip"))
+        .unwrap();
+    let png = target(tri_blip.attribute((NS_R, "embed")).unwrap());
+    let (pw, _) = png_size(&png);
+    let min_px = (60.0f64 / 25.4 * 300.0).floor() as u32;
+    assert!(
+        pw >= min_px,
+        "triangle PNG {pw} px < {min_px} px (300 DPI at 60 mm)"
+    );
+    let svg = target(svg_blips[0].attribute((NS_R, "embed")).unwrap());
+    assert!(
+        std::str::from_utf8(&svg).unwrap().contains("<svg"),
+        "svgBlip target is not an SVG"
+    );
+    // Raster asset embedded as is.
+    let raster_blip = blips
+        .iter()
+        .find(|b| !b.descendants().any(|d| d.tag_name().name() == "svgBlip"))
+        .unwrap();
+    assert_eq!(
+        target(raster_blip.attribute((NS_R, "embed")).unwrap()),
+        common::raster_png()
+    );
+    // Extents: 60 mm and 50 mm wide → EMU.
+    let extents: Vec<u64> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "extent")
+        .map(|n| n.attribute("cx").unwrap().parse().unwrap())
+        .collect();
+    assert_eq!(extents, vec![60 * 36_000, 50 * 36_000]);
+
+    // Solutions and group B package too.
+    for (name, variant) in [
+        ("gate_megoldas_A.docx", Variant::Solutions { group: Group::A }),
+        ("gate_temazaro_B.docx", Variant::Student { group: Group::B }),
+    ] {
+        let o = export_docx(&ws, variant, &assets).expect(name);
+        assert!(o.warnings.is_empty(), "{name}: {:#?}", o.warnings);
+        let f = unzip(&o.bytes);
+        roxmltree::Document::parse(std::str::from_utf8(&f["word/document.xml"]).unwrap()).unwrap();
+        save(name, &o.bytes);
+    }
+    let gy = export_docx(&common::fixture_gyakorlo(), STUDENT_A, &assets).unwrap();
+    save("gate_gyakorlo_A.docx", &gy.bytes);
+
+    pandoc_round_trip(&out.bytes);
+}
+
+// ---------------------------------------------------------------------- Pandoc oracle
+
+/// Pandoc (texmath) spells a few constructs differently from our canonical LaTeX. Applied to pandoc's TeX before
+/// `hm_math_core::normalize`, each rule maps a pandoc spelling to the canonical one:
+/// * `\overset{\rightarrow}{AB}` / `\overrightarrow{AB}` for the OMML arrow accent → `\overrightarrow{AB}`;
+///   `\overset{\rightarrow}{v}` / `\vec{v}` → `\vec{v}` (one letter);
+/// * `{tg}` (texmath's spelling of an `m:func` whose name is not a TeX operator), `\text{tg}`, `\mathrm{tg}`
+///   → `\operatorname{tg}` (same for ctg);
+/// * `\left\{ \begin{array}{…} … \end{array} \right.` (texmath's reading of `m:d` `{` + `m:eqArr`)
+///   → `\begin{cases} … \end{cases}`; a trailing `\ ` pandoc appends to display math is dropped;
+/// * `\left.` / `\right.` and `\left` / `\right` sizing → dropped (canonical form has no sizing commands);
+/// * `\circ` written as `{^\circ}` / `^{\circ}` → `^\circ`.
+///
+/// Comparison is on the normalized strings with all whitespace removed.
+fn pandoc_canon(tex: &str) -> String {
+    let mut s = tex
+        .trim()
+        .trim_end_matches("\\ ")
+        .trim_end_matches('\\')
+        .trim()
+        .to_string();
+    if let Some(start) = s.find("\\left\\{")
+        && let Some(arr) = s[start..].find("\\begin{array}{")
+        && let Some(close) = s[start + arr + 14..].find('}')
+    {
+        let body_start = start + arr + 14 + close + 1;
+        s = format!("{}\\begin{{cases}}{}", &s[..start], &s[body_start..])
+            .replace("\\end{array}", "\\end{cases}")
+            .replace("\\right.", "");
+    }
+    for (from, to) in [
+        (r"\overset{\rightarrow}{AB}", r"\overrightarrow{AB}"),
+        (r"\overset{\rightarrow}{v}", r"\vec{v}"),
+        (r"\overrightarrow{v}", r"\vec{v}"),
+        (r"{ctg}", r"\operatorname{ctg}"),
+        (r"{tg}", r"\operatorname{tg}"),
+        (r"\mathrm{tg}", r"\operatorname{tg}"),
+        (r"\text{tg}", r"\operatorname{tg}"),
+        (r"\mathrm{ctg}", r"\operatorname{ctg}"),
+        (r"\text{ctg}", r"\operatorname{ctg}"),
+        (r"\left.", ""),
+        (r"\right.", ""),
+        (r"\left", ""),
+        (r"\right", ""),
+        (r"^{\circ}", r"^\circ"),
+    ] {
+        s = s.replace(from, to);
+    }
+    s
+}
+
+fn squash(s: &str) -> String {
+    s.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn collect_pandoc(v: &serde_json::Value, math: &mut Vec<String>, text: &mut String) {
+    match v {
+        serde_json::Value::Object(o) => {
+            match o.get("t").and_then(|t| t.as_str()) {
+                Some("Math") => {
+                    if let Some(tex) = o.get("c").and_then(|c| c.get(1)).and_then(|t| t.as_str()) {
+                        math.push(tex.to_string());
+                    }
+                    return;
+                }
+                Some("Str") => {
+                    if let Some(s) = o.get("c").and_then(|c| c.as_str()) {
+                        text.push_str(s);
+                    }
+                }
+                Some("Space") => text.push(' '),
+                _ => {}
+            }
+            for val in o.values() {
+                collect_pandoc(val, math, text);
+            }
+        }
+        serde_json::Value::Array(a) => {
+            for val in a {
+                collect_pandoc(val, math, text);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn pandoc_round_trip(docx: &[u8]) {
+    let probe = std::process::Command::new("pandoc").arg("--version").output();
+    if !probe.is_ok_and(|o| o.status.success()) {
+        println!("NOTICE: pandoc not found on PATH — skipping the .docx round-trip oracle");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fixture.docx");
+    std::fs::write(&path, docx).unwrap();
+    let out = std::process::Command::new("pandoc")
+        .args(["-f", "docx", "-t", "json"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "pandoc failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let (mut math, mut text) = (Vec::new(), String::new());
+    collect_pandoc(&json, &mut math, &mut text);
+
+    assert!(
+        text.contains(common::HU_SAMPLE),
+        "pandoc text lacks {:?}: {text}",
+        common::HU_SAMPLE
+    );
+    assert!(text.contains("Ő és Ű is számít."), "{text}");
+    assert_eq!(
+        math.len(),
+        common::GROUP_A_FORMULAS.len(),
+        "pandoc Math nodes: {math:#?}"
+    );
+    let mut mismatches = Vec::new();
+    for (f, tex) in common::GROUP_A_FORMULAS.iter().zip(&math) {
+        let expected = squash(&hm_math_core::normalize(f.latex).latex);
+        let got = squash(&hm_math_core::normalize(&pandoc_canon(tex)).latex);
+        if expected != got {
+            mismatches.push(format!(
+                "{}: pandoc {tex:?} → {got:?}, expected {expected:?}",
+                f.latex
+            ));
+        }
+    }
+    assert!(
+        mismatches.is_empty(),
+        "pandoc round trip:\n{}",
+        mismatches.join("\n")
+    );
+}

@@ -1,0 +1,61 @@
+/**
+ * Shell-level UI state shared across areas (owner: shell). Areas communicate through these entry points only.
+ */
+import type { DiagramSpec } from "../bindings/DiagramSpec";
+
+export type PaneMode = "split" | "bank" | "editor";
+export type ToastKind = "info" | "ok" | "warn" | "error";
+
+export interface Toast {
+  id: number;
+  kind: ToastKind;
+  text: string;
+}
+
+export interface DiagramStudioRequest {
+  /** Existing spec to re-edit; `null` = new diagram (the studio starts on its first tab). */
+  initial: DiagramSpec | null;
+  onSave: (spec: DiagramSpec) => void;
+}
+
+let nextToast = 1;
+
+class UiState {
+  /** Split (default) or one pane maximized (`[ Teljes ]`). */
+  paneMode: PaneMode = $state("split");
+  /** Left pane share in percent. */
+  splitRatio = $state(50);
+  settingsOpen = $state(false);
+  /** Which settings section to open on (e.g. "sources" for "+ Új könyv"). */
+  settingsSection: "ai" | "sources" | "about" = $state("ai");
+  worksheetsDrawerOpen = $state(false);
+  diagramStudio: DiagramStudioRequest | null = $state(null);
+  toasts: Toast[] = $state([]);
+  /** `navigator.onLine`, kept live by App.svelte. */
+  online = $state(true);
+
+  toast(kind: ToastKind, text: string, ms = 6000): void {
+    const id = nextToast++;
+    this.toasts.push({ id, kind, text });
+    if (ms > 0) setTimeout(() => this.dismissToast(id), ms);
+  }
+
+  dismissToast(id: number): void {
+    this.toasts = this.toasts.filter((t) => t.id !== id);
+  }
+
+  openSettings(section: UiState["settingsSection"] = "ai"): void {
+    this.settingsSection = section;
+    this.settingsOpen = true;
+  }
+
+  openDiagramStudio(request: DiagramStudioRequest): void {
+    this.diagramStudio = request;
+  }
+
+  togglePane(pane: "bank" | "editor"): void {
+    this.paneMode = this.paneMode === pane ? "split" : pane;
+  }
+}
+
+export const ui = new UiState();

@@ -1,0 +1,19 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="347px" height="192px" viewBox="-24 -22 347 192">
+<rect x="-24" y="-22" width="347" height="192" fill="#fff" stroke="none" stroke-width="0"/>
+<polygon points="81.82,141.71 300,141.71 218.18,0 0,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="81.82" y1="141.71" x2="0" y2="141.71" fill="none" stroke="#000" stroke-width="0.9" stroke-dasharray="3 3"/>
+<line x1="0" y1="0" x2="0" y2="141.71" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="5 3"/>
+<path d="M0,131.71 A10,10 0 0 1 10,141.71" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="3.18" cy="138.53" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="-9.15" y="75.96" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="190.91" y="157.71" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="268.47" y="70.54" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<text x="73.84" y="155.11" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="309.55" y="151.32" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="226.16" y="-3.19" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-9.55" y="0.59" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

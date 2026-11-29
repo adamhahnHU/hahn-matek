@@ -19,11 +19,14 @@
 - Rust checks: `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Export E2E gate (Typst PDF + `.docx` OMML): `cargo test -p hm-export --test export_gates -- --include-ignored`
 - Run the app: `pnpm tauri dev` (needs WebView2 on Windows / webkit2gtk-4.1 on Linux); UI only in a browser: `pnpm dev`
+  (real backend: also run `cargo run -p hm-cli -- dev-server`; otherwise the UI falls back to demo data)
+- IPC types are generated from Rust into `apps/desktop/src/lib/bindings/` by `cargo test` (ts-rs) — never edit them by hand
 - Gate → test map: `docs/adr/ADR-014-verification-harness.md`. Later-phase gates exist as `#[ignore]` placeholders.
 
 ## Layout
 - `crates/math-core` (normalizer, verifier) · `crates/store` (SQLite, FTS5, packs) · `crates/export` (Typst, OOXML)
-  · `crates/diagrams` (SVG) · `crates/capture` (Telegram, inbox, image) · `crates/ai` (router) · `crates/cli`
+  · `crates/diagrams` (SVG) · `crates/capture` (Telegram, inbox, image) · `crates/ai` (router) · `crates/app` (IPC command
+  dispatcher, ADR-015) · `crates/cli` (incl. `dev-server` bridge for browser UI work)
 - `apps/desktop` (Svelte 5 UI; copy in `src/lib/i18n/hu.ts`, tokens in `src/styles/tokens.css`) · `apps/desktop/src-tauri` (thin shell)
 - Decisions: `docs/adr/` · Pack contract: `docs/schemas/hahnpack-v1.schema.json` · Path-scoped rules: `.claude/rules/`
 

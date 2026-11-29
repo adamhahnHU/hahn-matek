@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "pack_id": "hahn-matek-seed-erettsegi-2011-majus-kozep",
+  "created_at": "2026-11-28T09:00:00Z",
+  "source": {
+    "id": "erettsegi-2011-majus-kozep",
+    "title": "Érettségi 2011. május – Középszint (bemutató)",
+    "short_label": "Érettségi",
+    "category": "erettsegi",
+    "kind": "erettsegi",
+    "authors": "Az Oktatási Hivatal feladatsorainak mintájára összeállított bemutató feladatok",
+    "grade_hint": 12,
+    "exam_year": 2011,
+    "exam_session": "majus",
+    "exam_level": "kozep"
+  },
+  "problem_count": 4
+}

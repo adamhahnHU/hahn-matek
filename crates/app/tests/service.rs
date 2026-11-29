@@ -1,0 +1,438 @@
+#![allow(clippy::unwrap_used)]
+//! `AppService` command dispatcher tests (no webview, no real network).
+
+use std::sync::Mutex;
+
+use base64::Engine as _;
+use hm_ai::ProviderKind;
+use hm_ai::settings::{AiSettings, TierConfig};
+use hm_app::{AppService, CommandError, EventSink, NoEvents};
+use serde_json::{Value, json};
+use wiremock::matchers::method;
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
+
+fn svc() -> (AppService, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let s = AppService::open_in_memory_for_tests(&dir.path().join("assets")).unwrap();
+    (s, dir)
+}
+
+async fn call(s: &AppService, cmd: &str, args: Value) -> Result<Value, CommandError> {
+    s.call(cmd, args, &NoEvents).await
+}
+
+async fn ok(s: &AppService, cmd: &str, args: Value) -> Value {
+    call(s, cmd, args).await.unwrap()
+}
+
+#[derive(Default)]
+struct Rec(Mutex<Vec<(String, Value)>>);
+impl EventSink for Rec {
+    fn emit(&self, name: &str, payload: Value) {
+        self.0.lock().unwrap().push((name.to_string(), payload));
+    }
+}
+
+fn item(id: &str, text: &str) -> Value {
+    json!({
+        "id": id, "origin_problem_id": null, "points": 4,
+        "content_doc": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]},
+        "solution_doc": null, "diagrams": [],
+        "meta": {"evfolyam": 10, "szint": "kozepszint", "temakor_fo": "szamelmelet_algebra",
+                 "temakor_al": null, "nehezseg": 2, "source_label": null},
+        "pair_id": null, "verification": null
+    })
+}
+
+fn worksheet(title: &str, a: Vec<Value>, b: Vec<Value>) -> Value {
+    json!({
+        "id": null, "uuid": "", "title": title, "doc_type": "temazaro",
+        "doc": {"subtitle": "", "date": "", "group_a": a, "group_b": b},
+        "is_draft": true, "updated_at": null
+    })
+}
+
+#[tokio::test]
+async fn open_installs_seed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let s = AppService::open(dir.path()).unwrap();
+    assert!(s.seeded_now());
+    let st = ok(&s, "app_status", Value::Null).await;
+    assert_eq!(st["counts"]["problems"], 30);
+    assert_eq!(st["seeded_now"], true);
+    assert_eq!(st["ai_configured"], false);
+    drop(s);
+    let s2 = AppService::open(dir.path()).unwrap();
+    assert!(!s2.seeded_now());
+    let st = ok(&s2, "app_status", json!({})).await;
+    assert_eq!(st["counts"]["problems"], 30);
+}
+
+#[tokio::test]
+async fn erettsegi_single_paper_is_ordered_by_exam_number() {
+    let (s, _d) = svc();
+    let sources = ok(&s, "list_sources", json!({})).await;
+    let src = sources
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["kind"] == "erettsegi" && x["problem_count"].as_u64().unwrap_or(0) > 1)
+        .unwrap()
+        .clone();
+    let page = ok(
+        &s,
+        "search_problems",
+        json!({"query": {"scope": "erettsegi", "exam_year": src["exam_year"],
+            "exam_session": src["exam_session"], "exam_level": src["exam_level"], "limit": 50}}),
+    )
+    .await;
+    assert_eq!(page["ordering"], "exam_paper");
+    let nums: Vec<u64> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["exam_number"].as_u64().unwrap())
+        .collect();
+    assert!(nums.len() > 1);
+    let mut sorted = nums.clone();
+    sorted.sort_unstable();
+    assert_eq!(nums, sorted);
+}
+
+#[tokio::test]
+async fn problem_get_save_and_dedup() {
+    let (s, _d) = svc();
+    let page = ok(&s, "search_problems", json!({"query": {"limit": 1}})).await;
+    let id = page["items"][0]["id"].clone();
+    let p = ok(&s, "get_problem", json!({"id": id})).await;
+    assert_eq!(p["id"], id);
+    let mut input = json!({
+        "id": null, "evfolyam": 10, "szint": "kozepszint", "temakor_fo": "szamelmelet_algebra",
+        "temakor_al": null, "nehezseg": 2, "tipus": "gyakorlo", "source_id": null, "source_ref": null,
+        "chapter_hint": null, "ajanlott_pontszam": 3, "exam_part": null, "exam_number": null,
+        "official_points": null, "cimkek": [], "diagrams": [], "solution_doc": null,
+        "content_doc": p["content_doc"].clone()
+    });
+    let saved = ok(&s, "save_problem", json!({"input": input.clone()})).await;
+    assert!(saved["problem"]["id"].is_number());
+    assert_eq!(saved["similar_to"], id);
+    input["id"] = saved["problem"]["id"].clone();
+    ok(&s, "delete_problem", json!({"id": saved["problem"]["id"]})).await;
+    let err = call(&s, "get_problem", json!({"id": saved["problem"]["id"]})).await;
+    assert_eq!(err, Err(CommandError::NotFound));
+    ok(&s, "facets", json!({})).await;
+}
+
+#[tokio::test]
+async fn sources_crud() {
+    let (s, _d) = svc();
+    let mut src = ok(&s, "list_sources", json!({})).await[0].clone();
+    src["id"] = json!("");
+    src["title"] = json!("Saját gyűjtemény");
+    src["short_label"] = json!("Saját");
+    src["category"] = json!("sajat");
+    src["kind"] = json!("own");
+    for k in ["exam_year", "exam_session", "exam_level"] {
+        src[k] = Value::Null;
+    }
+    src["problem_count"] = json!(0);
+    let saved = ok(&s, "save_source", json!({"source": src})).await;
+    let id = saved["id"].as_str().unwrap().to_string();
+    assert!(!id.is_empty());
+    ok(&s, "delete_source", json!({"id": id})).await;
+    assert_eq!(
+        call(&s, "delete_source", json!({"id": "nincs-ilyen"})).await,
+        Err(CommandError::NotFound)
+    );
+}
+
+#[tokio::test]
+async fn worksheets_crud_latest_draft_duplicate() {
+    let (s, _d) = svc();
+    assert_eq!(ok(&s, "latest_draft", json!({})).await, Value::Null);
+    let ws = ok(
+        &s,
+        "save_worksheet",
+        json!({"worksheet": worksheet("Dolgozat", vec![item("a1", "Oldja meg!")], vec![])}),
+    )
+    .await;
+    let id = ws["id"].clone();
+    assert!(id.is_number());
+    assert_eq!(ok(&s, "latest_draft", json!({})).await["id"], id);
+    assert_eq!(
+        ok(&s, "list_worksheets", json!({}))
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let dup = ok(&s, "duplicate_worksheet", json!({"id": id})).await;
+    assert_eq!(dup["title"], "Dolgozat (másolat)");
+    assert_eq!(
+        ok(&s, "get_worksheet", json!({"id": dup["id"]})).await["doc"]["group_a"][0]["id"],
+        "a1"
+    );
+    ok(&s, "delete_worksheet", json!({"id": id})).await;
+    assert_eq!(
+        call(&s, "get_worksheet", json!({"id": id})).await,
+        Err(CommandError::NotFound)
+    );
+}
+
+#[tokio::test]
+async fn diagrams_and_normalizer() {
+    let (s, _d) = svc();
+    let kinds = [
+        "function_graph",
+        "triangle",
+        "circle",
+        "coordinate_system",
+        "venn",
+        "number_line",
+        "bar_chart",
+        "tree",
+        "graph",
+        "solid",
+    ];
+    let mut rendered = 0;
+    for k in kinds {
+        let Ok(spec) = call(&s, "default_diagram", json!({"kind": k})).await else {
+            continue;
+        };
+        let r = ok(&s, "render_diagram", json!({"spec": spec})).await;
+        assert!(r["svg"].as_str().unwrap().contains("<svg"), "{k}");
+        rendered += 1;
+    }
+    assert!(rendered >= 3, "only {rendered} kinds rendered");
+    assert_eq!(
+        call(&s, "default_diagram", json!({"kind": "nincs"})).await,
+        Err(CommandError::InvalidInput { field: "kind".into() })
+    );
+    let n = ok(&s, "normalize_math", json!({"latex": "tan x = 3.5"})).await;
+    let out = n.to_string();
+    assert!(out.contains("operatorname{tg}") && out.contains("3{,}5"), "{out}");
+    let d = ok(
+        &s,
+        "normalize_doc",
+        json!({"doc": {"type": "doc", "content": []}}),
+    )
+    .await;
+    assert!(d.is_object());
+}
+
+#[tokio::test]
+async fn asset_data_url_is_confined() {
+    let (s, d) = svc();
+    for bad in ["../matek.db", "/etc/passwd", "a/../../x.png", "C:\\x.png", ""] {
+        assert!(
+            matches!(
+                call(&s, "asset_data_url", json!({"path": bad})).await,
+                Err(CommandError::InvalidInput { .. })
+            ),
+            "{bad}"
+        );
+    }
+    std::fs::write(d.path().join("assets").join("t.png"), [1u8, 2, 3]).unwrap();
+    let url = ok(&s, "asset_data_url", json!({"path": "t.png"})).await;
+    assert!(url.as_str().unwrap().starts_with("data:image/png;base64,"));
+    assert_eq!(
+        call(&s, "asset_data_url", json!({"path": "missing.png"})).await,
+        Err(CommandError::NotFound)
+    );
+}
+
+#[tokio::test]
+async fn error_codes() {
+    let (s, _d) = svc();
+    assert_eq!(
+        call(&s, "nincs_ilyen", json!({})).await,
+        Err(CommandError::UnknownCommand)
+    );
+    assert_eq!(
+        call(&s, "get_problem", json!({})).await,
+        Err(CommandError::InvalidArgs)
+    );
+    assert_eq!(
+        call(&s, "get_problem", json!({"id": 1, "x": 2})).await,
+        Err(CommandError::InvalidArgs)
+    );
+    assert_eq!(
+        call(&s, "app_status", json!({"x": 1})).await,
+        Err(CommandError::InvalidArgs)
+    );
+    let ai = call(
+        &s,
+        "generate_model_solution",
+        json!({"item": item("a1", "Oldja meg: $x^2=4$")}),
+    )
+    .await;
+    assert_eq!(ai, Err(CommandError::AiKeyMissing));
+    let ai = call(&s, "generate_group_b", json!({"items": [item("a1", "x")]})).await;
+    assert_eq!(ai, Err(CommandError::AiKeyMissing));
+}
+
+#[tokio::test]
+async fn ai_settings_and_keys() {
+    let (s, _d) = svc();
+    let v = ok(&s, "get_ai_settings", json!({})).await;
+    assert!(
+        v["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|k| k["configured"] == false)
+    );
+    let v = ok(&s, "set_api_key", json!({"provider": "gemini", "key": "k"})).await;
+    assert!(
+        v["keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|k| k["configured"] == true)
+    );
+    assert_eq!(ok(&s, "app_status", json!({})).await["ai_configured"], true);
+    let v = ok(&s, "save_ai_settings", json!({"settings": v["settings"].clone()})).await;
+    assert!(v["settings"].is_object());
+    ok(&s, "set_api_key", json!({"provider": "gemini", "key": null})).await;
+    assert_eq!(ok(&s, "app_status", json!({})).await["ai_configured"], false);
+}
+
+fn gemini_json(v: &Value) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "candidates": [{"content": {"role": "model", "parts": [{"text": v.to_string()}]}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 3}
+    }))
+}
+
+fn responder(r: &Request) -> ResponseTemplate {
+    let body = String::from_utf8_lossy(&r.body).into_owned();
+    if body.contains("STRUCTURAL DIDACTIC") {
+        return gemini_json(&json!({
+            "family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"},
+            "skill": "másodfokú egyenlet", "solution_type": "two distinct integer roots",
+            "geometric_constraints": [],
+            "claimed_invariants": {"integer_roots": true, "rational_roots": true, "real_solution_count": 2,
+                "positive_integer_quantities": false, "special_angles": false}
+        }));
+    }
+    if body.contains("Modellmegoldás") {
+        return gemini_json(&json!({
+            "domain_md": null,
+            "theorems_md": "Megoldóképlet.",
+            "steps_md": "1. $D = 25 - 24 = 1$",
+            "answer_md": "Az egyenlet megoldásai: $x_1 = 2$ és $x_2 = 3$."
+        }));
+    }
+    gemini_json(&json!({
+        "statement_md": "B változat: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!",
+        "solution_md": "$x_1 = 3$, $x_2 = 4$",
+        "family": "quadratic_eq", "params": {"a": "1", "b": "-7", "c": "12"},
+        "claimed_solution": {"roots": ["3", "4"]}, "diagram_params": []
+    }))
+}
+
+async fn ai_service(g: &MockServer) -> (AppService, tempfile::TempDir) {
+    let (s, d) = svc();
+    let tier = |_: ()| TierConfig {
+        provider: ProviderKind::Gemini,
+        base_url: g.uri(),
+        model: "gemini-4-hydrogen".into(),
+        timeout_secs: 5,
+    };
+    let settings = AiSettings {
+        fast: tier(()),
+        reasoning: tier(()),
+        fast_fallback: None,
+        reasoning_fallback: None,
+        allow_fallback: false,
+        ..AiSettings::default()
+    };
+    ok(&s, "save_ai_settings", json!({"settings": settings})).await;
+    ok(&s, "set_api_key", json!({"provider": "gemini", "key": "g-key"})).await;
+    (s, d)
+}
+
+#[tokio::test]
+async fn group_b_and_model_solution_against_mock() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(responder)
+        .mount(&g)
+        .await;
+    let (s, _d) = ai_service(&g).await;
+    let items = json!([
+        item("a1", "Oldja meg: $x^2 - 5x + 6 = 0$"),
+        item("a2", "Oldja meg: $x^2 - 5x + 6 = 0$")
+    ]);
+    let rec = Rec::default();
+    let res = s
+        .call("generate_group_b", json!({"items": items}), &rec)
+        .await
+        .unwrap();
+    let b = res["items"].as_array().unwrap();
+    assert_eq!(b.len(), 2);
+    assert_eq!(b[0]["pair_id"], "a1");
+    assert_eq!(b[1]["pair_id"], "a2");
+    assert_ne!(b[0]["id"], "a1");
+    let status = b[0]["verification"]["status"].as_str().unwrap();
+    assert!(status == "verified" || status == "manual_check");
+    assert!(res["parity"].is_object());
+    {
+        let ev = rec.0.lock().unwrap();
+        assert!(!ev.is_empty());
+        assert!(ev.iter().all(|(n, _)| n == "group_b_progress"));
+        assert_eq!(ev.last().unwrap().1["done"], ev.last().unwrap().1["total"]);
+    }
+
+    let sol = ok(
+        &s,
+        "generate_model_solution",
+        json!({"item": item("a1", "Oldja meg: $x^2 - 5x + 6 = 0$")}),
+    )
+    .await;
+    let text = sol["solution_doc"].to_string();
+    assert!(text.contains("Alkalmazott tételek, összefüggések"));
+    assert!(text.contains("Részletes számítási lépések"));
+    assert!(text.contains("Ellenőrzés és szöveges válasz"));
+    assert!(!text.contains("Értelmezési tartomány"));
+}
+
+#[tokio::test]
+async fn exports_produce_pdf_and_docx() {
+    let (s, d) = svc();
+    let ws = worksheet(
+        "Dolgozat",
+        vec![item("a1", "Oldja meg!")],
+        vec![item("b1", "Oldja meg!")],
+    );
+    let pdf = ok(
+        &s,
+        "export_pdf",
+        json!({"request": {"worksheet": ws, "variant": "group_a", "save_path": null}}),
+    )
+    .await;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(pdf["bytes_base64"].as_str().unwrap())
+        .unwrap();
+    assert!(bytes.starts_with(b"%PDF-"));
+    assert!(pdf["file_name"].as_str().unwrap().ends_with(".pdf"));
+    assert!(pdf["elapsed_ms"].is_number());
+    let path = d.path().join("out.docx");
+    let docx = ok(
+        &s,
+        "export_docx",
+        json!({"request": {"worksheet": ws, "variant": "solutions_b", "save_path": path.to_str().unwrap()}}),
+    )
+    .await;
+    assert_eq!(docx["saved_path"], path.to_str().unwrap());
+    assert!(docx["bytes_base64"].is_null());
+    assert!(std::fs::read(&path).unwrap().starts_with(b"PK"));
+    let bad = call(
+        &s,
+        "export_pdf",
+        json!({"request": {"worksheet": ws, "variant": "group_a", "save_path": d.path().join("no/such/dir/x.pdf").to_str().unwrap()}}),
+    )
+    .await;
+    assert_eq!(bad, Err(CommandError::FileWrite));
+}

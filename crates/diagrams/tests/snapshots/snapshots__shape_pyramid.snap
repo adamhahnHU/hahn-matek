@@ -1,0 +1,25 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="264px" height="282px" viewBox="-23 -24 264 282">
+<rect x="-23" y="-24" width="264" height="282" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="218.2" y1="173.01" x2="56.99" y2="173.01" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="56.99" y2="173.01" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="56.99" y1="173.01" x2="109.1" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="161.2" y2="230" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="161.2" y1="230" x2="218.2" y2="173.01" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="161.2" y1="230" x2="109.1" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="230" x2="109.1" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="218.2" y1="173.01" x2="109.1" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="109.1" y1="0" x2="109.1" y2="201.5" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<circle cx="109.1" cy="201.5" r="1.8" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="99.95" y="115.93" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="80.6" y="246" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="172.93" y="85.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">s</tspan></text>
+<text x="-9.3" y="240.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="165.54" y="245.56" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="226.98" y="179.09" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="47.62" y="172.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="108.49" y="-5.07" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+</svg>

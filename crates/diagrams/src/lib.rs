@@ -1,23 +1,138 @@
-//! `hm-diagrams` — parametric SVG Diagram Studio builders (SPEC §5.4, Phase 2).
+//! `hm-diagrams` — parametric SVG Diagram Studio builders (SPEC §5.4 pathway 3).
 //!
-//! Every diagram is a parametric JSON descriptor ([`DiagramKind`] + parameters) rendered to a pure
-//! black-and-white, print-safe SVG. The descriptor is stored next to the SVG so the form re-opens with
-//! all parameters intact.
+//! Every diagram is a parametric descriptor ([`DiagramSpec`]) rendered to a pure black-and-white, print-safe SVG.
+//! The descriptor is stored next to the problem so the form re-opens with all parameters intact.
+//!
+//! Output rules (see `svg.rs` for the full list): explicit `stroke`/`stroke-width` on every shape, `#000`/`#fff`
+//! plus one grid grey, no CSS/opacity/filters/patterns, bounded `viewBox` that contains every label, Libertinus text
+//! with italic variables and `<tspan baseline-shift>` sub/superscripts, Hungarian numbers (`2,5`, `−3`), deterministic
+//! coordinates (max. 2 decimals).
 
-use serde::{Deserialize, Serialize};
+mod coordinate;
+mod draw;
+mod functions;
+mod geom;
+mod num;
+mod number_line;
+mod shape;
+pub mod spec;
+mod svg;
+mod triangle;
+mod venn;
 
-/// The five builder families of SPEC §5.4.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DiagramKind {
-    /// A. Koordináta-rendszer és függvényábrázolás
-    CoordinateFunctions,
-    /// B. Háromszögek és euklideszi geometria
-    Triangle,
-    /// C. Négyszögek és térbeli testek
-    QuadrilateralOrSolid,
-    /// D. Halmazábrák (Venn-diagramok)
-    Venn,
-    /// E. Számegyenes és intervallumok
-    NumberLine,
+use std::collections::BTreeMap;
+
+pub use spec::*;
+
+/// Hungarian formula label of a function plot, e.g. `f(x) = 2x − 3` (plain Unicode, for UI lists and alt texts).
+pub fn function_label(plot: &FunctionPlot) -> String {
+    svg::plain(&functions::formula(&plot.name, &plot.family))
+}
+
+/// Hungarian number formatting used in every diagram label (`2,5`, `−3`).
+pub fn format_number(v: f64) -> String {
+    num::hu(v)
+}
+
+/// Renders a diagram to a print-safe SVG (pure function of the spec).
+pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
+    match spec {
+        DiagramSpec::Coordinate(s) => coordinate::render(s),
+        DiagramSpec::Triangle(s) => triangle::render(s),
+        DiagramSpec::Shape(s) => shape::render(s),
+        DiagramSpec::Venn(s) => venn::render(s),
+        DiagramSpec::NumberLine(s) => number_line::render(s),
+    }
+}
+
+/// Clickable elementary regions of a Venn diagram (empty for other kinds).
+///
+/// Ids follow [`VennSpec::shaded`]; `out` is included only when the universe is drawn. Paths are exact circle-arc
+/// outlines in the coordinate system of the rendered SVG; the `out` path is the universe rectangle with the union of
+/// the sets as an oppositely wound hole (renders correctly with both `nonzero` and `evenodd` fill rules).
+pub fn venn_regions(spec: &DiagramSpec) -> Vec<VennRegion> {
+    match spec {
+        DiagramSpec::Venn(v) => venn::regions(v),
+        _ => Vec::new(),
+    }
+}
+
+fn strings<const N: usize>(v: [&str; N]) -> [String; N] {
+    v.map(str::to_owned)
+}
+
+/// A sensible starting spec for each Diagram Studio tab (`coordinate`, `triangle`, `shape`, `venn`, `number_line`).
+pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
+    Some(match kind {
+        "coordinate" => DiagramSpec::Coordinate(CoordinateSpec {
+            x_min: -5.0,
+            x_max: 5.0,
+            y_min: -5.0,
+            y_max: 5.0,
+            grid: true,
+            tick_labels: true,
+            functions: vec![FunctionPlot {
+                name: "f".into(),
+                family: FunctionFamily::Linear { m: 2.0, b: -3.0 },
+                dashed: false,
+                show_label: true,
+            }],
+            points: Vec::new(),
+            auto_key_points: false,
+        }),
+        "triangle" => DiagramSpec::Triangle(TriangleSpec {
+            template: TriangleTemplate::Right,
+            sides: [6.0, 8.0, 10.0],
+            vertex_labels: strings(["A", "B", "C"]),
+            side_labels: strings(["a", "b", "c"]),
+            angle_labels: strings(["α", "β", ""]),
+            angle_arcs: [true, true, false],
+            right_angle_mark: true,
+            altitude: None,
+            median: None,
+            bisector: None,
+            circumcircle: false,
+            incircle: false,
+        }),
+        "shape" => DiagramSpec::Shape(ShapeSpec {
+            shape: ShapeKind::Cuboid,
+            a: 4.0,
+            b: 3.0,
+            c: 2.5,
+            h: 3.0,
+            r: 2.0,
+            angle_deg: 60.0,
+            labels: BTreeMap::from([
+                ("a".into(), "a".into()),
+                ("b".into(), "b".into()),
+                ("c".into(), "c".into()),
+            ]),
+            vertex_labels: true,
+            show_height: false,
+            show_radius: false,
+        }),
+        "venn" => DiagramSpec::Venn(VennSpec {
+            set_count: 2,
+            set_labels: vec!["A".into(), "B".into(), "C".into()],
+            universe: true,
+            universe_label: "H".into(),
+            shaded: vec!["ab".into()],
+            region_texts: BTreeMap::new(),
+        }),
+        "number_line" => DiagramSpec::NumberLine(NumberLineSpec {
+            min: -5.0,
+            max: 5.0,
+            step: 1.0,
+            label_every: 1,
+            intervals: vec![IntervalSpec {
+                from: Some(Endpoint {
+                    value: -2.0,
+                    closed: true,
+                }),
+                to: None,
+                label: "x ≥ −2".into(),
+            }],
+        }),
+        _ => return None,
+    })
 }

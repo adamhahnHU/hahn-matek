@@ -1,0 +1,278 @@
+<!--
+  Parametric Diagram Studio (SPEC §5.4 pathway 3). Opened by `ui.openDiagramStudio({ initial, onSave })`:
+  five builder tabs, Hungarian form on the left, live print preview on the right. Rendering is done by the backend
+  (`api.renderDiagram`), debounced; the last good drawing stays visible while the data is being corrected.
+-->
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { Dialog, Tabs } from "bits-ui";
+  import Blend from "@lucide/svelte/icons/blend";
+  import ChartSpline from "@lucide/svelte/icons/chart-spline";
+  import Check from "@lucide/svelte/icons/check";
+  import Cuboid from "@lucide/svelte/icons/cuboid";
+  import ImagePlus from "@lucide/svelte/icons/image-plus";
+  import RulerDimensionLine from "@lucide/svelte/icons/ruler-dimension-line";
+  import Triangle from "@lucide/svelte/icons/triangle";
+  import X from "@lucide/svelte/icons/x";
+
+  import { api } from "../api/commands";
+  import type { DiagramSpec } from "../bindings/DiagramSpec";
+  import type { RenderedDiagram } from "../bindings/RenderedDiagram";
+  import type { VennRegion } from "../bindings/VennRegion";
+  import Button from "../components/Button.svelte";
+  import { hu } from "../i18n/hu";
+  import { ui, type DiagramStudioRequest } from "../state/ui.svelte";
+  import CoordinateForm from "./CoordinateForm.svelte";
+  import { KINDS, defaultSpec, toggleRegion, type DiagramKind, type SpecOf } from "./model";
+  import { regionName } from "./names";
+  import NumberLineForm from "./NumberLineForm.svelte";
+  import Preview from "./Preview.svelte";
+  import { describeProblem } from "./problems";
+  import ShapeForm from "./ShapeForm.svelte";
+  import TriangleForm from "./TriangleForm.svelte";
+  import VennForm from "./VennForm.svelte";
+
+  const T = hu.diagrams;
+  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine };
+
+  type Specs = { [K in DiagramKind]?: SpecOf<K> };
+  type Good = { rendered: RenderedDiagram; regions: VennRegion[] };
+
+  let request = $state<DiagramStudioRequest | null>(null);
+  let active: DiagramKind = $state("coordinate");
+  let specs: Specs = $state({});
+  let baselines: Partial<Record<DiagramKind, string>> = {};
+  let lastGood: Partial<Record<DiagramKind, Good>> = $state({});
+  let renderError: unknown = $state(null);
+  let busy = $state(false);
+  let confirmDiscard = $state(false);
+  let keepButton: HTMLDivElement | undefined = $state();
+
+  const editing = $derived(!!request?.initial);
+  const current = $derived(specs[active] as DiagramSpec | undefined);
+  const good = $derived(lastGood[active] ?? null);
+  const problem = $derived(renderError && current ? describeProblem(renderError, current) : null);
+  const canSave = $derived(!!current && !!good && !renderError);
+
+  // A new request (re)initialises the studio; clearing `ui.diagramStudio` closes it.
+  $effect(() => {
+    const req = ui.diagramStudio;
+    if (req && req !== request) start(req);
+    if (!req) request = null;
+  });
+
+  function put(spec: DiagramSpec) {
+    (specs as Record<string, DiagramSpec>)[spec.kind] = spec;
+    baselines[spec.kind] = JSON.stringify(spec);
+  }
+
+  function start(req: DiagramStudioRequest) {
+    request = req;
+    specs = {};
+    baselines = {};
+    lastGood = {};
+    renderError = null;
+    confirmDiscard = false;
+    if (req.initial) {
+      put(structuredClone($state.snapshot(req.initial) as DiagramSpec));
+      active = req.initial.kind;
+    } else {
+      active = "coordinate";
+      ensure("coordinate");
+    }
+  }
+
+  /** Local default at once (mirrors the backend), replaced by the backend's default if still untouched. */
+  function ensure(kind: DiagramKind) {
+    if (specs[kind]) return;
+    put(defaultSpec(kind));
+    api
+      .defaultDiagram(kind)
+      .then((spec) => {
+        if (spec.kind === kind && JSON.stringify($state.snapshot(specs[kind])) === baselines[kind]) put(spec);
+      })
+      .catch(() => {
+        /* keep the local default */
+      });
+  }
+
+  function selectTab(value: string) {
+    const kind = value as DiagramKind;
+    ensure(kind);
+    active = kind;
+    renderError = null;
+  }
+
+  // Debounced live render; stale responses are dropped.
+  let seq = 0;
+  $effect(() => {
+    if (!current) return;
+    const snap = $state.snapshot(current) as DiagramSpec;
+    const my = ++seq;
+    const t = setTimeout(async () => {
+      busy = true;
+      try {
+        const rendered = await api.renderDiagram(snap);
+        const regions = snap.kind === "venn" ? await api.vennRegions(snap) : [];
+        if (my !== seq) return;
+        lastGood[snap.kind] = { rendered, regions };
+        renderError = null;
+      } catch (err) {
+        if (my === seq) renderError = err;
+      } finally {
+        if (my === seq) busy = false;
+      }
+    }, 80);
+    return () => clearTimeout(t);
+  });
+
+  function isDirty(): boolean {
+    return KINDS.some((k) => specs[k] !== undefined && JSON.stringify($state.snapshot(specs[k])) !== baselines[k]);
+  }
+
+  function close() {
+    confirmDiscard = false;
+    ui.diagramStudio = null;
+  }
+
+  function requestClose() {
+    if (confirmDiscard) return close();
+    if (isDirty()) {
+      confirmDiscard = true;
+      queueMicrotask(() => keepButton?.querySelector("button")?.focus());
+    } else close();
+  }
+
+  function save() {
+    if (!current || !canSave || !request) return;
+    request.onSave($state.snapshot(current) as DiagramSpec);
+    close();
+  }
+
+  function toggleShade(id: string) {
+    const v = specs.venn;
+    if (v) v.shaded = toggleRegion(v.shaded, id, v.set_count);
+  }
+
+  onMount(() => {
+    if (import.meta.env.DEV) {
+      const w = window as unknown as Record<string, unknown>;
+      w.__openDiagramStudio = (initial: DiagramSpec | null = null) =>
+        ui.openDiagramStudio({ initial, onSave: (spec) => (w.__lastDiagram = spec) });
+    }
+  });
+</script>
+
+<Dialog.Root
+  open={!!ui.diagramStudio}
+  onOpenChange={(open) => {
+    if (!open) requestClose();
+  }}
+>
+  <Dialog.Portal>
+    <Dialog.Overlay class="fixed inset-0 z-40 bg-ink/40" />
+    <Dialog.Content
+      class="fixed inset-3 z-50 flex flex-col overflow-hidden rounded-card border border-line-strong bg-paper shadow-paper wide:inset-x-[4vw] wide:inset-y-[3vh]"
+      interactOutsideBehavior="ignore"
+      onEscapeKeydown={(e) => {
+        e.preventDefault();
+        if (confirmDiscard) confirmDiscard = false;
+        else requestClose();
+      }}
+    >
+      <header class="flex shrink-0 items-center gap-4 border-b border-line px-5 py-3">
+        <div class="flex min-w-0 flex-col">
+          <Dialog.Title class="text-xl font-bold text-ink">{editing ? T.headingEdit : T.heading}</Dialog.Title>
+          <Dialog.Description class="text-base text-ink-muted">{T.description}</Dialog.Description>
+        </div>
+        <div class="ml-auto"><Button variant="ghost" icon={X} label={hu.actions.close} onclick={requestClose} /></div>
+      </header>
+
+      <Tabs.Root value={active} onValueChange={selectTab} class="flex min-h-0 flex-1 flex-col">
+        <Tabs.List aria-label={T.tabsLabel} class="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-archive px-3">
+          {#each KINDS as kind (kind)}
+            {@const Icon = ICONS[kind]}
+            <Tabs.Trigger
+              value={kind}
+              class="-mb-px inline-flex h-12 items-center gap-2 border-b-[3px] px-3 text-base whitespace-nowrap transition-colors {active === kind
+                ? 'border-primary bg-paper font-semibold text-primary'
+                : 'border-transparent text-ink hover:bg-desk'}"
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>{T.tabs[kind]}</span>
+            </Tabs.Trigger>
+          {/each}
+        </Tabs.List>
+
+        {#each KINDS as kind (kind)}
+          <Tabs.Content value={kind} class="min-h-0 flex-1 outline-none {active === kind ? 'flex' : 'hidden'}">
+            {#if active === kind}
+              <div class="grid min-h-0 flex-1 grid-cols-[minmax(500px,42%)_1fr] wide:grid-cols-[minmax(900px,48%)_1fr]">
+                <form
+                  class="min-h-0 overflow-y-auto border-r border-line px-5 py-2"
+                  onsubmit={(e) => {
+                    e.preventDefault();
+                    save();
+                  }}
+                >
+                  <div class="grid grid-cols-1 gap-x-8 wide:grid-cols-2">
+                    {#if kind === "coordinate" && specs.coordinate}
+                      <CoordinateForm bind:spec={specs.coordinate} {problem} />
+                    {:else if kind === "triangle" && specs.triangle}
+                      <TriangleForm bind:spec={specs.triangle} {problem} />
+                    {:else if kind === "shape" && specs.shape}
+                      <ShapeForm bind:spec={specs.shape} {problem} />
+                    {:else if kind === "venn" && specs.venn}
+                      <VennForm bind:spec={specs.venn} {problem} />
+                    {:else if kind === "number_line" && specs.number_line}
+                      <NumberLineForm bind:spec={specs.number_line} {problem} />
+                    {/if}
+                  </div>
+                </form>
+                <section class="flex min-h-0 min-w-0 flex-col gap-3 bg-desk p-5" aria-label={T.preview.heading}>
+                  <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <h3 class="text-lg font-bold text-ink">{T.preview.heading}</h3>
+                    <span class="text-base text-ink-muted">{T.preview.printSafe}</span>
+                    <span class="ml-auto text-base text-ink-muted">{T.preview.printWidth}</span>
+                  </div>
+                  <Preview
+                    rendered={good?.rendered ?? null}
+                    regions={kind === "venn" ? (good?.regions ?? []) : []}
+                    shaded={specs.venn?.shaded ?? []}
+                    regionLabel={(id) => regionName(id, specs.venn?.set_labels ?? [], specs.venn?.set_count ?? 2)}
+                    onToggle={toggleShade}
+                    problem={problem?.message ?? null}
+                    {busy}
+                  />
+                </section>
+              </div>
+            {/if}
+          </Tabs.Content>
+        {/each}
+      </Tabs.Root>
+
+      <footer class="flex shrink-0 items-center gap-3 border-t border-line bg-paper px-5 py-3">
+        {#if confirmDiscard}
+          <p class="text-body font-semibold text-ink" role="alert">{T.discard.question}</p>
+          <div class="ml-auto flex items-center gap-2" bind:this={keepButton}>
+            <Button label={T.discard.keep} onclick={() => (confirmDiscard = false)} />
+            <Button variant="danger" icon={X} label={T.discard.confirm} onclick={close} />
+          </div>
+        {:else}
+          {#if problem}<p class="text-base text-ink-muted">{T.cannotSave}</p>{/if}
+          <div class="ml-auto flex items-center gap-2">
+            <Button label={T.cancel} onclick={requestClose} />
+            <Button
+              variant="primary"
+              icon={editing ? Check : ImagePlus}
+              label={editing ? T.saveChanges : T.insert}
+              disabled={!canSave}
+              title={canSave ? undefined : T.cannotSave}
+              onclick={save}
+            />
+          </div>
+        {/if}
+      </footer>
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>

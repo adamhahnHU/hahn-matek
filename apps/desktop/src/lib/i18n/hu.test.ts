@@ -22,7 +22,11 @@ const FORBIDDEN = [
 
 function collect(value: unknown, path: string, out: [string, string][]): void {
   if (typeof value === "string") out.push([path, value]);
-  else if (typeof value === "function") out.push([path, String((value as (n: number) => string)(3))]);
+  else if (typeof value === "function") {
+    // Call copy functions with one sample number per parameter (e.g. progress(done, total)).
+    const fn = value as (...args: number[]) => string;
+    out.push([path, String(fn(...Array.from({ length: Math.max(1, fn.length) }, () => 3)))]);
+  }
   else if (value && typeof value === "object") {
     for (const [k, v] of Object.entries(value)) collect(v, `${path}.${k}`, out);
   }

@@ -14,12 +14,13 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [006](ADR-006-problem-pack-format.md) | Problem Pack format v1 (`*.hahnpack.zip`) and importer | Accepted |
 | [007](ADR-007-group-b-verification.md) | Group B mathematical sanity verification: pure-Rust structured verifier | Accepted |
 | [008](ADR-008-export-typst-and-ooxml.md) | Export: embedded Typst library + native OOXML/OMML writer | Accepted (deviates from SPEC baseline) |
-| [009](ADR-009-ai-router-and-models.md) | Provider-agnostic dual-tier AI router and default models | Accepted |
+| [009](ADR-009-ai-router-and-models.md) | Provider-agnostic dual-tier AI router and default models | Accepted (rev. 4) |
 | [010](ADR-010-telegram-capture-inbox.md) | Telegram Capture Bridge and the Capture Inbox protocol | Accepted |
 | [011](ADR-011-image-preprocessing.md) | Local handwriting image preprocessing | Accepted |
 | [012](ADR-012-legacy-docx-import.md) | Legacy teacher `.docx` import (pure Rust) | Accepted |
 | [013](ADR-013-visual-design-tokens.md) | Visual design system tokens ("Crisp Paper & Ink") | Accepted |
 | [014](ADR-014-verification-harness.md) | Verification harness, Stop hook and CI | Accepted |
+| [015](ADR-015-app-service-layer-and-content-model.md) | Application service layer, dev bridge, content document model | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build

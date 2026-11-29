@@ -1,0 +1,290 @@
+/**
+ * Pure worksheet logic (no Svelte, no IPC) — numbering, points, reordering, bank → sheet snapshots, Hungarian labels.
+ * Everything here is unit-tested in `sheet-logic.test.ts`; the reactive store (`state/sheet.svelte.ts`) only wires it up.
+ */
+import type { DocType } from "../bindings/DocType";
+import type { ExamSession } from "../bindings/ExamSession";
+import type { ExportVariant } from "../bindings/ExportVariant";
+import type { Figure } from "../bindings/Figure";
+import type { Problem } from "../bindings/Problem";
+import type { JsonValue } from "../bindings/serde_json/JsonValue";
+import type { SheetItem } from "../bindings/SheetItem";
+import type { Worksheet } from "../bindings/Worksheet";
+import type { WorksheetDoc } from "../bindings/WorksheetDoc";
+
+/** Plain deep copy of reactive state (avoids `$state.snapshot` generics blowing up type instantiation). */
+export function plain<T>(v: unknown): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+export type GroupKey = "group_a" | "group_b";
+
+/** Random stable id for sheet items / worksheets (uuid v4 when available). */
+export function newId(): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === "function") return c.randomUUID();
+  return "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Documents
+
+/** An empty content document (one empty paragraph). */
+export function emptyDoc(): JsonValue {
+  return { type: "doc", content: [{ type: "paragraph" }] };
+}
+
+interface Node {
+  type?: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  content?: Node[];
+  marks?: { type: string }[];
+}
+
+/** True when a document has no text, math or figures (e.g. a fresh blank task). */
+export function isDocEmpty(doc: JsonValue | null | undefined): boolean {
+  if (!doc || typeof doc !== "object") return true;
+  const walk = (n: Node): boolean => {
+    if (n.type === "text" && n.text && n.text.trim() !== "") return false;
+    if (n.type === "mathInline" || n.type === "mathDisplay" || n.type === "figure") return false;
+    return (n.content ?? []).every(walk);
+  };
+  return walk(doc as Node);
+}
+
+/**
+ * Brings an editor (Tiptap) document into the stored vocabulary of `hm_math_core::doc`: ordered lists always carry
+ * `{start, type: "a" | "1"}` (Tiptap leaves `type` null for lists it creates — those are sub-parts `a)`), figure
+ * attrs drop a null width, and unknown attrs are left alone.
+ */
+export function toStoredDoc(doc: JsonValue): JsonValue {
+  const fix = (n: Node): Node => {
+    const out: Node = { ...n };
+    if (n.type === "orderedList") {
+      const start = typeof n.attrs?.["start"] === "number" ? (n.attrs["start"] as number) : 1;
+      out.attrs = { start, type: n.attrs?.["type"] === "1" ? "1" : "a" };
+    } else if (n.type === "figure" && n.attrs) {
+      const attrs: Record<string, unknown> = { ref: n.attrs["ref"] };
+      if (typeof n.attrs["widthMm"] === "number") attrs["widthMm"] = n.attrs["widthMm"];
+      out.attrs = attrs;
+    }
+    if (n.content) out.content = n.content.map(fix);
+    return out;
+  };
+  return fix(doc as Node) as JsonValue;
+}
+
+/** Appends a figure reference (own block) to a document. */
+export function appendFigureRef(doc: JsonValue, ref: string): JsonValue {
+  const d = (doc && typeof doc === "object" ? plain<JsonValue>(doc) : emptyDoc()) as Node;
+  const content = d.content ?? [];
+  // A trailing empty paragraph (blank task) is replaced instead of keeping an empty line above the figure.
+  const last = content[content.length - 1];
+  if (last && last.type === "paragraph" && !(last.content && last.content.length) && content.length > 1) content.pop();
+  content.push({ type: "figure", attrs: { ref } });
+  d.content = content;
+  return d as JsonValue;
+}
+
+/** Ids referenced by `figure` nodes, in document order. */
+export function figureRefs(doc: JsonValue | null): string[] {
+  const out: string[] = [];
+  const walk = (n: Node) => {
+    if (n.type === "figure" && typeof n.attrs?.["ref"] === "string") out.push(n.attrs["ref"] as string);
+    (n.content ?? []).forEach(walk);
+  };
+  if (doc && typeof doc === "object") walk(doc as Node);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Numbering & points
+
+/** "1." "2." … from position. */
+export function taskNumber(index: number): string {
+  return `${index + 1}.`;
+}
+
+/** Sum of the set points of a group (unset points count as 0). */
+export function totalPoints(items: readonly SheetItem[]): number {
+  return items.reduce((sum, it) => sum + (it.points ?? 0), 0);
+}
+
+/** Parses the teacher's points input ("6", " 6 ", "6 pont"); empty → null; negative/invalid → null. */
+export function parsePoints(input: string): number | null {
+  const m = input.trim().match(/^(\d{1,3})/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Reordering
+
+/** Moves `from` to `to` (indices in the original array) and returns a new array. */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const out = list.slice();
+  if (from < 0 || from >= out.length) return out;
+  const clamped = Math.max(0, Math.min(out.length - 1, to));
+  const [it] = out.splice(from, 1);
+  out.splice(clamped, 0, it as T);
+  return out;
+}
+
+/**
+ * Moves the item at `from` so it lands at the *insertion gap* `gap` (0 = before the first item, length = after the
+ * last) — the semantics of a drop indicator between blocks.
+ */
+export function moveToGap<T>(list: readonly T[], from: number, gap: number): T[] {
+  const to = gap > from ? gap - 1 : gap;
+  return moveItem(list, from, to);
+}
+
+/** Inserts items at a gap index (clamped). */
+export function insertAt<T>(list: readonly T[], gap: number, items: readonly T[]): T[] {
+  const at = Math.max(0, Math.min(list.length, gap));
+  return [...list.slice(0, at), ...items, ...list.slice(at)];
+}
+
+/** Orders B items to mirror group A (by `pair_id`); B items whose A pair is gone keep their order at the end. */
+export function alignGroupB(groupA: readonly SheetItem[], groupB: readonly SheetItem[]): SheetItem[] {
+  const index = new Map(groupA.map((a, i) => [a.id, i]));
+  const paired = groupB.filter((b) => b.pair_id != null && index.has(b.pair_id));
+  const orphans = groupB.filter((b) => !(b.pair_id != null && index.has(b.pair_id)));
+  paired.sort((x, y) => (index.get(x.pair_id!) ?? 0) - (index.get(y.pair_id!) ?? 0));
+  return [...paired, ...orphans];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Bank → sheet (ADR-005 §6: a copy, not a link)
+
+const SESSION_HU: Record<ExamSession, string> = { majus: "május", oktober: "október", februar: "február" };
+
+/** Teacher-facing source line, e.g. "Érettségi 2011. május • I/3" or "Sokszínű 10. • 145/8". */
+export function sourceLabel(p: Pick<Problem, "source" | "source_ref" | "exam_part" | "exam_number">): string | null {
+  const s = p.source;
+  if (!s) return p.source_ref ? p.source_ref : null;
+  if (s.kind === "erettsegi") {
+    const head = s.exam_level === "emelt" ? "Emelt érettségi" : "Érettségi";
+    const when = [s.exam_year != null ? `${s.exam_year}.` : null, s.exam_session ? SESSION_HU[s.exam_session] : null]
+      .filter(Boolean)
+      .join(" ");
+    const part = p.exam_part ? p.exam_part.replace(/\.$/, "") : null;
+    const ref = part && p.exam_number != null ? `${part}/${p.exam_number}` : part ?? (p.exam_number != null ? String(p.exam_number) : p.source_ref);
+    const title = when ? `${head} ${when}` : s.short_label;
+    return ref ? `${title} • ${ref}` : title;
+  }
+  return p.source_ref ? `${s.short_label} • ${p.source_ref}` : s.short_label;
+}
+
+/** Snapshot of a bank problem as a new group A item. */
+export function itemFromProblem(p: Problem): SheetItem {
+  return {
+    id: newId(),
+    origin_problem_id: p.id,
+    points: p.official_points ?? p.ajanlott_pontszam ?? null,
+    content_doc: plain<JsonValue>(p.content_doc),
+    solution_doc: p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
+    diagrams: plain<Figure[]>(p.diagrams),
+    meta: {
+      evfolyam: p.evfolyam,
+      szint: p.szint,
+      temakor_fo: p.temakor_fo,
+      temakor_al: p.temakor_al,
+      nehezseg: p.nehezseg,
+      source_label: sourceLabel(p),
+    },
+    pair_id: null,
+    verification: null,
+  };
+}
+
+/** A blank task the teacher writes from scratch. */
+export function blankItem(): SheetItem {
+  return {
+    id: newId(),
+    origin_problem_id: null,
+    points: null,
+    content_doc: emptyDoc(),
+    solution_doc: null,
+    diagrams: [],
+    meta: {
+      evfolyam: 10,
+      szint: "kozepszint",
+      temakor_fo: "szamelmelet_algebra",
+      temakor_al: null,
+      nehezseg: 2,
+      source_label: null,
+    },
+    pair_id: null,
+    verification: null,
+  };
+}
+
+/** Fresh, unsaved worksheet. */
+export function newWorksheet(title = ""): Worksheet {
+  const doc: WorksheetDoc = {
+    subtitle: "",
+    date: "",
+    header: { name: true, class: true, date: true, group: true },
+    layout: { answer_lines: true, two_columns: false },
+    group_a: [],
+    group_b: [],
+    grading_footer: false,
+  };
+  return { id: null, uuid: newId(), title, doc_type: "temazaro", doc, is_draft: true, updated_at: null };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Hungarian formatting
+
+const MONTHS = [
+  "január",
+  "február",
+  "március",
+  "április",
+  "május",
+  "június",
+  "július",
+  "augusztus",
+  "szeptember",
+  "október",
+  "november",
+  "december",
+];
+
+/** "2026. november 28." from a Date or an ISO-ish timestamp (anything `Date` parses); unknown → "". */
+export function huDate(value: Date | string | null | undefined): string {
+  if (!value) return "";
+  const d = value instanceof Date ? value : new Date(value.includes("T") || value.includes("Z") ? value : value.replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}. ${MONTHS[d.getMonth()]} ${d.getDate()}.`;
+}
+
+/** "14:05" local time from a timestamp, or "". */
+export function huTime(value: string | null | undefined): string {
+  if (!value) return "";
+  const d = new Date(value.includes("T") || value.includes("Z") ? value : value.replace(" ", "T"));
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+const VARIANT_SUFFIX: Record<ExportVariant, string> = {
+  group_a: "A",
+  group_b: "B",
+  solutions_a: "megoldas_A",
+  solutions_b: "megoldas_B",
+};
+
+/** Friendly file name from the title: "10.B – Másodfokú egyenletek" → "10B_Masodfoku_egyenletek_A.pdf". */
+export function exportFileName(title: string, docType: DocType, variant: ExportVariant, ext: "pdf" | "docx"): string {
+  const base =
+    title
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[^A-Za-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 60) || (docType === "temazaro" ? "dolgozat" : "feladatsor");
+  return `${base}_${VARIANT_SUFFIX[variant]}.${ext}`;
+}

@@ -1,6 +1,6 @@
 [package]
 name = "hm-math-core"
-description = "Hungarian math notation normalizer/linter, LaTeX-subset AST, emitters and Group B sanity verifier (ADR-004, ADR-007)"
+description = "Hungarian math notation normalizer/linter, LaTeX-subset AST, emitters, content document model and Group B sanity verifier (ADR-004, ADR-007, ADR-015)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +9,17 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
+ts-rs.workspace = true
+num-bigint.workspace = true
+num-rational.workspace = true
+num-traits.workspace = true
+num-integer.workspace = true
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-serde_json.workspace = true

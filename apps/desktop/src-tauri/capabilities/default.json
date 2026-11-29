@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Main window: core IPC only. Add plugin permissions here explicitly when a phase needs them.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "dialog:default", "dialog:allow-save"]
 }
