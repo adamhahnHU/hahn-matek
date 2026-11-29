@@ -128,9 +128,7 @@ impl Store {
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn
-            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
-                r.get(0)
-            })
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
             .optional()?)
     }
 
@@ -151,19 +149,14 @@ impl Store {
 /// Lowercase hex SHA-256.
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Maps a rusqlite conversion failure from a JSON column to [`StoreError::Corrupt`].
 pub(crate) fn map_row_err(e: rusqlite::Error) -> StoreError {
     match e {
         rusqlite::Error::FromSqlConversionFailure(..) | rusqlite::Error::InvalidColumnType(..) => {
-            StoreError::Corrupt {
-                what: e.to_string(),
-            }
+            StoreError::Corrupt { what: e.to_string() }
         }
         rusqlite::Error::QueryReturnedNoRows => StoreError::NotFound,
         other => StoreError::Sqlite(other),

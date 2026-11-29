@@ -360,7 +360,7 @@ Mivel $30 = 2 \cdot 3 \cdot 5$, és ezek páronként relatív prímek, elég iga
 
 Tehát minden esetben van 5-tel osztható tényező.
 
-**Következtetés:** a kifejezés osztható 2-vel, 3-mal és 5-tel, ezért a szorzatukkal, 30-cal is. $\blacksquare$
+**Következtetés:** a kifejezés osztható 2-vel, 3-mal és 5-tel, ezért a szorzatukkal, 30-cal is.
 
 **Ellenőrzés néhány értékre:** $n = 2$: $32 - 2 = 30$; $n = 3$: $243 - 3 = 240 = 8 \cdot 30$.""",
 )

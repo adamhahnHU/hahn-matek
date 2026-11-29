@@ -53,9 +53,9 @@ export const diagrams = {
     intervalOrder: "Az intervallum bal végpontja legyen kisebb a jobb végpontnál.",
     invalid_dimension: "Minden méret legyen nullánál nagyobb szám.",
     angleRange: "A szög 0° és 180° közé essen.",
-    functionCount: "Legalább egy, legfeljebb három függvényt adhatsz meg.",
+    functionCount: "Legfeljebb három függvényt adhatsz meg.",
     setCount: "Két vagy három halmazt rajzolhatsz.",
-    intervalCount: "Egy vagy két intervallumot adhatsz meg.",
+    intervalCount: "Legfeljebb két intervallumot adhatsz meg.",
     generic: "Ezekkel az adatokkal az ábra nem rajzolható meg. Ellenőrizd a kiemelt mezőket.",
   },
 

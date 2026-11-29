@@ -156,22 +156,15 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
         }
     }
     let source_id = clean_text(&input.source_id);
-    if let Some(sid) = &source_id {
-        if !source_exists(conn, sid)? {
-            return Err(StoreError::invalid("source_id"));
-        }
+    if let Some(sid) = &source_id
+        && !source_exists(conn, sid)?
+    {
+        return Err(StoreError::invalid("source_id"));
     }
 
     let content = hm_math_core::doc::normalize_doc(&input.content_doc);
-    let solution = input
-        .solution_doc
-        .as_ref()
-        .map(hm_math_core::doc::normalize_doc);
-    let mut warnings_hu: Vec<String> = content
-        .warnings
-        .iter()
-        .map(|w| w.message_hu.clone())
-        .collect();
+    let solution = input.solution_doc.as_ref().map(hm_math_core::doc::normalize_doc);
+    let mut warnings_hu: Vec<String> = content.warnings.iter().map(|w| w.message_hu.clone()).collect();
     if let Some(s) = &solution {
         warnings_hu.extend(s.warnings.iter().map(|w| w.message_hu.clone()));
     }
@@ -301,10 +294,7 @@ fn set_tags(conn: &Connection, problem_id: i32, tags: &[String]) -> Result<()> {
     if current == wanted {
         return Ok(());
     }
-    conn.execute(
-        "DELETE FROM problem_tags WHERE problem_id = ?1",
-        [problem_id],
-    )?;
+    conn.execute("DELETE FROM problem_tags WHERE problem_id = ?1", [problem_id])?;
     for t in tags {
         let tag_id = match tag_ids(conn, t)?.first() {
             Some(id) => *id,
@@ -373,14 +363,12 @@ pub(crate) fn badge_at(r: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Op
     }))
 }
 
-pub(crate) const BADGE_COLS: &str =
-    "s.id, s.short_label, s.kind, s.exam_year, s.exam_session, s.exam_level";
+pub(crate) const BADGE_COLS: &str = "s.id, s.short_label, s.kind, s.exam_year, s.exam_session, s.exam_level";
 
 pub(crate) fn figures_col(r: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<Vec<Figure>> {
     let text: String = r.get(idx)?;
-    serde_json::from_str(&text).map_err(|e| {
-        rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e))
-    })
+    serde_json::from_str(&text)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e)))
 }
 
 fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
@@ -456,10 +444,7 @@ impl Store {
         let similar_to = find_by_hash(&tx, &prepared.content_hash, Some(id))?;
         let problem = load_problem(&tx, id)?;
         tx.commit()?;
-        Ok(SaveProblemResult {
-            problem,
-            similar_to,
-        })
+        Ok(SaveProblemResult { problem, similar_to })
     }
 
     pub fn delete_problem(&mut self, id: i32) -> Result<()> {

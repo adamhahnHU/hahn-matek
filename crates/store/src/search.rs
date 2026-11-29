@@ -48,8 +48,7 @@ impl Filter {
             self.values.push(SqlValue::Integer(i64::from(*v)));
             marks.push(format!("?{}", self.values.len()));
         }
-        self.wheres
-            .push(format!("{column} IN ({})", marks.join(", ")));
+        self.wheres.push(format!("{column} IN ({})", marks.join(", ")));
     }
 
     fn sql(&self) -> String {
@@ -95,9 +94,7 @@ impl Store {
         }
         match q.scope {
             Scope::All => {}
-            Scope::Library => f
-                .wheres
-                .push("(s.kind IS NULL OR s.kind <> 'erettsegi')".into()),
+            Scope::Library => f.wheres.push("(s.kind IS NULL OR s.kind <> 'erettsegi')".into()),
             Scope::Erettsegi => f.wheres.push("s.kind = 'erettsegi'".into()),
         }
         if !q.evfolyam.is_empty() {
@@ -121,11 +118,7 @@ impl Store {
             if tag_ids.is_empty() {
                 f.wheres.push("0".into());
             } else {
-                let list = tag_ids
-                    .iter()
-                    .map(i64::to_string)
-                    .collect::<Vec<_>>()
-                    .join(", ");
+                let list = tag_ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
                 f.wheres.push(format!(
                     "EXISTS (SELECT 1 FROM problem_tags pt WHERE pt.problem_id = p.id AND pt.tag_id IN ({list}))"
                 ));
@@ -152,10 +145,7 @@ impl Store {
             None => q.exam_year.is_some() && q.exam_session.is_some() && q.exam_level.is_some(),
         };
         let (ordering, order_sql) = if single_paper {
-            (
-                Ordering::ExamPaper,
-                "p.exam_number IS NULL, p.exam_number, p.id",
-            )
+            (Ordering::ExamPaper, "p.exam_number IS NULL, p.exam_number, p.id")
         } else if q.scope == Scope::Erettsegi {
             (
                 Ordering::ExamChronological,

@@ -21,6 +21,8 @@ mod world;
 mod xml;
 
 #[cfg(test)]
+extern crate self as hm_export;
+#[cfg(test)]
 mod probe;
 #[cfg(test)]
 mod tests;

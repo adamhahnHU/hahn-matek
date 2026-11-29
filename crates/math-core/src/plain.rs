@@ -96,6 +96,7 @@ fn subscript(c: char) -> Option<char> {
         '=' => '₌',
         '(' => '₍',
         ')' => '₎',
+        ',' => ',',
         _ => return None,
     })
 }

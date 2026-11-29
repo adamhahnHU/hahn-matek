@@ -146,8 +146,7 @@ impl Store {
                       s.exam_level, s.title COLLATE NOCASE"
         ))?;
         let rows = stmt.query_map([], row_to_source)?;
-        rows.collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(map_row_err)
+        rows.collect::<rusqlite::Result<Vec<_>>>().map_err(map_row_err)
     }
 
     pub fn get_source(&self, id: &str) -> Result<Source> {

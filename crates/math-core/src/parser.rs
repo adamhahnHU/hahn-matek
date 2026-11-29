@@ -431,6 +431,8 @@ impl<'a> Parser<'a> {
                 "}" | "rbrace" => Some(Delim::RBrace),
                 "|" | "Vert" => Some(Delim::DVert),
                 "vert" => Some(Delim::Vert),
+                "lbrack" => Some(Delim::LBracket),
+                "rbrack" => Some(Delim::RBracket),
                 "lvert" => Some(Delim::LVert),
                 "rvert" => Some(Delim::RVert),
                 "lVert" => Some(Delim::LDVert),
@@ -624,6 +626,8 @@ impl<'a> Parser<'a> {
                 );
             }
             "gt" => push(items, Kind::Op('>'), self.span(start)),
+            "lbrack" => push(items, Kind::Op('['), self.span(start)),
+            "rbrack" => push(items, Kind::Op(']'), self.span(start)),
             "lt" => push(items, Kind::Op('<'), self.span(start)),
             "hspace" | "vspace" => {
                 let raw = self.read_raw_arg();

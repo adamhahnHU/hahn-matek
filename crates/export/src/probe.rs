@@ -12,7 +12,6 @@ pub(crate) struct PlacedGlyph {
     pub x: f64,
     pub advance: f64,
     pub family: String,
-    pub size: f64,
 }
 
 pub(crate) fn layout(markup: &str) -> PagedDocument {
@@ -43,7 +42,6 @@ fn walk(frame: &Frame, origin: Point, out: &mut Vec<PlacedGlyph>) {
                         x: x + g.x_offset.get() * size,
                         advance: adv,
                         family: t.font.font().info().family.clone(),
-                        size,
                     });
                     x += adv;
                 }
@@ -70,40 +68,89 @@ pub(crate) fn gaps(g: &[PlacedGlyph]) -> Vec<f64> {
 
 const PRE: &str = "#set page(width: auto, height: auto, margin: 0pt)\n#set text(font: \"Libertinus Serif\", size: 11pt, lang: \"hu\")\n#show math.equation: set text(font: \"New Computer Modern Math\")\n";
 
-#[test]
-fn probe_decimal_comma_candidates() {
-    let cands = [
-        "$3,5$",
-        "$3.5$",
-        "$3\\,5$",
-        "$\"3,5\"$",
-        "$3#h(0pt),5$",
-        "$class(\"normal\", \",\")$",
-        "$3 class(\"normal\", \",\") 5$",
-        "$3class(\"normal\", \",\")5$",
-        "$3#text[,]5$",
-        "$3\",\"5$",
-        "$#\"3,5\"$",
-        "$num$",
-        "$-0\",\"25$",
-        "$P(2\",\"5; -1)$",
-        "$3 \",\" 5$",
-        "$3 class(\"normal\", \",\")5$",
-        "$x = 3\",\"5 dot 2$",
-        "$arrow(A B)$",
-        "$arrow(v)$",
-        "$op(\"tg\") x$",
-        "$op(\"ctg\") alpha$",
-        "$tg x$",
-        "$sin x$",
-        "$30 degree$",
-        "$10 \" cm\"$",
-    ];
-    for c in cands {
-        let src = format!("{PRE}{}", c.replace("$num$", "$#[3,5]$"));
-        let g = glyphs(&src);
-        let desc: Vec<String> = g.iter().map(|g| format!("{}[{}@{:.2}+{:.2}]", g.ch, &g.family[..6.min(g.family.len())], g.x, g.advance)).collect();
-        let gp: Vec<String> = gaps(&g).iter().map(|x| format!("{x:.3}")).collect();
-        println!("{c:40} glyphs={} gaps={}", desc.join(" "), gp.join(","));
+fn math(src: &str) -> Vec<PlacedGlyph> {
+    glyphs(&format!("{PRE}${src}$"))
+}
+
+fn assert_tight(src: &str, from: usize, to: usize) {
+    let g = math(src);
+    for (i, gap) in gaps(&g).iter().enumerate().skip(from).take(to - from) {
+        assert!(gap.abs() < 0.01, "{src}: gap {i} = {gap:.3} pt in {g:?}");
     }
+    assert!(g.iter().all(|g| g.family == "New Computer Modern Math"), "{src}: {g:?}");
+}
+
+/// ADR-004 pitfall, pinned down: a bare comma between digits gets punctuation spacing (≈ 1/6 em after it),
+/// whereas a math-string comma written directly between the digits (`3","5`) is set with the plain glyph advances,
+/// in the math font. Spaces around the string must NOT be emitted (`3 "," 5` adds ≈ 1/3 em on both sides).
+#[test]
+fn decimal_comma_encoding_is_tight() {
+    let bare = gaps(&math("3,5"));
+    assert!(bare[1] > 1.0, "bare comma unexpectedly tight: {bare:?}");
+    let spaced = gaps(&math("3 \",\" 5"));
+    assert!(spaced.iter().all(|g| *g > 1.0), "spaced string comma: {spaced:?}");
+
+    assert_tight("3\",\"5", 0, 2);
+    assert_tight("-0\",\"25", 0, 4);
+    assert_tight("x = 3\",\"5 dot 2", 2, 4);
+    // P(2,5; −1): tight decimal comma, but the semicolon keeps its punctuation space.
+    let p = math("P(2\",\"5; -1)");
+    let pg = gaps(&p);
+    assert!(pg[2].abs() < 0.01 && pg[3].abs() < 0.01, "{pg:?}");
+    assert!(pg[5] > 1.0, "semicolon lost its space: {pg:?}");
+}
+
+/// `arrow(A B)` (not `vec(...)`, which is a column vector) draws one stretched arrow over both letters.
+#[test]
+fn vector_arrow_spans_both_letters() {
+    let g = math("arrow(A B)");
+    let a = g.iter().find(|g| g.ch == "𝐴").expect("A");
+    let b = g.iter().find(|g| g.ch == "𝐵").expect("B");
+    let arrow: Vec<&PlacedGlyph> = g.iter().filter(|g| g.ch == "\u{20D7}").collect();
+    assert!(!arrow.is_empty(), "no arrow glyphs: {g:?}");
+    let left = arrow.iter().map(|g| g.x).fold(f64::MAX, f64::min);
+    let right = arrow.iter().map(|g| g.x + g.advance).fold(f64::MIN, f64::max);
+    assert!(left <= a.x + 0.5, "arrow starts at {left}, A at {}", a.x);
+    assert!(right >= b.x + b.advance - 0.5, "arrow ends at {right}, B ends at {}", b.x + b.advance);
+    // A single-letter vector keeps a single accent.
+    let v = math("arrow(v)");
+    assert_eq!(v.iter().filter(|g| g.ch == "\u{20D7}").count(), 1, "{v:?}");
+}
+
+/// `op("tg")` / `op("ctg")` are upright (plain ASCII glyphs, not math italic) with the same operator space
+/// before the argument as the built-in `sin`.
+#[test]
+fn tg_ctg_upright_with_operator_spacing() {
+    let sin_gap = *gaps(&math("sin x")).last().expect("gap");
+    for (src, letters) in [("op(\"tg\") x", "tg"), ("op(\"ctg\") x", "ctg")] {
+        let g = math(src);
+        let word: String = g.iter().take(letters.len()).map(|g| g.ch.as_str()).collect();
+        assert_eq!(word, letters, "{src} not upright: {g:?}");
+        let gap = *gaps(&g).last().expect("gap");
+        assert!((gap - sin_gap).abs() < 0.01 && gap > 1.0, "{src}: {gap} vs sin {sin_gap}");
+    }
+}
+
+/// Spaced units: the space must live inside the string (`10" cm"`); `5 "m"^2` silently loses it.
+#[test]
+fn unit_space_inside_string() {
+    let g = gaps(&math("10\" cm\""));
+    assert!(g.iter().all(|x| x.abs() < 0.01), "{g:?}");
+    let glyphs = math("10\" cm\"");
+    assert_eq!(glyphs[2].ch, " ", "{glyphs:?}");
+    let lost = gaps(&math("5 \"m\"^2"));
+    assert!(lost[0].abs() < 0.01, "expected the known space loss: {lost:?}");
+}
+
+/// Semicolons: fine in a bare sequence, but inside a math *function call* they separate array rows, so an
+/// interval written with `lr(...)` must escape it (`\;`). Open intervals are emitted as `\]a; b\[`.
+#[test]
+fn interval_semicolons() {
+    let open = math("\\]a; b\\[");
+    let s: String = open.iter().map(|g| g.ch.as_str()).collect();
+    assert_eq!(s, "]𝑎;𝑏[", "{open:?}");
+    let closed: String = math("[1; 4]").iter().map(|g| g.ch.clone()).collect();
+    assert_eq!(closed, "[1;4]");
+    let escaped: String = math("lr(\\] a\\; b \\[)").iter().map(|g| g.ch.clone()).collect();
+    assert_eq!(escaped, "]𝑎;𝑏[");
 }

@@ -8,7 +8,7 @@
 //! Letters are italic (default run style); numbers, operators and function names are upright (`m:sty p`);
 //! `\text{…}` is a normal-text run (`m:nor`). A decimal number is one run (`3,5`).
 
-use crate::ast::{AccentKind, Delim, Font, Kind, Node, Row, TextStyle};
+use crate::ast::{AccentKind, Font, Kind, Node, Row, TextStyle};
 use crate::symbols;
 
 /// Escapes text for XML element content and attribute values.
@@ -42,16 +42,12 @@ pub fn emit(row: &[Node], display: bool) -> String {
 enum RunStyle {
     Italic,
     Plain,
-    Bold,
-    Normal,
 }
 
 fn run(text: &str, style: RunStyle) -> String {
     run_with(text, match style {
         RunStyle::Italic => "",
         RunStyle::Plain => "<m:sty m:val=\"p\"/>",
-        RunStyle::Bold => "<m:sty m:val=\"b\"/>",
-        RunStyle::Normal => "<m:nor/>",
     })
 }
 
@@ -433,9 +429,4 @@ fn env_xml(name: &str, rows: &[Vec<Row>]) -> String {
         "rcases" => delim_xml("", "}", &arr),
         _ => arr,
     }
-}
-
-#[allow(dead_code)]
-fn delim_is_paren(d: Delim) -> bool {
-    matches!(d, Delim::LParen | Delim::RParen)
 }

@@ -350,7 +350,12 @@ fn schema_rejects_invalid_metadata() {
 fn source_crud_and_validation() {
     let mut store = Store::open_in_memory().unwrap();
     let saved = store
-        .save_source(&source("", "Sokszínű Matematika 11.", "Sokszínű 11.", SourceCategory::Tankonyv))
+        .save_source(&source(
+            "",
+            "Sokszínű Matematika 11.",
+            "Sokszínű 11.",
+            SourceCategory::Tankonyv,
+        ))
         .unwrap();
     assert!(saved.id.starts_with("soksz"), "{}", saved.id);
     assert_eq!(saved.kind, SourceKind::Textbook);
@@ -378,7 +383,12 @@ fn source_crud_and_validation() {
 
     // Deleting a source keeps its problems.
     store
-        .save_source(&source("sajat-feladatok", "Saját feladatok", "Saját", SourceCategory::Sajat))
+        .save_source(&source(
+            "sajat-feladatok",
+            "Saját feladatok",
+            "Saját",
+            SourceCategory::Sajat,
+        ))
         .unwrap();
     let p = store
         .save_problem(&input(Some("sajat-feladatok"), "Egyszerű feladat."))
@@ -386,8 +396,14 @@ fn source_crud_and_validation() {
         .problem;
     assert_eq!(store.get_source("sajat-feladatok").unwrap().problem_count, 1);
     store.delete_source("sajat-feladatok").unwrap();
-    assert!(matches!(store.get_source("sajat-feladatok"), Err(StoreError::NotFound)));
-    assert!(matches!(store.delete_source("sajat-feladatok"), Err(StoreError::NotFound)));
+    assert!(matches!(
+        store.get_source("sajat-feladatok"),
+        Err(StoreError::NotFound)
+    ));
+    assert!(matches!(
+        store.delete_source("sajat-feladatok"),
+        Err(StoreError::NotFound)
+    ));
     assert_eq!(store.get_problem(p.id).unwrap().source_id, None);
 }
 
@@ -425,12 +441,18 @@ fn save_problem_validates_round_trips_and_reports_similar() {
     let mut store = Store::open_in_memory().unwrap();
     let mut bad = input(None, "x");
     bad.evfolyam = 8;
-    assert!(matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "evfolyam"));
+    assert!(
+        matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "evfolyam")
+    );
     let mut bad = input(None, "x");
     bad.nehezseg = 6;
-    assert!(matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "nehezseg"));
+    assert!(
+        matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "nehezseg")
+    );
     let bad = input(Some("nincs-ilyen"), "x");
-    assert!(matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "source_id"));
+    assert!(
+        matches!(store.save_problem(&bad), Err(StoreError::InvalidInput { field }) if field == "source_id")
+    );
 
     let mut first = input(None, "Mekkora a gömb térfogata?");
     first.cimkek = vec!["10.B".into(), "Javító".into(), "javító".into()];
@@ -453,7 +475,10 @@ fn save_problem_validates_round_trips_and_reports_similar() {
     edit.cimkek = vec![];
     edit.content_doc = doc("Mekkora a kocka felszíne?");
     let updated = store.save_problem(&edit).unwrap();
-    assert_eq!((updated.problem.id, updated.problem.uuid.clone()), (p.id, p.uuid.clone()));
+    assert_eq!(
+        (updated.problem.id, updated.problem.uuid.clone()),
+        (p.id, p.uuid.clone())
+    );
     assert!(updated.problem.cimkek.is_empty());
     assert_eq!(updated.similar_to, None);
     edit.id = Some(9999);
@@ -483,14 +508,16 @@ fn facets_list_exam_years_subtopics_and_tags() {
     for branch in TemakorFo::ALL {
         assert!(f.subtopics.iter().any(|s| s.temakor_fo == branch));
     }
-    assert!(f
-        .subtopics
-        .iter()
-        .any(|s| s.temakor_fo == TemakorFo::Geometria && s.name == "Csonkagúla"));
-    assert!(f
-        .subtopics
-        .iter()
-        .any(|s| s.temakor_fo == TemakorFo::SzamelmeletAlgebra && s.name == "Logaritmus azonosságai"));
+    assert!(
+        f.subtopics
+            .iter()
+            .any(|s| s.temakor_fo == TemakorFo::Geometria && s.name == "Csonkagúla")
+    );
+    assert!(
+        f.subtopics
+            .iter()
+            .any(|s| s.temakor_fo == TemakorFo::SzamelmeletAlgebra && s.name == "Logaritmus azonosságai")
+    );
 }
 
 // ------------------------------------------------------------------ Érettségi (Addendum A)
@@ -528,7 +555,9 @@ fn exam_bank(store: &mut Store) {
     store
         .save_problem(&input(Some("tk"), "Tankönyvi feladat"))
         .unwrap();
-    store.save_problem(&input(None, "Forrás nélküli jegyzet")).unwrap();
+    store
+        .save_problem(&input(None, "Forrás nélküli jegyzet"))
+        .unwrap();
 }
 
 fn exam_numbers(page: &SearchPage) -> Vec<(String, u32)> {
@@ -551,10 +580,12 @@ fn scope_switcher_separates_erettsegi_from_library() {
         })
         .unwrap();
     assert_eq!(library.total, 2, "textbook + sourceless note");
-    assert!(library
-        .items
-        .iter()
-        .all(|c| c.source.as_ref().is_none_or(|s| s.kind != SourceKind::Erettsegi)));
+    assert!(
+        library
+            .items
+            .iter()
+            .all(|c| c.source.as_ref().is_none_or(|s| s.kind != SourceKind::Erettsegi))
+    );
     let exams = store
         .search(&SearchQuery {
             scope: Scope::Erettsegi,
@@ -734,7 +765,10 @@ fn worksheet_crud_duplicate_and_latest_draft() {
     let list = store.list_worksheets().unwrap();
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].id, id);
-    assert_eq!((list[0].item_count, list[0].total_points, list[0].has_group_b), (3, 12, true));
+    assert_eq!(
+        (list[0].item_count, list[0].total_points, list[0].has_group_b),
+        (3, 12, true)
+    );
     assert!(!list[1].has_group_b);
 
     // Finalized tests are not drafts.
@@ -772,19 +806,64 @@ fn settings_round_trip() {
 // ------------------------------------------------------------------ benchmark (gate 2)
 
 const WORDS: &[&str] = &[
-    "másodfokú", "egyenlet", "diszkrimináns", "háromszög", "szögfüggvény", "térfogat", "henger", "kúp",
-    "valószínűség", "függvény", "logaritmus", "számtani", "mértani", "sorozat", "vektor", "kör",
-    "egyenes", "parabola", "gyökvonás", "hatvány", "halmaz", "kombináció", "átlag", "medián",
-    "szórás", "terület", "kerület", "hasonlóság", "oldja", "határozza", "számítsa", "ötödik",
-    "egyszerűbb", "tört", "abszolútérték", "egyenlőtlenség", "derékszögű", "koszinusztétel",
+    "másodfokú",
+    "egyenlet",
+    "diszkrimináns",
+    "háromszög",
+    "szögfüggvény",
+    "térfogat",
+    "henger",
+    "kúp",
+    "valószínűség",
+    "függvény",
+    "logaritmus",
+    "számtani",
+    "mértani",
+    "sorozat",
+    "vektor",
+    "kör",
+    "egyenes",
+    "parabola",
+    "gyökvonás",
+    "hatvány",
+    "halmaz",
+    "kombináció",
+    "átlag",
+    "medián",
+    "szórás",
+    "terület",
+    "kerület",
+    "hasonlóság",
+    "oldja",
+    "határozza",
+    "számítsa",
+    "ötödik",
+    "egyszerűbb",
+    "tört",
+    "abszolútérték",
+    "egyenlőtlenség",
+    "derékszögű",
+    "koszinusztétel",
 ];
 
 /// 20 000 synthetic problems in one transaction (deterministic LCG).
 fn bulk_bank(store: &mut Store) {
     for (id, title, cat) in [
-        ("sokszinu-mat-9", "Sokszínű Matematika 9.", SourceCategory::Tankonyv),
-        ("sokszinu-mat-10", "Sokszínű Matematika 10.", SourceCategory::Tankonyv),
-        ("feladatgyujtemeny-1", "Matematika feladatgyűjtemény I.", SourceCategory::Feladatgyujtemeny),
+        (
+            "sokszinu-mat-9",
+            "Sokszínű Matematika 9.",
+            SourceCategory::Tankonyv,
+        ),
+        (
+            "sokszinu-mat-10",
+            "Sokszínű Matematika 10.",
+            SourceCategory::Tankonyv,
+        ),
+        (
+            "feladatgyujtemeny-1",
+            "Matematika feladatgyűjtemény I.",
+            SourceCategory::Feladatgyujtemeny,
+        ),
         ("sajat-feladatok", "Saját feladatok", SourceCategory::Sajat),
     ] {
         store.save_source(&source(id, title, "Forrás", cat)).unwrap();
@@ -798,7 +877,9 @@ fn bulk_bank(store: &mut Store) {
     let branches = TemakorFo::ALL.map(|b| b.code());
     let mut seed: u64 = 0x2026_1128;
     let mut next = |n: usize| {
-        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
         ((seed >> 33) as usize) % n
     };
     let conn = store.conn();

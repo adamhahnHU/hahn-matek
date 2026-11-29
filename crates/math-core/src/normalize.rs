@@ -301,6 +301,13 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     let mut i = 0;
     while i < row.len() {
         if let Kind::Style { font: Font::Rm, body } = &row[i].kind {
+            if let [f] = body.as_slice() {
+                if matches!(f.kind, Kind::Func { .. }) {
+                    out.push(Node::new(f.kind.clone(), row[i].span));
+                    i += 1;
+                    continue;
+                }
+            }
             let word: Option<String> = body
                 .iter()
                 .map(|n| match n.kind {
@@ -314,6 +321,22 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                     i += 1;
                     continue;
                 }
+            }
+        }
+        // `{tg}x` (a deliberately grouped function word, e.g. read back from a Word document)
+        if let Kind::Group(body) = &row[i].kind {
+            let word: Option<String> = body
+                .iter()
+                .map(|n| match n.kind {
+                    Kind::Letter(c) if c.is_ascii_lowercase() => Some(c),
+                    _ => None,
+                })
+                .collect();
+            if let Some(word) = word.filter(|w| symbols::is_function(w)) {
+                warn(w, WarningCode::FunctionName, row[i].span);
+                out.push(func_node(&word, row[i].span));
+                i += 1;
+                continue;
             }
         }
         let run_len = row[i..]
@@ -520,7 +543,7 @@ pub(crate) fn number_sets(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
         });
         let next_ok = c != 'C' && next.is_some_and(|k| sym_is(k, SET_NEXT));
         let colon_ok = c != 'C'
-            && matches!(prev, Some(Kind::Op(':')) | Some(Kind::Symbol(_)) if prev.is_some_and(|k| matches!(k, Kind::Op(':')) || sym_is(k, &["colon"])))
+            && prev.is_some_and(|k| matches!(k, Kind::Op(':')) || sym_is(k, &["colon"]))
             && next.is_some_and(|k| sym_is(k, &["to", "rightarrow"]));
         decisions[i] = prev_ok || next_ok || colon_ok;
     }

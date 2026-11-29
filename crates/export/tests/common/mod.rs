@@ -1,0 +1,415 @@
+//! Shared export fixture: a Hungarian témazáró covering the ADR-008 "tricky Hungarian math matrix".
+//!
+//! Used by `tests/export_gates.rs` (gates 5–6, through the public API) and by the crate's unit tests
+//! (`src/tests.rs`, via `#[path]`). ADR-014 wants gates 5–6 to eventually export the seed-derived exam from
+//! `hm-store`; when the seed lands, replace the body of [`fixture_exam`] with a builder that copies the matrix
+//! problems from the seed bank — every other helper here (formula list, assets, variants) stays as is.
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::HashMap;
+
+use hm_diagrams::{DiagramSpec, TriangleSpec, TriangleTemplate};
+use hm_store::model::{
+    DocType, Figure, HeaderFlags, ItemMeta, LayoutOptions, SheetItem, Szint, TemakorFo, Worksheet,
+    WorksheetDoc,
+};
+use serde_json::{Value, json};
+
+pub mod pdf_text;
+
+/// Hungarian text with every long double-accent letter.
+pub const HU_SAMPLE: &str = "Győző tűzőgépe; ŐRZŐ, ŰRHAJÓ";
+
+/// Path of the raster figure inside the test asset source.
+pub const RASTER_PATH: &str = "test/oszlopdiagram.png";
+
+/// One formula of the matrix: canonical LaTeX and the Typst markup verified to render it correctly (tight decimal
+/// comma `3","5`, `arrow(A B)`, `op("tg")`, units as `10" cm"`). The Typst column is the contract for
+/// `hm_math_core::to_typst`; unit tests in this crate use it while math-core is being written.
+pub struct Formula {
+    pub latex: &'static str,
+    pub display: bool,
+    pub typst: &'static str,
+}
+
+const fn f(latex: &'static str, typst: &'static str) -> Formula {
+    Formula {
+        latex,
+        display: false,
+        typst,
+    }
+}
+
+const fn d(latex: &'static str, typst: &'static str) -> Formula {
+    Formula {
+        latex,
+        display: true,
+        typst,
+    }
+}
+
+// Group A formulas, in document order.
+pub const A1_A: Formula = f("a = 3{,}5", r#"a = 3","5"#);
+pub const A1_B: Formula = f("b = -0{,}25", r#"b = -0","25"#);
+pub const A1_EXPR: Formula = d(r"\frac{a+b}{2} \cdot \sqrt{16}", "(a+b)/2 dot sqrt(16)");
+pub const A2_ROOT: Formula = f(r"\sqrt[3]{x} = 2", "root(3, x) = 2");
+pub const A2_QUAD: Formula = f("x^2 - 5x + 6 = 0", "x^2 - 5x + 6 = 0");
+pub const A3_TG: Formula = f(
+    r"\operatorname{tg} 30^\circ \cdot \operatorname{ctg} 30^\circ",
+    r#"op("tg") 30 degree dot op("ctg") 30 degree"#,
+);
+pub const A3_PYTH: Formula = f(
+    r"\sin^2 \alpha + \cos^2 \alpha = 1",
+    "sin^2 alpha + cos^2 alpha = 1",
+);
+pub const A3_ANGLES: Formula = f(
+    r"\alpha + \beta + \gamma = 180^\circ",
+    "alpha + beta + gamma = 180 degree",
+);
+pub const A4_POINT: Formula = f("P(2{,}5; -1)", r#"P(2","5; -1)"#);
+pub const A4_VEC: Formula = f(r"\vec{v}", "arrow(v)");
+pub const A4_AB: Formula = f(r"\overrightarrow{AB}", "arrow(A B)");
+pub const A4_CM: Formula = f(r"10\text{ cm}", r#"10" cm""#);
+pub const A5_CASES: Formula = d(
+    r"\begin{cases} 2x + y = 7 \\ x - y = -1 \end{cases}",
+    "cases(2x + y = 7, x - y = -1)",
+);
+pub const A5_R: Formula = f(r"x, y \in \mathbb{R}", "x, y in RR");
+pub const A6_CLOSED: Formula = f("[1; 4]", "[1; 4]");
+pub const A6_OPEN: Formula = f("]a; b[", r"\]a; b\[");
+pub const A6_PI: Formula = f(r"\pi \approx 3{,}14", r#"pi approx 3","14"#);
+
+/// Every formula of group A (each appears exactly once in the student sheet).
+pub const GROUP_A_FORMULAS: [&Formula; 17] = [
+    &A1_A, &A1_B, &A1_EXPR, &A2_ROOT, &A2_QUAD, &A3_TG, &A3_PYTH, &A3_ANGLES, &A4_POINT, &A4_VEC,
+    &A4_AB, &A4_CM, &A5_CASES, &A5_R, &A6_CLOSED, &A6_OPEN, &A6_PI,
+];
+
+// Group B and solutions.
+pub const B1_A: Formula = f("a = 4{,}5", r#"a = 4","5"#);
+pub const B1_EXPR: Formula = d(r"\frac{a-1}{2} \cdot \sqrt{9}", "(a-1)/2 dot sqrt(9)");
+pub const B2_ROOT: Formula = f(r"\sqrt[3]{x} = 3", "root(3, x) = 3");
+pub const S1: Formula = d(r"\frac{3{,}5 - 0{,}25}{2} \cdot 4 = 6{,}5", r#"(3","5 - 0","25)/2 dot 4 = 6","5"#);
+pub const S2A: Formula = f("x = 8", "x = 8");
+pub const S2B: Formula = f("x_1 = 2,\\ x_2 = 3", r#"x_1 = 2, med x_2 = 3"#);
+pub const S3: Formula = f(r"\operatorname{tg} 30^\circ \cdot \operatorname{ctg} 30^\circ = 1", r#"op("tg") 30 degree dot op("ctg") 30 degree = 1"#);
+pub const S5: Formula = f("x = 2,\\ y = 3", r#"x = 2, med y = 3"#);
+
+/// All formulas the fixture uses anywhere (for the unit-test `to_typst` lookup).
+pub fn all_formulas() -> Vec<&'static Formula> {
+    let mut v: Vec<&'static Formula> = GROUP_A_FORMULAS.to_vec();
+    v.extend([&B1_A, &B1_EXPR, &B2_ROOT, &S1, &S2A, &S2B, &S3, &S5]);
+    v
+}
+
+// ------------------------------------------------------------------ Tiptap JSON builders
+
+pub fn t(text: &str) -> Value {
+    json!({"type": "text", "text": text})
+}
+
+pub fn b(text: &str) -> Value {
+    json!({"type": "text", "text": text, "marks": [{"type": "bold"}]})
+}
+
+pub fn i(text: &str) -> Value {
+    json!({"type": "text", "text": text, "marks": [{"type": "italic"}]})
+}
+
+pub fn m(formula: &Formula) -> Value {
+    json!({"type": "mathInline", "attrs": {"latex": formula.latex}})
+}
+
+pub fn p(content: Vec<Value>) -> Value {
+    json!({"type": "paragraph", "content": content})
+}
+
+pub fn display(formula: &Formula) -> Value {
+    json!({"type": "mathDisplay", "attrs": {"latex": formula.latex}})
+}
+
+pub fn sub_parts(items: Vec<Vec<Value>>) -> Value {
+    let items: Vec<Value> = items
+        .into_iter()
+        .map(|blocks| json!({"type": "listItem", "content": blocks}))
+        .collect();
+    json!({"type": "orderedList", "attrs": {"start": 1, "type": "a"}, "content": items})
+}
+
+pub fn figure(id: &str, width_mm: Option<f64>) -> Value {
+    match width_mm {
+        Some(w) => json!({"type": "figure", "attrs": {"ref": id, "widthMm": w}}),
+        None => json!({"type": "figure", "attrs": {"ref": id}}),
+    }
+}
+
+pub fn doc(blocks: Vec<Value>) -> Value {
+    json!({"type": "doc", "content": blocks})
+}
+
+fn meta(temakor_fo: TemakorFo, source_label: Option<&str>) -> ItemMeta {
+    ItemMeta {
+        evfolyam: 10,
+        szint: Szint::Kozepszint,
+        temakor_fo,
+        temakor_al: None,
+        nehezseg: 3,
+        source_label: source_label.map(str::to_string),
+    }
+}
+
+fn item(
+    id: &str,
+    points: u32,
+    content: Value,
+    solution: Option<Value>,
+    diagrams: Vec<Figure>,
+    meta: ItemMeta,
+) -> SheetItem {
+    SheetItem {
+        id: id.to_string(),
+        origin_problem_id: None,
+        points: Some(points),
+        content_doc: content,
+        solution_doc: solution,
+        diagrams,
+        meta,
+        pair_id: None,
+        verification: None,
+    }
+}
+
+pub fn triangle_spec() -> DiagramSpec {
+    DiagramSpec::Triangle(TriangleSpec {
+        template: TriangleTemplate::Right,
+        sides: [6.0, 8.0, 10.0],
+        vertex_labels: ["A".into(), "B".into(), "C".into()],
+        side_labels: ["a = 6 cm".into(), "b = 8 cm".into(), "c".into()],
+        angle_labels: ["α".into(), "β".into(), String::new()],
+        angle_arcs: [true, true, false],
+        right_angle_mark: true,
+        altitude: None,
+        median: None,
+        bisector: None,
+        circumcircle: false,
+        incircle: false,
+    })
+}
+
+// ------------------------------------------------------------------ the exam
+
+/// The fixture témazáró (group A: 6 tasks, group B: 3 tasks, solutions for tasks 1–5 of group A).
+pub fn fixture_exam() -> Worksheet {
+    let a1 = item(
+        "a1",
+        5,
+        doc(vec![
+            p(vec![b(HU_SAMPLE), t(".")]),
+            p(vec![
+                t("Számítsd ki a kifejezés pontos értékét, ha "),
+                m(&A1_A),
+                t(" és "),
+                m(&A1_B),
+                t("!"),
+            ]),
+            display(&A1_EXPR),
+        ]),
+        Some(doc(vec![
+            p(vec![t("Behelyettesítve:")]),
+            display(&S1),
+        ])),
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, Some("Sokszínű 10. • 145/8")),
+    );
+    let a2 = item(
+        "a2",
+        6,
+        doc(vec![
+            p(vec![t("Oldd meg az alábbi egyenleteket a valós számok halmazán!")]),
+            sub_parts(vec![vec![p(vec![m(&A2_ROOT)])], vec![p(vec![m(&A2_QUAD)])]]),
+        ]),
+        Some(doc(vec![sub_parts(vec![
+            vec![p(vec![m(&S2A)])],
+            vec![p(vec![t("A gyöktényezős alakból "), m(&S2B), t(".")])],
+        ])])),
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, None),
+    );
+    let a3 = item(
+        "a3",
+        4,
+        doc(vec![
+            p(vec![t("Számítsd ki a "), m(&A3_TG), t(" szorzat értékét!")]),
+            p(vec![
+                t("Igazold, hogy "),
+                m(&A3_PYTH),
+                t(", és hogy egy háromszögben "),
+                m(&A3_ANGLES),
+                t(". "),
+                i("Ő és Ű is számít."),
+            ]),
+        ]),
+        Some(doc(vec![p(vec![m(&S3), t(", mert a két érték egymás reciproka.")])])),
+        vec![],
+        meta(TemakorFo::Geometria, Some("Érettségi 2011. május • II/13")),
+    );
+    let a4 = item(
+        "a4",
+        7,
+        doc(vec![
+            p(vec![
+                t("Adott a "),
+                m(&A4_POINT),
+                t(" pont, a "),
+                m(&A4_VEC),
+                t(" vektor és az "),
+                m(&A4_AB),
+                t(" vektor. A háromszög átfogója "),
+                m(&A4_CM),
+                t(" hosszú (lásd az ábrát)."),
+            ]),
+            figure("fig-haromszog", Some(60.0)),
+            p(vec![t("Számítsd ki a háromszög hegyesszögeit!")]),
+        ]),
+        Some(doc(vec![p(vec![t("Pitagorasz-tétellel, majd szögfüggvényekkel.")])])),
+        vec![Figure::Parametric {
+            id: "fig-haromszog".into(),
+            spec: triangle_spec(),
+            width_mm: Some(70.0),
+        }],
+        meta(TemakorFo::Geometria, None),
+    );
+    let a5 = item(
+        "a5",
+        8,
+        doc(vec![
+            p(vec![t("Oldd meg az egyenletrendszert, ahol "), m(&A5_R), t("!")]),
+            display(&A5_CASES),
+        ]),
+        Some(doc(vec![p(vec![t("A két egyenletet összeadva "), m(&S5), t(".")])])),
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, None),
+    );
+    let a6 = item(
+        "a6",
+        10,
+        doc(vec![
+            p(vec![
+                t("Az oszlopdiagram egy osztály jegyeit mutatja. Add meg a "),
+                m(&A6_CLOSED),
+                t(" zárt és a "),
+                m(&A6_OPEN),
+                t(" nyílt intervallum közös részét, ha "),
+                m(&A6_PI),
+                t("."),
+            ]),
+            figure("fig-diagram", None),
+        ]),
+        None, // no solution yet → "Ehhez a feladathoz még nincs megoldás."
+        vec![Figure::Asset {
+            id: "fig-diagram".into(),
+            path: RASTER_PATH.into(),
+            mime: "image/png".into(),
+            alt_hu: Some("Oszlopdiagram a jegyekről".into()),
+            width_mm: Some(50.0),
+        }],
+        meta(TemakorFo::ValoszinusegStatisztika, None),
+    );
+
+    let mut b1 = item(
+        "b1",
+        5,
+        doc(vec![
+            p(vec![b(HU_SAMPLE), t(".")]),
+            p(vec![t("Számítsd ki a kifejezés értékét, ha "), m(&B1_A), t("!")]),
+            display(&B1_EXPR),
+        ]),
+        None,
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, None),
+    );
+    b1.pair_id = Some("a1".into());
+    let mut b2 = item(
+        "b2",
+        6,
+        doc(vec![
+            p(vec![t("Oldd meg a valós számok halmazán!")]),
+            sub_parts(vec![vec![p(vec![m(&B2_ROOT)])], vec![p(vec![m(&A2_QUAD)])]]),
+        ]),
+        None,
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, None),
+    );
+    b2.pair_id = Some("a2".into());
+    let mut b4 = a4.clone();
+    b4.id = "b4".into();
+    b4.pair_id = Some("a4".into());
+
+    Worksheet {
+        id: Some(7),
+        uuid: "0193a5c4-7c1e-7d2a-9b1e-5f2a3c4d5e6f".into(),
+        title: "10.B – Másodfokú egyenletek és geometria TZ".into(),
+        doc_type: DocType::Temazaro,
+        doc: WorksheetDoc {
+            subtitle: "Második témazáró dolgozat".into(),
+            date: String::new(),
+            header: HeaderFlags::default(),
+            layout: LayoutOptions::default(),
+            group_a: vec![a1, a2, a3, a4, a5, a6],
+            group_b: vec![b1, b2, b4],
+            grading_footer: false,
+        },
+        is_draft: false,
+        updated_at: None,
+    }
+}
+
+/// The same exam as a "Gyakorló feladatsor" with dotted answer lines and two columns.
+pub fn fixture_gyakorlo() -> Worksheet {
+    let mut ws = fixture_exam();
+    ws.doc_type = DocType::Gyakorlo;
+    ws.title = "Gyakorló feladatsor – másodfokú egyenletek".into();
+    ws.doc.subtitle = "Ismétlés a témazáró előtt".into();
+    ws.doc.date = "2026. december 3.".into();
+    ws.doc.layout = LayoutOptions {
+        answer_lines: true,
+        two_columns: true,
+    };
+    ws
+}
+
+// ------------------------------------------------------------------ assets
+
+/// A small, deterministic bar-chart PNG (240 × 160 px).
+pub fn raster_png() -> Vec<u8> {
+    use resvg::tiny_skia::{Color, Paint, Pixmap, Rect, Transform};
+    let mut pm = Pixmap::new(240, 160).unwrap();
+    pm.fill(Color::WHITE);
+    let mut paint = Paint::default();
+    paint.set_color(Color::BLACK);
+    for (k, h) in [40.0f32, 90.0, 130.0, 70.0, 30.0].iter().enumerate() {
+        let x = 20.0 + k as f32 * 42.0;
+        let rect = Rect::from_xywh(x, 150.0 - h, 28.0, *h).unwrap();
+        pm.fill_rect(rect, &paint, Transform::identity(), None);
+    }
+    pm.encode_png().unwrap()
+}
+
+/// Asset source serving the fixture's raster figure.
+pub struct FixtureAssets {
+    files: HashMap<String, Vec<u8>>,
+}
+
+impl FixtureAssets {
+    pub fn new() -> Self {
+        let mut files = HashMap::new();
+        files.insert(RASTER_PATH.to_string(), raster_png());
+        Self { files }
+    }
+}
+
+impl hm_export::AssetSource for FixtureAssets {
+    fn read(&self, rel_path: &str) -> Option<Vec<u8>> {
+        self.files.get(rel_path).cloned()
+    }
+}

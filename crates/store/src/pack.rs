@@ -220,15 +220,14 @@ pub fn import_pack_zip(
 ) -> Result<ImportSummary> {
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| PackError::Unreadable)?;
-    let manifest_text = read_entry(&mut archive, "manifest.json", MAX_MANIFEST_BYTES)?
-        .ok_or(PackError::MissingEntry {
+    let manifest_text =
+        read_entry(&mut archive, "manifest.json", MAX_MANIFEST_BYTES)?.ok_or(PackError::MissingEntry {
             name: "manifest.json".into(),
         })?;
-    let lines = read_entry(&mut archive, "problems.jsonl", MAX_LINES_BYTES)?.ok_or(
-        PackError::MissingEntry {
+    let lines =
+        read_entry(&mut archive, "problems.jsonl", MAX_LINES_BYTES)?.ok_or(PackError::MissingEntry {
             name: "problems.jsonl".into(),
-        },
-    )?;
+        })?;
     let manifest_text = String::from_utf8(manifest_text).map_err(|_| PackError::InvalidManifest {
         reason_hu: "az adatlap nem értelmezhető.".into(),
     })?;
@@ -282,15 +281,13 @@ pub fn import_pack(
     let lines = lines.trim_start_matches('\u{feff}');
     let all: Vec<&str> = lines.lines().collect();
     let total = u32::try_from(all.iter().filter(|l| !l.trim().is_empty()).count()).unwrap_or(u32::MAX);
-    if let Some(expected) = manifest.problem_count {
-        if expected != total {
-            summary.warnings.push((
-                0,
-                format!(
-                    "Az adatlap szerint {expected} feladat van a csomagban, de {total} feladatot találtunk."
-                ),
-            ));
-        }
+    if let Some(expected) = manifest.problem_count
+        && expected != total
+    {
+        summary.warnings.push((
+            0,
+            format!("Az adatlap szerint {expected} feladat van a csomagban, de {total} feladatot találtunk."),
+        ));
     }
 
     let tx = store.conn.transaction()?;
@@ -323,7 +320,7 @@ pub fn import_pack(
             Err(reason) => summary.invalid.push((line_no, reason)),
         }
         done += 1;
-        if done % PROGRESS_EVERY == 0 {
+        if done.is_multiple_of(PROGRESS_EVERY) {
             progress(ImportProgress { done, total });
         }
     }
@@ -538,10 +535,7 @@ impl LineCtx<'_, '_> {
                 return Ok(Err("Az egyik paraméteres ábra azonosítója érvénytelen.".into()));
             }
             let Ok(spec) = serde_json::from_value::<hm_diagrams::DiagramSpec>(d.spec.clone()) else {
-                return Ok(Err(format!(
-                    "A(z) „{}” paraméteres ábra leírása hibás.",
-                    d.id
-                )));
+                return Ok(Err(format!("A(z) „{}” paraméteres ábra leírása hibás.", d.id)));
             };
             if d.width_mm.is_some_and(|w| !(10.0..=170.0).contains(&w)) {
                 return Ok(Err("Egy ábra szélessége csak 10 és 170 mm között lehet.".into()));
@@ -596,8 +590,8 @@ impl LineCtx<'_, '_> {
                     r.get(0)
                 })
                 .optional()?;
-            let rel_path = existing
-                .unwrap_or_else(|| format!("{}/{sha}.{ext}", self.assets.subdir.trim_matches('/')));
+            let rel_path =
+                existing.unwrap_or_else(|| format!("{}/{sha}.{ext}", self.assets.subdir.trim_matches('/')));
             let id = unique_id(&figure_id_from_path(path), &mut ids);
             path_to_id.insert(path.clone(), id.clone());
             let (mime, kind) = match ext {
@@ -622,9 +616,10 @@ impl LineCtx<'_, '_> {
                 size,
             });
             // Rewrite references; append the figure when the text does not reference it at all.
-            let referenced = [&statement, &solution]
-                .iter()
-                .any(|md| md.as_deref().is_some_and(|m| image_refs(m).iter().any(|r| r.url == *path)));
+            let referenced = [&statement, &solution].iter().any(|md| {
+                md.as_deref()
+                    .is_some_and(|m| image_refs(m).iter().any(|r| r.url == *path))
+            });
             for md in [&mut statement, &mut solution] {
                 if let Some(text) = md.as_mut() {
                     *text = rewrite_url(text, path, &format!("asset:{id}"));
@@ -652,10 +647,8 @@ impl LineCtx<'_, '_> {
                         md.as_deref()
                             .is_some_and(|m| image_refs(m).iter().any(|r| r.url == url))
                     });
-                    if !referenced {
-                        if let Some(text) = statement.as_mut() {
-                            text.push_str(&format!("\n\n![ábra]({url})"));
-                        }
+                    if !referenced && let Some(text) = statement.as_mut() {
+                        text.push_str(&format!("\n\n![ábra]({url})"));
                     }
                 }
             }
@@ -753,15 +746,15 @@ fn validate_line(v: &Value) -> std::result::Result<PackProblem, String> {
         (false, false) => return Err("Hiányzik a feladat szövege.".into()),
         _ => {}
     }
-    if let Some(n) = obj.get("exam_number").filter(|v| !v.is_null()) {
-        if !n.as_u64().is_some_and(|n| (1..=30).contains(&n)) {
-            return Err("A vizsgafeladat sorszáma csak 1–30 lehet.".into());
-        }
+    if let Some(n) = obj.get("exam_number").filter(|v| !v.is_null())
+        && !n.as_u64().is_some_and(|n| (1..=30).contains(&n))
+    {
+        return Err("A vizsgafeladat sorszáma csak 1–30 lehet.".into());
     }
-    if let Some(part) = obj.get("exam_part").filter(|v| !v.is_null()) {
-        if !matches!(part.as_str(), Some("I." | "II." | "II/A." | "II/B.")) {
-            return Err("Ismeretlen vizsgarész (I., II., II/A. vagy II/B. lehet).".into());
-        }
+    if let Some(part) = obj.get("exam_part").filter(|v| !v.is_null())
+        && !matches!(part.as_str(), Some("I." | "II." | "II/A." | "II/B."))
+    {
+        return Err("Ismeretlen vizsgarész (I., II., II/A. vagy II/B. lehet).".into());
     }
     if let Some(assets) = obj.get("assets").and_then(Value::as_array) {
         for a in assets {
@@ -886,16 +879,16 @@ fn rewrite_asset_refs(doc: &Value, path_to_id: &HashMap<String, String>) -> Valu
     fn walk(v: &mut Value, path_to_id: &HashMap<String, String>) {
         match v {
             Value::Object(map) => {
-                if map.get("type").and_then(Value::as_str) == Some("figure") {
-                    if let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut) {
-                        let new_ref = attrs
-                            .get("ref")
-                            .and_then(Value::as_str)
-                            .and_then(|r| path_to_id.get(r))
-                            .cloned();
-                        if let Some(id) = new_ref {
-                            attrs.insert("ref".into(), Value::String(id));
-                        }
+                if map.get("type").and_then(Value::as_str) == Some("figure")
+                    && let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut)
+                {
+                    let new_ref = attrs
+                        .get("ref")
+                        .and_then(Value::as_str)
+                        .and_then(|r| path_to_id.get(r))
+                        .cloned();
+                    if let Some(id) = new_ref {
+                        attrs.insert("ref".into(), Value::String(id));
                     }
                 }
                 for child in map.values_mut() {
@@ -919,7 +912,7 @@ fn fmt_count(n: usize) -> String {
     }
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push('\u{a0}');
         }
         out.push(ch);

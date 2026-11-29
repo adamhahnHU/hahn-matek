@@ -11,7 +11,8 @@ use anyhow::{Context, bail};
 
 /// `import-pack <file.hahnpack.zip> [--db <path>] [--assets <dir>]`
 fn import_pack(args: &[String]) -> anyhow::Result<()> {
-    const USAGE: &str = "usage: hahn-matek-cli import-pack <file.hahnpack.zip> [--db <path>] [--assets <dir>]";
+    const USAGE: &str =
+        "usage: hahn-matek-cli import-pack <file.hahnpack.zip> [--db <path>] [--assets <dir>]";
     let mut pack: Option<PathBuf> = None;
     let mut db: Option<PathBuf> = None;
     let mut assets: Option<PathBuf> = None;

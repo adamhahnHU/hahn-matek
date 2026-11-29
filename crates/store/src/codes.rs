@@ -3,7 +3,7 @@
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
 use crate::model::{
-    DocType, ExamLevel, ExamPart, ExamSession, Szint, TemakorFo, Tipus, SourceCategory, SourceKind,
+    DocType, ExamLevel, ExamPart, ExamSession, SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
 };
 
 /// Enum ⇄ database code.
@@ -85,9 +85,8 @@ pub(crate) fn opt<T: DbCode>(v: Option<T>) -> Option<Code<T>> {
 /// Parses a JSON text column, mapping failures to a conversion error (reported as corrupt data).
 pub(crate) fn json_col(row: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result<serde_json::Value> {
     let text: String = row.get(idx)?;
-    serde_json::from_str(&text).map_err(|e| {
-        rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e))
-    })
+    serde_json::from_str(&text)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e)))
 }
 
 pub(crate) fn opt_json_col(

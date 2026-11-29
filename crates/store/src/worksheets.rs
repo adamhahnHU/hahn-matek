@@ -143,9 +143,7 @@ impl Store {
     }
 
     pub fn delete_worksheet(&mut self, id: i32) -> Result<()> {
-        let n = self
-            .conn
-            .execute("DELETE FROM worksheets WHERE id = ?1", [id])?;
+        let n = self.conn.execute("DELETE FROM worksheets WHERE id = ?1", [id])?;
         if n == 0 {
             return Err(StoreError::NotFound);
         }

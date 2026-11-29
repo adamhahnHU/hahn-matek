@@ -3,4 +3,4 @@
 /**
  * What a normalization pass changed or could not decide.
  */
-export type WarningCode = "decimal_period" | "english_trig_name" | "multiplication_sign" | "comma_separator" | "ascii_relation" | "bold_vector" | "plain_number_set" | "unspaced_unit" | "unknown_command" | "ambiguous";
+export type WarningCode = "decimal_period" | "english_trig_name" | "multiplication_sign" | "comma_separator" | "ascii_relation" | "bold_vector" | "plain_number_set" | "unspaced_unit" | "unknown_command" | "ambiguous" | "division_sign" | "function_name" | "malformed";
