@@ -5,12 +5,16 @@
 //! * `temperature`, `topP`, `topK` are unrepresentable: [`GenerationConfig`] has no such fields;
 //! * `maxOutputTokens` is always [`MAX_OUTPUT_TOKENS`] (65 536, ≥ the 32 768 floor);
 //! * implicit caching only — no `cachedContents` calls; `systemInstruction` (stable) precedes `contents`.
+//!
+//! Function calling ([`complete_tools`]): `tools.functionDeclarations` + `toolConfig.functionCallingConfig.mode`;
+//! model turns (with every `thoughtSignature`) are echoed back verbatim; results go as `functionResponse` parts.
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{Call, RawAnswer, join_url, map_status, parse_body, send};
+use super::{Call, RawAnswer, RawTurn, ToolCtx, join_url, map_status, non_empty, parse_body, send};
 use crate::schema::to_gemini_schema;
+use crate::tools::{Message, ModelTurn, ToolCall, ToolChoice, ToolDecl, ToolResult, as_object};
 use crate::{AiError, GEMINI_MIN_MAX_OUTPUT_TOKENS, Part, Thinking, Usage};
 
 /// Sent explicitly on every call (model default; thinking tokens count toward it).
@@ -208,6 +212,212 @@ fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
             output_tokens: n("/usageMetadata/candidatesTokenCount") + n("/usageMetadata/thoughtsTokenCount"),
         },
     })
+}
+
+// ------------------------------------------------------------------ native function calling (Phase 4)
+
+/// `generateContent` with `tools.functionDeclarations`. Shares [`GenerationConfig`], so the Gemini 4 rules hold here
+/// too: explicit `thinkingLevel`, no sampling fields, `maxOutputTokens` 65 536, no `cachedContents`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolGenerateRequest {
+    pub system_instruction: Content,
+    /// `user` / `model` turns; model turns are echoed verbatim (thought signatures included).
+    pub contents: Vec<Value>,
+    pub tools: Vec<Value>,
+    pub tool_config: Value,
+    pub generation_config: GenerationConfig,
+}
+
+const SYNTHETIC_ID_PREFIX: &str = "gemini_call_";
+
+fn tool_decl(t: &ToolDecl) -> Value {
+    match to_gemini_schema(&t.parameters) {
+        Some(p) => json!({"name": t.name, "description": t.description, "parameters": p}),
+        None => json!({"name": t.name, "description": t.description, "parametersJsonSchema": t.parameters}),
+    }
+}
+
+fn user_part(p: &Part) -> Value {
+    match p {
+        Part::Text(t) => json!({"text": t}),
+        Part::Image { mime, bytes } => {
+            json!({"inlineData": {"mimeType": mime, "data": super::base64(bytes)}})
+        }
+    }
+}
+
+/// The model turn as Gemini wants it back: the raw `content` (role forced to `model`), else rebuilt with each call's
+/// `thoughtSignature` on its `functionCall` part.
+fn model_content(turn: &ModelTurn) -> Value {
+    if let Some(Value::Object(raw)) = &turn.provider_content {
+        let mut raw = raw.clone();
+        raw.insert("role".into(), json!("model"));
+        return Value::Object(raw);
+    }
+    let mut parts = Vec::new();
+    if !turn.text.trim().is_empty() {
+        parts.push(json!({"text": turn.text}));
+    }
+    for c in &turn.calls {
+        let mut fc = json!({"name": c.name, "args": c.args});
+        if !c.id.starts_with(SYNTHETIC_ID_PREFIX) {
+            fc["id"] = json!(c.id);
+        }
+        let mut part = json!({"functionCall": fc});
+        if let Some(sig) = &c.thought_signature {
+            part["thoughtSignature"] = json!(sig);
+        }
+        parts.push(part);
+    }
+    json!({"role": "model", "parts": parts})
+}
+
+fn response_part(r: &ToolResult) -> Value {
+    let mut fr = json!({"name": r.name, "response": as_object(&r.content)});
+    if !r.call_id.starts_with(SYNTHETIC_ID_PREFIX) {
+        fr["id"] = json!(r.call_id);
+    }
+    json!({"functionResponse": fr})
+}
+
+/// Appends user parts to the previous user turn (Gemini wants alternating roles).
+fn push_user(contents: &mut Vec<Value>, parts: Vec<Value>) {
+    if let Some(last) = contents.last_mut()
+        && last.get("role").and_then(Value::as_str) == Some("user")
+        && let Some(arr) = last.get_mut("parts").and_then(Value::as_array_mut)
+    {
+        arr.extend(parts);
+        return;
+    }
+    contents.push(json!({"role": "user", "parts": parts}));
+}
+
+pub fn build_tool_request(ctx: &ToolCtx<'_>) -> ToolGenerateRequest {
+    let mut contents: Vec<Value> = Vec::new();
+    for m in ctx.messages {
+        match m {
+            Message::User(parts) => push_user(&mut contents, parts.iter().map(user_part).collect()),
+            Message::Model(turn) => contents.push(model_content(turn)),
+            Message::ToolResults(results) => {
+                push_user(&mut contents, results.iter().map(response_part).collect())
+            }
+        }
+    }
+    let mode = match ctx.choice {
+        ToolChoice::Auto => "AUTO",
+        ToolChoice::None => "NONE",
+    };
+    ToolGenerateRequest {
+        system_instruction: Content {
+            role: None,
+            parts: vec![WirePart::Text {
+                text: ctx.system.to_string(),
+            }],
+        },
+        contents,
+        tools: vec![json!({"functionDeclarations": ctx.tools.iter().map(tool_decl).collect::<Vec<_>>()})],
+        tool_config: json!({"functionCallingConfig": {"mode": mode}}),
+        generation_config: GenerationConfig {
+            response_mime_type: None,
+            response_schema: None,
+            response_json_schema: None,
+            max_output_tokens: MAX_OUTPUT_TOKENS,
+            thinking_config: ThinkingConfig {
+                thinking_level: ctx.thinking.into(),
+            },
+        },
+    }
+}
+
+pub async fn complete_tools(http: &reqwest::Client, ctx: &ToolCtx<'_>) -> Result<RawTurn, AiError> {
+    let url = join_url(
+        ctx.base_url,
+        &format!("/v1beta/models/{}:generateContent", ctx.model),
+    );
+    let req = http
+        .post(url)
+        .timeout(ctx.timeout)
+        .header("x-goog-api-key", ctx.key)
+        .json(&build_tool_request(ctx));
+    let (status, headers, body) = send(req).await?;
+    if !status.is_success() {
+        return Err(map_error(status, &headers, &body));
+    }
+    parse_tool_response(&parse_body(&body)?)
+}
+
+fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
+    if v.pointer("/promptFeedback/blockReason").is_some() {
+        return Err(AiError::BadResponse);
+    }
+    let cand = v.pointer("/candidates/0").ok_or(AiError::BadResponse)?;
+    if let Some(reason) = cand.get("finishReason").and_then(Value::as_str)
+        && matches!(
+            reason,
+            "SAFETY"
+                | "RECITATION"
+                | "BLOCKLIST"
+                | "PROHIBITED_CONTENT"
+                | "SPII"
+                | "LANGUAGE"
+                | "OTHER"
+                | "MALFORMED_FUNCTION_CALL"
+        )
+    {
+        return Err(AiError::BadResponse);
+    }
+    let content = cand.get("content").cloned().unwrap_or_else(|| json!({}));
+    let parts = content
+        .get("parts")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut text = String::new();
+    let mut calls = Vec::new();
+    for p in &parts {
+        if let Some(fc) = p.get("functionCall") {
+            let name = fc
+                .get("name")
+                .and_then(Value::as_str)
+                .ok_or(AiError::BadResponse)?;
+            let args = match fc.get("args") {
+                Some(a @ Value::Object(_)) => a.clone(),
+                None | Some(Value::Null) => json!({}),
+                Some(_) => return Err(AiError::BadResponse),
+            };
+            let id = fc
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("{SYNTHETIC_ID_PREFIX}{}", calls.len()));
+            calls.push(ToolCall {
+                id,
+                name: name.to_string(),
+                args,
+                thought_signature: p
+                    .get("thoughtSignature")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
+            });
+        } else if !p.get("thought").and_then(Value::as_bool).unwrap_or(false)
+            && let Some(t) = p.get("text").and_then(Value::as_str)
+        {
+            text.push_str(t);
+        }
+    }
+    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
+    non_empty(
+        ModelTurn {
+            text,
+            calls,
+            provider_content: Some(content),
+        },
+        Usage {
+            input_tokens: n("/usageMetadata/promptTokenCount"),
+            output_tokens: n("/usageMetadata/candidatesTokenCount") + n("/usageMetadata/thoughtsTokenCount"),
+        },
+    )
 }
 
 #[cfg(test)]

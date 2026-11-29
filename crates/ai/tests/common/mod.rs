@@ -17,6 +17,16 @@ pub fn gemini_text(text: &str) -> ResponseTemplate {
     }))
 }
 
+/// Gemini 4 answer with one `functionCall` part carrying a `thoughtSignature`.
+pub fn gemini_function_call(name: &str, args: Value, signature: &str) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_json(json!({
+        "candidates": [{"content": {"role": "model", "parts": [
+            {"functionCall": {"name": name, "args": args}, "thoughtSignature": signature}
+        ]}, "finishReason": "STOP"}],
+        "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "thoughtsTokenCount": 3}
+    }))
+}
+
 pub fn gemini_json(v: &Value) -> ResponseTemplate {
     gemini_text(&v.to_string())
 }

@@ -16,8 +16,11 @@ use std::sync::Mutex;
 
 use serde_json::{Value, json};
 
-use super::{Call, RawAnswer, effort_word, join_url, map_status, parse_body, send};
+use super::{
+    Call, RawAnswer, RawTurn, ToolCtx, effort_word, join_url, map_status, non_empty, parse_body, send,
+};
 use crate::schema::{schema_instruction, to_openai_strict};
+use crate::tools::{Message, ModelTurn, ToolCall, ToolChoice};
 use crate::{AiError, Part, Thinking, Usage};
 
 /// How the response format is requested.
@@ -145,6 +148,158 @@ fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
             output_tokens: n("/usage/completion_tokens"),
         },
     })
+}
+
+// ------------------------------------------------------------------ native function calling (Phase 4)
+
+fn assistant_message(turn: &ModelTurn) -> Value {
+    if let Some(raw @ Value::Object(_)) = &turn.provider_content {
+        let mut raw = raw.clone();
+        raw["role"] = json!("assistant");
+        return raw;
+    }
+    let mut msg = json!({
+        "role": "assistant",
+        "content": if turn.text.is_empty() { Value::Null } else { json!(turn.text) }
+    });
+    if !turn.calls.is_empty() {
+        msg["tool_calls"] = Value::Array(
+            turn.calls
+                .iter()
+                .map(|c| {
+                    json!({"id": c.id, "type": "function",
+                           "function": {"name": c.name, "arguments": c.args.to_string()}})
+                })
+                .collect(),
+        );
+    }
+    msg
+}
+
+fn user_message(parts: &[Part]) -> Value {
+    let has_images = parts.iter().any(|p| matches!(p, Part::Image { .. }));
+    let content = if has_images {
+        Value::Array(
+            parts
+                .iter()
+                .map(|p| match p {
+                    Part::Text(t) => json!({"type": "text", "text": t}),
+                    Part::Image { mime, bytes } => json!({
+                        "type": "image_url",
+                        "image_url": {"url": format!("data:{mime};base64,{}", super::base64(bytes))}
+                    }),
+                })
+                .collect(),
+        )
+    } else {
+        Value::String(super::joined_text(parts))
+    };
+    json!({"role": "user", "content": content})
+}
+
+/// Chat Completions body with `tools` / `tool_choice`; tool results are `role: "tool"` messages.
+pub fn build_tool_body(ctx: &ToolCtx<'_>) -> Value {
+    let mut messages = vec![json!({"role": "system", "content": ctx.system})];
+    for m in ctx.messages {
+        match m {
+            Message::User(parts) => messages.push(user_message(parts)),
+            Message::Model(turn) => messages.push(assistant_message(turn)),
+            Message::ToolResults(results) => {
+                for r in results {
+                    messages.push(
+                        json!({"role": "tool", "tool_call_id": r.call_id, "content": r.content.to_string()}),
+                    );
+                }
+            }
+        }
+    }
+    let tools: Vec<Value> = ctx
+        .tools
+        .iter()
+        .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}))
+        .collect();
+    let mut body = json!({
+        "model": ctx.model,
+        "messages": messages,
+        "tools": tools,
+        "tool_choice": match ctx.choice { ToolChoice::Auto => "auto", ToolChoice::None => "none" },
+        "stream": false
+    });
+    if let Some(effort) = reasoning_effort(ctx.model, ctx.thinking) {
+        body["reasoning_effort"] = json!(effort);
+    }
+    body
+}
+
+pub async fn complete_tools(http: &reqwest::Client, ctx: &ToolCtx<'_>) -> Result<RawTurn, AiError> {
+    let req = http
+        .post(join_url(ctx.base_url, "/chat/completions"))
+        .timeout(ctx.timeout)
+        .bearer_auth(ctx.key)
+        .json(&build_tool_body(ctx));
+    let (status, headers, body) = send(req).await?;
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            402 => AiError::Quota { retry_after: None },
+            _ => map_status(status, &headers),
+        });
+    }
+    parse_tool_response(&parse_body(&body)?)
+}
+
+fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
+    let choice = v.pointer("/choices/0").ok_or(AiError::BadResponse)?;
+    if choice.pointer("/message/refusal").is_some_and(|r| !r.is_null())
+        || choice.get("finish_reason").and_then(Value::as_str) == Some("content_filter")
+    {
+        return Err(AiError::BadResponse);
+    }
+    let message = choice.get("message").cloned().ok_or(AiError::BadResponse)?;
+    let text = message
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let mut calls = Vec::new();
+    for c in message
+        .get("tool_calls")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let id = c.get("id").and_then(Value::as_str).ok_or(AiError::BadResponse)?;
+        let name = c
+            .pointer("/function/name")
+            .and_then(Value::as_str)
+            .ok_or(AiError::BadResponse)?;
+        let args = match c.pointer("/function/arguments") {
+            Some(Value::String(s)) if s.trim().is_empty() => json!({}),
+            Some(Value::String(s)) => serde_json::from_str::<Value>(s).map_err(|_| AiError::BadResponse)?,
+            Some(o @ Value::Object(_)) => o.clone(),
+            _ => json!({}),
+        };
+        if !args.is_object() {
+            return Err(AiError::BadResponse);
+        }
+        calls.push(ToolCall {
+            id: id.to_string(),
+            name: name.to_string(),
+            args,
+            thought_signature: None,
+        });
+    }
+    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
+    non_empty(
+        ModelTurn {
+            text,
+            calls,
+            provider_content: Some(message),
+        },
+        Usage {
+            input_tokens: n("/usage/prompt_tokens"),
+            output_tokens: n("/usage/completion_tokens"),
+        },
+    )
 }
 
 #[cfg(test)]

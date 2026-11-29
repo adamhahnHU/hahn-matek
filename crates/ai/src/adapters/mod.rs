@@ -12,6 +12,7 @@ use reqwest::StatusCode;
 use reqwest::header::{HeaderMap, RETRY_AFTER};
 use serde_json::Value;
 
+use crate::tools::{Message, ModelTurn, ToolChoice, ToolDecl};
 use crate::{AiError, Part, Thinking, Usage};
 
 /// One provider call, fully resolved by the router.
@@ -32,6 +33,35 @@ pub struct Call<'a> {
 pub struct RawAnswer {
     pub text: String,
     pub usage: Usage,
+}
+
+/// One tool-calling round, fully resolved by the router.
+#[derive(Debug, Clone, Copy)]
+pub struct ToolCtx<'a> {
+    pub base_url: &'a str,
+    pub model: &'a str,
+    pub key: &'a str,
+    pub timeout: Duration,
+    pub system: &'a str,
+    pub messages: &'a [Message],
+    pub tools: &'a [ToolDecl],
+    pub choice: ToolChoice,
+    pub thinking: Thinking,
+}
+
+/// Raw model turn of a tool round.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RawTurn {
+    pub turn: ModelTurn,
+    pub usage: Usage,
+}
+
+/// A model turn must carry text or at least one call.
+pub(crate) fn non_empty(turn: ModelTurn, usage: Usage) -> Result<RawTurn, AiError> {
+    if turn.calls.is_empty() && turn.text.trim().is_empty() {
+        return Err(AiError::BadResponse);
+    }
+    Ok(RawTurn { turn, usage })
 }
 
 pub(crate) fn join_url(base: &str, path: &str) -> String {

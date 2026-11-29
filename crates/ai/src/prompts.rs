@@ -43,15 +43,19 @@ claimed solution and, for every parametric diagram given, its updated spec with 
 only the numeric values so the figure matches the new numbers). A deterministic verifier recomputes everything: never
 guess, compute. Answer with JSON only.";
 
-/// Mode switch for stage 2 (Addendum B; the `StoryAndNumbers` UX is Phase 3).
+/// Mode switch for stage 2 (Addendum B).
 pub const MODE_NUMBERS_ONLY: &str = "\
 MODE: Számok cseréje (numbers only). Keep the wording, sentence structure, sub-part layout and context of the original
 statement IDENTICAL; change only the numbers (and names of numbers in words, if any).";
 
 pub const MODE_STORY_AND_NUMBERS: &str = "\
-MODE: Új szöveges keret (new story + numbers). Write a NEW everyday Hungarian story/context suitable for the grade, with
-fresh numbers, but the IDENTICAL mathematical model: same family, same equation/figure type, same invariants, same
-number of sub-parts in the same order.";
+MODE: Új szöveges keret (new story + numbers). Write a NEW everyday Hungarian story/context suitable for the grade
+(e.g. school trip, shopping, sport, garden, baking, public transport) with new Hungarian first names where people
+appear (e.g. Anna, Bence, Csilla, Dávid), fresh numbers and realistic units, but the IDENTICAL mathematical model: the
+same family code, the same equation/figure type, the same invariants (e.g. counts of people/objects stay positive
+integers), the same difficulty and the same number of sub-parts in the same order. Pure equations without a story keep
+their imperative wording (only the numbers change). Never change the family: a variant in another family is
+rejected.";
 
 pub const MODEL_SOLUTION_ROLE: &str = "\
 You are an experienced Hungarian mathematics teacher writing the textbook-quality model solution (\"Modellmegoldás\")
