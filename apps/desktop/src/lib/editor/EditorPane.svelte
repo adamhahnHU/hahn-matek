@@ -247,6 +247,7 @@
       {/if}
     </span>
     <span class="ml-auto"></span>
+    <Button variant="secondary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
     {#if ui.paneMode === "editor"}
       <Button variant="ghost" icon={Columns2} label={e.splitView} title={e.splitViewTitle} onclick={() => ui.togglePane("editor")} />
     {:else}
@@ -310,7 +311,6 @@
   <div class="shrink-0 border-t border-line bg-paper px-4 py-2.5">
     <div class="flex flex-wrap items-center gap-2">
       <Button variant="secondary" icon={FilePlus} label={e.actions.addBlank} onclick={() => void addBlank()} />
-      <Button variant="secondary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
       <Button
         variant="secondary"
