@@ -45,16 +45,27 @@ enum RunStyle {
 }
 
 fn run(text: &str, style: RunStyle) -> String {
-    run_with(text, match style {
-        RunStyle::Italic => "",
-        RunStyle::Plain => "<m:sty m:val=\"p\"/>",
-    })
+    run_with(
+        text,
+        match style {
+            RunStyle::Italic => "",
+            RunStyle::Plain => "<m:sty m:val=\"p\"/>",
+        },
+    )
 }
 
 fn run_with(text: &str, rpr: &str) -> String {
     let preserve = text.starts_with(' ') || text.ends_with(' ');
-    let t_open = if preserve { "<m:t xml:space=\"preserve\">" } else { "<m:t>" };
-    let rpr = if rpr.is_empty() { String::new() } else { format!("<m:rPr>{rpr}</m:rPr>") };
+    let t_open = if preserve {
+        "<m:t xml:space=\"preserve\">"
+    } else {
+        "<m:t>"
+    };
+    let rpr = if rpr.is_empty() {
+        String::new()
+    } else {
+        format!("<m:rPr>{rpr}</m:rPr>")
+    };
     format!("<m:r>{rpr}{t_open}{}</m:t></m:r>", xml_escape(text))
 }
 
@@ -141,7 +152,9 @@ fn row_xml(row: &[Node]) -> String {
 }
 
 fn func_xml(base: &Node, sub: Option<&Row>, sup: Option<&Row>, arg: &str) -> String {
-    let Kind::Func { name, .. } = &base.kind else { return String::new() };
+    let Kind::Func { name, .. } = &base.kind else {
+        return String::new();
+    };
     let name_run = run(name, RunStyle::Plain);
     let limits = symbols::is_limit_function(name);
     let fname = match (sub, sup) {
@@ -165,11 +178,17 @@ fn func_xml(base: &Node, sub: Option<&Row>, sup: Option<&Row>, arg: &str) -> Str
         ),
         (None, None) => name_run,
     };
-    format!("<m:func><m:funcPr/>{}{}</m:func>", e("fName", &fname), e("e", arg))
+    format!(
+        "<m:func><m:funcPr/>{}{}</m:func>",
+        e("fName", &fname),
+        e("e", arg)
+    )
 }
 
 fn nary_xml(base: &Node, sub: Option<&Row>, sup: Option<&Row>, arg: &str) -> String {
-    let Kind::BigOp(name) = &base.kind else { return String::new() };
+    let Kind::BigOp(name) = &base.kind else {
+        return String::new();
+    };
     let chr = symbols::big_op_unicode(name).unwrap_or("∑");
     let integral = name.contains("int");
     let mut pr = attr("chr", chr);
@@ -263,7 +282,11 @@ fn node_xml(node: &Node, _row: &[Node], _i: usize) -> String {
         Kind::Letter(c) => run(&c.to_string(), RunStyle::Italic),
         Kind::Symbol(s) => symbol_run(s),
         Kind::Op(c) => run(&op_text(*c), RunStyle::Plain),
-        Kind::Frac { num, den, .. } => format!("<m:f>{}{}</m:f>", e("num", &row_xml(num)), e("den", &row_xml(den))),
+        Kind::Frac { num, den, .. } => format!(
+            "<m:f>{}{}</m:f>",
+            e("num", &row_xml(num)),
+            e("den", &row_xml(den))
+        ),
         Kind::Binom { top, bottom, .. } => delim_xml(
             "(",
             ")",
@@ -275,7 +298,11 @@ fn node_xml(node: &Node, _row: &[Node], _i: usize) -> String {
             ),
         ),
         Kind::Sqrt { index, body } => match index {
-            Some(ix) => format!("<m:rad>{}{}</m:rad>", e("deg", &row_xml(ix)), e("e", &row_xml(body))),
+            Some(ix) => format!(
+                "<m:rad>{}{}</m:rad>",
+                e("deg", &row_xml(ix)),
+                e("e", &row_xml(body))
+            ),
             None => format!(
                 "<m:rad><m:radPr>{}</m:radPr><m:deg/>{}</m:rad>",
                 attr("degHide", "1"),
@@ -302,7 +329,9 @@ fn node_xml(node: &Node, _row: &[Node], _i: usize) -> String {
             }
         }
         Kind::Group(row) => row_xml(row),
-        Kind::Fenced { open, close, body, .. } => delim_xml(open.unicode(), close.unicode(), &row_xml(body)),
+        Kind::Fenced {
+            open, close, body, ..
+        } => delim_xml(open.unicode(), close.unicode(), &row_xml(body)),
         Kind::Func { name, .. } => format!(
             "<m:func><m:funcPr/>{}<m:e/></m:func>",
             e("fName", &run(name, RunStyle::Plain))
@@ -342,7 +371,11 @@ fn node_xml(node: &Node, _row: &[Node], _i: usize) -> String {
         }
         Kind::Overset { over, body, under } => {
             let tag = if *under { "limLow" } else { "limUpp" };
-            format!("<m:{tag}>{}{}</m:{tag}>", e("e", &row_xml(body)), e("lim", &row_xml(over)))
+            format!(
+                "<m:{tag}>{}{}</m:{tag}>",
+                e("e", &row_xml(body)),
+                e("lim", &row_xml(over))
+            )
         }
         Kind::Text { style, content } => {
             let rpr = match style {
@@ -375,7 +408,11 @@ fn node_xml(node: &Node, _row: &[Node], _i: usize) -> String {
                 ";" | "thickspace" | " " | "~" | "space" | "enspace" => "\u{2004}",
                 _ => "\u{2009}",
             };
-            if w.is_empty() { String::new() } else { run(w, RunStyle::Plain) }
+            if w.is_empty() {
+                String::new()
+            } else {
+                run(w, RunStyle::Plain)
+            }
         }
         Kind::Modifier(_) => String::new(),
         Kind::Unknown(raw) => run(raw, RunStyle::Plain),
@@ -402,7 +439,10 @@ fn env_xml(name: &str, rows: &[Vec<Row>]) -> String {
         let mrs: String = rows
             .iter()
             .map(|cells| {
-                let mut es: String = cells.iter().map(|c| format!("<m:e>{}</m:e>", row_xml(c))).collect();
+                let mut es: String = cells
+                    .iter()
+                    .map(|c| format!("<m:e>{}</m:e>", row_xml(c)))
+                    .collect();
                 for _ in cells.len()..cols {
                     es.push_str("<m:e/>");
                 }
@@ -410,7 +450,11 @@ fn env_xml(name: &str, rows: &[Vec<Row>]) -> String {
             })
             .collect();
         let m = format!("<m:m>{mpr}{mrs}</m:m>");
-        return if open.is_empty() { m } else { delim_xml(open, close, &m) };
+        return if open.is_empty() {
+            m
+        } else {
+            delim_xml(open, close, &m)
+        };
     }
     let lines: String = rows
         .iter()

@@ -6,7 +6,9 @@
 //! `<=` and spaced single-letter units such as `5 m` — require *adjacency* / *spacing* in the input, and the
 //! canonical emitter never produces the triggering layout from an unconverted tree.
 
-use crate::ast::{next_index, prev_index, AccentKind, DecSep, Delim, Font, FracStyle, Kind, Node, Row, TextStyle};
+use crate::ast::{
+    AccentKind, DecSep, Delim, Font, FracStyle, Kind, Node, Row, TextStyle, next_index, prev_index,
+};
 use crate::notation::{NotationWarning, WarningCode};
 use crate::symbols::{self, Class};
 
@@ -121,7 +123,10 @@ where
             body,
             sized,
         } => {
-            let list = matches!(open, Delim::LParen | Delim::LBracket | Delim::RBracket | Delim::LBrace);
+            let list = matches!(
+                open,
+                Delim::LParen | Delim::LBracket | Delim::RBracket | Delim::LBrace
+            );
             Kind::Fenced {
                 open,
                 close,
@@ -176,7 +181,8 @@ fn sym_is(kind: &Kind, names: &[&str]) -> bool {
 }
 
 fn is_rel(kind: &Kind) -> bool {
-    matches!(kind, Kind::Op('=' | '<' | '>')) || matches!(kind, Kind::Symbol(s) if symbols::class_of(s) == Class::Rel)
+    matches!(kind, Kind::Op('=' | '<' | '>'))
+        || matches!(kind, Kind::Symbol(s) if symbols::class_of(s) == Class::Rel)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -188,17 +194,21 @@ pub(crate) fn merge_brace_comma(row: Row, _: RowCtx, _: &mut Warnings) -> Row {
     let mut it = row.into_iter().peekable();
     while let Some(node) = it.next() {
         let mergeable = matches!(&node.kind, Kind::Number(n) if n.frac.is_none());
-        if mergeable && matches!(it.peek().map(|n| &n.kind), Some(Kind::Group(g)) if g.len() == 1 && matches!(g[0].kind, Kind::Op(','))) {
+        if mergeable
+            && matches!(it.peek().map(|n| &n.kind), Some(Kind::Group(g)) if g.len() == 1 && matches!(g[0].kind, Kind::Op(',')))
+        {
             let group = it.next();
-            if let (Some(Kind::Number(next)), Kind::Number(cur)) = (it.peek().map(|n| n.kind.clone()), &node.kind)
-                && next.frac.is_none() {
-                    let end = it.next().map_or(node.span.1, |n| n.span.1);
-                    let mut lit = cur.clone();
-                    lit.frac = Some(next.int);
-                    lit.sep = DecSep::BraceComma;
-                    out.push(Node::new(Kind::Number(lit), (node.span.0, end)));
-                    continue;
-                }
+            if let (Some(Kind::Number(next)), Kind::Number(cur)) =
+                (it.peek().map(|n| n.kind.clone()), &node.kind)
+                && next.frac.is_none()
+            {
+                let end = it.next().map_or(node.span.1, |n| n.span.1);
+                let mut lit = cur.clone();
+                lit.frac = Some(next.int);
+                lit.sep = DecSep::BraceComma;
+                out.push(Node::new(Kind::Number(lit), (node.span.0, end)));
+                continue;
+            }
             out.push(node);
             if let Some(g) = group {
                 out.push(g);
@@ -282,7 +292,9 @@ pub(crate) fn ascii_relations(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
 // 3. Function names written as letters: `sin x`, `sinx`, `tg(x)`, `\mathrm{sin}`
 // ---------------------------------------------------------------------------------------------------------------
 
-const LETTER_FUNCS_LONG: &[&str] = &["arcsin", "arccos", "arctan", "sin", "cos", "tan", "cot", "ctg", "log"];
+const LETTER_FUNCS_LONG: &[&str] = &[
+    "arcsin", "arccos", "arctan", "sin", "cos", "tan", "cot", "ctg", "log",
+];
 const LETTER_FUNCS_SHORT: &[&str] = &["tg", "ln", "lg"];
 
 fn func_node(name: &str, span: (usize, usize)) -> Node {
@@ -301,11 +313,12 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     while i < row.len() {
         if let Kind::Style { font: Font::Rm, body } = &row[i].kind {
             if let [f] = body.as_slice()
-                && matches!(f.kind, Kind::Func { .. }) {
-                    out.push(Node::new(f.kind.clone(), row[i].span));
-                    i += 1;
-                    continue;
-                }
+                && matches!(f.kind, Kind::Func { .. })
+            {
+                out.push(Node::new(f.kind.clone(), row[i].span));
+                i += 1;
+                continue;
+            }
             let word: Option<String> = body
                 .iter()
                 .map(|n| match n.kind {
@@ -314,11 +327,12 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
                 })
                 .collect();
             if let Some(word) = word
-                && symbols::is_function(&word) {
-                    out.push(func_node(&word, row[i].span));
-                    i += 1;
-                    continue;
-                }
+                && symbols::is_function(&word)
+            {
+                out.push(func_node(&word, row[i].span));
+                i += 1;
+                continue;
+            }
         }
         // `{tg}x` (a deliberately grouped function word, e.g. read back from a Word document)
         if let Kind::Group(body) = &row[i].kind {
@@ -357,7 +371,16 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
             .iter()
             .find(|name| word.starts_with(**name) && word.len() <= name.len() + 1);
         let short = LETTER_FUNCS_SHORT.iter().find(|name| {
-            word == **name && matches!(after, Some(Kind::Fenced { open: Delim::LParen, .. } | Kind::Number(_)))
+            word == **name
+                && matches!(
+                    after,
+                    Some(
+                        Kind::Fenced {
+                            open: Delim::LParen,
+                            ..
+                        } | Kind::Number(_)
+                    )
+                )
         });
         let Some(name) = long.or(short) else {
             out.extend(row[i..i + run_len].iter().cloned());
@@ -381,7 +404,9 @@ pub(crate) fn function_words(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
 pub(crate) fn trig_names(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     row.into_iter()
         .map(|node| {
-            let Kind::Func { name, operatorname } = &node.kind else { return node };
+            let Kind::Func { name, operatorname } = &node.kind else {
+                return node;
+            };
             let (target, english) = match name.as_str() {
                 "tan" => ("tg", true),
                 "cot" => ("ctg", true),
@@ -492,7 +517,16 @@ const SET_PREV: &[&str] = &[
     "rightarrow",
 ];
 const SET_NEXT: &[&str] = &[
-    "setminus", "cup", "cap", "subset", "subseteq", "subsetneq", "supset", "supseteq", "to", "rightarrow",
+    "setminus",
+    "cup",
+    "cap",
+    "subset",
+    "subseteq",
+    "subsetneq",
+    "supset",
+    "supseteq",
+    "to",
+    "rightarrow",
 ];
 
 fn set_letter(kind: &Kind) -> Option<char> {
@@ -528,7 +562,9 @@ fn to_bb(node: Node) -> Node {
 pub(crate) fn number_sets(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     let mut decisions = vec![false; row.len()];
     for i in 0..row.len() {
-        let Some(c) = set_letter(&row[i].kind) else { continue };
+        let Some(c) = set_letter(&row[i].kind) else {
+            continue;
+        };
         let prev = prev_index(&row, i).map(|j| &row[j].kind);
         let next = next_index(&row, i).map(|j| &row[j].kind);
         let prev_ok = prev.is_some_and(|k| {
@@ -562,7 +598,9 @@ pub(crate) fn number_sets(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
 // ---------------------------------------------------------------------------------------------------------------
 
 pub(crate) fn decimals(row: Row, ctx: RowCtx, w: &mut Warnings) -> Row {
-    let significant: Vec<usize> = (0..row.len()).filter(|&i| !row[i].kind.is_transparent()).collect();
+    let significant: Vec<usize> = (0..row.len())
+        .filter(|&i| !row[i].kind.is_transparent())
+        .collect();
     let lone_number = match significant.as_slice() {
         [i] => Some(*i),
         [s, i] if is_sign(&row[*s].kind) => Some(*i),
@@ -571,7 +609,9 @@ pub(crate) fn decimals(row: Row, ctx: RowCtx, w: &mut Warnings) -> Row {
     row.into_iter()
         .enumerate()
         .map(|(i, node)| {
-            let Kind::Number(lit) = &node.kind else { return node };
+            let Kind::Number(lit) = &node.kind else {
+                return node;
+            };
             if lit.frac.is_none() {
                 return node;
             }
@@ -607,7 +647,9 @@ enum SepDecision {
 }
 
 fn paren_decision(row: &Row, i: usize) -> SepDecision {
-    let Some(j) = prev_index(row, i) else { return SepDecision::Convert };
+    let Some(j) = prev_index(row, i) else {
+        return SepDecision::Convert;
+    };
     let k = &row[j].kind;
     match k {
         Kind::Op('=' | '<' | '>' | ',' | ';' | ':') => SepDecision::Convert,
@@ -638,7 +680,10 @@ fn paren_decision(row: &Row, i: usize) -> SepDecision {
 pub(crate) fn separators(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     let mut decisions: Vec<Option<SepDecision>> = Vec::with_capacity(row.len());
     for i in 0..row.len() {
-        let Kind::Fenced { open, close, body, .. } = &row[i].kind else {
+        let Kind::Fenced {
+            open, close, body, ..
+        } = &row[i].kind
+        else {
             decisions.push(None);
             continue;
         };
@@ -654,9 +699,9 @@ pub(crate) fn separators(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
         let d = if open.is_square() || close.is_square() {
             SepDecision::Convert
         } else if *open == Delim::LBrace && *close == Delim::RBrace {
-            let builder = body.iter().any(|n| {
-                matches!(n.kind, Kind::Op('|' | ':')) || sym_is(&n.kind, &["mid", "colon", "vert"])
-            });
+            let builder = body
+                .iter()
+                .any(|n| matches!(n.kind, Kind::Op('|' | ':')) || sym_is(&n.kind, &["mid", "colon", "vert"]));
             if builder {
                 SepDecision::Leave
             } else {
@@ -738,7 +783,9 @@ pub(crate) fn multiplication(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
         if !is_star && !is_times {
             continue;
         }
-        let (Some(p), Some(n)) = (prev_index(&row, i), next_index(&row, i)) else { continue };
+        let (Some(p), Some(n)) = (prev_index(&row, i), next_index(&row, i)) else {
+            continue;
+        };
         let next_ok = row[n].kind.is_operand()
             || (is_sign(&row[n].kind) && next_index(&row, n).is_some_and(|m| row[m].kind.is_operand()));
         if !row[p].kind.is_operand() || !next_ok {
@@ -859,8 +906,8 @@ pub(crate) fn division(row: Row, ctx: RowCtx, w: &mut Warnings) -> Row {
 
 /// Multi-letter units: converted whenever they directly follow a number.
 pub const UNITS_MULTI: &[&str] = &[
-    "mm", "cm", "dm", "km", "mg", "dkg", "dag", "kg", "ml", "cl", "dl", "hl", "min", "Ft", "ms", "kW", "kWh", "Wh",
-    "mA", "kV", "Hz", "kHz", "MHz", "nm", "µm",
+    "mm", "cm", "dm", "km", "mg", "dkg", "dag", "kg", "ml", "cl", "dl", "hl", "min", "Ft", "ms", "kW", "kWh",
+    "Wh", "mA", "kV", "Hz", "kHz", "MHz", "nm", "µm",
 ];
 /// Single-letter units: converted only when written apart from the number and followed by nothing / a relation /
 /// punctuation (otherwise `5m` is a product).
@@ -892,23 +939,28 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
     let mut i = 0;
     while i < row.len() {
         // Temperature: `20^\circ C` → `20\text{ °C}`
-        if let Kind::Scripts { base, sub: None, sup: Some(sup) } = &row[i].kind {
-            let is_deg = matches!(base.kind, Kind::Number(_)) && sup.len() == 1 && sym_is(&sup[0].kind, &["circ"]);
-            if is_deg
-                && let Some(j) = next_index(&row, i) {
-                    let is_c = matches!(row[j].kind, Kind::Letter('C'))
-                        || matches!(&row[j].kind, Kind::Text { content, .. } if content.trim() == "C")
-                        || matches!(&row[j].kind, Kind::Style { font: Font::Rm, body } if body.len() == 1 && matches!(body[0].kind, Kind::Letter('C')));
-                    if is_c && next_index(&row, j).is_none_or(|q| !matches!(row[q].kind, Kind::Letter(_))) {
-                        let span = (row[i].span.0, row[j].span.1);
-                        warn(w, WarningCode::UnspacedUnit, span);
-                        let base_node = (**base).clone();
-                        let text = unit_text("°C", row[j].span);
-                        row.splice(i..=j, [base_node, text]);
-                        i += 2;
-                        continue;
-                    }
+        if let Kind::Scripts {
+            base,
+            sub: None,
+            sup: Some(sup),
+        } = &row[i].kind
+        {
+            let is_deg =
+                matches!(base.kind, Kind::Number(_)) && sup.len() == 1 && sym_is(&sup[0].kind, &["circ"]);
+            if is_deg && let Some(j) = next_index(&row, i) {
+                let is_c = matches!(row[j].kind, Kind::Letter('C'))
+                    || matches!(&row[j].kind, Kind::Text { content, .. } if content.trim() == "C")
+                    || matches!(&row[j].kind, Kind::Style { font: Font::Rm, body } if body.len() == 1 && matches!(body[0].kind, Kind::Letter('C')));
+                if is_c && next_index(&row, j).is_none_or(|q| !matches!(row[q].kind, Kind::Letter(_))) {
+                    let span = (row[i].span.0, row[j].span.1);
+                    warn(w, WarningCode::UnspacedUnit, span);
+                    let base_node = (**base).clone();
+                    let text = unit_text("°C", row[j].span);
+                    row.splice(i..=j, [base_node, text]);
+                    i += 2;
+                    continue;
                 }
+            }
         }
         if !matches!(row[i].kind, Kind::Number(_)) {
             i += 1;
@@ -938,19 +990,20 @@ pub(crate) fn units(row: Row, _: RowCtx, w: &mut Warnings) -> Row {
             _ => None,
         };
         if let Some((unit, content)) = existing
-            && is_unit(&unit) {
-                let canonical = format!(" {unit}");
-                let is_text = matches!(node.kind, Kind::Text { .. });
-                if !is_text || content != canonical || space_node {
-                    if !space_node && !content.starts_with(' ') {
-                        warn(w, WarningCode::UnspacedUnit, (row[i].span.0, node.span.1));
-                    }
-                    let text = unit_text(&unit, node.span);
-                    row.splice(i + 1..=j, [text]);
+            && is_unit(&unit)
+        {
+            let canonical = format!(" {unit}");
+            let is_text = matches!(node.kind, Kind::Text { .. });
+            if !is_text || content != canonical || space_node {
+                if !space_node && !content.starts_with(' ') {
+                    warn(w, WarningCode::UnspacedUnit, (row[i].span.0, node.span.1));
                 }
-                i += 2;
-                continue;
+                let text = unit_text(&unit, node.span);
+                row.splice(i + 1..=j, [text]);
             }
+            i += 2;
+            continue;
+        }
         // Letter run (optionally ending in a scripted letter: `m^2`).
         let mut word = String::new();
         let mut end = j;
@@ -1025,7 +1078,9 @@ pub(crate) fn tidy_spaces(row: Row, _: RowCtx, _: &mut Warnings) -> Row {
     let mut out: Row = Vec::with_capacity(row.len());
     for node in row {
         let after_semicolon = out.last().is_some_and(|n: &Node| matches!(n.kind, Kind::Op(';')));
-        if after_semicolon && matches!(&node.kind, Kind::Space(s) if !s.starts_with("hspace") && !s.starts_with("vspace")) {
+        if after_semicolon
+            && matches!(&node.kind, Kind::Space(s) if !s.starts_with("hspace") && !s.starts_with("vspace"))
+        {
             continue;
         }
         out.push(node);

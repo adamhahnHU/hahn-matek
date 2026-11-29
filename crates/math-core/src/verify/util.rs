@@ -2,10 +2,10 @@
 
 use num_rational::BigRational;
 use num_traits::ToPrimitive;
-use serde_json::{json, Value as Json};
+use serde_json::{Value as Json, json};
 
 use super::FailReason;
-use crate::eval::{eval_latex, parse_rational, rat_to_f64, Env, EvalError, Value};
+use crate::eval::{Env, EvalError, Value, eval_latex, parse_rational, rat_to_f64};
 use crate::poly::Root;
 
 /// A number taken from params / claimed solution, with the absolute rounding tolerance implied by how it was
@@ -42,7 +42,11 @@ fn decimal_tol(s: &str) -> f64 {
     match s.split_once('.') {
         Some((_, frac)) => {
             let d = frac.chars().take_while(char::is_ascii_digit).count();
-            if d == 0 { 0.0 } else { 0.5 * 10f64.powi(-(d as i32)) }
+            if d == 0 {
+                0.0
+            } else {
+                0.5 * 10f64.powi(-(d as i32))
+            }
         }
         None => 0.0,
     }
@@ -62,12 +66,14 @@ pub fn parse_num_ext(v: &Json, allow_percent: bool) -> Option<Num> {
         }
         Json::String(s) => {
             let t = s.trim().trim_matches('$').trim();
-            if allow_percent
-                && let Some(p) = t.strip_suffix('%').or_else(|| t.strip_suffix("\\%")) {
-                    let inner = parse_num_ext(&Json::String(p.to_string()), false)?;
-                    let v = crate::eval::div_value(&inner.v, &Value::int(100)).ok()?;
-                    return Some(Num { v, tol: inner.tol / 100.0 });
-                }
+            if allow_percent && let Some(p) = t.strip_suffix('%').or_else(|| t.strip_suffix("\\%")) {
+                let inner = parse_num_ext(&Json::String(p.to_string()), false)?;
+                let v = crate::eval::div_value(&inner.v, &Value::int(100)).ok()?;
+                return Some(Num {
+                    v,
+                    tol: inner.tol / 100.0,
+                });
+            }
             if let Some(r) = parse_rational(t) {
                 return Some(Num {
                     v: Value::Exact(r),
@@ -88,9 +94,10 @@ pub fn parse_num(v: &Json) -> Option<Num> {
 /// Whether a claimed number agrees with the recomputed truth (exactly, or within its rounding).
 pub fn matches(claim: &Num, truth: &Value) -> bool {
     if let (Value::Exact(c), Value::Exact(t)) = (&claim.v, truth)
-        && c == t {
-            return true;
-        }
+        && c == t
+    {
+        return true;
+    }
     let (c, t) = (claim.f(), truth.to_f64());
     (c - t).abs() <= claim.tol + 1e-9 * c.abs().max(t.abs()).max(1.0)
 }
@@ -162,13 +169,21 @@ impl<'a> Fields<'a> {
     }
 
     pub fn missing(&self, field: &str, expected: &str) -> FailReason {
-        let code = if self.what == "params" { "invalid_params" } else { "invalid_solution" };
+        let code = if self.what == "params" {
+            "invalid_params"
+        } else {
+            "invalid_solution"
+        };
         let hu = if self.what == "params" {
             "A feladat adatai hiányosak vagy hibásak, ezért nem ellenőrizhető."
         } else {
             "A megadott megoldás hiányos vagy hibás formájú."
         };
-        reason(code, format!("{}.{field} is missing or invalid: expected {expected}", self.what), hu)
+        reason(
+            code,
+            format!("{}.{field} is missing or invalid: expected {expected}", self.what),
+            hu,
+        )
     }
 
     pub fn get(&self, field: &str) -> Option<&'a Json> {
@@ -176,13 +191,17 @@ impl<'a> Fields<'a> {
     }
 
     pub fn num(&self, field: &str) -> Result<Num, FailReason> {
-        self.get(field).and_then(parse_num).ok_or_else(|| self.missing(field, "a number"))
+        self.get(field)
+            .and_then(parse_num)
+            .ok_or_else(|| self.missing(field, "a number"))
     }
 
     pub fn opt_num(&self, field: &str) -> Result<Option<Num>, FailReason> {
         match self.get(field) {
             None => Ok(None),
-            Some(v) => parse_num(v).map(Some).ok_or_else(|| self.missing(field, "a number or null")),
+            Some(v) => parse_num(v)
+                .map(Some)
+                .ok_or_else(|| self.missing(field, "a number or null")),
         }
     }
 
@@ -198,15 +217,21 @@ impl<'a> Fields<'a> {
         if !r.is_integer() {
             return Err(self.missing(field, "an integer"));
         }
-        r.to_integer().to_i64().ok_or_else(|| self.missing(field, "an integer of reasonable size"))
+        r.to_integer()
+            .to_i64()
+            .ok_or_else(|| self.missing(field, "an integer of reasonable size"))
     }
 
     pub fn str(&self, field: &str) -> Result<&'a str, FailReason> {
-        self.get(field).and_then(Json::as_str).ok_or_else(|| self.missing(field, "a string"))
+        self.get(field)
+            .and_then(Json::as_str)
+            .ok_or_else(|| self.missing(field, "a string"))
     }
 
     pub fn list(&self, field: &str) -> Result<&'a Vec<Json>, FailReason> {
-        self.get(field).and_then(Json::as_array).ok_or_else(|| self.missing(field, "a list"))
+        self.get(field)
+            .and_then(Json::as_array)
+            .ok_or_else(|| self.missing(field, "a list"))
     }
 
     pub fn num_list(&self, field: &str) -> Result<Vec<Num>, FailReason> {

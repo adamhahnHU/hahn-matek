@@ -20,7 +20,7 @@
 
 <button
   type="button"
-  class="inline-flex h-9 items-center gap-1.5 rounded-control border px-2.5 text-base whitespace-nowrap transition-colors disabled:opacity-45 {variant ===
+  class="inline-flex h-10 min-w-10 items-center gap-1.5 rounded-control border px-2.5 text-base whitespace-nowrap transition-colors disabled:opacity-45 {variant ===
   'primary'
     ? 'border-primary bg-primary font-semibold text-on-primary hover:bg-primary-hover'
     : pressed

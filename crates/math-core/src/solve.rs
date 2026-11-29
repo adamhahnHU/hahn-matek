@@ -10,8 +10,8 @@
 use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
 
-use crate::eval::{eval, rat, rat_to_f64, Env, EvalError, Expr, Value};
-use crate::poly::{to_ratfunc, Poly, RatFunc, Root};
+use crate::eval::{Env, EvalError, Expr, Value, eval, rat, rat_to_f64};
+use crate::poly::{Poly, RatFunc, Root, to_ratfunc};
 
 /// The solution set of an equation.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -87,9 +87,8 @@ pub fn solve(lhs: &Expr, rhs: &Expr, var: &str) -> Result<Solutions, EvalError> 
                     for r in from_ratfunc(&rf).roots {
                         let v = root_value(&r);
                         let consistent = abs_args.iter().zip(&signs).all(|(a, &pos)| {
-                            eval(a, &env_with(var, v.clone())).is_ok_and(|x| {
-                                if pos { x.signum() >= 0 } else { x.signum() <= 0 }
-                            })
+                            eval(a, &env_with(var, v.clone()))
+                                .is_ok_and(|x| if pos { x.signum() >= 0 } else { x.signum() <= 0 })
                         });
                         if consistent {
                             candidates.push(r);
@@ -174,9 +173,10 @@ fn from_ratfunc(rf: &RatFunc) -> Solutions {
 fn collect(e: &Expr, pick: &dyn Fn(&Expr) -> Option<Expr>) -> Vec<Expr> {
     fn walk(e: &Expr, pick: &dyn Fn(&Expr) -> Option<Expr>, out: &mut Vec<Expr>) {
         if let Some(x) = pick(e)
-            && !out.contains(&x) {
-                out.push(x);
-            }
+            && !out.contains(&x)
+        {
+            out.push(x);
+        }
         match e {
             Expr::Num(_) | Expr::Var(_) | Expr::Pi => {}
             Expr::Neg(x) | Expr::Abs(x) | Expr::Factorial(x) | Expr::Degrees(x) | Expr::Percent(x) => {
@@ -245,14 +245,23 @@ fn to_rad(e: &Expr, var: &str, p_expr: &Expr, p: &RatFunc) -> Result<Rad, EvalEr
         },
         Expr::Neg(x) => {
             let r = to_rad(x, var, p_expr, p)?;
-            Rad { a: r.a.neg(), b: r.b.neg() }
+            Rad {
+                a: r.a.neg(),
+                b: r.b.neg(),
+            }
         }
         Expr::Add(x, y) | Expr::Sub(x, y) => {
             let (r1, r2) = (to_rad(x, var, p_expr, p)?, to_rad(y, var, p_expr, p)?);
             if matches!(e, Expr::Add(..)) {
-                Rad { a: r1.a.add(&r2.a), b: r1.b.add(&r2.b) }
+                Rad {
+                    a: r1.a.add(&r2.a),
+                    b: r1.b.add(&r2.b),
+                }
             } else {
-                Rad { a: r1.a.sub(&r2.a), b: r1.b.sub(&r2.b) }
+                Rad {
+                    a: r1.a.sub(&r2.a),
+                    b: r1.b.sub(&r2.b),
+                }
             }
         }
         Expr::Mul(x, y) => {
@@ -262,16 +271,27 @@ fn to_rad(e: &Expr, var: &str, p_expr: &Expr, p: &RatFunc) -> Result<Rad, EvalEr
         Expr::Div(x, y) => {
             let (r1, r2) = (to_rad(x, var, p_expr, p)?, to_rad(y, var, p_expr, p)?);
             if r2.b.num.is_zero() {
-                Rad { a: r1.a.div(&r2.a)?, b: r1.b.div(&r2.a)? }
+                Rad {
+                    a: r1.a.div(&r2.a)?,
+                    b: r1.b.div(&r2.a)?,
+                }
             } else {
-                let conj = Rad { a: r2.a.clone(), b: r2.b.neg() };
+                let conj = Rad {
+                    a: r2.a.clone(),
+                    b: r2.b.neg(),
+                };
                 let num = mul_rad(&r1, &conj, p);
                 let den = r2.a.mul(&r2.a).sub(&r2.b.mul(&r2.b).mul(p));
-                Rad { a: num.a.div(&den)?, b: num.b.div(&den)? }
+                Rad {
+                    a: num.a.div(&den)?,
+                    b: num.b.div(&den)?,
+                }
             }
         }
         Expr::Pow(base, exp) => {
-            let Expr::Num(n) = &**exp else { return Err(EvalError::Unsupported("power".into())) };
+            let Expr::Num(n) = &**exp else {
+                return Err(EvalError::Unsupported("power".into()));
+            };
             if !n.is_integer() || n.is_negative() || *n > rat(32, 1) {
                 return Err(EvalError::Unsupported("power".into()));
             }
@@ -298,11 +318,16 @@ fn mul_rad(x: &Rad, y: &Rad, p: &RatFunc) -> Rad {
 /// Sign-change scan with bisection; snaps roots to nearby small-denominator rationals when exact.
 pub fn numeric_roots(f: &Expr, var: &str) -> Vec<Root> {
     let eval_at = |x: f64| -> Option<f64> {
-        eval(f, &env_with(var, Value::Approx(x))).ok().map(|v| v.to_f64()).filter(|v| v.is_finite())
+        eval(f, &env_with(var, Value::Approx(x)))
+            .ok()
+            .map(|v| v.to_f64())
+            .filter(|v| v.is_finite())
     };
     let n = 8000;
     let tmax = 1000f64.asinh();
-    let xs: Vec<f64> = (0..=n).map(|i| (-tmax + 2.0 * tmax * f64::from(i) / f64::from(n)).sinh()).collect();
+    let xs: Vec<f64> = (0..=n)
+        .map(|i| (-tmax + 2.0 * tmax * f64::from(i) / f64::from(n)).sinh())
+        .collect();
     let mut found: Vec<f64> = Vec::new();
     let mut prev: Option<(f64, f64)> = None;
     for &x in &xs {
@@ -313,33 +338,35 @@ pub fn numeric_roots(f: &Expr, var: &str) -> Vec<Root> {
         if y == 0.0 {
             found.push(x);
         } else if let Some((px, py)) = prev
-            && py != 0.0 && py.signum() != y.signum() {
-                let (mut lo, mut hi, mut flo) = (px, x, py);
-                let mut ok = true;
-                for _ in 0..100 {
-                    let mid = 0.5 * (lo + hi);
-                    let Some(fm) = eval_at(mid) else {
-                        ok = false;
-                        break;
-                    };
-                    if fm == 0.0 {
-                        lo = mid;
-                        hi = mid;
-                        break;
-                    }
-                    if fm.signum() == flo.signum() {
-                        lo = mid;
-                        flo = fm;
-                    } else {
-                        hi = mid;
-                    }
-                }
+            && py != 0.0
+            && py.signum() != y.signum()
+        {
+            let (mut lo, mut hi, mut flo) = (px, x, py);
+            let mut ok = true;
+            for _ in 0..100 {
                 let mid = 0.5 * (lo + hi);
-                // reject poles: the residual must be tiny
-                if ok && eval_at(mid).is_some_and(|v| v.abs() < 1e-6 * (1.0 + py.abs().min(y.abs()))) {
-                    found.push(mid);
+                let Some(fm) = eval_at(mid) else {
+                    ok = false;
+                    break;
+                };
+                if fm == 0.0 {
+                    lo = mid;
+                    hi = mid;
+                    break;
+                }
+                if fm.signum() == flo.signum() {
+                    lo = mid;
+                    flo = fm;
+                } else {
+                    hi = mid;
                 }
             }
+            let mid = 0.5 * (lo + hi);
+            // reject poles: the residual must be tiny
+            if ok && eval_at(mid).is_some_and(|v| v.abs() < 1e-6 * (1.0 + py.abs().min(y.abs()))) {
+                found.push(mid);
+            }
+        }
         prev = Some((x, y));
     }
     found.sort_by(f64::total_cmp);
@@ -414,6 +441,9 @@ mod tests {
         assert!(!s.complete);
         assert_eq!(sol("\\log_2(x+1) = 3").roots, exact(&[(7, 1)]));
         assert_eq!(sol("\\lg x + \\lg(x - 3) = 1").roots, exact(&[(5, 1)]));
-        assert_eq!(sol("3^{2x} - 4 \\cdot 3^x + 3 = 0").roots, exact(&[(0, 1), (1, 1)]));
+        assert_eq!(
+            sol("3^{2x} - 4 \\cdot 3^x + 3 = 0").roots,
+            exact(&[(0, 1), (1, 1)])
+        );
     }
 }

@@ -6,7 +6,7 @@ use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{One, Signed, ToPrimitive, Zero};
 
-use crate::eval::{rat_to_f64, EvalError, Expr};
+use crate::eval::{EvalError, Expr, rat_to_f64};
 
 /// Coefficients from the constant term upwards; no trailing zeros.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +64,11 @@ impl Poly {
     pub fn add(&self, o: &Poly) -> Poly {
         let n = self.0.len().max(o.0.len());
         let z = BigRational::zero();
-        Poly::new((0..n).map(|i| self.0.get(i).unwrap_or(&z) + o.0.get(i).unwrap_or(&z)).collect())
+        Poly::new(
+            (0..n)
+                .map(|i| self.0.get(i).unwrap_or(&z) + o.0.get(i).unwrap_or(&z))
+                .collect(),
+        )
     }
 
     pub fn neg(&self) -> Poly {
@@ -101,7 +105,10 @@ impl Poly {
     }
 
     pub fn eval(&self, x: &BigRational) -> BigRational {
-        self.0.iter().rev().fold(BigRational::zero(), |acc, c| acc * x + c)
+        self.0
+            .iter()
+            .rev()
+            .fold(BigRational::zero(), |acc, c| acc * x + c)
     }
 
     pub fn eval_f64(&self, x: f64) -> f64 {
@@ -121,7 +128,9 @@ impl Poly {
 
     /// Polynomial long division: `(quotient, remainder)`. Division by zero yields `(0, self)`.
     pub fn div_rem(&self, d: &Poly) -> (Poly, Poly) {
-        let Some(dd) = d.degree() else { return (Poly::zero(), self.clone()) };
+        let Some(dd) = d.degree() else {
+            return (Poly::zero(), self.clone());
+        };
         let mut rem = self.0.clone();
         let mut q = vec![BigRational::zero(); self.0.len().saturating_sub(dd)];
         let lead = d.lead();
@@ -142,7 +151,11 @@ impl Poly {
 
     pub fn monic(&self) -> Poly {
         let l = self.lead();
-        if l.is_zero() { self.clone() } else { self.scale(&l.recip()) }
+        if l.is_zero() {
+            self.clone()
+        } else {
+            self.scale(&l.recip())
+        }
     }
 
     pub fn gcd(&self, o: &Poly) -> Poly {
@@ -167,9 +180,17 @@ impl Poly {
     /// Integer coefficients with gcd 1 (same roots).
     pub fn primitive_integer(&self) -> Vec<BigInt> {
         let lcm = self.0.iter().fold(BigInt::one(), |acc, c| acc.lcm(c.denom()));
-        let ints: Vec<BigInt> = self.0.iter().map(|c| (c * BigRational::from_integer(lcm.clone())).to_integer()).collect();
+        let ints: Vec<BigInt> = self
+            .0
+            .iter()
+            .map(|c| (c * BigRational::from_integer(lcm.clone())).to_integer())
+            .collect();
         let g = ints.iter().fold(BigInt::zero(), |acc, c| acc.gcd(c));
-        if g.is_zero() { ints } else { ints.into_iter().map(|c| c / &g).collect() }
+        if g.is_zero() {
+            ints
+        } else {
+            ints.into_iter().map(|c| c / &g).collect()
+        }
     }
 
     /// Distinct rational roots, ascending. `None` when the coefficients are too large to search.
@@ -308,8 +329,11 @@ fn sturm_roots(p: &Poly) -> Vec<f64> {
     }
     // Cauchy bound
     let lead = p.lead().abs();
-    let bound = p.0.iter().map(|c| c.abs() / &lead).fold(BigRational::zero(), |a, c| if c > a { c } else { a })
-        + BigRational::one();
+    let bound =
+        p.0.iter()
+            .map(|c| c.abs() / &lead)
+            .fold(BigRational::zero(), |a, c| if c > a { c } else { a })
+            + BigRational::one();
     let mut out = Vec::new();
     let mut stack = vec![(-bound.clone(), bound)];
     let mut guard = 0;
@@ -324,7 +348,9 @@ fn sturm_roots(p: &Poly) -> Vec<f64> {
         }
         let width = rat_to_f64(&(&hi - &lo));
         if n == 1 && width < 1e-13 {
-            out.push(rat_to_f64(&((&lo + &hi) / BigRational::from_integer(BigInt::from(2)))));
+            out.push(rat_to_f64(
+                &((&lo + &hi) / BigRational::from_integer(BigInt::from(2))),
+            ));
             continue;
         }
         if width < 1e-15 {
@@ -350,7 +376,9 @@ fn snap(r: &BigRational) -> BigRational {
         return r.clone();
     }
     let scale = BigInt::one() << 160u32;
-    let n = (r * BigRational::from_integer(scale.clone())).floor().to_integer();
+    let n = (r * BigRational::from_integer(scale.clone()))
+        .floor()
+        .to_integer();
     BigRational::new(n, scale)
 }
 
@@ -464,7 +492,9 @@ pub fn to_ratfunc(e: &Expr, var: &str) -> Result<RatFunc, EvalError> {
         Expr::Div(a, b) => to_ratfunc(a, var)?.div(&to_ratfunc(b, var)?)?,
         Expr::Percent(x) => to_ratfunc(x, var)?.mul(&RatFunc::poly(Poly::constant(crate::eval::rat(1, 100)))),
         Expr::Pow(base, exp) => {
-            let Expr::Num(n) = &**exp else { return Err(unsupported()) };
+            let Expr::Num(n) = &**exp else {
+                return Err(unsupported());
+            };
             if !n.is_integer() {
                 return Err(unsupported());
             }
@@ -500,9 +530,15 @@ mod tests {
     #[test]
     fn roots() {
         // x^2 - 5x + 6
-        assert_eq!(p(&[6, -5, 1]).real_roots(), vec![Root::Exact(rat(2, 1)), Root::Exact(rat(3, 1))]);
+        assert_eq!(
+            p(&[6, -5, 1]).real_roots(),
+            vec![Root::Exact(rat(2, 1)), Root::Exact(rat(3, 1))]
+        );
         // 2x^2 - x - 1 → -1/2, 1
-        assert_eq!(p(&[-1, -1, 2]).real_roots(), vec![Root::Exact(rat(-1, 2)), Root::Exact(rat(1, 1))]);
+        assert_eq!(
+            p(&[-1, -1, 2]).real_roots(),
+            vec![Root::Exact(rat(-1, 2)), Root::Exact(rat(1, 1))]
+        );
         // x^2 - 2 → ±√2
         let r = p(&[-2, 0, 1]).real_roots();
         assert_eq!(r.len(), 2);

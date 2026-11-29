@@ -39,7 +39,9 @@ fn row_str(row: &[Node]) -> String {
 fn is_atom(row: &[Node]) -> bool {
     match row {
         [n] => match &n.kind {
-            Kind::Number(_) | Kind::Letter(_) | Kind::Fenced { .. } | Kind::Group(_) | Kind::Text { .. } => true,
+            Kind::Number(_) | Kind::Letter(_) | Kind::Fenced { .. } | Kind::Group(_) | Kind::Text { .. } => {
+                true
+            }
             Kind::Symbol(s) => symbols::class_of(s) == symbols::Class::Ord,
             Kind::Scripts { base, .. } => is_atom(std::slice::from_ref(&**base)),
             Kind::Style { body, .. } | Kind::Accent { body, .. } => body.len() == 1,
@@ -175,7 +177,9 @@ fn node_str(node: &Node) -> String {
             s
         }
         Kind::Group(row) => row_str(row),
-        Kind::Fenced { open, close, body, .. } => format!("{}{}{}", open.unicode(), row_str(body), close.unicode()),
+        Kind::Fenced {
+            open, close, body, ..
+        } => format!("{}{}{}", open.unicode(), row_str(body), close.unicode()),
         Kind::Func { name, .. } => name.clone(),
         Kind::BigOp(name) => symbols::big_op_unicode(name).unwrap_or("∑").to_string(),
         Kind::Accent { kind, body } => {
@@ -199,19 +203,20 @@ fn node_str(node: &Node) -> String {
         Kind::Style { font, body } => {
             if *font == Font::Bb
                 && let [n] = body.as_slice()
-                    && let Kind::Letter(c) = n.kind {
-                        let m = match c {
-                            'N' => Some('ℕ'),
-                            'Z' => Some('ℤ'),
-                            'Q' => Some('ℚ'),
-                            'R' => Some('ℝ'),
-                            'C' => Some('ℂ'),
-                            _ => None,
-                        };
-                        if let Some(m) = m {
-                            return m.to_string();
-                        }
-                    }
+                && let Kind::Letter(c) = n.kind
+            {
+                let m = match c {
+                    'N' => Some('ℕ'),
+                    'Z' => Some('ℤ'),
+                    'Q' => Some('ℚ'),
+                    'R' => Some('ℝ'),
+                    'C' => Some('ℂ'),
+                    _ => None,
+                };
+                if let Some(m) = m {
+                    return m.to_string();
+                }
+            }
             row_str(body)
         }
         Kind::Env { name, rows, .. } => {

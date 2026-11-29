@@ -190,13 +190,15 @@ pub const ALIASES: &[(&str, &str)] = &[
 
 /// Built-in function names (`\sin` …) plus the common Hungarian input macros `\tg`, `\ctg`, `\arctg`, `\arcctg`.
 pub const FUNCTIONS: &[&str] = &[
-    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "arccot", "sinh", "cosh", "tanh", "coth",
-    "log", "ln", "lg", "exp", "lim", "liminf", "limsup", "max", "min", "sup", "inf", "det", "dim", "gcd", "deg",
-    "arg", "ker", "hom", "Pr", "tg", "ctg", "arctg", "arcctg", "sgn",
+    "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "arccot", "sinh", "cosh", "tanh",
+    "coth", "log", "ln", "lg", "exp", "lim", "liminf", "limsup", "max", "min", "sup", "inf", "det", "dim",
+    "gcd", "deg", "arg", "ker", "hom", "Pr", "tg", "ctg", "arctg", "arcctg", "sgn",
 ];
 
 /// Functions whose scripts are set as limits (below/above).
-pub const LIMIT_FUNCTIONS: &[&str] = &["lim", "liminf", "limsup", "max", "min", "sup", "inf", "det", "gcd", "Pr"];
+pub const LIMIT_FUNCTIONS: &[&str] = &[
+    "lim", "liminf", "limsup", "max", "min", "sup", "inf", "det", "gcd", "Pr",
+];
 
 /// Large operators: `(name, unicode)`.
 pub const BIG_OPS: &[(&str, &str)] = &[
@@ -215,7 +217,19 @@ pub const BIG_OPS: &[(&str, &str)] = &[
 
 /// Spacing commands (name without backslash).
 pub const SPACES: &[&str] = &[
-    ",", ":", ">", ";", "!", " ", "quad", "qquad", "enspace", "thinspace", "medspace", "thickspace", "negthinspace",
+    ",",
+    ":",
+    ">",
+    ";",
+    "!",
+    " ",
+    "quad",
+    "qquad",
+    "enspace",
+    "thinspace",
+    "medspace",
+    "thickspace",
+    "negthinspace",
     "space",
 ];
 
@@ -240,7 +254,10 @@ pub const MODIFIERS: &[&str] = &[
 ];
 
 pub fn lookup(name: &str) -> Option<(&'static str, &'static str, Class)> {
-    SYMBOLS.iter().find(|(n, _, _)| *n == name).map(|&(n, u, c)| (n, u, c))
+    SYMBOLS
+        .iter()
+        .find(|(n, _, _)| *n == name)
+        .map(|&(n, u, c)| (n, u, c))
 }
 
 pub fn class_of(name: &str) -> Class {

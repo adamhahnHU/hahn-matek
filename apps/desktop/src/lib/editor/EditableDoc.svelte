@@ -11,7 +11,7 @@
   import { ui } from "../state/ui.svelte";
   import { normalizeDocSafe } from "./actions";
   import BlockEditor from "./BlockEditor.svelte";
-  import { figureRefs, isDocEmpty, type GroupKey } from "./sheet-logic";
+  import { figureRefs, isDocEmpty, plain, type GroupKey } from "./sheet-logic";
 
   interface Props {
     group: GroupKey;
@@ -46,7 +46,7 @@
     const id = item.id;
     ui.openDiagramStudio({
       initial: fig.spec,
-      onSave: (spec) => sheet.replaceFigure(group, id, { ...fig, spec }),
+      onSave: (spec) => sheet.replaceFigure(group, id, { ...fig, spec: plain<typeof fig.spec>(spec) }),
     });
   }
 

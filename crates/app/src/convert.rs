@@ -23,10 +23,7 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         match fig {
             Figure::Parametric { id, spec, .. } => {
                 if let Ok(spec) = serde_json::to_value(spec) {
-                    diagrams.push(DiagramParams {
-                        id: id.clone(),
-                        spec,
-                    });
+                    diagrams.push(DiagramParams { id: id.clone(), spec });
                 }
             }
             Figure::Asset { .. } => has_static_figure = true,
@@ -49,32 +46,30 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
 pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem {
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
-    let diagrams = a
-        .diagrams
-        .iter()
-        .map(|fig| match fig {
-            Figure::Parametric { id, spec, width_mm } => {
-                let updated = outcome
-                    .diagrams
-                    .iter()
-                    .find(|d| &d.id == id)
-                    .and_then(|d| serde_json::from_value::<hm_diagrams::DiagramSpec>(d.spec.clone()).ok());
-                let spec = match updated {
-                    Some(s) => s,
-                    None => {
-                        diagram_stale = true;
-                        spec.clone()
+    let diagrams =
+        a.diagrams
+            .iter()
+            .map(|fig| match fig {
+                Figure::Parametric { id, spec, width_mm } => {
+                    let updated = outcome.diagrams.iter().find(|d| &d.id == id).and_then(|d| {
+                        serde_json::from_value::<hm_diagrams::DiagramSpec>(d.spec.clone()).ok()
+                    });
+                    let spec = match updated {
+                        Some(s) => s,
+                        None => {
+                            diagram_stale = true;
+                            spec.clone()
+                        }
+                    };
+                    Figure::Parametric {
+                        id: id.clone(),
+                        spec,
+                        width_mm: *width_mm,
                     }
-                };
-                Figure::Parametric {
-                    id: id.clone(),
-                    spec,
-                    width_mm: *width_mm,
                 }
-            }
-            asset @ Figure::Asset { .. } => asset.clone(),
-        })
-        .collect();
+                asset @ Figure::Asset { .. } => asset.clone(),
+            })
+            .collect();
     if diagram_stale && !reasons_hu.iter().any(|r| r == DIAGRAM_NOT_UPDATED_HU) {
         reasons_hu.push(DIAGRAM_NOT_UPDATED_HU.to_string());
     }

@@ -1,31 +1,29 @@
-//! IPC commands. Errors cross the boundary as stable codes; the frontend maps them to Hungarian copy.
+//! The single IPC command: forwards `{cmd, args}` to the application service (ADR-015).
 
-use serde::Serialize;
-use tauri::State;
+use hm_app::{CommandError, EventSink};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::AppState;
 
-#[derive(Debug, Serialize)]
-pub struct AppStatus {
-    version: &'static str,
-    schema_version: i64,
-    counts: hm_store::model::Counts,
-}
+/// Emits backend events (e.g. `group_b_progress`) as Tauri events.
+struct TauriEvents(AppHandle);
 
-#[derive(Debug, thiserror::Error, Serialize)]
-#[serde(tag = "code", rename_all = "snake_case")]
-pub enum CommandError {
-    #[error("storage unavailable")]
-    Storage,
+impl EventSink for TauriEvents {
+    fn emit(&self, name: &str, payload: Value) {
+        let _ = self.0.emit(name, payload);
+    }
 }
 
 #[tauri::command]
-pub fn app_status(state: State<'_, AppState>) -> Result<AppStatus, CommandError> {
-    let store = state.store.lock().map_err(|_| CommandError::Storage)?;
-    let counts = store.counts().map_err(|_| CommandError::Storage)?;
-    Ok(AppStatus {
-        version: env!("CARGO_PKG_VERSION"),
-        schema_version: hm_store::SCHEMA_VERSION,
-        counts,
-    })
+pub async fn call(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    cmd: String,
+    args: Option<Value>,
+) -> Result<Value, CommandError> {
+    let service = state.service.clone();
+    service
+        .call(&cmd, args.unwrap_or(Value::Null), &TauriEvents(app))
+        .await
 }

@@ -20,10 +20,10 @@
 //! A single newline inside a paragraph is a `hardBreak`; `\$` and `\*` are literal characters.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::NotationWarning;
-use crate::text::{normalize_prose, segments, Segment};
+use crate::text::{Segment, normalize_prose, segments};
 
 /// Typed block view of a document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -139,8 +139,12 @@ fn parse_items(v: &Value) -> Result<Vec<Vec<Block>>, DocError> {
 fn parse_block(v: &Value) -> Result<Block, DocError> {
     let t = node_type(v)?;
     match t {
-        "paragraph" => Ok(Block::Paragraph(content(v)?.iter().map(parse_inline).collect::<Result<_, _>>()?)),
-        "mathDisplay" => Ok(Block::MathDisplay { latex: latex_attr(v)? }),
+        "paragraph" => Ok(Block::Paragraph(
+            content(v)?.iter().map(parse_inline).collect::<Result<_, _>>()?,
+        )),
+        "mathDisplay" => Ok(Block::MathDisplay {
+            latex: latex_attr(v)?,
+        }),
         "orderedList" => {
             let style = match attr(v, "type").and_then(Value::as_str) {
                 Some("a") => ListStyle::LowerAlpha,
@@ -156,7 +160,9 @@ fn parse_block(v: &Value) -> Result<Block, DocError> {
                 items: parse_items(v)?,
             })
         }
-        "bulletList" => Ok(Block::BulletList { items: parse_items(v)? }),
+        "bulletList" => Ok(Block::BulletList {
+            items: parse_items(v)?,
+        }),
         "figure" => {
             let ref_id = attr(v, "ref")
                 .and_then(Value::as_str)
@@ -181,7 +187,11 @@ fn parse_inline(v: &Value) -> Result<Inline, DocError> {
             let marks: Vec<&str> = v
                 .get("marks")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(|m| m.get("type").and_then(Value::as_str)).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|m| m.get("type").and_then(Value::as_str))
+                        .collect()
+                })
                 .unwrap_or_default();
             Ok(Inline::Text {
                 text,
@@ -191,7 +201,9 @@ fn parse_inline(v: &Value) -> Result<Inline, DocError> {
             })
         }
         "hardBreak" => Ok(Inline::HardBreak),
-        "mathInline" => Ok(Inline::Math { latex: latex_attr(v)? }),
+        "mathInline" => Ok(Inline::Math {
+            latex: latex_attr(v)?,
+        }),
         other => Err(DocError::UnknownNode(other.to_string())),
     }
 }
@@ -319,7 +331,8 @@ struct MdBuilder {
 impl MdBuilder {
     fn math(&mut self, latex: &str, offset: usize) -> String {
         let n = crate::normalize(latex);
-        self.warnings.extend(n.warnings.into_iter().map(|w| w.shifted(offset)));
+        self.warnings
+            .extend(n.warnings.into_iter().map(|w| w.shifted(offset)));
         n.latex
     }
 
@@ -384,10 +397,12 @@ fn push_text(cur: &mut Vec<Inline>, text: &str, bold: bool, italic: bool) {
         italic: i,
         underline: false,
     }) = cur.last_mut()
-        && *b == bold && *i == italic {
-            t.push_str(text);
-            return;
-        }
+        && *b == bold
+        && *i == italic
+    {
+        t.push_str(text);
+        return;
+    }
     cur.push(Inline::Text {
         text: text.to_string(),
         bold,
@@ -449,12 +464,10 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             para.clear();
         }
     }
-    fn flush_list(
-        b: &mut MdBuilder,
-        list: &mut PendingList,
-        blocks: &mut Vec<Block>,
-    ) {
-        let Some((marker, items)) = list.take() else { return };
+    fn flush_list(b: &mut MdBuilder, list: &mut PendingList, blocks: &mut Vec<Block>) {
+        let Some((marker, items)) = list.take() else {
+            return;
+        };
         let items: Vec<Vec<Block>> = items
             .iter()
             .map(|lines| {
@@ -502,17 +515,16 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                 text.push_str(lines[j].1);
                 closed = lines[j].1.contains("$$");
             }
-            if closed
-                && let Some(end) = text.find("$$") {
-                    let after = text[end + 2..].trim().to_string();
-                    if after.is_empty() {
-                        flush_list(&mut b, &mut list, &mut blocks);
-                        let latex = b.math(&text[..end], start_off);
-                        blocks.push(Block::MathDisplay { latex });
-                        k = j + 1;
-                        continue;
-                    }
+            if closed && let Some(end) = text.find("$$") {
+                let after = text[end + 2..].trim().to_string();
+                if after.is_empty() {
+                    flush_list(&mut b, &mut list, &mut blocks);
+                    let latex = b.math(&text[..end], start_off);
+                    blocks.push(Block::MathDisplay { latex });
+                    k = j + 1;
+                    continue;
                 }
+            }
         }
         if let Some(id) = figure_line(trimmed) {
             flush_para(&mut b, &mut para, &mut blocks);
@@ -527,7 +539,12 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
         if let Some((marker, len)) = list_marker(trimmed) {
             flush_para(&mut b, &mut para, &mut blocks);
             let same_kind = |a: Marker, c: Marker| {
-                matches!((a, c), (Marker::Alpha, Marker::Alpha) | (Marker::Bullet, Marker::Bullet) | (Marker::Decimal(_), Marker::Decimal(_)))
+                matches!(
+                    (a, c),
+                    (Marker::Alpha, Marker::Alpha)
+                        | (Marker::Bullet, Marker::Bullet)
+                        | (Marker::Decimal(_), Marker::Decimal(_))
+                )
             };
             if !list.as_ref().is_some_and(|(m, _)| same_kind(*m, marker)) {
                 flush_list(&mut b, &mut list, &mut blocks);
@@ -577,7 +594,9 @@ fn inlines_md(inlines: &[Inline]) -> String {
     let mut out = String::new();
     for i in inlines {
         match i {
-            Inline::Text { text, bold, italic, .. } => {
+            Inline::Text {
+                text, bold, italic, ..
+            } => {
                 let t = escape_md(text);
                 let (lead, core, trail) = split_ws(&t);
                 out.push_str(lead);
@@ -647,7 +666,11 @@ fn block_md(b: &Block) -> String {
             })
             .collect::<Vec<_>>()
             .join("\n"),
-        Block::BulletList { items } => items.iter().map(|i| item_md("- ", i)).collect::<Vec<_>>().join("\n"),
+        Block::BulletList { items } => items
+            .iter()
+            .map(|i| item_md("- ", i))
+            .collect::<Vec<_>>()
+            .join("\n"),
         Block::Figure { ref_id, .. } => {
             if ref_id.contains(':') || ref_id.contains('/') || ref_id.contains('.') {
                 format!("![]({ref_id})")
@@ -675,12 +698,13 @@ pub fn normalize_doc(doc: &Value) -> NormalizedDoc {
     fn walk(v: &mut Value, w: &mut Vec<NotationWarning>) {
         if let Some(t) = v.get("type").and_then(Value::as_str)
             && (t == "mathInline" || t == "mathDisplay")
-                && let Some(latex) = v.pointer_mut("/attrs/latex")
-                    && let Some(s) = latex.as_str() {
-                        let n = crate::normalize(s);
-                        w.extend(n.warnings);
-                        *latex = Value::String(n.latex);
-                    }
+            && let Some(latex) = v.pointer_mut("/attrs/latex")
+            && let Some(s) = latex.as_str()
+        {
+            let n = crate::normalize(s);
+            w.extend(n.warnings);
+            *latex = Value::String(n.latex);
+        }
         if let Some(Value::Array(children)) = v.get_mut("content") {
             for c in children {
                 walk(c, w);
@@ -769,9 +793,10 @@ pub fn plain_text(doc: &Value) -> String {
 pub fn figure_refs(doc: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
         if v.get("type").and_then(Value::as_str) == Some("figure")
-            && let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str) {
-                out.push(r.to_string());
-            }
+            && let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str)
+        {
+            out.push(r.to_string());
+        }
         if let Some(Value::Array(c)) = v.get("content") {
             for x in c {
                 walk(x, out);
@@ -804,11 +829,22 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         let blocks = parse(&n.doc).unwrap();
         assert_eq!(blocks.len(), 7, "{blocks:#?}");
         assert!(matches!(&blocks[1], Block::MathDisplay { latex } if latex == "\\frac{1}{x - 2} = 3{,}5"));
-        assert!(matches!(&blocks[2], Block::OrderedList { style: ListStyle::LowerAlpha, items, .. } if items.len() == 2));
-        assert!(matches!(&blocks[3], Block::OrderedList { style: ListStyle::Decimal, start: 1, items } if items.len() == 2));
+        assert!(
+            matches!(&blocks[2], Block::OrderedList { style: ListStyle::LowerAlpha, items, .. } if items.len() == 2)
+        );
+        assert!(
+            matches!(&blocks[3], Block::OrderedList { style: ListStyle::Decimal, start: 1, items } if items.len() == 2)
+        );
         assert!(matches!(&blocks[4], Block::BulletList { .. }));
-        assert_eq!(figure_refs(&n.doc), vec!["fig-1".to_string(), "img-2".to_string()]);
-        assert!(n.warnings.iter().any(|w| w.code == crate::WarningCode::EnglishTrigName));
+        assert_eq!(
+            figure_refs(&n.doc),
+            vec!["fig-1".to_string(), "img-2".to_string()]
+        );
+        assert!(
+            n.warnings
+                .iter()
+                .any(|w| w.code == crate::WarningCode::EnglishTrigName)
+        );
         let text = plain_text(&n.doc);
         assert!(text.contains("a) Mennyi tg 45°?"), "{text}");
         assert!(text.contains("10 cm"), "{text}");
@@ -834,7 +870,9 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         assert_eq!(parse(&bad), Err(DocError::UnknownNode("table".into())));
         let lenient = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
             {"type": "text", "text": "x", "marks": [{"type": "highlight"}, {"type": "bold"}]}]}]});
-        assert!(matches!(&parse(&lenient).unwrap()[0], Block::Paragraph(i) if matches!(&i[0], Inline::Text { bold: true, .. })));
+        assert!(
+            matches!(&parse(&lenient).unwrap()[0], Block::Paragraph(i) if matches!(&i[0], Inline::Text { bold: true, .. }))
+        );
         assert_eq!(parse(&json!({"type": "paragraph"})), Err(DocError::NotADoc));
     }
 
@@ -843,7 +881,10 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         let d = json!({"type": "doc", "content": [
             {"type": "callout", "content": [{"type": "mathInline", "attrs": {"latex": "3.5"}}]}]});
         let n = normalize_doc(&d);
-        assert_eq!(n.doc.pointer("/content/0/content/0/attrs/latex").unwrap(), "3{,}5");
+        assert_eq!(
+            n.doc.pointer("/content/0/content/0/attrs/latex").unwrap(),
+            "3{,}5"
+        );
         assert_eq!(n.doc.pointer("/content/0/type").unwrap(), "callout");
         assert_eq!(n.warnings.len(), 1);
     }

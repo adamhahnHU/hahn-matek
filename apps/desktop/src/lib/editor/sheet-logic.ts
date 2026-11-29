@@ -5,11 +5,17 @@
 import type { DocType } from "../bindings/DocType";
 import type { ExamSession } from "../bindings/ExamSession";
 import type { ExportVariant } from "../bindings/ExportVariant";
+import type { Figure } from "../bindings/Figure";
 import type { Problem } from "../bindings/Problem";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../bindings/SheetItem";
 import type { Worksheet } from "../bindings/Worksheet";
 import type { WorksheetDoc } from "../bindings/WorksheetDoc";
+
+/** Plain deep copy of reactive state (avoids `$state.snapshot` generics blowing up type instantiation). */
+export function plain<T>(v: unknown): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
 
 export type GroupKey = "group_a" | "group_b";
 
@@ -71,7 +77,7 @@ export function toStoredDoc(doc: JsonValue): JsonValue {
 
 /** Appends a figure reference (own block) to a document. */
 export function appendFigureRef(doc: JsonValue, ref: string): JsonValue {
-  const d = (doc && typeof doc === "object" ? structuredClone(doc) : emptyDoc()) as Node;
+  const d = (doc && typeof doc === "object" ? plain<JsonValue>(doc) : emptyDoc()) as Node;
   const content = d.content ?? [];
   // A trailing empty paragraph (blank task) is replaced instead of keeping an empty line above the figure.
   const last = content[content.length - 1];
@@ -178,9 +184,9 @@ export function itemFromProblem(p: Problem): SheetItem {
     id: newId(),
     origin_problem_id: p.id,
     points: p.official_points ?? p.ajanlott_pontszam ?? null,
-    content_doc: structuredClone(p.content_doc),
-    solution_doc: p.solution_doc == null ? null : structuredClone(p.solution_doc),
-    diagrams: structuredClone(p.diagrams),
+    content_doc: plain<JsonValue>(p.content_doc),
+    solution_doc: p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
+    diagrams: plain<Figure[]>(p.diagrams),
     meta: {
       evfolyam: p.evfolyam,
       szint: p.szint,

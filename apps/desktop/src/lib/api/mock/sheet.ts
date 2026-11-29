@@ -58,7 +58,7 @@ function latin1(s: string): string {
     .replace(/[űŰ]/g, (c) => (c === "ű" ? "ü" : "Ü"))
     .replace(/[–—]/g, "-")
     .replace(/[•]/g, "-")
-    .replace(/[^\u0000-ÿ]/g, "?");
+    .replace(/[^ -ÿ\n]/g, "?");
 }
 
 function pdfEscape(s: string): string {

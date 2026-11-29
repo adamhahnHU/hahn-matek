@@ -87,7 +87,9 @@ pub fn normalize_prose(s: &str, offset: usize, w: &mut Vec<NotationWarning>) -> 
         if c.is_ascii_digit() && next_is_letter {
             // the number must not be glued to a preceding word (`A4cm`)
             let mut start = k;
-            while start > 0 && (chars[start - 1].1.is_ascii_digit() || matches!(chars[start - 1].1, ',' | '.')) {
+            while start > 0
+                && (chars[start - 1].1.is_ascii_digit() || matches!(chars[start - 1].1, ',' | '.'))
+            {
                 start -= 1;
             }
             let glued = start > 0 && chars[start - 1].1.is_alphabetic();
@@ -99,7 +101,10 @@ pub fn normalize_prose(s: &str, offset: usize, w: &mut Vec<NotationWarning>) -> 
             if !glued && UNITS_MULTI.contains(&word.as_str()) {
                 out.push(' ');
                 let end_byte = chars.get(end).map_or(s.len(), |(b, _)| *b);
-                w.push(NotationWarning::new(WarningCode::UnspacedUnit, (offset + pos, offset + end_byte)));
+                w.push(NotationWarning::new(
+                    WarningCode::UnspacedUnit,
+                    (offset + pos, offset + end_byte),
+                ));
             }
         }
         k += 1;

@@ -73,8 +73,10 @@ fn script(row: &Row) -> String {
 
 fn escape_char(c: char) -> String {
     match c {
-        '/' | ',' | ';' | '#' | '$' | '&' | '_' | '^' | '"' | '\\' | '*' | '~' | '(' | ')' | '[' | ']' | '{'
-        | '}' | '|' | '@' | '`' | '<' | '>' | '=' | ':' | '.' | '!' | '?' | '\'' | '%' => format!("\\{c}"),
+        '/' | ',' | ';' | '#' | '$' | '&' | '_' | '^' | '"' | '\\' | '*' | '~' | '(' | ')' | '[' | ']'
+        | '{' | '}' | '|' | '@' | '`' | '<' | '>' | '=' | ':' | '.' | '!' | '?' | '\'' | '%' => {
+            format!("\\{c}")
+        }
         '⟨' | '⟩' | '⌊' | '⌋' | '⌈' | '⌉' | '‖' => format!("\\{c}"),
         c => c.to_string(),
     }
@@ -106,9 +108,9 @@ fn symbol_str(name: &str) -> String {
 }
 
 const TYPST_OPS: &[&str] = &[
-    "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "det", "dim", "exp", "gcd", "hom",
-    "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log", "max", "min", "Pr", "sec", "sin", "sinh", "sup", "tan",
-    "tanh",
+    "arccos", "arcsin", "arctan", "arg", "cos", "cosh", "cot", "coth", "csc", "deg", "det", "dim", "exp",
+    "gcd", "hom", "inf", "ker", "lg", "lim", "liminf", "limsup", "ln", "log", "max", "min", "Pr", "sec",
+    "sin", "sinh", "sup", "tan", "tanh",
 ];
 
 fn func_str(name: &str, operatorname: bool) -> String {
@@ -136,7 +138,11 @@ fn fenced(open: Delim, close: Delim, body: &[Node]) -> String {
         _ => {
             let o: String = open.unicode().chars().map(escape_char).collect();
             let c: String = close.unicode().chars().map(escape_char).collect();
-            [o, b, c].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ")
+            [o, b, c]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
         }
     }
 }
@@ -166,9 +172,10 @@ fn accent(kind: AccentKind, body: &[Node]) -> String {
 fn style(font: Font, body: &[Node]) -> String {
     if font == Font::Bb
         && let [n] = body
-            && let Kind::Letter(c @ ('N' | 'Z' | 'Q' | 'R' | 'C')) = n.kind {
-                return format!("{c}{c}");
-            }
+        && let Kind::Letter(c @ ('N' | 'Z' | 'Q' | 'R' | 'C')) = n.kind
+    {
+        return format!("{c}{c}");
+    }
     let a = arg(body);
     match font {
         Font::Rm => format!("upright({a})"),
@@ -208,7 +215,13 @@ fn env(name: &str, rows: &[Vec<Row>]) -> String {
         "cases" | "dcases" => {
             let body = lines
                 .iter()
-                .map(|l| if l.trim().is_empty() { "\"\"".to_string() } else { l.clone() })
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        "\"\"".to_string()
+                    } else {
+                        l.clone()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("cases({body})")
@@ -216,7 +229,13 @@ fn env(name: &str, rows: &[Vec<Row>]) -> String {
         "rcases" => {
             let body = lines
                 .iter()
-                .map(|l| if l.trim().is_empty() { "\"\"".to_string() } else { l.clone() })
+                .map(|l| {
+                    if l.trim().is_empty() {
+                        "\"\"".to_string()
+                    } else {
+                        l.clone()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(", ");
             format!("cases(reverse: #true, {body})")
@@ -273,7 +292,9 @@ fn node_str(node: &Node) -> String {
             b
         }
         Kind::Group(row) => row_str(row),
-        Kind::Fenced { open, close, body, .. } => fenced(*open, *close, body),
+        Kind::Fenced {
+            open, close, body, ..
+        } => fenced(*open, *close, body),
         Kind::Func { name, operatorname } => func_str(name, *operatorname),
         Kind::BigOp(name) => symbols::big_op_unicode(name).unwrap_or("∑").to_string(),
         Kind::Accent { kind, body } => accent(*kind, body),

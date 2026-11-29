@@ -1,6 +1,6 @@
 //! Canonical LaTeX emitter with deterministic spacing. Round-trip stable: parsing the output yields the same tree.
 
-use crate::ast::{prev_index, DecSep, Delim, FracStyle, Kind, Node, NumberLit, Row};
+use crate::ast::{DecSep, Delim, FracStyle, Kind, Node, NumberLit, Row, prev_index};
 use crate::symbols::{self, Class};
 
 /// Emits a row as canonical LaTeX.
@@ -160,7 +160,9 @@ fn node_str(node: &Node) -> String {
         Kind::Letter(c) => c.to_string(),
         Kind::Symbol(s) => format!("\\{s}"),
         Kind::Op(c) => c.to_string(),
-        Kind::Frac { num, den, style } => format!("{}{}{}", frac_cmd(*style, "frac"), braced(num), braced(den)),
+        Kind::Frac { num, den, style } => {
+            format!("{}{}{}", frac_cmd(*style, "frac"), braced(num), braced(den))
+        }
         Kind::Binom { top, bottom, style } => {
             format!("{}{}{}", frac_cmd(*style, "binom"), braced(top), braced(bottom))
         }
@@ -224,7 +226,8 @@ fn node_str(node: &Node) -> String {
                 .map(|cells| cells.iter().map(|c| row_str(c)).collect::<Vec<_>>().join(" & "))
                 .collect::<Vec<_>>()
                 .join(" \\\\ ");
-            let nonempty = !body.trim().is_empty() || rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1);
+            let nonempty =
+                !body.trim().is_empty() || rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1);
             if nonempty {
                 s.push(' ');
                 s.push_str(&body);

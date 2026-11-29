@@ -4,6 +4,11 @@
 //!   hahn-matek-cli db-info <path/to/matek.db>     open/migrate a database and print counts
 //!   hahn-matek-cli import-pack <file.hahnpack.zip> [--db <path>] [--assets <dir>]
 //!       imports a Problem Pack (ADR-006); defaults: --db ./matek.db, --assets <db dir>/assets
+//!   hahn-matek-cli dev-server [--data-dir <dir>] [--port 1430]
+//!       loopback-only HTTP bridge (`POST /call {cmd,args}`) to the app service for browser UI work (ADR-015);
+//!       defaults: --data-dir ./target/dev-data, --port 1430
+
+mod dev_server;
 
 use std::path::PathBuf;
 
@@ -85,8 +90,9 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Some("import-pack") => import_pack(&args[1..]),
+        Some("dev-server") => dev_server::run(&args[1..]),
         _ => {
-            eprintln!("usage: hahn-matek-cli <db-info|import-pack> ...");
+            eprintln!("usage: hahn-matek-cli <db-info|import-pack|dev-server> ...");
             std::process::exit(2);
         }
     }

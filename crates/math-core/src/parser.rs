@@ -176,7 +176,11 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let row = self.parse_arg();
                 let sp = self.span(start);
-                items.push(if c == '^' { Item::Sup(row, sp) } else { Item::Sub(row, sp) });
+                items.push(if c == '^' {
+                    Item::Sup(row, sp)
+                } else {
+                    Item::Sub(row, sp)
+                });
             }
             '\\' => self.parse_command(items),
             '0'..='9' => {
@@ -248,7 +252,11 @@ impl<'a> Parser<'a> {
                 let mut sub = Parser::new(&ascii, sp.0);
                 let (row, _) = sub.parse_row(Ctx::default());
                 let full = (sp.0, end + self.offset);
-                items.push(if is_sup { Item::Sup(row, full) } else { Item::Sub(row, full) });
+                items.push(if is_sup {
+                    Item::Sup(row, full)
+                } else {
+                    Item::Sub(row, full)
+                });
             }
         }
     }
@@ -376,7 +384,10 @@ impl<'a> Parser<'a> {
             // `3,5` written tightly is a decimal unless it is part of a tight list `1,2,3`.
             let before = self.src.get(..start).unwrap_or("");
             let preceded_by_list = before.ends_with(',')
-                && before[..before.len() - 1].chars().next_back().is_some_and(|c| c.is_ascii_digit());
+                && before[..before.len() - 1]
+                    .chars()
+                    .next_back()
+                    .is_some_and(|c| c.is_ascii_digit());
             let frac_len = after.chars().take_while(|c| c.is_ascii_digit()).count();
             let tail = &after[frac_len..];
             let followed_by_list = tail.strip_prefix(',').is_some_and(digit_follows);
@@ -475,12 +486,17 @@ impl<'a> Parser<'a> {
         self.bump(); // backslash
         let Some(c) = self.peek() else {
             let sp = self.span(start);
+            // A dangling backslash is not a command; keeping it would escape the next emitted token
+            // (e.g. a closing brace) and break idempotence, so it is dropped with a warning.
             self.warn(WarningCode::Malformed, sp);
-            items.push(Item::Node(Node::new(Kind::Unknown("\\".into()), sp)));
             return;
         };
         let name: String = if c.is_ascii_alphabetic() {
-            let len = self.rest().chars().take_while(|c| c.is_ascii_alphabetic()).count();
+            let len = self
+                .rest()
+                .chars()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .count();
             let n = self.rest()[..len].to_string();
             self.pos += len;
             n
@@ -554,9 +570,21 @@ impl<'a> Parser<'a> {
             }
             "begin" => {
                 let env = self.read_raw_arg();
-                let spec = if env == "array" { Some(self.read_raw_arg()) } else { None };
+                let spec = if env == "array" {
+                    Some(self.read_raw_arg())
+                } else {
+                    None
+                };
                 let rows = self.parse_env_rows(start);
-                push(items, Kind::Env { name: env, spec, rows }, self.span(start));
+                push(
+                    items,
+                    Kind::Env {
+                        name: env,
+                        spec,
+                        rows,
+                    },
+                    self.span(start),
+                );
             }
             "operatorname" => {
                 if self.peek() == Some('*') {
@@ -693,7 +721,10 @@ impl<'a> Parser<'a> {
                     if self.peek() == Some('[') {
                         if let Some(close) = self.rest().find(']') {
                             let inner = &self.rest()[1..close];
-                            if inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+                            if inner
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+                            {
                                 self.pos += close + 1;
                             } else {
                                 self.pos = save;
@@ -832,11 +863,16 @@ fn item_transparent(item: &Item) -> bool {
 }
 
 fn prev_operand(out: &[Item]) -> bool {
-    out.iter().rev().find(|i| !item_transparent(i)).is_some_and(item_is_operand)
+    out.iter()
+        .rev()
+        .find(|i| !item_transparent(i))
+        .is_some_and(item_is_operand)
 }
 
 fn has_sep(items: &[Item]) -> bool {
-    items.iter().any(|i| matches!(i, Item::Node(n) if matches!(n.kind, Kind::Op(',' | ';'))))
+    items
+        .iter()
+        .any(|i| matches!(i, Item::Node(n) if matches!(n.kind, Kind::Op(',' | ';'))))
 }
 
 enum Action {
@@ -943,12 +979,20 @@ fn attach_script(base: Node, row: Row, sp: Span, is_sup: bool) -> Node {
     let span = (base.span.0.min(sp.0), base.span.1.max(sp.1));
     match base.kind {
         Kind::Scripts { base: b, sub, sup } if (is_sup && sup.is_none()) || (!is_sup && sub.is_none()) => {
-            let (sub, sup) = if is_sup { (sub, Some(row)) } else { (Some(row), sup) };
+            let (sub, sup) = if is_sup {
+                (sub, Some(row))
+            } else {
+                (Some(row), sup)
+            };
             Node::new(Kind::Scripts { base: b, sub, sup }, span)
         }
         other => {
             let base = Node::new(other, base.span);
-            let (sub, sup) = if is_sup { (None, Some(row)) } else { (Some(row), None) };
+            let (sub, sup) = if is_sup {
+                (None, Some(row))
+            } else {
+                (Some(row), None)
+            };
             Node::new(
                 Kind::Scripts {
                     base: Box::new(base),
@@ -1034,7 +1078,9 @@ mod tests {
     #[test]
     fn numbers() {
         let r = kinds("3.5");
-        assert!(matches!(&r[0].kind, Kind::Number(n) if n.int == "3" && n.frac.as_deref() == Some("5") && n.sep == DecSep::Period));
+        assert!(
+            matches!(&r[0].kind, Kind::Number(n) if n.int == "3" && n.frac.as_deref() == Some("5") && n.sep == DecSep::Period)
+        );
         let r = kinds("3{,}5");
         assert!(matches!(&r[0].kind, Kind::Number(n) if n.sep == DecSep::BraceComma));
         let r = kinds("3,5");
@@ -1047,7 +1093,14 @@ mod tests {
     fn fences_and_intervals() {
         let r = kinds("]a; b[");
         assert_eq!(r.len(), 1);
-        assert!(matches!(&r[0].kind, Kind::Fenced { open: Delim::RBracket, close: Delim::LBracket, .. }));
+        assert!(matches!(
+            &r[0].kind,
+            Kind::Fenced {
+                open: Delim::RBracket,
+                close: Delim::LBracket,
+                ..
+            }
+        ));
         let r = kinds("|x| + |y|");
         assert_eq!(r.len(), 3);
         let r = kinds("P(2,5; -1)");

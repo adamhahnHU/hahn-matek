@@ -103,7 +103,8 @@ mod util;
 use families::EqKind;
 use util::{nullable_num_schema, num_schema, obj_schema, reason};
 
-const NUM: &str = "exact number as a string: integer (\"-3\"), decimal with a period (\"2.5\") or fraction (\"7/2\")";
+const NUM: &str =
+    "exact number as a string: integer (\"-3\"), decimal with a period (\"2.5\") or fraction (\"7/2\")";
 const NUM_OR_FORMULA: &str = "number as a string: integer, decimal with a period (\"2.5\"), fraction (\"7/2\"), or a LaTeX \
 formula for irrational values (\"1+\\\\sqrt{2}\", \"36\\\\pi\"); rounded decimals are compared within their last digit";
 
@@ -139,7 +140,8 @@ fn interval_schema() -> Value {
 }
 
 fn coeffs(names: &[&str]) -> Value {
-    let props: serde_json::Map<String, Value> = names.iter().map(|n| (n.to_string(), num_schema(NUM))).collect();
+    let props: serde_json::Map<String, Value> =
+        names.iter().map(|n| (n.to_string(), num_schema(NUM))).collect();
     obj_schema(Value::Object(props), names)
 }
 
@@ -170,7 +172,10 @@ pub fn families() -> Vec<FamilyInfo> {
             code: "quadratic_eq",
             description_en: "Quadratic equation a*x^2 + b*x + c = 0 with a != 0. params {a,b,c} are exact numbers (strings). claimed_solution {roots}: all distinct real roots in ascending order (a double root once, empty list if the discriminant is negative). Irrational roots may be given as LaTeX formulas such as \"2-\\sqrt{3}\".",
             params_schema: coeffs(&["a", "b", "c"]),
-            solution_schema: obj_schema(serde_json::json!({"roots": {"type": "array", "items": num_schema(NUM_OR_FORMULA)}}), &["roots"]),
+            solution_schema: obj_schema(
+                serde_json::json!({"roots": {"type": "array", "items": num_schema(NUM_OR_FORMULA)}}),
+                &["roots"],
+            ),
         },
         FamilyInfo {
             code: "rational_eq",
@@ -206,89 +211,142 @@ pub fn families() -> Vec<FamilyInfo> {
             code: "linear_system_2x2",
             description_en: "System of two linear equations a1*x + b1*y = c1, a2*x + b2*y = c2 with a unique solution (a1*b2 - a2*b1 != 0). params {a1,b1,c1,a2,b2,c2} exact numbers. claimed_solution {x, y}.",
             params_schema: coeffs(&["a1", "b1", "c1", "a2", "b2", "c2"]),
-            solution_schema: obj_schema(serde_json::json!({"x": num_schema(NUM), "y": num_schema(NUM)}), &["x", "y"]),
+            solution_schema: obj_schema(
+                serde_json::json!({"x": num_schema(NUM), "y": num_schema(NUM)}),
+                &["x", "y"],
+            ),
         },
         FamilyInfo {
             code: "inequality_linear",
             description_en: "Linear inequality a*x + b REL c*x + d. params {a,b,c,d} exact numbers and relation, one of \"<\", \"<=\", \">\", \">=\". claimed_solution {intervals}: the solution set as intervals (null ends = infinity).",
-            params_schema: obj_schema(serde_json::json!({"a": num_schema(NUM), "b": num_schema(NUM), "c": num_schema(NUM), "d": num_schema(NUM),
-                "relation": {"type": "string", "enum": ["<", "<=", ">", ">="]}}), &["a", "b", "c", "d", "relation"]),
+            params_schema: obj_schema(
+                serde_json::json!({"a": num_schema(NUM), "b": num_schema(NUM), "c": num_schema(NUM), "d": num_schema(NUM),
+                "relation": {"type": "string", "enum": ["<", "<=", ">", ">="]}}),
+                &["a", "b", "c", "d", "relation"],
+            ),
             solution_schema: interval_schema(),
         },
         FamilyInfo {
             code: "inequality_quadratic",
             description_en: "Quadratic inequality a*x^2 + b*x + c REL 0 with a != 0. params {a,b,c} exact numbers and relation, one of \"<\", \"<=\", \">\", \">=\". claimed_solution {intervals}: the solution set as intervals (null ends = infinity; irrational ends as LaTeX formulas).",
-            params_schema: obj_schema(serde_json::json!({"a": num_schema(NUM), "b": num_schema(NUM), "c": num_schema(NUM),
-                "relation": {"type": "string", "enum": ["<", "<=", ">", ">="]}}), &["a", "b", "c", "relation"]),
+            params_schema: obj_schema(
+                serde_json::json!({"a": num_schema(NUM), "b": num_schema(NUM), "c": num_schema(NUM),
+                "relation": {"type": "string", "enum": ["<", "<=", ">", ">="]}}),
+                &["a", "b", "c", "relation"],
+            ),
             solution_schema: interval_schema(),
         },
         FamilyInfo {
             code: "arithmetic_seq",
             description_en: "Arithmetic sequence with first term a1 and common difference d. params {a1, d, n, known_terms}: n is the index asked; known_terms lists every term given in the text as {index, value}. claimed_solution {an, sn}: the n-th term a_n = a1 + (n-1)d and the sum of the first n terms S_n.",
             params_schema: seq_schema("d"),
-            solution_schema: obj_schema(serde_json::json!({"an": num_schema(NUM), "sn": num_schema(NUM)}), &["an", "sn"]),
+            solution_schema: obj_schema(
+                serde_json::json!({"an": num_schema(NUM), "sn": num_schema(NUM)}),
+                &["an", "sn"],
+            ),
         },
         FamilyInfo {
             code: "geometric_seq",
             description_en: "Geometric sequence with first term a1 != 0 and common ratio q != 0. params {a1, q, n, known_terms}: n is the index asked; known_terms lists every term given in the text as {index, value}. claimed_solution {an, sn}: a_n = a1*q^(n-1) and the sum of the first n terms S_n.",
             params_schema: seq_schema("q"),
-            solution_schema: obj_schema(serde_json::json!({"an": num_schema(NUM), "sn": num_schema(NUM)}), &["an", "sn"]),
+            solution_schema: obj_schema(
+                serde_json::json!({"an": num_schema(NUM), "sn": num_schema(NUM)}),
+                &["an", "sn"],
+            ),
         },
         FamilyInfo {
             code: "compound_interest",
             description_en: "Compound interest: final = principal * (1 + rate_percent/(100*compounds_per_year))^(years*compounds_per_year). params {principal, rate_percent, years (integer), compounds_per_year (integer, 1 = yearly)}. claimed_solution {final_amount}: may be rounded (to whole units or 2 decimals); the rounding is accepted.",
-            params_schema: obj_schema(serde_json::json!({"principal": num_schema(NUM), "rate_percent": num_schema(NUM),
-                "years": {"type": "integer"}, "compounds_per_year": {"type": "integer"}}), &["principal", "rate_percent", "years", "compounds_per_year"]),
-            solution_schema: obj_schema(serde_json::json!({"final_amount": num_schema(NUM)}), &["final_amount"]),
+            params_schema: obj_schema(
+                serde_json::json!({"principal": num_schema(NUM), "rate_percent": num_schema(NUM),
+                "years": {"type": "integer"}, "compounds_per_year": {"type": "integer"}}),
+                &["principal", "rate_percent", "years", "compounds_per_year"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"final_amount": num_schema(NUM)}),
+                &["final_amount"],
+            ),
         },
         FamilyInfo {
             code: "triangle",
             description_en: "General triangle with sides a, b, c opposite to angles alpha, beta, gamma (degrees). params: exactly the parts GIVEN in the text, the others null (3 sides; 2 sides + 1 angle; or 1 side + 2 angles). claimed_solution: the complete triangle {a, b, c, alpha, beta, gamma, area} (rounded decimals accepted within their last digit; area may be null). Checked: positive sides, strict triangle inequality, angle sum 180, |sin| <= 1, law of sines/cosines.",
-            params_schema: obj_schema(serde_json::json!({"a": nullable_num_schema(NUM), "b": nullable_num_schema(NUM), "c": nullable_num_schema(NUM),
+            params_schema: obj_schema(
+                serde_json::json!({"a": nullable_num_schema(NUM), "b": nullable_num_schema(NUM), "c": nullable_num_schema(NUM),
                 "alpha": nullable_num_schema(NUM), "beta": nullable_num_schema(NUM), "gamma": nullable_num_schema(NUM)}),
-                &["a", "b", "c", "alpha", "beta", "gamma"]),
-            solution_schema: obj_schema(serde_json::json!({"a": num_schema(NUM_OR_FORMULA), "b": num_schema(NUM_OR_FORMULA), "c": num_schema(NUM_OR_FORMULA),
+                &["a", "b", "c", "alpha", "beta", "gamma"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"a": num_schema(NUM_OR_FORMULA), "b": num_schema(NUM_OR_FORMULA), "c": num_schema(NUM_OR_FORMULA),
                 "alpha": num_schema(NUM_OR_FORMULA), "beta": num_schema(NUM_OR_FORMULA), "gamma": num_schema(NUM_OR_FORMULA), "area": nullable_num_schema(NUM_OR_FORMULA)}),
-                &["a", "b", "c", "alpha", "beta", "gamma", "area"]),
+                &["a", "b", "c", "alpha", "beta", "gamma", "area"],
+            ),
         },
         FamilyInfo {
             code: "right_triangle",
             description_en: "Right triangle (Pythagoras). params {leg_a, leg_b, hypotenuse}: exactly two given, the third null. claimed_solution {leg_a, leg_b, hypotenuse, area} (irrational lengths as LaTeX formulas like \"\\sqrt{13}\" or rounded decimals; area may be null).",
-            params_schema: obj_schema(serde_json::json!({"leg_a": nullable_num_schema(NUM), "leg_b": nullable_num_schema(NUM), "hypotenuse": nullable_num_schema(NUM)}),
-                &["leg_a", "leg_b", "hypotenuse"]),
-            solution_schema: obj_schema(serde_json::json!({"leg_a": num_schema(NUM_OR_FORMULA), "leg_b": num_schema(NUM_OR_FORMULA),
-                "hypotenuse": num_schema(NUM_OR_FORMULA), "area": nullable_num_schema(NUM_OR_FORMULA)}), &["leg_a", "leg_b", "hypotenuse", "area"]),
+            params_schema: obj_schema(
+                serde_json::json!({"leg_a": nullable_num_schema(NUM), "leg_b": nullable_num_schema(NUM), "hypotenuse": nullable_num_schema(NUM)}),
+                &["leg_a", "leg_b", "hypotenuse"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"leg_a": num_schema(NUM_OR_FORMULA), "leg_b": num_schema(NUM_OR_FORMULA),
+                "hypotenuse": num_schema(NUM_OR_FORMULA), "area": nullable_num_schema(NUM_OR_FORMULA)}),
+                &["leg_a", "leg_b", "hypotenuse", "area"],
+            ),
         },
         FamilyInfo {
             code: "solid",
             description_en: "Volume and total surface area of a solid. params {shape, a, b, c, r, h}: shape is one of cube (a), cuboid (a, b, c), cylinder (r, h), cone (r, h), sphere (r), square_pyramid (base edge a, height h), triangular_prism (equilateral base edge a, height h); unused dimensions null. claimed_solution {volume, surface} (exact LaTeX such as \"36\\pi\" or rounded decimals).",
-            params_schema: obj_schema(serde_json::json!({
+            params_schema: obj_schema(
+                serde_json::json!({
                 "shape": {"type": "string", "enum": ["cube", "cuboid", "cylinder", "cone", "sphere", "square_pyramid", "triangular_prism"]},
                 "a": nullable_num_schema(NUM), "b": nullable_num_schema(NUM), "c": nullable_num_schema(NUM),
-                "r": nullable_num_schema(NUM), "h": nullable_num_schema(NUM)}), &["shape", "a", "b", "c", "r", "h"]),
-            solution_schema: obj_schema(serde_json::json!({"volume": num_schema(NUM_OR_FORMULA), "surface": num_schema(NUM_OR_FORMULA)}), &["volume", "surface"]),
+                "r": nullable_num_schema(NUM), "h": nullable_num_schema(NUM)}),
+                &["shape", "a", "b", "c", "r", "h"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"volume": num_schema(NUM_OR_FORMULA), "surface": num_schema(NUM_OR_FORMULA)}),
+                &["volume", "surface"],
+            ),
         },
         FamilyInfo {
             code: "word_integer",
             description_en: "Word problem modelled by one equation in one unknown. params {equation, variable, quantities}: equation in canonical LaTeX; quantities lists every quantity asked or derived as {label, expression (LaTeX in the variable), discrete (true for people, objects, coins, ages: must be positive integers)}. claimed_solution {variable_value, quantities}: the value of the unknown and each quantity in the same order.",
-            params_schema: obj_schema(serde_json::json!({
-                "equation": {"type": "string"}, "variable": {"type": "string"},
-                "quantities": {"type": "array", "items": obj_schema(serde_json::json!({"label": {"type": "string"}, "expression": {"type": "string"}, "discrete": {"type": "boolean"}}), &["label", "expression", "discrete"])}
-            }), &["equation", "variable", "quantities"]),
-            solution_schema: obj_schema(serde_json::json!({"variable_value": num_schema(NUM), "quantities": {"type": "array", "items": num_schema(NUM)}}), &["variable_value", "quantities"]),
+            params_schema: obj_schema(
+                serde_json::json!({
+                    "equation": {"type": "string"}, "variable": {"type": "string"},
+                    "quantities": {"type": "array", "items": obj_schema(serde_json::json!({"label": {"type": "string"}, "expression": {"type": "string"}, "discrete": {"type": "boolean"}}), &["label", "expression", "discrete"])}
+                }),
+                &["equation", "variable", "quantities"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"variable_value": num_schema(NUM), "quantities": {"type": "array", "items": num_schema(NUM)}}),
+                &["variable_value", "quantities"],
+            ),
         },
         FamilyInfo {
             code: "probability_classic",
             description_en: "Classical probability = favorable / total. params {favorable, total}: non-negative integers, or LaTeX expressions evaluating to integers (\"\\binom{5}{2}\", \"6^2\"). claimed_solution {probability}: fraction (\"3/8\"), decimal (\"0.375\") or percentage (\"37.5%\").",
-            params_schema: obj_schema(serde_json::json!({"favorable": {"type": "string"}, "total": {"type": "string"}}), &["favorable", "total"]),
-            solution_schema: obj_schema(serde_json::json!({"probability": {"type": "string"}}), &["probability"]),
+            params_schema: obj_schema(
+                serde_json::json!({"favorable": {"type": "string"}, "total": {"type": "string"}}),
+                &["favorable", "total"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"probability": {"type": "string"}}),
+                &["probability"],
+            ),
         },
         FamilyInfo {
             code: "statistics_dataset",
             description_en: "Statistics of a data set. params {data}: list of exact numbers. claimed_solution {mean, median, modes, std_dev}: arithmetic mean, median, all modes (empty list allowed when every value occurs equally often), and the population standard deviation sqrt(sum (x - mean)^2 / n) (\"szórás\").",
-            params_schema: obj_schema(serde_json::json!({"data": {"type": "array", "items": num_schema(NUM)}}), &["data"]),
-            solution_schema: obj_schema(serde_json::json!({"mean": num_schema(NUM_OR_FORMULA), "median": num_schema(NUM), "modes": {"type": "array", "items": num_schema(NUM)}, "std_dev": num_schema(NUM_OR_FORMULA)}),
-                &["mean", "median", "modes", "std_dev"]),
+            params_schema: obj_schema(
+                serde_json::json!({"data": {"type": "array", "items": num_schema(NUM)}}),
+                &["data"],
+            ),
+            solution_schema: obj_schema(
+                serde_json::json!({"mean": num_schema(NUM_OR_FORMULA), "median": num_schema(NUM), "modes": {"type": "array", "items": num_schema(NUM)}, "std_dev": num_schema(NUM_OR_FORMULA)}),
+                &["mean", "median", "modes", "std_dev"],
+            ),
         },
         FamilyInfo {
             code: "generic",
@@ -335,10 +393,17 @@ pub fn derive_invariants(family: &str, params: &Value) -> Invariants {
 pub fn lint_statement(segments: &[String]) -> Vec<FailReason> {
     let mut out = Vec::new();
     for seg in segments {
-        let raw = seg.trim().trim_start_matches("$$").trim_end_matches("$$").trim_matches('$');
+        let raw = seg
+            .trim()
+            .trim_start_matches("$$")
+            .trim_end_matches("$$")
+            .trim_matches('$');
         let n = crate::normalize(raw);
         let as_is = crate::latex::emit(&crate::parser::parse(raw).0);
-        let unknown = n.warnings.iter().any(|w| w.code == crate::WarningCode::UnknownCommand);
+        let unknown = n
+            .warnings
+            .iter()
+            .any(|w| w.code == crate::WarningCode::UnknownCommand);
         if unknown {
             out.push(reason(
                 "unknown_command",
@@ -351,7 +416,12 @@ pub fn lint_statement(segments: &[String]) -> Vec<FailReason> {
                 .warnings
                 .iter()
                 .filter(|w| w.code != crate::WarningCode::Ambiguous)
-                .map(|w| serde_json::to_value(&w.code).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default())
+                .map(|w| {
+                    serde_json::to_value(&w.code)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_string))
+                        .unwrap_or_default()
+                })
                 .collect();
             codes.dedup();
             out.push(reason(
@@ -413,7 +483,11 @@ pub fn verify(candidate: &MutationCandidate, invariants: &Invariants) -> Verdict
             }
         }
     }
-    if reasons.is_empty() { Verdict::Pass } else { Verdict::Fail { reasons } }
+    if reasons.is_empty() {
+        Verdict::Pass
+    } else {
+        Verdict::Fail { reasons }
+    }
 }
 
 /// Difficulty metrics for parity comparison.
@@ -423,10 +497,23 @@ pub fn verify(candidate: &MutationCandidate, invariants: &Invariants) -> Verdict
 /// `score = nehezseg + 0.5·steps + 0.25·log10(1 + magnitude) + 0.5·[fractions/decimals in params]`.
 pub fn difficulty_profile(family: &str, params: &Value, nehezseg: u8) -> DifficultyProfile {
     let base: u8 = match family {
-        "linear_eq" | "inequality_linear" | "arithmetic_seq" | "geometric_seq" | "compound_interest"
-        | "right_triangle" | "solid" | "probability_classic" => 2,
-        "quadratic_eq" | "abs_eq" | "exp_eq" | "linear_system_2x2" | "inequality_quadratic" | "triangle"
-        | "word_integer" | "statistics_dataset" | "generic" => 3,
+        "linear_eq"
+        | "inequality_linear"
+        | "arithmetic_seq"
+        | "geometric_seq"
+        | "compound_interest"
+        | "right_triangle"
+        | "solid"
+        | "probability_classic" => 2,
+        "quadratic_eq"
+        | "abs_eq"
+        | "exp_eq"
+        | "linear_system_2x2"
+        | "inequality_quadratic"
+        | "triangle"
+        | "word_integer"
+        | "statistics_dataset"
+        | "generic" => 3,
         "rational_eq" | "sqrt_eq" | "log_eq" => 4,
         _ => 3,
     };

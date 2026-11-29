@@ -71,9 +71,12 @@ pub fn to_plain_text(latex: &str) -> String {
 
 /// Lowercases and strips diacritics (`Ő` → `o`, `ű` → `u`) — used for content fingerprints / dedup.
 pub fn fold(text: &str) -> String {
-    use unicode_normalization::char::is_combining_mark;
     use unicode_normalization::UnicodeNormalization;
-    text.nfd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).collect()
+    use unicode_normalization::char::is_combining_mark;
+    text.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// Whether two formulas are the same mathematics after normalization, ignoring presentation-only differences:
@@ -91,17 +94,24 @@ pub fn same_math(a: &str, b: &str) -> bool {
                     close: Delim::None,
                     body,
                     ..
-                } if body.len() == 1 && matches!(&body[0].kind, Kind::Env { name, .. } if name == "aligned") => {
+                } if body.len() == 1
+                    && matches!(&body[0].kind, Kind::Env { name, .. } if name == "aligned") =>
+                {
                     match body.into_iter().next().map(|n| n.kind) {
                         Some(Kind::Env { spec, rows, .. }) => Kind::Env {
                             name: "cases".into(),
                             spec,
-                            rows: rows.into_iter().map(|r| r.into_iter().map(canon).collect()).collect(),
+                            rows: rows
+                                .into_iter()
+                                .map(|r| r.into_iter().map(canon).collect())
+                                .collect(),
                         },
                         _ => Kind::Group(Vec::new()),
                     }
                 }
-                Kind::Fenced { open, close, body, .. } => Kind::Fenced {
+                Kind::Fenced {
+                    open, close, body, ..
+                } => Kind::Fenced {
                     open,
                     close,
                     body: canon(body),
@@ -123,7 +133,11 @@ pub fn same_math(a: &str, b: &str) -> bool {
                 },
                 Kind::Scripts { base, sub, sup } => {
                     let mut b = canon(vec![*base]);
-                    let base = if b.len() == 1 { b.remove(0) } else { Node::new(Kind::Group(b), span) };
+                    let base = if b.len() == 1 {
+                        b.remove(0)
+                    } else {
+                        Node::new(Kind::Group(b), span)
+                    };
                     Kind::Scripts {
                         base: Box::new(base),
                         sub: sub.map(canon),
@@ -137,11 +151,17 @@ pub fn same_math(a: &str, b: &str) -> bool {
                     },
                     body: canon(body),
                 },
-                Kind::Style { font, body } => Kind::Style { font, body: canon(body) },
+                Kind::Style { font, body } => Kind::Style {
+                    font,
+                    body: canon(body),
+                },
                 Kind::Env { name, spec, rows } => Kind::Env {
                     name,
                     spec,
-                    rows: rows.into_iter().map(|r| r.into_iter().map(canon).collect()).collect(),
+                    rows: rows
+                        .into_iter()
+                        .map(|r| r.into_iter().map(canon).collect())
+                        .collect(),
                 },
                 Kind::Space(_) | Kind::Modifier(_) => continue,
                 other => other,

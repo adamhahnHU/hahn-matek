@@ -9,11 +9,11 @@ use serde_json::Value as Json;
 use super::util::*;
 use super::{FailReason, Invariants};
 use crate::eval::{
-    add_value, div_value, exact_root, mul_value, parse_relation, pow_value, rat, rat_to_f64, sub_value, Env, Expr,
-    Rel, Value,
+    Env, Expr, Rel, Value, add_value, div_value, exact_root, mul_value, parse_relation, pow_value, rat,
+    rat_to_f64, sub_value,
 };
 use crate::poly::{Poly, Root};
-use crate::solve::{check_root, solve, Solutions};
+use crate::solve::{Solutions, check_root, solve};
 
 type Out = Vec<FailReason>;
 
@@ -36,8 +36,16 @@ fn int_rat(n: i64) -> BigRational {
 fn wrong(field: &str, claimed: &Num, truth: &Value) -> FailReason {
     reason(
         "wrong_value",
-        format!("claimed {field} = {} but the correct value is {}", fmt_value(&claimed.v), fmt_value(truth)),
-        format!("A megadott eredmény ({}) hibás, a helyes érték {}.", fmt_hu(&claimed.v), fmt_hu(truth)),
+        format!(
+            "claimed {field} = {} but the correct value is {}",
+            fmt_value(&claimed.v),
+            fmt_value(truth)
+        ),
+        format!(
+            "A megadott eredmény ({}) hibás, a helyes érték {}.",
+            fmt_hu(&claimed.v),
+            fmt_hu(truth)
+        ),
     )
 }
 
@@ -65,7 +73,11 @@ fn check_integer_answers(values: &[Value], inv: &Invariants, out: &mut Out) {
 // ---------------------------------------------------------------------------------------------------------------
 
 fn root_invariants(roots: &[Root], inv: &Invariants, out: &mut Out) {
-    if inv.integer_roots && roots.iter().any(|r| !matches!(r, Root::Exact(q) if q.is_integer())) {
+    if inv.integer_roots
+        && roots
+            .iter()
+            .any(|r| !matches!(r, Root::Exact(q) if q.is_integer()))
+    {
         let vals: Vec<Value> = roots.iter().map(root_val).collect();
         out.push(reason(
             "non_integer_root",
@@ -83,19 +95,29 @@ fn root_invariants(roots: &[Root], inv: &Invariants, out: &mut Out) {
         ));
     }
     if let Some(n) = inv.real_solution_count
-        && roots.len() != usize::from(n) {
-            out.push(reason(
-                "solution_count_mismatch",
-                format!("the original problem has {n} real solution(s), this variant has {}", roots.len()),
-                format!(
-                    "Az eredeti feladatnak {n} valós megoldása van, ennek a változatnak {}.",
-                    roots.len()
-                ),
-            ));
-        }
+        && roots.len() != usize::from(n)
+    {
+        out.push(reason(
+            "solution_count_mismatch",
+            format!(
+                "the original problem has {n} real solution(s), this variant has {}",
+                roots.len()
+            ),
+            format!(
+                "Az eredeti feladatnak {n} valós megoldása van, ennek a változatnak {}.",
+                roots.len()
+            ),
+        ));
+    }
 }
 
-fn compare_root_sets(claims: &[Num], roots: &[Root], extraneous: &[Root], check: &dyn Fn(&Value) -> Option<FailReason>, out: &mut Out) {
+fn compare_root_sets(
+    claims: &[Num],
+    roots: &[Root],
+    extraneous: &[Root],
+    check: &dyn Fn(&Value) -> Option<FailReason>,
+    out: &mut Out,
+) {
     for c in claims {
         if roots.iter().any(|r| matches(c, &root_val(r))) {
             continue;
@@ -108,7 +130,10 @@ fn compare_root_sets(claims: &[Num], roots: &[Root], extraneous: &[Root], check:
                 out.push(reason(
                     "extraneous_root",
                     format!("{at} is an extraneous root: it does not satisfy the original equation"),
-                    format!("A(z) {} hamis gyök: az eredeti egyenletnek nem megoldása.", fmt_hu(&c.v)),
+                    format!(
+                        "A(z) {} hamis gyök: az eredeti egyenletnek nem megoldása.",
+                        fmt_hu(&c.v)
+                    ),
                 ));
             }
             continue;
@@ -205,7 +230,10 @@ pub fn derive_quadratic_eq(p: &Json) -> Invariants {
         Ok(q) => {
             let all_exact = q.roots.iter().all(|r| matches!(r, Root::Exact(_)));
             Invariants {
-                integer_roots: !q.roots.is_empty() && q.roots.iter().all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
+                integer_roots: !q.roots.is_empty()
+                    && q.roots
+                        .iter()
+                        .all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
                 rational_roots: !q.roots.is_empty() && all_exact,
                 real_solution_count: u8::try_from(q.roots.len()).ok(),
                 ..Invariants::default()
@@ -238,9 +266,13 @@ fn mentions(e: &Expr, var: &str) -> bool {
 fn has_shape(e: &Expr, var: &str, kind: EqKind) -> bool {
     let here = match (kind, e) {
         (EqKind::Rational, Expr::Div(_, d)) => mentions(d, var),
-        (EqKind::Rational, Expr::Pow(b, x)) => mentions(b, var) && matches!(&**x, Expr::Num(n) if n.is_negative()),
+        (EqKind::Rational, Expr::Pow(b, x)) => {
+            mentions(b, var) && matches!(&**x, Expr::Num(n) if n.is_negative())
+        }
         (EqKind::Sqrt, Expr::Root(_, b)) => mentions(b, var),
-        (EqKind::Sqrt, Expr::Pow(b, x)) => mentions(b, var) && matches!(&**x, Expr::Num(n) if !n.is_integer()),
+        (EqKind::Sqrt, Expr::Pow(b, x)) => {
+            mentions(b, var) && matches!(&**x, Expr::Num(n) if !n.is_integer())
+        }
         (EqKind::Abs, Expr::Abs(a)) => mentions(a, var),
         (EqKind::Exp, Expr::Pow(_, x)) => mentions(x, var),
         (EqKind::Exp, Expr::Func { name, arg, .. }) => name == "exp" && mentions(arg, var),
@@ -291,7 +323,11 @@ fn kind_name(kind: EqKind) -> (&'static str, &'static str) {
 fn parse_equation(p: &Json, kind: EqKind) -> Result<Parsed, FailReason> {
     let f = Fields::params(p);
     let eq = f.str("equation")?;
-    let var = f.get("variable").and_then(Json::as_str).unwrap_or("x").to_string();
+    let var = f
+        .get("variable")
+        .and_then(Json::as_str)
+        .unwrap_or("x")
+        .to_string();
     let rel = parse_relation(eq).map_err(|e| {
         reason(
             "invalid_params",
@@ -379,7 +415,10 @@ pub fn derive_equation(kind: EqKind, p: &Json) -> Invariants {
         Ok(parsed) if !parsed.sol.infinite => {
             let roots = &parsed.sol.roots;
             Invariants {
-                integer_roots: !roots.is_empty() && roots.iter().all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
+                integer_roots: !roots.is_empty()
+                    && roots
+                        .iter()
+                        .all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
                 rational_roots: !roots.is_empty() && roots.iter().all(|r| matches!(r, Root::Exact(_))),
                 real_solution_count: if parsed.sol.complete || !roots.is_empty() {
                     u8::try_from(roots.len()).ok()
@@ -457,7 +496,11 @@ fn all_reals() -> Interval {
 
 fn fmt_intervals(v: &[Interval], hu: bool) -> String {
     if v.is_empty() {
-        return if hu { "üres halmaz".into() } else { "empty set".into() };
+        return if hu {
+            "üres halmaz".into()
+        } else {
+            "empty set".into()
+        };
     }
     let f = |x: &Value| if hu { fmt_hu(x) } else { fmt_value(x) };
     v.iter()
@@ -564,18 +607,32 @@ fn quadratic_ineq(p: &Json) -> Result<(Vec<Interval>, Vec<Root>), FailReason> {
     }
     let roots = Poly::new(vec![c, b, a]).real_roots();
     let v: Vec<Value> = roots.iter().map(root_val).collect();
-    let iv = |lo: Option<Value>, lo_inc: bool, hi: Option<Value>, hi_inc: bool| Interval { lo, lo_inc, hi, hi_inc };
+    let iv = |lo: Option<Value>, lo_inc: bool, hi: Option<Value>, hi_inc: bool| Interval {
+        lo,
+        lo_inc,
+        hi,
+        hi_inc,
+    };
     let set = match (v.as_slice(), rel) {
         ([], Rel::Gt | Rel::Ge) => vec![all_reals()],
         ([], _) => Vec::new(),
-        ([r], Rel::Gt) => vec![iv(None, false, Some(r.clone()), false), iv(Some(r.clone()), false, None, false)],
+        ([r], Rel::Gt) => vec![
+            iv(None, false, Some(r.clone()), false),
+            iv(Some(r.clone()), false, None, false),
+        ],
         ([_], Rel::Ge) => vec![all_reals()],
         ([_], Rel::Lt) => Vec::new(),
         ([r], _) => vec![iv(Some(r.clone()), true, Some(r.clone()), true)],
         ([r1, r2, ..], Rel::Lt) => vec![iv(Some(r1.clone()), false, Some(r2.clone()), false)],
         ([r1, r2, ..], Rel::Le) => vec![iv(Some(r1.clone()), true, Some(r2.clone()), true)],
-        ([r1, r2, ..], Rel::Gt) => vec![iv(None, false, Some(r1.clone()), false), iv(Some(r2.clone()), false, None, false)],
-        ([r1, r2, ..], _) => vec![iv(None, false, Some(r1.clone()), true), iv(Some(r2.clone()), true, None, false)],
+        ([r1, r2, ..], Rel::Gt) => vec![
+            iv(None, false, Some(r1.clone()), false),
+            iv(Some(r2.clone()), false, None, false),
+        ],
+        ([r1, r2, ..], _) => vec![
+            iv(None, false, Some(r1.clone()), true),
+            iv(Some(r2.clone()), true, None, false),
+        ],
     };
     Ok((set, roots))
 }
@@ -618,8 +675,14 @@ fn compare_intervals(claims: &[ClaimedInterval], truth: &[Interval], out: &mut O
     if !ok {
         out.push(reason(
             "interval_mismatch",
-            format!("the claimed solution set is wrong; the correct solution set is {}", fmt_intervals(truth, false)),
-            format!("A megadott megoldáshalmaz hibás, a helyes megoldás: {}.", fmt_intervals(truth, true)),
+            format!(
+                "the claimed solution set is wrong; the correct solution set is {}",
+                fmt_intervals(truth, false)
+            ),
+            format!(
+                "A megadott megoldáshalmaz hibás, a helyes megoldás: {}.",
+                fmt_intervals(truth, true)
+            ),
         ));
     }
 }
@@ -653,7 +716,10 @@ pub fn inequality_quadratic(p: &Json, s: &Json, inv: &Invariants, out: &mut Out)
 pub fn derive_inequality_quadratic(p: &Json) -> Invariants {
     match quadratic_ineq(p) {
         Ok((_, roots)) => Invariants {
-            integer_roots: !roots.is_empty() && roots.iter().all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
+            integer_roots: !roots.is_empty()
+                && roots
+                    .iter()
+                    .all(|r| matches!(r, Root::Exact(x) if x.is_integer())),
             rational_roots: !roots.is_empty() && roots.iter().all(|r| matches!(r, Root::Exact(_))),
             real_solution_count: u8::try_from(roots.len()).ok(),
             ..Invariants::default()
@@ -687,7 +753,13 @@ fn seq_term(geometric: bool, a1: &BigRational, d: &BigRational, n: i64) -> Resul
     if geometric {
         pow_value(&Value::Exact(d.clone()), &Value::int(n - 1))
             .and_then(|q| mul_value(&Value::Exact(a1.clone()), &q))
-            .map_err(|e| reason("evaluation_error", format!("cannot compute the term: {e}"), "A sorozat tagja nem számolható ki."))
+            .map_err(|e| {
+                reason(
+                    "evaluation_error",
+                    format!("cannot compute the term: {e}"),
+                    "A sorozat tagja nem számolható ki.",
+                )
+            })
     } else {
         Ok(Value::Exact(a1 + d * int_rat(n - 1)))
     }
@@ -706,7 +778,11 @@ fn sequence(geometric: bool, p: &Json) -> Result<Seq, FailReason> {
         ));
     }
     if geometric && a1.is_zero() {
-        return Err(reason("degenerate", "a1 must not be 0 in a geometric sequence", "A mértani sorozat első tagja nem lehet nulla."));
+        return Err(reason(
+            "degenerate",
+            "a1 must not be 0 in a geometric sequence",
+            "A mértani sorozat első tagja nem lehet nulla.",
+        ));
     }
     // given terms must agree with a1 and d/q
     if let Some(list) = f.get("known_terms").and_then(Json::as_array) {
@@ -718,8 +794,17 @@ fn sequence(geometric: bool, p: &Json) -> Result<Seq, FailReason> {
             if !matches(&v, &truth) {
                 return Err(reason(
                     "known_term_mismatch",
-                    format!("the given term a_{k} = {} contradicts a1 and the common {}: it should be {}", fmt_value(&v.v), if geometric { "ratio" } else { "difference" }, fmt_value(&truth)),
-                    format!("A feladatban megadott {k}. tag ({}) nem illik a sorozathoz, helyesen {}.", fmt_hu(&v.v), fmt_hu(&truth)),
+                    format!(
+                        "the given term a_{k} = {} contradicts a1 and the common {}: it should be {}",
+                        fmt_value(&v.v),
+                        if geometric { "ratio" } else { "difference" },
+                        fmt_value(&truth)
+                    ),
+                    format!(
+                        "A feladatban megadott {k}. tag ({}) nem illik a sorozathoz, helyesen {}.",
+                        fmt_hu(&v.v),
+                        fmt_hu(&truth)
+                    ),
                 ));
             }
         }
@@ -729,13 +814,24 @@ fn sequence(geometric: bool, p: &Json) -> Result<Seq, FailReason> {
         if d.is_one() {
             Value::Exact(&a1 * int_rat(n))
         } else {
-            let qn = pow_value(&Value::Exact(d.clone()), &Value::int(n)).map_err(|e| reason("evaluation_error", e.to_string(), "A sorozat összege nem számolható ki."))?;
-            let num = mul_value(&Value::Exact(a1.clone()), &sub_value(&qn, &Value::int(1)).unwrap_or(Value::Approx(f64::NAN)))
-                .unwrap_or(Value::Approx(f64::NAN));
+            let qn = pow_value(&Value::Exact(d.clone()), &Value::int(n)).map_err(|e| {
+                reason(
+                    "evaluation_error",
+                    e.to_string(),
+                    "A sorozat összege nem számolható ki.",
+                )
+            })?;
+            let num = mul_value(
+                &Value::Exact(a1.clone()),
+                &sub_value(&qn, &Value::int(1)).unwrap_or(Value::Approx(f64::NAN)),
+            )
+            .unwrap_or(Value::Approx(f64::NAN));
             div_value(&num, &Value::Exact(&d - BigRational::one())).unwrap_or(Value::Approx(f64::NAN))
         }
     } else {
-        let Value::Exact(an_r) = &an else { return Err(reason("evaluation_error", "internal", "Hiba.")) };
+        let Value::Exact(an_r) = &an else {
+            return Err(reason("evaluation_error", "internal", "Hiba."));
+        };
         Value::Exact(int_rat(n) * (&a1 + an_r) / int_rat(2))
     };
     Ok(Seq { an, sn })
@@ -772,18 +868,36 @@ fn interest(p: &Json) -> Result<Value, FailReason> {
         Some(_) => f.int("compounds_per_year")?,
     };
     if !principal.is_positive() {
-        return Err(reason("invalid_params", "principal must be positive", "A kezdőtőkének pozitívnak kell lennie."));
+        return Err(reason(
+            "invalid_params",
+            "principal must be positive",
+            "A kezdőtőkének pozitívnak kell lennie.",
+        ));
     }
     if rate <= int_rat(-100) {
-        return Err(reason("invalid_rate", "rate_percent must be greater than -100", "A kamatláb nem lehet -100% vagy annál kisebb."));
+        return Err(reason(
+            "invalid_rate",
+            "rate_percent must be greater than -100",
+            "A kamatláb nem lehet -100% vagy annál kisebb.",
+        ));
     }
     if !(0..=1000).contains(&years) || !(1..=366).contains(&m) {
-        return Err(reason("invalid_params", "years must be 0..1000 and compounds_per_year 1..366", "Az időtartam vagy a tőkésítések száma hibás."));
+        return Err(reason(
+            "invalid_params",
+            "years must be 0..1000 and compounds_per_year 1..366",
+            "Az időtartam vagy a tőkésítések száma hibás.",
+        ));
     }
     let factor = BigRational::one() + rate / (int_rat(100) * int_rat(m));
     pow_value(&Value::Exact(factor), &Value::int(years * m))
         .and_then(|g| mul_value(&Value::Exact(principal), &g))
-        .map_err(|e| reason("evaluation_error", e.to_string(), "A kamatos kamat nem számolható ki."))
+        .map_err(|e| {
+            reason(
+                "evaluation_error",
+                e.to_string(),
+                "A kamatos kamat nem számolható ki.",
+            )
+        })
 }
 
 pub fn compound_interest(p: &Json, s: &Json, _inv: &Invariants, out: &mut Out) {
@@ -839,15 +953,35 @@ fn solve_triangle(sides: [Option<f64>; 3], angles: [Option<f64>; 3]) -> Result<V
         }
     };
     let angles_from_sides = |s: [f64; 3]| -> [f64; 3] {
-        let ang = |x: f64, y: f64, z: f64| ((y * y + z * z - x * x) / (2.0 * y * z)).clamp(-1.0, 1.0).acos().to_degrees();
-        [ang(s[0], s[1], s[2]), ang(s[1], s[2], s[0]), ang(s[2], s[0], s[1])]
+        let ang = |x: f64, y: f64, z: f64| {
+            ((y * y + z * z - x * x) / (2.0 * y * z))
+                .clamp(-1.0, 1.0)
+                .acos()
+                .to_degrees()
+        };
+        [
+            ang(s[0], s[1], s[2]),
+            ang(s[1], s[2], s[0]),
+            ang(s[2], s[0], s[1]),
+        ]
     };
     if ns == 3 {
-        let s = [sides[0].unwrap_or(0.0), sides[1].unwrap_or(0.0), sides[2].unwrap_or(0.0)];
-        return Ok(vec![Tri { s, a: angles_from_sides(s) }]);
+        let s = [
+            sides[0].unwrap_or(0.0),
+            sides[1].unwrap_or(0.0),
+            sides[2].unwrap_or(0.0),
+        ];
+        return Ok(vec![Tri {
+            s,
+            a: angles_from_sides(s),
+        }]);
     }
     if na == 3 && ns >= 1 {
-        let a = [ang[0].unwrap_or(0.0), ang[1].unwrap_or(0.0), ang[2].unwrap_or(0.0)];
+        let a = [
+            ang[0].unwrap_or(0.0),
+            ang[1].unwrap_or(0.0),
+            ang[2].unwrap_or(0.0),
+        ];
         let k = (0..3).find(|&i| sides[i].is_some()).unwrap_or(0);
         return Ok(vec![from_angles_and_side(a, k, sides[k].unwrap_or(0.0))]);
     }
@@ -862,12 +996,21 @@ fn solve_triangle(sides: [Option<f64>; 3], angles: [Option<f64>; 3]) -> Result<V
             s[i] = x;
             s[j] = y;
             s[missing] = z;
-            return Ok(vec![Tri { s, a: angles_from_sides(s) }]);
+            return Ok(vec![Tri {
+                s,
+                a: angles_from_sides(s),
+            }]);
         }
         // SSA: angle opposite to a given side k, other given side j
-        let k = (0..3).find(|&i| sides[i].is_some() && ang[i].is_some()).unwrap_or(0);
+        let k = (0..3)
+            .find(|&i| sides[i].is_some() && ang[i].is_some())
+            .unwrap_or(0);
         let j = (0..3).find(|&i| i != k && sides[i].is_some()).unwrap_or(0);
-        let (sk, sj, ak) = (sides[k].unwrap_or(0.0), sides[j].unwrap_or(0.0), ang[k].unwrap_or(0.0));
+        let (sk, sj, ak) = (
+            sides[k].unwrap_or(0.0),
+            sides[j].unwrap_or(0.0),
+            ang[k].unwrap_or(0.0),
+        );
         let sin_j = sj * ak.to_radians().sin() / sk;
         if sin_j > 1.0 + 1e-12 {
             return Err(reason(
@@ -921,23 +1064,29 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
     let before = out.len();
     for (i, sd) in sides.iter().enumerate() {
         if let Some(v) = sd
-            && v.v.signum() <= 0 {
-                out.push(reason(
-                    "non_positive_side",
-                    format!("side {} = {} must be positive", SIDE_NAMES[i], fmt_value(&v.v)),
-                    "A háromszög oldalhossza csak pozitív szám lehet.",
-                ));
-            }
+            && v.v.signum() <= 0
+        {
+            out.push(reason(
+                "non_positive_side",
+                format!("side {} = {} must be positive", SIDE_NAMES[i], fmt_value(&v.v)),
+                "A háromszög oldalhossza csak pozitív szám lehet.",
+            ));
+        }
     }
     for (i, an) in angles.iter().enumerate() {
         if let Some(v) = an
-            && (v.f() <= 0.0 || v.f() >= 180.0) {
-                out.push(reason(
-                    "angle_range",
-                    format!("angle {} = {}° must be strictly between 0° and 180°", ANGLE_NAMES[i], fmt_value(&v.v)),
-                    "A háromszög szöge csak 0° és 180° közötti lehet.",
-                ));
-            }
+            && (v.f() <= 0.0 || v.f() >= 180.0)
+        {
+            out.push(reason(
+                "angle_range",
+                format!(
+                    "angle {} = {}° must be strictly between 0° and 180°",
+                    ANGLE_NAMES[i],
+                    fmt_value(&v.v)
+                ),
+                "A háromszög szöge csak 0° és 180° közötti lehet.",
+            ));
+        }
     }
     if out.len() > before {
         return;
@@ -972,7 +1121,9 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
     // angle sum
     let given: Vec<&Num> = angles.iter().flatten().collect();
     if given.len() >= 2 {
-        let sum = given.iter().fold(Value::int(0), |acc, a| add_value(&acc, &a.v).unwrap_or(acc));
+        let sum = given
+            .iter()
+            .fold(Value::int(0), |acc, a| add_value(&acc, &a.v).unwrap_or(acc));
         let bad = if given.len() == 3 {
             !sum.approx_eq(&Value::int(180))
         } else {
@@ -981,8 +1132,14 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
         if bad {
             out.push(reason(
                 "angle_sum",
-                format!("the given angles sum to {}°, but the angles of a triangle sum to exactly 180°", fmt_value(&sum)),
-                format!("A megadott szögek összege {}°, pedig a háromszög szögeinek összege 180°.", fmt_hu(&sum)),
+                format!(
+                    "the given angles sum to {}°, but the angles of a triangle sum to exactly 180°",
+                    fmt_value(&sum)
+                ),
+                format!(
+                    "A megadott szögek összege {}°, pedig a háromszög szögeinek összege 180°.",
+                    fmt_hu(&sum)
+                ),
             ));
             return;
         }
@@ -990,17 +1147,21 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
     if inv.special_angles {
         for (i, an) in angles.iter().enumerate() {
             if let Some(v) = an
-                && !v.exact().is_some_and(is_special_angle) {
-                    out.push(reason(
+                && !v.exact().is_some_and(is_special_angle)
+            {
+                out.push(reason(
                         "special_angle",
                         format!("the original uses special angles (multiples of 30° or 45°), but {} = {}° is not one", ANGLE_NAMES[i], fmt_value(&v.v)),
                         "Az eredeti feladat nevezetes szögekkel dolgozik (30° vagy 45° többszörösei), ez a változat nem.",
                     ));
-                }
+            }
         }
     }
     let tris = req!(
-        solve_triangle(sides.clone().map(|o| o.map(|n| n.f())), angles.clone().map(|o| o.map(|n| n.f()))),
+        solve_triangle(
+            sides.clone().map(|o| o.map(|n| n.f())),
+            angles.clone().map(|o| o.map(|n| n.f()))
+        ),
         out
     );
     // claimed full triangle
@@ -1029,12 +1190,16 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
             }
         }
         if let Some(ar) = &claimed_area
-            && !close(ar, t.area()) {
-                diffs.push(format!("area should be {:.4}", t.area()));
-            }
+            && !close(ar, t.area())
+        {
+            diffs.push(format!("area should be {:.4}", t.area()));
+        }
         out.push(reason(
             "inconsistent_triangle",
-            format!("the claimed triangle does not match the one determined by the given data: {}", diffs.join("; ")),
+            format!(
+                "the claimed triangle does not match the one determined by the given data: {}",
+                diffs.join("; ")
+            ),
             "A megadott megoldás nem egyezik a feladat adataiból kiszámolt háromszöggel.",
         ));
     }
@@ -1042,7 +1207,10 @@ pub fn triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
 
 pub fn derive_triangle(p: &Json) -> Invariants {
     let f = Fields::params(p);
-    let angles: Vec<Num> = ANGLE_NAMES.iter().filter_map(|n| f.opt_num(n).ok().flatten()).collect();
+    let angles: Vec<Num> = ANGLE_NAMES
+        .iter()
+        .filter_map(|n| f.opt_num(n).ok().flatten())
+        .collect();
     Invariants {
         special_angles: !angles.is_empty() && angles.iter().all(|a| a.exact().is_some_and(is_special_angle)),
         ..Invariants::default()
@@ -1051,7 +1219,9 @@ pub fn derive_triangle(p: &Json) -> Invariants {
 
 fn sqrt_value(v: &Value) -> Value {
     match v {
-        Value::Exact(r) if !r.is_negative() => exact_root(r, 2).map_or(Value::Approx(rat_to_f64(r).sqrt()), Value::Exact),
+        Value::Exact(r) if !r.is_negative() => {
+            exact_root(r, 2).map_or(Value::Approx(rat_to_f64(r).sqrt()), Value::Exact)
+        }
         other => Value::Approx(other.to_f64().max(0.0).sqrt()),
     }
 }
@@ -1063,16 +1233,23 @@ fn right_triangle_sides(p: &Json) -> Result<[Value; 3], FailReason> {
     let c = f.opt_num("hypotenuse")?;
     for (name, v) in [("leg_a", &a), ("leg_b", &b), ("hypotenuse", &c)] {
         if let Some(v) = v
-            && v.v.signum() <= 0 {
-                return Err(reason("non_positive_side", format!("{name} must be positive"), "A háromszög oldalhossza csak pozitív szám lehet."));
-            }
+            && v.v.signum() <= 0
+        {
+            return Err(reason(
+                "non_positive_side",
+                format!("{name} must be positive"),
+                "A háromszög oldalhossza csak pozitív szám lehet.",
+            ));
+        }
     }
     let sq = |v: &Value| mul_value(v, v).unwrap_or(Value::Approx(f64::NAN));
-    let longest = || reason(
-        "hypotenuse_not_longest",
-        "the hypotenuse must be longer than each leg",
-        "Az átfogónak hosszabbnak kell lennie mindkét befogónál.",
-    );
+    let longest = || {
+        reason(
+            "hypotenuse_not_longest",
+            "the hypotenuse must be longer than each leg",
+            "Az átfogónak hosszabbnak kell lennie mindkét befogónál.",
+        )
+    };
     match (a, b, c) {
         (Some(a), Some(b), None) => {
             let c = sqrt_value(&add_value(&sq(&a.v), &sq(&b.v)).unwrap_or(Value::Approx(f64::NAN)));
@@ -1097,7 +1274,11 @@ fn right_triangle_sides(p: &Json) -> Result<[Value; 3], FailReason> {
             if !lhs.approx_eq(&sq(&c.v)) {
                 return Err(reason(
                     "pythagoras",
-                    format!("leg_a² + leg_b² = {} but hypotenuse² = {}", fmt_value(&lhs), fmt_value(&sq(&c.v))),
+                    format!(
+                        "leg_a² + leg_b² = {} but hypotenuse² = {}",
+                        fmt_value(&lhs),
+                        fmt_value(&sq(&c.v))
+                    ),
                     "A megadott oldalak nem teljesítik Pitagorasz tételét.",
                 ));
             }
@@ -1119,8 +1300,11 @@ pub fn right_triangle(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
         compare(name, &c, &sides[i], out);
     }
     if let Some(ar) = req!(g.opt_num("area"), out) {
-        let area = div_value(&mul_value(&sides[0], &sides[1]).unwrap_or(Value::Approx(f64::NAN)), &Value::int(2))
-            .unwrap_or(Value::Approx(f64::NAN));
+        let area = div_value(
+            &mul_value(&sides[0], &sides[1]).unwrap_or(Value::Approx(f64::NAN)),
+            &Value::int(2),
+        )
+        .unwrap_or(Value::Approx(f64::NAN));
         compare("area", &ar, &area, out);
     }
     check_integer_answers(&sides, inv, out);
@@ -1171,22 +1355,34 @@ fn solid_values(p: &Json) -> Result<(Value, Value), FailReason> {
         }
         "cylinder" => {
             let (r, h) = (dim("r")?, dim("h")?);
-            (m(&m(&pi, &m(&r, &r)), &h), m(&m(&k(2, 1), &m(&pi, &r)), &ad(&r, &h)))
+            (
+                m(&m(&pi, &m(&r, &r)), &h),
+                m(&m(&k(2, 1), &m(&pi, &r)), &ad(&r, &h)),
+            )
         }
         "cone" => {
             let (r, h) = (dim("r")?, dim("h")?);
             let l = sqrt_value(&ad(&m(&r, &r), &m(&h, &h)));
-            (m(&k(1, 3), &m(&m(&pi, &m(&r, &r)), &h)), m(&m(&pi, &r), &ad(&r, &l)))
+            (
+                m(&k(1, 3), &m(&m(&pi, &m(&r, &r)), &h)),
+                m(&m(&pi, &r), &ad(&r, &l)),
+            )
         }
         "sphere" => {
             let r = dim("r")?;
-            (m(&k(4, 3), &m(&pi, &m(&m(&r, &r), &r))), m(&k(4, 1), &m(&pi, &m(&r, &r))))
+            (
+                m(&k(4, 3), &m(&pi, &m(&m(&r, &r), &r))),
+                m(&k(4, 1), &m(&pi, &m(&r, &r))),
+            )
         }
         "square_pyramid" => {
             let (a, h) = (dim("a")?, dim("h")?);
             let half = m(&a, &k(1, 2));
             let slant = sqrt_value(&ad(&m(&h, &h), &m(&half, &half)));
-            (m(&k(1, 3), &m(&m(&a, &a), &h)), ad(&m(&a, &a), &m(&m(&k(2, 1), &a), &slant)))
+            (
+                m(&k(1, 3), &m(&m(&a, &a), &h)),
+                ad(&m(&a, &a), &m(&m(&k(2, 1), &a), &slant)),
+            )
         }
         "triangular_prism" => {
             let (a, h) = (dim("a")?, dim("h")?);
@@ -1196,9 +1392,11 @@ fn solid_values(p: &Json) -> Result<(Value, Value), FailReason> {
         other => {
             return Err(reason(
                 "unknown_shape",
-                format!("shape `{other}` is not supported (use cube, cuboid, cylinder, cone, sphere, square_pyramid, triangular_prism)"),
+                format!(
+                    "shape `{other}` is not supported (use cube, cuboid, cylinder, cone, sphere, square_pyramid, triangular_prism)"
+                ),
                 "Ez a testtípus nem ellenőrizhető automatikusan.",
-            ))
+            ));
         }
     })
 }
@@ -1233,10 +1431,18 @@ fn word_model(p: &Json) -> Result<(Parsed, Vec<Quantity>), FailReason> {
         let g = Fields::params(q);
         let label = g.get("label").and_then(Json::as_str).unwrap_or("?").to_string();
         let expr = crate::eval::parse_expr(g.str("expression")?).map_err(|e| {
-            reason("invalid_params", format!("quantity `{label}`: expression cannot be read: {e}"), "A feladat egyik mennyisége nem értelmezhető.")
+            reason(
+                "invalid_params",
+                format!("quantity `{label}`: expression cannot be read: {e}"),
+                "A feladat egyik mennyisége nem értelmezhető.",
+            )
         })?;
         let discrete = g.get("discrete").and_then(Json::as_bool).unwrap_or(true);
-        qs.push(Quantity { label, expr, discrete });
+        qs.push(Quantity {
+            label,
+            expr,
+            discrete,
+        });
     }
     Ok((parsed, qs))
 }
@@ -1252,28 +1458,50 @@ pub fn word_integer(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
     }
     let g = Fields::solution(s);
     let claim = req!(g.num("variable_value"), out);
-    let root = parsed.sol.roots.iter().find(|r| matches(&claim, &root_val(r))).cloned();
+    let root = parsed
+        .sol
+        .roots
+        .iter()
+        .find(|r| matches(&claim, &root_val(r)))
+        .cloned();
     let root = match root {
         Some(r) => root_val(&r),
-        None if check_root(&parsed.lhs, &parsed.rhs, &parsed.var, &claim.v).unwrap_or(false) => claim.v.clone(),
+        None if check_root(&parsed.lhs, &parsed.rhs, &parsed.var, &claim.v).unwrap_or(false) => {
+            claim.v.clone()
+        }
         None => {
             let sols: Vec<Value> = parsed.sol.roots.iter().map(root_val).collect();
             out.push(reason(
                 "wrong_solution",
-                format!("{} = {} does not satisfy the model equation; its solutions are {}", parsed.var, fmt_value(&claim.v), fmt_list(&sols)),
-                format!("A megadott érték ({}) nem megoldása a feladat egyenletének.", fmt_hu(&claim.v)),
+                format!(
+                    "{} = {} does not satisfy the model equation; its solutions are {}",
+                    parsed.var,
+                    fmt_value(&claim.v),
+                    fmt_list(&sols)
+                ),
+                format!(
+                    "A megadott érték ({}) nem megoldása a feladat egyenletének.",
+                    fmt_hu(&claim.v)
+                ),
             ));
             return;
         }
     };
     check_integer_answers(std::slice::from_ref(&root), inv, out);
     let env = Env::from([(parsed.var.clone(), root.clone())]);
-    let claimed_q = g.get("quantities").and_then(Json::as_array).cloned().unwrap_or_default();
+    let claimed_q = g
+        .get("quantities")
+        .and_then(Json::as_array)
+        .cloned()
+        .unwrap_or_default();
     for (k, q) in qs.iter().enumerate() {
         let val = match crate::eval::eval(&q.expr, &env) {
             Ok(v) => v,
             Err(e) => {
-                out.push(domain_reason(&e, &format!("{} = {}", parsed.var, fmt_value(&root))));
+                out.push(domain_reason(
+                    &e,
+                    &format!("{} = {}", parsed.var, fmt_value(&root)),
+                ));
                 continue;
             }
         };
@@ -1281,25 +1509,52 @@ pub fn word_integer(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
             if val.signum() <= 0 {
                 out.push(reason(
                     "non_positive_quantity",
-                    format!("the discrete quantity `{}` = {} must be a positive integer", q.label, fmt_value(&val)),
-                    format!("A(z) „{}” mennyiség értéke {}, pedig csak pozitív egész szám lehet.", q.label, fmt_hu(&val)),
+                    format!(
+                        "the discrete quantity `{}` = {} must be a positive integer",
+                        q.label,
+                        fmt_value(&val)
+                    ),
+                    format!(
+                        "A(z) „{}” mennyiség értéke {}, pedig csak pozitív egész szám lehet.",
+                        q.label,
+                        fmt_hu(&val)
+                    ),
                 ));
             } else if !val.is_integer() {
                 out.push(reason(
                     "non_integer_quantity",
-                    format!("the discrete quantity `{}` = {} must be a whole number", q.label, fmt_value(&val)),
-                    format!("A(z) „{}” mennyiség értéke {}, pedig csak egész szám lehet.", q.label, fmt_hu(&val)),
+                    format!(
+                        "the discrete quantity `{}` = {} must be a whole number",
+                        q.label,
+                        fmt_value(&val)
+                    ),
+                    format!(
+                        "A(z) „{}” mennyiség értéke {}, pedig csak egész szám lehet.",
+                        q.label,
+                        fmt_hu(&val)
+                    ),
                 ));
             }
         }
         if let Some(c) = claimed_q.get(k).and_then(parse_num)
-            && !matches(&c, &val) {
-                out.push(reason(
-                    "quantity_mismatch",
-                    format!("claimed `{}` = {} but the model gives {}", q.label, fmt_value(&c.v), fmt_value(&val)),
-                    format!("A(z) „{}” megadott értéke ({}) hibás, helyesen {}.", q.label, fmt_hu(&c.v), fmt_hu(&val)),
-                ));
-            }
+            && !matches(&c, &val)
+        {
+            out.push(reason(
+                "quantity_mismatch",
+                format!(
+                    "claimed `{}` = {} but the model gives {}",
+                    q.label,
+                    fmt_value(&c.v),
+                    fmt_value(&val)
+                ),
+                format!(
+                    "A(z) „{}” megadott értéke ({}) hibás, helyesen {}.",
+                    q.label,
+                    fmt_hu(&c.v),
+                    fmt_hu(&val)
+                ),
+            ));
+        }
     }
 }
 
@@ -1307,7 +1562,8 @@ pub fn derive_word_integer(p: &Json) -> Invariants {
     match word_model(p) {
         Ok((parsed, qs)) => Invariants {
             positive_integer_quantities: qs.iter().any(|q| q.discrete),
-            integer_roots: parsed.sol.roots.len() == 1 && matches!(&parsed.sol.roots[0], Root::Exact(x) if x.is_integer()),
+            integer_roots: parsed.sol.roots.len() == 1
+                && matches!(&parsed.sol.roots[0], Root::Exact(x) if x.is_integer()),
             ..Invariants::default()
         },
         Err(_) => Invariants::default(),
@@ -1324,7 +1580,10 @@ fn count(f: &Fields, field: &str) -> Result<BigInt, FailReason> {
         Some(r) if r.is_integer() && !r.is_negative() => Ok(r.to_integer()),
         _ => Err(reason(
             "invalid_params",
-            format!("{field} must evaluate to a non-negative integer (got {})", fmt_value(&v.v)),
+            format!(
+                "{field} must evaluate to a non-negative integer (got {})",
+                fmt_value(&v.v)
+            ),
             "Az esetek száma csak nemnegatív egész szám lehet.",
         )),
     }
@@ -1335,7 +1594,11 @@ pub fn probability_classic(p: &Json, s: &Json, _inv: &Invariants, out: &mut Out)
     let fav = req!(count(&f, "favorable"), out);
     let tot = req!(count(&f, "total"), out);
     if tot.is_zero() {
-        out.push(reason("probability_range", "total must be positive", "Az összes eset száma nem lehet nulla."));
+        out.push(reason(
+            "probability_range",
+            "total must be positive",
+            "Az összes eset száma nem lehet nulla.",
+        ));
         return;
     }
     if fav > tot {
@@ -1347,10 +1610,16 @@ pub fn probability_classic(p: &Json, s: &Json, _inv: &Invariants, out: &mut Out)
         return;
     }
     let truth = Value::Exact(BigRational::new(fav, tot));
-    let claim = match Fields::solution(s).get("probability").and_then(|v| parse_num_ext(v, true)) {
+    let claim = match Fields::solution(s)
+        .get("probability")
+        .and_then(|v| parse_num_ext(v, true))
+    {
         Some(c) => c,
         None => {
-            out.push(Fields::solution(s).missing("probability", "a number such as \"3/8\", \"0.375\" or \"37.5%\""));
+            out.push(
+                Fields::solution(s)
+                    .missing("probability", "a number such as \"3/8\", \"0.375\" or \"37.5%\""),
+            );
             return;
         }
     };
@@ -1369,11 +1638,17 @@ fn stats(p: &Json) -> Result<(Value, Value, Vec<Value>, Value, bool), FailReason
     let f = Fields::params(p);
     let data = f.num_list("data")?;
     if data.is_empty() {
-        return Err(reason("empty_dataset", "the dataset is empty", "Az adatsor üres."));
+        return Err(reason(
+            "empty_dataset",
+            "the dataset is empty",
+            "Az adatsor üres.",
+        ));
     }
     let n = i64::try_from(data.len()).unwrap_or(i64::MAX);
     let vals: Vec<Value> = data.iter().map(|d| d.v.clone()).collect();
-    let sum = vals.iter().fold(Value::int(0), |a, v| add_value(&a, v).unwrap_or(a));
+    let sum = vals
+        .iter()
+        .fold(Value::int(0), |a, v| add_value(&a, v).unwrap_or(a));
     let mean = div_value(&sum, &Value::int(n)).unwrap_or(Value::Approx(f64::NAN));
     let mut sorted = vals.clone();
     sorted.sort_by(|a, b| match (a, b) {
@@ -1384,8 +1659,11 @@ fn stats(p: &Json) -> Result<(Value, Value, Vec<Value>, Value, bool), FailReason
     let median = if len % 2 == 1 {
         sorted[len / 2].clone()
     } else {
-        div_value(&add_value(&sorted[len / 2 - 1], &sorted[len / 2]).unwrap_or(Value::Approx(f64::NAN)), &Value::int(2))
-            .unwrap_or(Value::Approx(f64::NAN))
+        div_value(
+            &add_value(&sorted[len / 2 - 1], &sorted[len / 2]).unwrap_or(Value::Approx(f64::NAN)),
+            &Value::int(2),
+        )
+        .unwrap_or(Value::Approx(f64::NAN))
     };
     let mut freq: Vec<(Value, usize)> = Vec::new();
     for v in &sorted {
@@ -1415,7 +1693,8 @@ pub fn statistics_dataset(p: &Json, s: &Json, inv: &Invariants, out: &mut Out) {
     compare("mean", &cm, &mean, out);
     compare("median", &cmed, &median, out);
     compare("std_dev (population standard deviation)", &csd, &sd, out);
-    let modes_ok = (cmodes.len() == modes.len() && cmodes.iter().all(|c| modes.iter().any(|m| matches(c, m))))
+    let modes_ok = (cmodes.len() == modes.len()
+        && cmodes.iter().all(|c| modes.iter().any(|m| matches(c, m))))
         || (all_equal && cmodes.is_empty());
     if !modes_ok {
         out.push(reason(
@@ -1446,8 +1725,12 @@ pub fn generic(p: &Json, s: &Json, out: &mut Out) {
     if p.get("equation").and_then(Json::as_str).is_none() {
         return;
     }
-    let Some(list) = s.get("solutions").and_then(Json::as_array) else { return };
-    let Ok(rel) = parse_relation(p.get("equation").and_then(Json::as_str).unwrap_or("")) else { return };
+    let Some(list) = s.get("solutions").and_then(Json::as_array) else {
+        return;
+    };
+    let Ok(rel) = parse_relation(p.get("equation").and_then(Json::as_str).unwrap_or("")) else {
+        return;
+    };
     if rel.rel != Rel::Eq {
         return;
     }
@@ -1514,7 +1797,9 @@ pub fn has_fractions(v: &Json) -> bool {
     match v {
         Json::Number(n) => !n.is_i64() && !n.is_u64(),
         Json::String(s) => {
-            crate::eval::parse_rational(s).is_some_and(|r| !r.is_integer()) || s.contains("\\frac") || s.contains('/')
+            crate::eval::parse_rational(s).is_some_and(|r| !r.is_integer())
+                || s.contains("\\frac")
+                || s.contains('/')
         }
         Json::Array(a) => a.iter().any(has_fractions),
         Json::Object(o) => o.values().any(has_fractions),
@@ -1524,7 +1809,9 @@ pub fn has_fractions(v: &Json) -> bool {
 
 pub fn extra_steps(family: &str, p: &Json) -> u8 {
     match family {
-        "quadratic_eq" => quadratic(p).map_or(0, |q| u8::from(q.roots.iter().any(|r| matches!(r, Root::Approx(_))))),
+        "quadratic_eq" => quadratic(p).map_or(0, |q| {
+            u8::from(q.roots.iter().any(|r| matches!(r, Root::Approx(_))))
+        }),
         "rational_eq" | "sqrt_eq" | "abs_eq" | "log_eq" | "exp_eq" => {
             let kind = match family {
                 "rational_eq" => EqKind::Rational,
@@ -1533,7 +1820,9 @@ pub fn extra_steps(family: &str, p: &Json) -> u8 {
                 "log_eq" => EqKind::Log,
                 _ => EqKind::Exp,
             };
-            parse_equation(p, kind).map_or(0, |e| u8::from(!e.sol.extraneous.is_empty()) + u8::from(e.sol.roots.len() > 1))
+            parse_equation(p, kind).map_or(0, |e| {
+                u8::from(!e.sol.extraneous.is_empty()) + u8::from(e.sol.roots.len() > 1)
+            })
         }
         "triangle" => {
             let f = Fields::params(p);

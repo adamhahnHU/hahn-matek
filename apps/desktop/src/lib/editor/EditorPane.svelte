@@ -36,7 +36,7 @@
   import MathRibbon from "./MathRibbon.svelte";
   import PdfPreview from "./PdfPreview.svelte";
   import SheetForm from "./SheetForm.svelte";
-  import { exportFileName, huTime } from "./sheet-logic";
+  import { exportFileName, huTime, plain } from "./sheet-logic";
   import SheetPaper from "./SheetPaper.svelte";
   import SolutionsTab from "./SolutionsTab.svelte";
 
@@ -142,7 +142,7 @@
   async function confirmExport(v: ExportVariant): Promise<void> {
     if (exportBusy || !exportMode) return;
     exportBusy = true;
-    const worksheet = $state.snapshot(sheet.ws) as Worksheet;
+    const worksheet = plain<Worksheet>(sheet.ws);
     try {
       if (exportMode === "docx") {
         if (inDesktopApp()) {

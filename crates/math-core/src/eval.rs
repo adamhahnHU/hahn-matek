@@ -178,7 +178,12 @@ pub fn rat(n: i64, d: i64) -> BigRational {
 
 /// Parses a decimal / fraction / integer literal (`3.5`, `3,5`, `3{,}5`, `-7/2`, `1e3` not accepted) exactly.
 pub fn parse_rational(s: &str) -> Option<BigRational> {
-    let s = s.trim().replace("{,}", ".").replace(',', ".").replace('−', "-").replace(' ', "");
+    let s = s
+        .trim()
+        .replace("{,}", ".")
+        .replace(',', ".")
+        .replace('−', "-")
+        .replace(' ', "");
     if s.is_empty() {
         return None;
     }
@@ -202,7 +207,11 @@ pub fn parse_rational(s: &str) -> Option<BigRational> {
         return None;
     }
     let digits = format!("{int}{frac}");
-    let n: BigInt = if digits.is_empty() { BigInt::zero() } else { digits.parse().ok()? };
+    let n: BigInt = if digits.is_empty() {
+        BigInt::zero()
+    } else {
+        digits.parse().ok()?
+    };
     let d = BigInt::from(10u32).pow(u32::try_from(frac.len()).ok()?);
     let r = BigRational::new(n, d);
     Some(if neg { -r } else { r })
@@ -259,7 +268,10 @@ pub fn expr_from_row(row: &[Node]) -> Result<Expr, EvalError> {
     let mut p = ExprParser { nodes, pos: 0 };
     let e = p.expr()?;
     if p.pos < p.nodes.len() {
-        return Err(EvalError::Unsupported(format!("unexpected {:?}", p.nodes[p.pos].kind)));
+        return Err(EvalError::Unsupported(format!(
+            "unexpected {:?}",
+            p.nodes[p.pos].kind
+        )));
     }
     Ok(e)
 }
@@ -315,13 +327,21 @@ impl<'a> ExprParser<'a> {
                     let div = !matches!(self.peek(), Some(Kind::Op('*')));
                     self.pos += 1;
                     let rhs = self.unary()?;
-                    lhs = if div { Expr::Div(b(lhs), b(rhs)) } else { Expr::Mul(b(lhs), b(rhs)) };
+                    lhs = if div {
+                        Expr::Div(b(lhs), b(rhs))
+                    } else {
+                        Expr::Mul(b(lhs), b(rhs))
+                    };
                 }
                 Some(Kind::Symbol(s)) if matches!(s.as_str(), "cdot" | "times" | "ast" | "div") => {
                     let div = s == "div";
                     self.pos += 1;
                     let rhs = self.unary()?;
-                    lhs = if div { Expr::Div(b(lhs), b(rhs)) } else { Expr::Mul(b(lhs), b(rhs)) };
+                    lhs = if div {
+                        Expr::Div(b(lhs), b(rhs))
+                    } else {
+                        Expr::Mul(b(lhs), b(rhs))
+                    };
                 }
                 Some(k) if starts_primary(k) => {
                     let rhs = self.postfix()?;
@@ -449,7 +469,9 @@ fn atom(kind: &Kind, node: &Node) -> Result<Expr, EvalError> {
         Kind::Symbol(s) if s == "pi" => Ok(Expr::Pi),
         Kind::Symbol(s) if symbols::is_greek(s) => Ok(Expr::Var(s.clone())),
         Kind::Group(row) => expr_from_row(row),
-        Kind::Fenced { open, close, body, .. } => {
+        Kind::Fenced {
+            open, close, body, ..
+        } => {
             if body.iter().any(|n| matches!(n.kind, Kind::Op(',' | ';'))) {
                 return Err(EvalError::Unsupported("tuple".into()));
             }
@@ -487,7 +509,9 @@ fn atom(kind: &Kind, node: &Node) -> Result<Expr, EvalError> {
             }
         }
         Kind::Style { body, .. } => expr_from_row(body),
-        _ => Err(EvalError::Unsupported(crate::latex::emit(std::slice::from_ref(node)))),
+        _ => Err(EvalError::Unsupported(crate::latex::emit(std::slice::from_ref(
+            node,
+        )))),
     }
 }
 
@@ -498,7 +522,11 @@ fn atom(kind: &Kind, node: &Node) -> Result<Expr, EvalError> {
 pub type Env = HashMap<String, Value>;
 
 fn approx(f: f64) -> Result<Value, EvalError> {
-    if f.is_finite() { Ok(Value::Approx(f)) } else { Err(EvalError::Overflow) }
+    if f.is_finite() {
+        Ok(Value::Approx(f))
+    } else {
+        Err(EvalError::Overflow)
+    }
 }
 
 /// Exact `n`-th root of a non-negative rational, if it exists.
@@ -558,9 +586,10 @@ pub fn pow_value(base: &Value, exp: &Value) -> Result<Value, EvalError> {
             return Err(EvalError::DivisionByZero);
         }
         if q <= 64
-            && let Some(root) = exact_root(bv, q) {
-                return Ok(Value::Exact(rat_pow(&root, p)?));
-            }
+            && let Some(root) = exact_root(bv, q)
+        {
+            return Ok(Value::Exact(rat_pow(&root, p)?));
+        }
     }
     let (bf, ef) = (base.to_f64(), exp.to_f64());
     if bf < 0.0 && ef.fract() != 0.0 {
@@ -574,18 +603,25 @@ pub fn pow_value(base: &Value, exp: &Value) -> Result<Value, EvalError> {
 
 fn root_value(index: &Value, body: &Value) -> Result<Value, EvalError> {
     let n = match index {
-        Value::Exact(r) if r.is_integer() && r.is_positive() => r.to_integer().to_u32().ok_or(EvalError::Overflow)?,
+        Value::Exact(r) if r.is_integer() && r.is_positive() => {
+            r.to_integer().to_u32().ok_or(EvalError::Overflow)?
+        }
         _ => return Err(EvalError::Unsupported("root index".into())),
     };
     if body.signum() < 0 && n % 2 == 0 {
         return Err(EvalError::NegativeRadicand);
     }
     if let Value::Exact(r) = body
-        && let Some(x) = exact_root(r, n) {
-            return Ok(Value::Exact(x));
-        }
+        && let Some(x) = exact_root(r, n)
+    {
+        return Ok(Value::Exact(x));
+    }
     let f = body.to_f64();
-    let r = if f < 0.0 { -(-f).powf(1.0 / f64::from(n)) } else { f.powf(1.0 / f64::from(n)) };
+    let r = if f < 0.0 {
+        -(-f).powf(1.0 / f64::from(n))
+    } else {
+        f.powf(1.0 / f64::from(n))
+    };
     approx(r)
 }
 
@@ -619,9 +655,10 @@ fn log_value(base: &Value, x: &Value) -> Result<Value, EvalError> {
         return Err(EvalError::LogDomain);
     }
     if let (Value::Exact(b), Value::Exact(v)) = (base, x)
-        && let Some(k) = exact_log(b, v) {
-            return Ok(Value::Exact(k));
-        }
+        && let Some(k) = exact_log(b, v)
+    {
+        return Ok(Value::Exact(k));
+    }
     approx(x.to_f64().ln() / base.to_f64().ln())
 }
 
@@ -648,7 +685,11 @@ fn trig(name: &str, arg: &Expr, env: &Env) -> Result<Value, EvalError> {
     };
     let deg_exact = if degrees { val.exact().cloned() } else { None };
     let deg = |shift: i64| deg_exact.as_ref().map(|d| d + rat(shift, 1));
-    let x = if degrees { val.to_f64().to_radians() } else { val.to_f64() };
+    let x = if degrees {
+        val.to_f64().to_radians()
+    } else {
+        val.to_f64()
+    };
     let sin_v = || -> Value {
         match deg(0).as_ref().and_then(exact_sin_deg) {
             Some(r) => Value::Exact(r),
@@ -664,20 +705,25 @@ fn trig(name: &str, arg: &Expr, env: &Env) -> Result<Value, EvalError> {
     let ratio = |n: Value, d: Value| -> Result<Value, EvalError> {
         // exact special values for multiples of 45°
         if let Some(dg) = &deg_exact
-            && dg.is_integer() {
-                let m = dg.to_integer().mod_floor(&BigInt::from(180)).to_i64().unwrap_or(-1);
-                let is_tan = name == "tg";
-                let t = match (m, is_tan) {
-                    (0, true) | (90, false) => Some(rat(0, 1)),
-                    (45, _) => Some(rat(1, 1)),
-                    (135, _) => Some(rat(-1, 1)),
-                    (90, true) | (0, false) => return Err(EvalError::TrigUndefined),
-                    _ => None,
-                };
-                if let Some(t) = t {
-                    return Ok(Value::Exact(t));
-                }
+            && dg.is_integer()
+        {
+            let m = dg
+                .to_integer()
+                .mod_floor(&BigInt::from(180))
+                .to_i64()
+                .unwrap_or(-1);
+            let is_tan = name == "tg";
+            let t = match (m, is_tan) {
+                (0, true) | (90, false) => Some(rat(0, 1)),
+                (45, _) => Some(rat(1, 1)),
+                (135, _) => Some(rat(-1, 1)),
+                (90, true) | (0, false) => return Err(EvalError::TrigUndefined),
+                _ => None,
+            };
+            if let Some(t) = t {
+                return Ok(Value::Exact(t));
             }
+        }
         if d.is_zero() || d.to_f64().abs() < 1e-12 {
             return Err(EvalError::TrigUndefined);
         }
@@ -724,7 +770,9 @@ pub fn div_value(a: &Value, b: &Value) -> Result<Value, EvalError> {
 }
 
 fn factorial(v: &Value) -> Result<Value, EvalError> {
-    let Value::Exact(r) = v else { return Err(EvalError::NotReal) };
+    let Value::Exact(r) = v else {
+        return Err(EvalError::NotReal);
+    };
     if !r.is_integer() || r.is_negative() {
         return Err(EvalError::NotReal);
     }
@@ -740,7 +788,9 @@ fn factorial(v: &Value) -> Result<Value, EvalError> {
 }
 
 fn binom(n: &Value, k: &Value) -> Result<Value, EvalError> {
-    let (Value::Exact(n), Value::Exact(k)) = (n, k) else { return Err(EvalError::NotReal) };
+    let (Value::Exact(n), Value::Exact(k)) = (n, k) else {
+        return Err(EvalError::NotReal);
+    };
     if !n.is_integer() || !k.is_integer() || n.is_negative() {
         return Err(EvalError::NotReal);
     }
@@ -824,7 +874,11 @@ pub fn eval(e: &Expr, env: &Env) -> Result<Value, EvalError> {
                 if !(-1.0 - 1e-12..=1.0 + 1e-12).contains(&v) {
                     return Err(EvalError::TrigDomain);
                 }
-                let r = if name == "arcsin" { v.clamp(-1.0, 1.0).asin() } else { v.clamp(-1.0, 1.0).acos() };
+                let r = if name == "arcsin" {
+                    v.clamp(-1.0, 1.0).asin()
+                } else {
+                    v.clamp(-1.0, 1.0).acos()
+                };
                 approx(r.to_degrees())
             }
             "arctan" | "arctg" => approx(eval(arg, env)?.to_f64().atan().to_degrees()),
@@ -848,7 +902,9 @@ pub fn variables(e: &Expr, out: &mut Vec<String>) {
     match e {
         Expr::Var(v) => push(v),
         Expr::Num(_) | Expr::Pi => {}
-        Expr::Neg(x) | Expr::Abs(x) | Expr::Factorial(x) | Expr::Degrees(x) | Expr::Percent(x) => variables(x, out),
+        Expr::Neg(x) | Expr::Abs(x) | Expr::Factorial(x) | Expr::Degrees(x) | Expr::Percent(x) => {
+            variables(x, out)
+        }
         Expr::Add(a, b)
         | Expr::Sub(a, b)
         | Expr::Mul(a, b)
@@ -915,7 +971,10 @@ mod tests {
         assert_eq!(eval_latex("\\sqrt{x-3}", &env), Err(EvalError::NegativeRadicand));
         assert_eq!(eval_latex("\\log_2(x-2)", &env), Err(EvalError::LogDomain));
         assert_eq!(eval_latex("\\log_1 x", &env), Err(EvalError::LogBase));
-        assert_eq!(eval_latex("\\operatorname{tg} 90^\\circ", &env), Err(EvalError::TrigUndefined));
+        assert_eq!(
+            eval_latex("\\operatorname{tg} 90^\\circ", &env),
+            Err(EvalError::TrigUndefined)
+        );
     }
 
     #[test]

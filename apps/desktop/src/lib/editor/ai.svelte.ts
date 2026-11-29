@@ -2,6 +2,7 @@
  * B Csoport (SPEC §5.6 Pipeline A) and Modellmegoldás (Pipeline B) actions for the editor, with calm progress
  * state and Hungarian errors. The backend runs the deterministic sanity gate; the UI only shows its verdict.
  */
+import { SvelteSet } from "svelte/reactivity";
 import { api } from "../api/commands";
 import type { CommandError } from "../bindings/CommandError";
 import type { SheetItem } from "../bindings/SheetItem";
@@ -9,7 +10,7 @@ import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { sheet } from "../state/sheet.svelte";
 import { ui } from "../state/ui.svelte";
-import type { GroupKey } from "./sheet-logic";
+import { plain, type GroupKey } from "./sheet-logic";
 
 export interface AiError {
   text: string;
@@ -23,9 +24,9 @@ class AiActions {
   groupBBusy = $state(false);
   progress: { done: number; total: number } | null = $state(null);
   /** A ids whose B pair is being regenerated. */
-  pairBusy: Set<string> = $state(new Set());
+  pairBusy = new SvelteSet<string>();
   /** Item ids whose solution is being generated. */
-  solutionBusy: Set<string> = $state(new Set());
+  solutionBusy = new SvelteSet<string>();
   solutionsRun: { done: number; total: number } | null = $state(null);
   error: AiError | null = $state(null);
   confirmRegenerate = $state(false);
@@ -52,7 +53,7 @@ class AiActions {
   }
 
   async generateGroupB(): Promise<void> {
-    const a = $state.snapshot(sheet.ws.doc.group_a) as SheetItem[];
+    const a = plain<SheetItem[]>(sheet.ws.doc.group_a);
     if (!a.length || this.groupBBusy) return;
     this.confirmRegenerate = false;
     this.error = null;
@@ -78,9 +79,9 @@ class AiActions {
     const a = sheet.find("group_a", aId);
     if (!a || this.pairBusy.has(aId)) return;
     this.error = null;
-    this.pairBusy = new Set([...this.pairBusy, aId]);
+    this.pairBusy.add(aId);
     try {
-      const r = await api.generateGroupB([$state.snapshot(a) as SheetItem]);
+      const r = await api.generateGroupB([plain<SheetItem>(a)]);
       const b = r.items[0];
       if (b) {
         sheet.upsertPair({ ...b, pair_id: aId });
@@ -89,9 +90,7 @@ class AiActions {
     } catch (err) {
       this.#fail(err);
     } finally {
-      const next = new Set(this.pairBusy);
-      next.delete(aId);
-      this.pairBusy = next;
+      this.pairBusy.delete(aId);
     }
   }
 
@@ -99,18 +98,16 @@ class AiActions {
     const it = sheet.find(group, id);
     if (!it || this.solutionBusy.has(id)) return false;
     this.error = null;
-    this.solutionBusy = new Set([...this.solutionBusy, id]);
+    this.solutionBusy.add(id);
     try {
-      const r = await api.generateModelSolution($state.snapshot(it) as SheetItem);
+      const r = await api.generateModelSolution(plain<SheetItem>(it));
       sheet.setDoc(group, id, "solution_doc", r.solution_doc);
       return true;
     } catch (err) {
       this.#fail(err);
       return false;
     } finally {
-      const next = new Set(this.solutionBusy);
-      next.delete(id);
-      this.solutionBusy = next;
+      this.solutionBusy.delete(id);
     }
   }
 

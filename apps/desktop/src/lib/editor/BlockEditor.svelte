@@ -64,7 +64,8 @@
         },
       },
       onUpdate: ({ editor: e }) => onchange(toStoredDoc(e.getJSON() as JsonValue)),
-      onTransaction: () => editing.refresh(),
+      // Deferred: a blur caused by removing the focused DOM fires while Svelte is updating (state writes are forbidden there).
+      onTransaction: () => queueMicrotask(() => editing.refresh()),
     });
     editor = ed;
     editing.attach(ed);

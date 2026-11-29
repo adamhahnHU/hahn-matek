@@ -16,8 +16,8 @@ use serde_json::Value;
 
 use crate::errors::invalid_args;
 use crate::{
-    AppStatus, CommandError, ExportRequest, ExportResult, ExportVariant, GroupBResult,
-    ModelSolutionResult, Progress, convert,
+    AppStatus, CommandError, ExportRequest, ExportResult, ExportVariant, GroupBResult, ModelSolutionResult,
+    Progress, convert,
 };
 
 /// Store `settings` key holding the AI configuration (JSON of [`AiSettings`]; never keys).
@@ -301,22 +301,26 @@ impl AppService {
     }
 
     /// Dispatches one IPC command (see the command table in the crate docs).
-    pub async fn call(
-        &self,
-        cmd: &str,
-        args: Value,
-        events: &dyn EventSink,
-    ) -> Result<Value, CommandError> {
+    pub async fn call(&self, cmd: &str, args: Value, events: &dyn EventSink) -> Result<Value, CommandError> {
         match cmd {
-            "export_pdf" => self.export(parse::<ExportArgs>(args)?.request, ExportFormat::Pdf).await,
-            "export_docx" => self.export(parse::<ExportArgs>(args)?.request, ExportFormat::Docx).await,
+            "export_pdf" => {
+                self.export(parse::<ExportArgs>(args)?.request, ExportFormat::Pdf)
+                    .await
+            }
+            "export_docx" => {
+                self.export(parse::<ExportArgs>(args)?.request, ExportFormat::Docx)
+                    .await
+            }
             "import_pack" => self.import_pack(parse::<PathArgs>(args)?.path).await,
             "test_ai_connection" => {
                 let tier = parse::<TierArgs>(args)?.tier;
                 let router = self.router()?;
                 to_json(hm_ai::settings::test_connection(&router, tier).await)
             }
-            "generate_group_b" => self.generate_group_b(parse::<ItemsArgs>(args)?.items, events).await,
+            "generate_group_b" => {
+                self.generate_group_b(parse::<ItemsArgs>(args)?.items, events)
+                    .await
+            }
             "generate_model_solution" => {
                 let item = parse::<ItemArgs>(args)?.item;
                 let router = self.router()?;
@@ -424,9 +428,8 @@ impl AppService {
             }
             "default_diagram" => {
                 let a: KindArgs = parse(args)?;
-                let spec = hm_diagrams::default_spec(&a.kind).ok_or(CommandError::InvalidInput {
-                    field: "kind".into(),
-                })?;
+                let spec = hm_diagrams::default_spec(&a.kind)
+                    .ok_or(CommandError::InvalidInput { field: "kind".into() })?;
                 to_json(spec)
             }
             "asset_data_url" => {
@@ -461,9 +464,7 @@ impl AppService {
     }
 
     fn asset_data_url(&self, path: &str) -> Result<String, CommandError> {
-        let invalid = || CommandError::InvalidInput {
-            field: "path".into(),
-        };
+        let invalid = || CommandError::InvalidInput { field: "path".into() };
         let rel = safe_asset_path(path).ok_or_else(invalid)?;
         let mime = mime_for(path).ok_or_else(invalid)?;
         let bytes = std::fs::read(self.assets_dir.join(rel)).map_err(|e| match e.kind() {
@@ -476,11 +477,7 @@ impl AppService {
         ))
     }
 
-    async fn export(
-        &self,
-        request: ExportRequest,
-        format: ExportFormat,
-    ) -> Result<Value, CommandError> {
+    async fn export(&self, request: ExportRequest, format: ExportFormat) -> Result<Value, CommandError> {
         let assets_dir = self.assets_dir.clone();
         let result = tokio::task::spawn_blocking(move || -> Result<ExportResult, CommandError> {
             let started = Instant::now();

@@ -72,7 +72,9 @@ impl WarningCode {
             WarningCode::AsciiRelation => "A relációjelet szabványos alakra javítottuk (≤, ≥, ≠, ±).",
             WarningCode::BoldVector => "A vektort nyíllal jelöljük, nem félkövér betűvel.",
             WarningCode::PlainNumberSet => "A számhalmazokat kettős szárú betűvel jelöljük (ℕ, ℤ, ℚ, ℝ).",
-            WarningCode::UnspacedUnit => "A mértékegységet szóközzel választjuk el a számtól (például 10 cm).",
+            WarningCode::UnspacedUnit => {
+                "A mértékegységet szóközzel választjuk el a számtól (például 10 cm)."
+            }
             WarningCode::UnknownCommand => {
                 "A képletben ismeretlen jelölés szerepel; változatlanul hagytuk, kérjük, ellenőrizze."
             }
@@ -90,7 +92,11 @@ impl WarningCode {
 impl NotationWarning {
     pub fn new(code: WarningCode, span: (usize, usize)) -> Self {
         let message_hu = code.message_hu().to_string();
-        Self { code, span, message_hu }
+        Self {
+            code,
+            span,
+            message_hu,
+        }
     }
 
     /// Shifts the span by `offset` bytes (used when a formula is embedded in a longer text).

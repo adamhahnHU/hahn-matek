@@ -24,7 +24,7 @@
   import { ui } from "../state/ui.svelte";
   import { editing } from "./editing.svelte";
   import EditableDoc from "./EditableDoc.svelte";
-  import { newId, parsePoints, type GroupKey } from "./sheet-logic";
+  import { newId, parsePoints, plain, type GroupKey } from "./sheet-logic";
 
   interface Props {
     group: GroupKey;
@@ -73,7 +73,8 @@
     const wasEditing = editingThis;
     ui.openDiagramStudio({
       initial: null,
-      onSave: (spec: DiagramSpec) => {
+      onSave: (raw: DiagramSpec) => {
+        const spec = plain<DiagramSpec>(raw);
         const fig = { kind: "parametric" as const, id: newId(), spec, width_mm: null };
         if (wasEditing && sheet.isEditing(group, id, "content_doc") && editing.editor) {
           sheet.registerFigure(group, id, fig);
