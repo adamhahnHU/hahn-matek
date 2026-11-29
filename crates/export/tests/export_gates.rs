@@ -411,6 +411,7 @@ fn docx_omml_gate() {
 ///   → `\begin{cases} … \end{cases}`; a trailing `\ ` pandoc appends to display math is dropped;
 /// * `\left.` / `\right.` and `\left` / `\right` sizing → dropped (canonical form has no sizing commands);
 /// * `\circ` written as `{^\circ}` / `^{\circ}` → `^\circ`.
+///
 /// Comparison is on the normalized strings with all whitespace removed.
 fn pandoc_canon(tex: &str) -> String {
     let mut s = tex
