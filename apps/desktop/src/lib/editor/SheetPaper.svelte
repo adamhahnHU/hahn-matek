@@ -4,8 +4,10 @@
 -->
 <script lang="ts">
   import FilePlus from "@lucide/svelte/icons/file-plus";
+  import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
 
   import { api } from "../api/commands";
+  import { composer } from "../composer/composer.svelte";
   import type { SheetItem } from "../bindings/SheetItem";
   import Button from "../components/Button.svelte";
   import { PROBLEM_DRAG_TYPE, type ProblemDragPayload } from "../dnd";
@@ -121,7 +123,11 @@
         : 'border-line-strong'}"
     >
       <p class="max-w-[30em] text-body text-ink">{dragKind ? hu.editor.drop.hint : hu.editor.empty.text}</p>
-      <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank()} />
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank()} />
+        <Button variant="primary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
+      </div>
+      {#if !dragKind}<p class="max-w-[30em] text-base text-ink-muted">{hu.composer.emptyHint}</p>{/if}
     </div>
   {:else}
     <div bind:this={list} class="mt-6 flex flex-col gap-7" class:hm-two-col={layout.two_columns} class:block={layout.two_columns}>

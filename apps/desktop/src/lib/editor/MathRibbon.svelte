@@ -27,25 +27,27 @@
 </script>
 
 <div class="hm-ribbon border-b border-line bg-paper" data-hm-keep-editing role="toolbar" aria-label={t.ribbonLabel}>
-  <div class="hm-scroll flex items-center gap-x-1 overflow-x-auto px-3 pt-1.5 pb-1 [&>*]:shrink-0">
-    <span class="mr-2 shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
-    <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
-    <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
-    <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
-    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
-    <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
-    <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
-    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
-    <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
-    <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
-    <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
-    <ToolButton icon={Undo2} label={t.undo} title="Ctrl+Z" disabled={!editing.marks.canUndo || formulaOpen} onclick={() => editing.command("undo")} />
-    <ToolButton icon={Redo2} label={t.redo} title="Ctrl+Y" disabled={!editing.marks.canRedo || formulaOpen} onclick={() => editing.command("redo")} />
-    <span class="ml-auto"></span>
+  <div class="flex items-center gap-2 px-3 pt-1.5 pb-1">
+    <div class="hm-scroll flex min-w-0 flex-1 items-center gap-x-1 overflow-x-auto pb-0.5 [&>*]:shrink-0">
+      <span class="mr-2 shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
+      <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
+      <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
+      <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
+      <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+      <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
+      <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
+      <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+      <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
+      <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
+      <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+      <ToolButton icon={Undo2} label={t.undo} title="Ctrl+Z" disabled={!editing.marks.canUndo || formulaOpen} onclick={() => editing.command("undo")} />
+      <ToolButton icon={Redo2} label={t.redo} title="Ctrl+Y" disabled={!editing.marks.canRedo || formulaOpen} onclick={() => editing.command("redo")} />
+    </div>
+    <!-- Kész stays pinned: the tool row scrolls sideways in a narrow pane, the main action never leaves the screen. -->
     <ToolButton icon={Check} label={t.done} title={t.doneTitle} variant="primary" onclick={() => editing.commit()} />
   </div>
 
-  <div class="hm-scroll flex items-end gap-1 overflow-x-auto border-t border-line px-3 pt-1" role="tablist" aria-label={t.ribbonLabel}>
+  <div class="flex flex-wrap items-end gap-1 border-t border-line px-3 pt-1" role="tablist" aria-label={t.ribbonLabel}>
     {#each RIBBON as g (g.id)}
       {@const on = g.id === group.id}
       <button
@@ -85,8 +87,17 @@
 </div>
 
 <style>
-  .hm-scroll {
-    scrollbar-width: thin;
+  /* The tile row scrolls sideways when the pane is narrow: a classic, always visible scrollbar shows that there is more. */
+  .hm-scroll::-webkit-scrollbar {
+    height: 10px;
+  }
+  .hm-scroll::-webkit-scrollbar-track {
+    background: var(--color-desk);
+    border-radius: 4px;
+  }
+  .hm-scroll::-webkit-scrollbar-thumb {
+    background: var(--color-line-strong);
+    border-radius: 4px;
   }
   .hm-rglyph {
     font-size: 18px;

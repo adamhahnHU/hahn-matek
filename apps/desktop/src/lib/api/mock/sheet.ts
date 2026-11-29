@@ -245,7 +245,7 @@ function tweakLatex(latex: string, seed: number): string {
   });
 }
 
-function tweakDoc(doc: JsonValue, seed: number): JsonValue {
+export function tweakDoc(doc: JsonValue, seed: number): JsonValue {
   const walk = (n: Record<string, unknown>): Record<string, unknown> => {
     const out: Record<string, unknown> = { ...n };
     const attrs = n["attrs"] as Record<string, unknown> | undefined;

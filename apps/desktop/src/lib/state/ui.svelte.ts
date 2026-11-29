@@ -27,8 +27,10 @@ class UiState {
   splitRatio = $state(50);
   settingsOpen = $state(false);
   /** Which settings section to open on (e.g. "sources" for "+ Új könyv"). */
-  settingsSection: "ai" | "sources" | "about" = $state("ai");
+  settingsSection: "ai" | "telegram" | "sources" | "about" = $state("ai");
   worksheetsDrawerOpen = $state(false);
+  /** Importálás dialog. */
+  importOpen = $state(false);
   diagramStudio: DiagramStudioRequest | null = $state(null);
   toasts: Toast[] = $state([]);
   /** `navigator.onLine`, kept live by App.svelte. */

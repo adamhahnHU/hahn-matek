@@ -185,7 +185,7 @@
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <Button variant="secondary" icon={Plus} label={b.actions.newProblem} onclick={() => ui.toast("info", b.actions.newProblemSoon)} />
-      <Button variant="secondary" icon={Upload} label={b.actions.import} onclick={() => ui.toast("info", b.actions.importSoon)} />
+      <Button variant="secondary" icon={Upload} label={b.actions.import} onclick={() => (ui.importOpen = true)} />
     </div>
   </div>
 
@@ -210,7 +210,7 @@
     {:else if bank.bankEmpty}
       <div class="mx-4 mt-6 flex max-w-xl flex-col items-start gap-3">
         <p class="text-body text-ink">{b.states.emptyBank}</p>
-        <Button variant="primary" icon={Upload} label={b.actions.import} onclick={() => ui.toast("info", b.actions.importSoon)} />
+        <Button variant="primary" icon={Upload} label={b.actions.import} onclick={() => (ui.importOpen = true)} />
       </div>
     {:else if bank.total === 0}
       <div class="mx-4 mt-6 flex max-w-xl flex-col items-start gap-2">

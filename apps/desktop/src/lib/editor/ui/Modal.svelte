@@ -15,6 +15,8 @@
     description?: string;
     /** `dialog` (centered) or `drawer` (right side, full height). */
     kind?: "dialog" | "drawer";
+    /** Which edge a drawer slides in from. */
+    side?: "left" | "right";
     /** CSS width of the panel. */
     width?: string;
     /** Fill most of the window height (PDF preview). */
@@ -24,7 +26,7 @@
     onclose: () => void;
   }
 
-  let { open, title, description, kind = "dialog", width = "520px", tall = false, children, footer, onclose }: Props = $props();
+  let { open, title, description, kind = "dialog", side = "right", width = "520px", tall = false, children, footer, onclose }: Props = $props();
 </script>
 
 <Dialog.Root
@@ -37,7 +39,7 @@
     <Dialog.Overlay class="fixed inset-0 z-40 bg-ink/35" />
     <Dialog.Content
       class="fixed z-50 flex flex-col border border-line bg-paper text-ink shadow-paper outline-none {kind === 'drawer'
-        ? 'inset-y-0 right-0 max-w-[calc(100vw-48px)] rounded-l-card'
+        ? side === 'left' ? 'inset-y-0 left-0 max-w-[calc(100vw-48px)] rounded-r-card' : 'inset-y-0 right-0 max-w-[calc(100vw-48px)] rounded-l-card'
         : 'top-1/2 left-1/2 max-h-[calc(100vh-48px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 rounded-card'}"
       style="width: {width};{tall ? ' height: calc(100vh - 48px);' : ''}"
     >

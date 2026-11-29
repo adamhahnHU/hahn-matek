@@ -11,6 +11,8 @@
   import WifiOff from "@lucide/svelte/icons/wifi-off";
 
   import { api } from "./lib/api/commands";
+  import InboxDrawer from "./lib/capture/InboxDrawer.svelte";
+  import { inbox } from "./lib/capture/inbox.svelte";
   import { initTransport, type TransportKind } from "./lib/api/transport";
   import BankPane from "./lib/bank/BankPane.svelte";
   import type { AppStatus } from "./lib/bindings/AppStatus";
@@ -21,6 +23,7 @@
   import EditorPane from "./lib/editor/EditorPane.svelte";
   import WorksheetsDrawer from "./lib/editor/WorksheetsDrawer.svelte";
   import { hu } from "./lib/i18n/hu";
+  import ImportDialog from "./lib/imports/ImportDialog.svelte";
   import SettingsDialog from "./lib/settings/SettingsDialog.svelte";
   import { ui } from "./lib/state/ui.svelte";
 
@@ -34,6 +37,8 @@
     const off = () => (ui.online = false);
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
+
+    const stopInbox = inbox.init();
 
     void (async () => {
       try {
@@ -49,6 +54,7 @@
     return () => {
       window.removeEventListener("online", on);
       window.removeEventListener("offline", off);
+      stopInbox();
     };
   });
 </script>
@@ -63,8 +69,19 @@
         </span>
       {/if}
       <Button variant="ghost" icon={FolderOpen} label={hu.topBar.previousTests} onclick={() => (ui.worksheetsDrawerOpen = true)} />
-      <Button variant="ghost" icon={Inbox} label={hu.topBar.inbox} title={hu.topBar.inboxSoon} onclick={() => ui.toast("info", hu.topBar.inboxSoon)} />
-      <Button variant="ghost" icon={Send} label={hu.topBar.telegram} title={hu.topBar.inboxSoon} onclick={() => ui.toast("info", hu.topBar.inboxSoon)} />
+      <span class="relative inline-flex">
+        <Button
+          variant="ghost"
+          icon={Inbox}
+          label={hu.topBar.inbox}
+          aria-label={inbox.badge > 0 ? `${hu.topBar.inbox} — ${hu.inbox.badge(inbox.badge)}` : hu.topBar.inbox}
+          onclick={() => inbox.openDrawer()}
+        />
+        {#if inbox.badge > 0}
+          <span class="pointer-events-none absolute -top-1 -right-1 min-w-5 rounded-control bg-primary px-1 text-center text-sm font-semibold text-on-primary tabular-nums" aria-hidden="true">{inbox.badge}</span>
+        {/if}
+      </span>
+      <Button variant="ghost" icon={Send} label={hu.topBar.telegram} onclick={() => ui.openSettings("telegram")} />
       <Button variant="ghost" icon={Settings} label={hu.topBar.settings} onclick={() => ui.openSettings()} />
     </div>
   </header>
@@ -91,5 +108,7 @@
 
 <SettingsDialog />
 <WorksheetsDrawer />
+<InboxDrawer />
+<ImportDialog />
 <DiagramStudio />
 <Toasts />

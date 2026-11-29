@@ -3,9 +3,12 @@
  * Components import `hu` from here; no ad-hoc UI copy elsewhere. `hu.test.ts` rejects developer jargon.
  */
 import { bank } from "./parts/bank";
+import { inbox, telegram } from "./parts/capture";
 import { common } from "./parts/common";
+import { composer, variant } from "./parts/composer";
 import { diagrams } from "./parts/diagrams";
 import { editor } from "./parts/editor";
+import { imports } from "./parts/imports";
 import { settings } from "./parts/settings";
 
 export const hu = {
@@ -14,4 +17,9 @@ export const hu = {
   editor,
   diagrams,
   settings,
+  telegram,
+  inbox,
+  imports,
+  variant,
+  composer,
 } as const;

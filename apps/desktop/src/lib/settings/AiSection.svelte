@@ -135,6 +135,12 @@
     {#if savedFlash}<span class="inline-flex items-center gap-1 text-base font-semibold text-ok" role="status"><Check size={16} aria-hidden="true" />{t.saved}</span>{/if}
   </div>
   <p class="mt-2 text-base text-ink-muted">{t.intro}</p>
+  {#if !ui.online}
+    <p class="mt-3 rounded-control border border-warn-line bg-warn-bg px-3 py-2 text-base text-warn-ink" role="status">{t.offlineNote}</p>
+  {/if}
+  {#if view && !view.keys.some((k) => k.configured)}
+    <p class="mt-3 rounded-control border border-line-strong bg-archive px-3 py-2 text-base text-ink" role="note">{t.noKeysNote}</p>
+  {/if}
 
   {#if loadError}
     <div class="mt-5 flex items-center gap-3" role="alert">
@@ -153,11 +159,14 @@
           {#each view.models.filter((m) => m.tier === tr.tier) as m (m.provider + m.model)}
             {@const on = isCurrent(m)}
             {@const txt = modelText(m.model)}
+            {@const locked = m.provider === "open_ai_compatible" && !on && !keyConfigured(m.provider)}
             <button
               type="button"
               role="radio"
               aria-checked={on}
-              class="flex items-start gap-3 rounded-control border px-3 py-2 text-left transition-colors {on ? 'border-primary bg-primary-subtle' : 'border-line bg-paper hover:border-line-strong'}"
+              aria-disabled={locked}
+              disabled={locked}
+              class="flex items-start gap-3 rounded-control border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 {on ? 'border-primary bg-primary-subtle' : 'border-line bg-paper hover:border-line-strong'}"
               onclick={() => pick(m)}
             >
               <span style:border-radius="50%" class="mt-1 flex size-4 shrink-0 items-center justify-center border {on ? 'border-primary' : 'border-line-strong'}" aria-hidden="true">
@@ -170,7 +179,7 @@
                   {#if m.role === "fallback"}<span class="rounded-control border border-line-strong px-1.5 text-sm text-ink-muted">{t.fallbackRole}</span>{/if}
                   {#if !m.vision && tr.tier === "fast"}<span class="text-sm text-ink-muted">{t.noVision}</span>{/if}
                 </span>
-                <span class="block text-base text-ink-muted">{txt.desc}{!m.vision && tr.tier !== "fast" ? ` (${t.noVision.toLowerCase()})` : ""}</span>
+                <span class="block text-base text-ink-muted">{txt.desc}{!m.vision && tr.tier !== "fast" ? ` (${t.noVision.toLowerCase()})` : ""}{locked ? ` ${t.needsKeyFirst}` : ""}</span>
               </span>
             </button>
           {/each}
@@ -181,7 +190,7 @@
         {/if}
 
         <div class="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="secondary" icon={PlugZap} label={testing.get(tr.tier) ? t.testing : t.test} disabled={!!testing.get(tr.tier)} onclick={() => test(tr.tier)} />
+          <Button variant="secondary" icon={PlugZap} label={testing.get(tr.tier) ? t.testing : t.test} disabled={!!testing.get(tr.tier) || !ui.online} onclick={() => test(tr.tier)} />
           {#if results.has(tr.tier)}
             {@const r = results.get(tr.tier)!}
             <p class="rounded-control border px-3 py-1.5 text-base {resultTone[r]}" role="status">{t.results[r]}</p>

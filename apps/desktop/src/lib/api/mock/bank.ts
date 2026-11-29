@@ -26,6 +26,7 @@ import type { Szint } from "../../bindings/Szint";
 import type { TemakorFo } from "../../bindings/TemakorFo";
 import type { Tier } from "../../bindings/Tier";
 import type { Tipus } from "../../bindings/Tipus";
+import { inboxPhotoDataUrl } from "./photo";
 import type { Handlers } from "./index";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -520,6 +521,9 @@ function extraRows(): number {
 }
 
 const db = createDb(extraRows());
+/** Shared in-memory bank for the other mock areas (composer, inbox, variants). */
+export const mockDb = db;
+export const mockAiKeyCount = (): number => keys.size;
 let ai = defaultAi();
 const keys = new Map<ProviderKind, string>();
 
@@ -619,8 +623,10 @@ export const bankHandlers: Handlers = {
   normalize_math: (args) => ({ latex: args["latex"] as string, warnings: [] }),
   normalize_doc: (args) => ({ doc: args["doc"] as JsonValue, warnings: [] }),
 
-  asset_data_url: () =>
-    `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  asset_data_url: (args) =>
+    String(args["path"] ?? "").startsWith("inbox/")
+      ? inboxPhotoDataUrl(String(args["path"]))
+      : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150" width="200" height="150"><g fill="#fff" stroke="#111827" stroke-width="1.5">` +
         `<rect x="60" y="5" width="35" height="35"/><rect x="25" y="40" width="35" height="35"/><rect x="60" y="40" width="35" height="35"/>` +
         `<rect x="95" y="40" width="35" height="35"/><rect x="130" y="40" width="35" height="35"/><rect x="60" y="75" width="35" height="35"/></g></svg>`,

@@ -17,10 +17,13 @@
   import Printer from "@lucide/svelte/icons/printer";
   import Settings from "@lucide/svelte/icons/settings";
   import Sparkles from "@lucide/svelte/icons/sparkles";
+  import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import { onMount, tick } from "svelte";
 
   import { api } from "../api/commands";
+  import ComposerDialog from "../composer/ComposerDialog.svelte";
+  import { composer } from "../composer/composer.svelte";
   import type { ExportVariant } from "../bindings/ExportVariant";
   import type { Worksheet } from "../bindings/Worksheet";
   import Button from "../components/Button.svelte";
@@ -307,6 +310,7 @@
   <div class="shrink-0 border-t border-line bg-paper px-4 py-2.5">
     <div class="flex flex-wrap items-center gap-2">
       <Button variant="secondary" icon={FilePlus} label={e.actions.addBlank} onclick={() => void addBlank()} />
+      <Button variant="secondary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
       <Button
         variant="secondary"
@@ -341,5 +345,6 @@
   </div>
 </div>
 
+<ComposerDialog />
 <ExportDialog mode={exportMode} bind:variant busy={exportBusy} onclose={() => (exportMode = null)} onconfirm={(v) => void confirmExport(v)} />
 <PdfPreview url={preview?.url ?? null} fileName={preview?.fileName ?? ""} pageCount={preview?.pageCount ?? null} saving={previewSaving} onsave={() => void savePreview()} onclose={closePreview} />
