@@ -14,6 +14,7 @@
 //! - packs: [`pack::import_pack_zip`], [`pack::import_pack`]; starter bank: [`seed::install_starter_bank`]
 
 mod codes;
+pub mod compose;
 mod migrations;
 pub mod model;
 pub mod pack;

@@ -5,10 +5,14 @@
 //!   retry) and fails over to the tier's second-vendor model on outages.
 //! * [`pipeline`]: B Csoport mutation (verifier-gated, ADR-007), whole-sheet Group B + parity, Modellmegoldás.
 //! * [`settings`]: teacher-editable configuration, IPC views, connection test.
+//! * [`tools`] + [`Router::complete_tools`]: provider-neutral native function calling (Gemini `functionCall` with
+//!   `thoughtSignature` echo, OpenAI-compatible `tool_calls`, Anthropic `tool_use`).
+//! * [`composer`]: AI Feladatsor Összeállító (Addendum C) — `search_bank` tool loop, `INV-AI-NO-FABRICATION`.
 //!
 //! Network calls happen only here (and in `hm-capture`); every test mocks HTTP with `wiremock`.
 
 pub mod adapters;
+pub mod composer;
 pub mod error;
 pub mod pipeline;
 pub mod prompts;
@@ -16,6 +20,7 @@ pub mod router;
 pub mod schema;
 pub mod secrets;
 pub mod settings;
+pub mod tools;
 
 pub use error::AiError;
 pub use router::Router;
@@ -66,12 +71,14 @@ pub enum Task {
     GroupBMutation,
     /// Modellmegoldás and the difficulty-parity audit.
     ModelSolution,
+    /// AI Feladatsor Összeállító: tool-calling worksheet composer (Addendum C), text only.
+    Compose,
 }
 
 impl Task {
     pub fn tier(self) -> Tier {
         match self {
-            Task::Ocr => Tier::Fast,
+            Task::Ocr | Task::Compose => Tier::Fast,
             Task::GroupBMutation | Task::ModelSolution => Tier::Reasoning,
         }
     }
@@ -80,7 +87,7 @@ impl Task {
     pub fn default_thinking(self) -> Thinking {
         match self {
             Task::Ocr => Thinking::Low,
-            Task::GroupBMutation => Thinking::Medium,
+            Task::GroupBMutation | Task::Compose => Thinking::Medium,
             Task::ModelSolution => Thinking::High,
         }
     }
@@ -293,6 +300,9 @@ mod tests {
         assert_eq!(Task::Ocr.default_thinking(), Thinking::Low);
         assert_eq!(Task::GroupBMutation.default_thinking(), Thinking::Medium);
         assert_eq!(Task::ModelSolution.default_thinking(), Thinking::High);
+        assert_eq!(Task::Compose.default_thinking(), Thinking::Medium);
+        assert_eq!(Task::Compose.tier(), Tier::Fast);
+        assert!(!Task::Compose.needs_vision());
     }
 
     #[test]

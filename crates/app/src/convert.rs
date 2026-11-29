@@ -1,9 +1,20 @@
 //! Sheet item ⇄ AI pipeline conversions (Group B mutation, Modellmegoldás).
 
-use hm_ai::pipeline::{DiagramParams, ModelSolution, MutationOutcome, ParityReport, ProblemForAi};
+use hm_ai::composer::{CandidateSummary, ComposePreset, DocumentType, SearchBankArgs, truncate_statement};
+use hm_ai::pipeline::{
+    DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
+};
 use hm_math_core::doc;
-use hm_store::model::{Figure, ItemVerification, SheetItem, VerificationStatus};
+use hm_store::compose::CandidateFilter;
+use hm_store::model::{
+    ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SourceKind, Tipus,
+    VerificationStatus,
+};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+
+use crate::contracts::{ComposerPreset, VariantMode, VariantResult};
 
 /// Shown when a parametric figure could not be carried over to the B variant automatically.
 pub(crate) const DIAGRAM_NOT_UPDATED_HU: &str =
@@ -44,6 +55,39 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
 
 /// Builds the B item mirroring `a` from a mutation outcome.
 pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem {
+    let (mut item, _) = mutated_copy(a, outcome);
+    item.id = uuid::Uuid::now_v7().to_string();
+    item.origin_problem_id = None;
+    item.pair_id = Some(a.id.clone());
+    item
+}
+
+/// Per-card „Másik változat” (Addendum B.2): the sheet copy with new content — same `id`, `origin_problem_id`,
+/// `pair_id`, points and metadata; parametric figures synced; `verification` set.
+pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> VariantResult {
+    let static_figure_warning = item.diagrams.iter().any(|f| matches!(f, Figure::Asset { .. }));
+    let has_parametric = item
+        .diagrams
+        .iter()
+        .any(|f| matches!(f, Figure::Parametric { .. }));
+    let (mut new_item, stale) = mutated_copy(item, outcome);
+    if static_figure_warning && let Some(v) = new_item.verification.as_mut() {
+        v.status = VerificationStatus::ManualCheck;
+        if !v.reasons_hu.iter().any(|r| r == DIAGRAM_NOT_UPDATED_HU) {
+            v.reasons_hu.push(DIAGRAM_NOT_UPDATED_HU.to_string());
+        }
+    }
+    VariantResult {
+        item: new_item,
+        diagrams_updated: has_parametric && !stale,
+        static_figure_warning,
+    }
+}
+
+/// `base` with the outcome's content and synced parametric figures; identity fields unchanged. Returns whether a
+/// parametric figure could not be updated (kept as is, with the amber reason).
+fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool) {
+    let a = base;
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
     let diagrams =
@@ -78,9 +122,9 @@ pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem
     } else {
         VerificationStatus::ManualCheck
     };
-    SheetItem {
-        id: uuid::Uuid::now_v7().to_string(),
-        origin_problem_id: None,
+    let item = SheetItem {
+        id: a.id.clone(),
+        origin_problem_id: a.origin_problem_id,
         points: a.points,
         content_doc: doc::from_markdown_math(&outcome.statement_md).doc,
         solution_doc: outcome
@@ -89,13 +133,161 @@ pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem
             .map(|md| doc::from_markdown_math(md).doc),
         diagrams,
         meta: a.meta.clone(),
-        pair_id: Some(a.id.clone()),
+        pair_id: a.pair_id.clone(),
         verification: Some(ItemVerification {
             status,
             reasons_hu,
             attempts: outcome.attempts,
             family: outcome.family,
         }),
+    };
+    (item, diagram_stale)
+}
+
+// ------------------------------------------------------------------ bank → sheet (ADR-005 §6: a copy, not a link)
+
+/// Database code of a serde-`snake_case` enum (e.g. `Szint::Kozepszint` → `kozepszint`, `ExamPart::I` → `I.`).
+pub(crate) fn code_of<T: Serialize>(v: &T) -> String {
+    match serde_json::to_value(v) {
+        Ok(Value::String(s)) => s,
+        _ => String::new(),
+    }
+}
+
+/// Parses a database code back into its enum (`None` for unknown codes).
+pub(crate) fn from_code<T: DeserializeOwned>(code: &str) -> Option<T> {
+    serde_json::from_value(Value::String(code.to_string())).ok()
+}
+
+fn session_hu(s: ExamSession) -> &'static str {
+    match s {
+        ExamSession::Majus => "május",
+        ExamSession::Oktober => "október",
+        ExamSession::Februar => "február",
+    }
+}
+
+/// Teacher-facing source line, e.g. `Érettségi 2011. május • I/3` or `Sokszínű 10. • 145/8` — the same rule as the
+/// frontend's `sourceLabel` (`sheet-logic.ts`).
+pub(crate) fn source_label(p: &Problem) -> Option<String> {
+    let Some(s) = &p.source else {
+        return p.source_ref.clone();
+    };
+    if s.kind == SourceKind::Erettsegi {
+        let head = if s.exam_level == Some(ExamLevel::Emelt) {
+            "Emelt érettségi"
+        } else {
+            "Érettségi"
+        };
+        let when = [
+            s.exam_year.map(|y| format!("{y}.")),
+            s.exam_session.map(|x| session_hu(x).to_string()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
+        let part = p.exam_part.map(|x| code_of(&x).trim_end_matches('.').to_string());
+        let reference = match (&part, p.exam_number) {
+            (Some(part), Some(n)) => Some(format!("{part}/{n}")),
+            (Some(part), None) => Some(part.clone()),
+            (None, Some(n)) => Some(n.to_string()),
+            (None, None) => p.source_ref.clone(),
+        };
+        let title = if when.is_empty() {
+            s.short_label.clone()
+        } else {
+            format!("{head} {when}")
+        };
+        return Some(match reference {
+            Some(r) => format!("{title} • {r}"),
+            None => title,
+        });
+    }
+    Some(match &p.source_ref {
+        Some(r) => format!("{} • {r}", s.short_label),
+        None => s.short_label.clone(),
+    })
+}
+
+/// Snapshot of a bank problem as a new group A item (mirrors the frontend's `itemFromProblem`).
+pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
+    SheetItem {
+        id: uuid::Uuid::now_v7().to_string(),
+        origin_problem_id: Some(p.id),
+        points: p.official_points.or(p.ajanlott_pontszam),
+        content_doc: p.content_doc.clone(),
+        solution_doc: p.solution_doc.clone(),
+        diagrams: p.diagrams.clone(),
+        meta: ItemMeta {
+            evfolyam: p.evfolyam,
+            szint: p.szint,
+            temakor_fo: p.temakor_fo,
+            temakor_al: p.temakor_al.clone(),
+            nehezseg: p.nehezseg,
+            source_label: source_label(p),
+        },
+        pair_id: None,
+        verification: None,
+    }
+}
+
+/// Compact `search_bank` candidate (model-facing only).
+pub(crate) fn candidate_summary(p: &Problem) -> CandidateSummary {
+    CandidateSummary {
+        id: p.id,
+        evfolyam: p.evfolyam,
+        szint: code_of(&p.szint),
+        temakor_fo: p.temakor_fo.code().to_string(),
+        temakor_al: p.temakor_al.clone(),
+        nehezseg: p.nehezseg,
+        tipus: code_of(&p.tipus),
+        source: source_label(p),
+        source_kind: p.source.as_ref().map(|s| code_of(&s.kind)),
+        exam_year: p.source.as_ref().and_then(|s| s.exam_year),
+        exam_part: p.exam_part.map(|x| code_of(&x)),
+        points: p.official_points.or(p.ajanlott_pontszam),
+        statement: truncate_statement(&doc::to_markdown_math(&p.content_doc)),
+    }
+}
+
+/// `search_bank` arguments (codes already validated by `hm-ai`) → store filter.
+pub(crate) fn candidate_filter(a: &SearchBankArgs) -> CandidateFilter {
+    CandidateFilter {
+        evfolyam: a.evfolyam,
+        szint: a.szint.as_deref().and_then(from_code),
+        temakor_fo: a.temakor_fo.as_deref().and_then(from_code),
+        nehezseg_max: a.nehezseg_max,
+        tipus: a.tipus.as_deref().and_then(from_code),
+        source_kind: a.source_kind.as_deref().and_then(from_code),
+        exam_year_min: a.exam_year_min,
+        exam_year_max: a.exam_year_max,
+        exam_part: a.exam_part.as_deref().and_then(from_code),
+        keywords: a.keywords.clone(),
+        limit: u32::try_from(a.limit).unwrap_or(35),
+    }
+}
+
+pub(crate) fn compose_preset(p: ComposerPreset) -> ComposePreset {
+    match p {
+        ComposerPreset::Beugro => ComposePreset::Beugro,
+        ComposerPreset::OraiGyakorlo => ComposePreset::OraiGyakorlo,
+        ComposerPreset::Temazaro => ComposePreset::Temazaro,
+        ComposerPreset::ErettsegiGyakorlo => ComposePreset::ErettsegiGyakorlo,
+    }
+}
+
+pub(crate) fn document_tipus(d: DocumentType) -> Tipus {
+    match d {
+        DocumentType::Gyakorlo => Tipus::Gyakorlo,
+        DocumentType::Temazaro => Tipus::Temazaro,
+    }
+}
+
+pub(crate) fn mutation_mode(m: VariantMode) -> MutationMode {
+    match m {
+        VariantMode::NumbersOnly => MutationMode::NumbersOnly,
+        VariantMode::StoryAndNumbers => MutationMode::StoryAndNumbers,
     }
 }
 

@@ -18,11 +18,12 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::adapters::{self, Call, RawAnswer};
+use crate::adapters::{self, Call, RawAnswer, ToolCtx};
 use crate::prompts::REPAIR_INSTRUCTION;
 use crate::schema::{extract_json, validate};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, ConnectionResult, TierConfig};
+use crate::tools::{Route, ToolRequest, ToolResponse};
 use crate::{AiError, AiRequest, AiResponse, Part, ProviderKind, Thinking, Tier, Usage, vision_capable};
 
 /// Max characters of the invalid answer echoed back in the repair request.
@@ -143,6 +144,103 @@ impl Router {
                 }
                 Err(e) => {
                     let failover = e.allows_failover();
+                    first_err.get_or_insert(e);
+                    if !failover {
+                        break;
+                    }
+                }
+            }
+        }
+        Err(first_err.unwrap_or(if vision_skip {
+            AiError::ModelLacksVision
+        } else {
+            AiError::KeyMissing
+        }))
+    }
+
+    /// One native function-calling round (ADR-009 Phase 4 notes).
+    ///
+    /// Same candidate rules as [`Router::complete`] (vision check before any network call, key presence, failover on
+    /// outages) for the first round. With `pin` (the [`Route`] of the conversation's first answer) only that model is
+    /// used: provider-native model turns (Gemini thought signatures, DeepSeek reasoning content, Anthropic thinking
+    /// blocks) cannot be replayed to another vendor. No schema handling here: the caller validates the final answer.
+    pub async fn complete_tools(
+        &self,
+        req: &ToolRequest,
+        pin: Option<&Route>,
+    ) -> Result<ToolResponse, AiError> {
+        let thinking = req.effective_thinking();
+        let has_images = req.has_images();
+        let mut first_err: Option<AiError> = None;
+        let mut vision_skip = false;
+        let candidates: Vec<Candidate> = match pin {
+            None => self.candidates(req.task.tier()),
+            Some(p) => {
+                let s = &self.inner.settings;
+                let tier = req.task.tier();
+                let primary = s.tier(tier).clone();
+                let all = [
+                    Some((primary, false)),
+                    s.effective_fallback(tier).map(|f| (f, true)),
+                ];
+                let found = all.into_iter().flatten().find(|(c, _)| {
+                    c.provider == p.provider && c.model == p.model && c.base_url == p.base_url
+                });
+                match found {
+                    Some((config, is_fallback)) => vec![Candidate { config, is_fallback }],
+                    // Settings changed mid-conversation: the history cannot be replayed elsewhere.
+                    None => return Err(AiError::BadResponse),
+                }
+            }
+        };
+        for cand in candidates {
+            let cfg = &cand.config;
+            if has_images && !vision_capable(cfg.provider, &cfg.model) {
+                vision_skip = true;
+                continue;
+            }
+            let key = match self.inner.secrets.get(cfg.provider) {
+                Ok(Some(k)) => k,
+                _ => {
+                    first_err.get_or_insert(AiError::KeyMissing);
+                    continue;
+                }
+            };
+            let Some(http) = self.inner.http.as_ref() else {
+                first_err.get_or_insert(AiError::Offline);
+                break;
+            };
+            let ctx = ToolCtx {
+                base_url: &cfg.base_url,
+                model: &cfg.model,
+                key: &key,
+                timeout: Duration::from_secs(u64::from(cfg.timeout_secs.max(1))),
+                system: &req.system,
+                messages: &req.messages,
+                tools: &req.tools,
+                choice: req.choice,
+                thinking,
+            };
+            let result = match cfg.provider {
+                ProviderKind::Gemini => adapters::gemini::complete_tools(http, &ctx).await,
+                ProviderKind::OpenAiCompatible => adapters::openai::complete_tools(http, &ctx).await,
+                ProviderKind::Anthropic => adapters::anthropic::complete_tools(http, &ctx).await,
+            };
+            match result {
+                Ok(raw) => {
+                    return Ok(ToolResponse {
+                        turn: raw.turn,
+                        route: Route {
+                            provider: cfg.provider,
+                            base_url: cfg.base_url.clone(),
+                            model: cfg.model.clone(),
+                        },
+                        usage: raw.usage,
+                        used_fallback: cand.is_fallback,
+                    });
+                }
+                Err(e) => {
+                    let failover = e.allows_failover() && pin.is_none();
                     first_err.get_or_insert(e);
                     if !failover {
                         break;

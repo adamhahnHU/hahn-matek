@@ -14,13 +14,13 @@ use serde_json::{Value, json};
 use crate::prompts;
 use crate::{AiError, AiRequest, Router, Task};
 
-/// Addendum B. Phase 2 uses `NumbersOnly` for whole-sheet B Csoport; `StoryAndNumbers` is Phase 3.
+/// Addendum B. Whole-sheet B Csoport always uses `NumbersOnly`; the per-card „Másik változat” offers both modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MutationMode {
     /// „Számok cseréje” — same wording and structure, fresh parameters.
     NumbersOnly,
-    /// „Új szöveges keret” — new everyday story + numbers, identical mathematical model (Phase 3).
+    /// „Új szöveges keret” — new everyday story + numbers, identical mathematical model; same family code enforced.
     StoryAndNumbers,
 }
 
@@ -97,8 +97,9 @@ pub const PARITY_ABS_TOLERANCE: f64 = 0.5;
 const HU_UNVERIFIABLE: &str =
     "Ehhez a feladattípushoz nincs automatikus matematikai ellenőrzés – kézi ellenőrzés javasolt.";
 const HU_REJECTED: &str = "Az automatikus ellenőrzés nem fogadta el a változatot – kézi ellenőrzés javasolt.";
-const HU_STATIC_FIGURE: &str = "A feladat ábrája kép, ezért nem frissül automatikusan – ellenőrizze, hogy illeszkedik-e \
-                                az új adatokhoz.";
+/// Addendum B.2 copy for a raster figure that cannot follow the new numbers.
+pub const HU_STATIC_FIGURE: &str = "Az ábra nem frissült automatikusan — ellenőrizze a számokat!";
+const HU_FAMILY_CHANGED: &str = "Az új változat más feladattípusba került, mint az eredeti feladat.";
 const HU_DIAGRAM_MISMATCH: &str = "Az ábra adatai nem frissültek megfelelően az új számokhoz.";
 
 /// The deterministic gate used by the pipelines. [`MathCoreVerifier`] delegates to `hm_math_core::verify`; tests
@@ -262,7 +263,8 @@ fn stage2_schema(family: Option<&FamilyInfo>, family_code: &str, diagram_ids: &[
         "properties": {
             "statement_md": {"type": "string"},
             "solution_md": {"type": "string"},
-            "family": {"type": "string", "enum": [family_code]},
+            // Not an enum: a different family is a verifier-style failure (fed back, retried), not a schema error.
+            "family": {"type": "string", "description": format!("must be exactly `{family_code}`")},
             "params": params,
             "claimed_solution": solution,
             "diagram_params": diagrams
@@ -464,6 +466,23 @@ async fn attempt(
         statement_latex,
     };
     let mut verdict = verifier.verify(&candidate, &a.invariants);
+
+    // ADR-007 forward note: the variant must keep the original's family (a new story may not smuggle in a different
+    // mathematical model). Always a retryable failure, even when the verifier could not judge the draft.
+    let returned_family = json.get("family").and_then(Value::as_str).unwrap_or_default();
+    if returned_family != a.family {
+        let mut reasons = verdict.reasons().to_vec();
+        reasons.push(FailReason {
+            code: "family_changed".into(),
+            detail_en: format!(
+                "the variant must stay in family `{}` with the same structure and invariants; you returned family \
+                 `{returned_family}`",
+                a.family
+            ),
+            detail_hu: HU_FAMILY_CHANGED.into(),
+        });
+        verdict = Verdict::Fail { reasons };
+    }
 
     // Local lockstep check: every parametric diagram must come back exactly once.
     let want: BTreeSet<&str> = ids.iter().map(String::as_str).collect();

@@ -275,7 +275,11 @@ async fn static_figure_is_never_green() {
         .await
         .unwrap();
     assert!(!out.verified);
-    assert!(out.reasons_hu.iter().any(|r| r.contains("ábrája")));
+    assert!(
+        out.reasons_hu
+            .iter()
+            .any(|r| r == "Az ábra nem frissült automatikusan — ellenőrizze a számokat!")
+    );
 }
 
 #[tokio::test]
@@ -423,4 +427,64 @@ async fn real_verifier_rejects_degenerate_triangle() {
     .unwrap();
     assert!(!out.verified);
     assert_eq!(out.attempts, 3, "Fail (not Unverifiable) → all attempts used");
+}
+
+#[tokio::test]
+async fn family_change_is_rejected_fed_back_and_retried() {
+    let g = MockServer::start().await;
+    let stage2 = std::sync::atomic::AtomicUsize::new(0);
+    Mock::given(method("POST"))
+        .respond_with(move |r: &Request| {
+            let body = body_text(r);
+            if body.contains("STRUCTURAL DIDACTIC") {
+                return responder(r);
+            }
+            let n = stage2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let family = if n == 0 { "linear_eq" } else { "quadratic_eq" };
+            gemini_json(&json!({
+                "statement_md": "Anna 3 kosárba összesen 12 almát tesz. Hány alma jut egy kosárba?",
+                "solution_md": "$12 : 3 = 4$", "family": family, "params": {"a": 1, "b": -7, "c": 12},
+                "claimed_solution": {"roots": [3, 4]}, "diagram_params": []
+            }))
+        })
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    // The stub verifier would pass everything: only the family check can reject attempt 1.
+    let v = StubVerifier::default();
+    let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::StoryAndNumbers)
+        .await
+        .unwrap();
+    assert!(out.verified);
+    assert_eq!(out.attempts, 2);
+    assert_eq!(out.family.as_deref(), Some("quadratic_eq"));
+    let s2 = stage2_bodies(&g).await;
+    assert_eq!(s2.len(), 2);
+    assert!(s2[0].contains("Új szöveges keret") && s2[0].contains("Hungarian first names"));
+    assert!(s2[1].contains("family_changed") && s2[1].contains("you returned family `linear_eq`"));
+}
+
+#[tokio::test]
+async fn persistent_family_change_ends_amber_with_hungarian_reason() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|r: &Request| {
+            if body_text(r).contains("STRUCTURAL DIDACTIC") {
+                return responder(r);
+            }
+            gemini_json(&json!({
+                "statement_md": "B: $2x = 6$", "solution_md": "$x = 3$", "family": "linear_eq",
+                "params": {"a": 1, "b": -7, "c": 12}, "claimed_solution": {"roots": [3]}, "diagram_params": []
+            }))
+        })
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    let v = StubVerifier::default();
+    let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
+        .await
+        .unwrap();
+    assert!(!out.verified, "a different family is never green");
+    assert_eq!(out.attempts, 3);
+    assert!(out.reasons_hu.iter().any(|r| r.contains("más feladattípusba")));
 }
