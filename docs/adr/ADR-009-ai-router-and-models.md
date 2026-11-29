@@ -52,6 +52,10 @@ Gemini 4 request rules (enforced by the adapter's request type, unit-tested):
 3. **`max_output_tokens`** left at the default `65536` (sent explicitly), never below `32768`.
 4. **`thinking_level` always explicit** (`low` / `medium` / `high`).
 
+Implementation notes (Phase 2): `AiSettings` carries optional `fast_fallback` / `reasoning_fallback` tier configs
+(defaulting to the second-vendor rows of the table). Schemas that Gemini's `responseSchema` subset cannot express (e.g.
+free-form diagram specs) are sent as `responseJsonSchema`; every answer is still validated locally with `jsonschema`.
+
 ### Forward notes (not implemented in Phases 1–2)
 - **Phase 3 (Addendum B):** the mutation pipeline centers on
   `hm_ai::mutate_single_problem(problem, MutationMode::{NumbersOnly, StoryAndNumbers})`. Phase 2's whole-sheet

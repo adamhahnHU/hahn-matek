@@ -49,6 +49,11 @@ The 30-problem NAT 2020 seed (incl. 8 Érettségi problems from two papers) is s
 (`crates/store/seed/`) and installed on first launch through the pack importer (ADR-006), with one bundled raster figure
 copied into `assets/seed/`.
 
+### 5. Tauri plugins
+`tauri-plugin-dialog` (native save dialog for PDF/.docx) is pinned with `default-features = false, features =
+["xdg-portal"]`: its default `gtk3` feature pulls a gtk-sys version that conflicts with Tauri's on Linux. Windows is
+unaffected (native dialogs). Capabilities grant only `dialog:default` + `dialog:allow-save`.
+
 ## Consequences
 - Every command is testable with plain `cargo test -p hm-app` (no webview).
 - The Tauri crate cannot accumulate logic: it has nothing to call but `AppService`.

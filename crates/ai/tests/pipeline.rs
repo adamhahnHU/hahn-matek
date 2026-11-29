@@ -384,13 +384,12 @@ async fn real_setup(
 }
 
 #[tokio::test]
-#[ignore = "needs the real hm-math-core verifier (ADR-007); un-ignore once math-core lands"]
 async fn real_verifier_accepts_valid_quadratic_variant() {
     let (_g, r) = real_setup(
         "quadratic_eq",
-        json!({"a": 1, "b": -5, "c": 6}),
-        json!({"a": 1, "b": -7, "c": 12}),
-        json!({"roots": [3, 4]}),
+        json!({"a": "1", "b": "-5", "c": "6"}),
+        json!({"a": "1", "b": "-7", "c": "12"}),
+        json!({"roots": ["3", "4"]}),
     )
     .await;
     let out = mutate_single_problem(
@@ -406,13 +405,12 @@ async fn real_verifier_accepts_valid_quadratic_variant() {
 }
 
 #[tokio::test]
-#[ignore = "needs the real hm-math-core verifier (ADR-007); un-ignore once math-core lands"]
 async fn real_verifier_rejects_degenerate_triangle() {
     let (_g, r) = real_setup(
         "triangle",
-        json!({"a": 3, "b": 4, "c": 5}),
-        json!({"a": 2, "b": 3, "c": 9}),
-        json!({}),
+        json!({"a": "3", "b": "4", "c": "5", "alpha": null, "beta": null, "gamma": null}),
+        json!({"a": "2", "b": "3", "c": "9", "alpha": null, "beta": null, "gamma": null}),
+        json!({"a": "2", "b": "3", "c": "9", "alpha": "30", "beta": "50", "gamma": "100", "area": null}),
     )
     .await;
     let out = mutate_single_problem(

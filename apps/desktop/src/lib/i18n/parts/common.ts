@@ -41,6 +41,9 @@ export const common = {
     ai_timeout: "A szolgáltató túl sokáig nem válaszolt. Próbáld újra.",
     ai_bad_response: "A mesterséges intelligencia válasza nem volt használható. Próbáld újra.",
     ai_server: "A szolgáltató most nem érhető el. Próbáld később.",
+    ai_model_not_found: "A kiválasztott modellt a szolgáltató nem ismeri. Válassz másikat a Beállításokban.",
+    ai_model_lacks_vision: "A kiválasztott modell nem tud képeket olvasni. Válassz másikat a Beállításokban.",
+    pack_rejected: "A feladatcsomagot nem sikerült betölteni.",
   },
   actions: {
     close: "Bezárás",
