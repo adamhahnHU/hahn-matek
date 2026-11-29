@@ -15,3 +15,4 @@ apps/desktop/src-tauri/gen/schemas/
 # OS
 .DS_Store
 Thumbs.db
+.claude/worktrees/
