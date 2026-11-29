@@ -36,6 +36,7 @@
   let searchInput: HTMLInputElement | undefined = $state();
   let list: ProblemList | undefined = $state();
   let paneWidth = $state(0);
+  let viewportHeight = $state(typeof window === "undefined" ? 1000 : window.innerHeight);
 
   const scopeOptions: { value: Scope; label: string }[] = [
     { value: "all", label: b.scope.all },
@@ -45,7 +46,7 @@
 
   const f = $derived(bank.filters);
   const wide = $derived(paneWidth >= 900);
-  const filtersOpen = $derived(bank.filtersOpen ?? wide);
+  const filtersOpen = $derived(bank.filtersOpen ?? (wide && viewportHeight >= 800));
   const full = $derived(ui.paneMode === "bank");
   const hiddenActive = $derived(bank.active.filter((a) => a.key !== "text").length);
   const paper = $derived.by(() => {
@@ -93,6 +94,8 @@
     searchInput?.focus();
   }
 </script>
+
+<svelte:window bind:innerHeight={viewportHeight} />
 
 <div bind:this={root} bind:clientWidth={paneWidth} class="flex h-full min-h-0 flex-col bg-archive">
   <!-- Header -->

@@ -129,10 +129,11 @@
             <button
               type="button"
               aria-current={on ? "true" : undefined}
+              title={s.title}
               class="flex w-full items-baseline gap-2 rounded-control px-2 py-1.5 text-left transition-colors {on ? 'bg-primary-subtle text-primary' : 'text-ink hover:bg-archive'}"
               onclick={() => edit(s)}
             >
-              <span class="min-w-0 flex-1 truncate text-base" class:font-semibold={on}>{s.title}</span>
+              <span class="min-w-0 flex-1 text-base break-words" class:font-semibold={on}>{s.title}</span>
               <span class="shrink-0 text-sm text-ink-muted tabular-nums">{t.count(s.problem_count)}</span>
             </button>
           {/each}
@@ -191,6 +192,9 @@
           </div>
         {/if}
 
+        {#if draft.category === "erettsegi" && draft.authors}
+          <p class="col-span-2 -mt-2 text-sm text-ink-muted">{draft.authors}</p>
+        {/if}
         <TextField class="col-span-2" label={t.fields.authors} hint={t.fields.optional} value={text(draft.authors)} oninput={(e) => draft && (draft.authors = (e.currentTarget as HTMLInputElement).value)} />
         <div class="flex flex-col gap-1">
           <label for="src-grade" class="text-base font-semibold text-ink">{t.fields.grade}</label>

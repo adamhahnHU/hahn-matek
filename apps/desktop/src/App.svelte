@@ -39,7 +39,7 @@
       try {
         transport = await initTransport();
         status = await api.appStatus();
-        if (status.seeded_now) ui.toast("ok", hu.status.welcomeSeeded, 8000);
+        if (status.seeded_now) ui.toast("ok", hu.status.welcomeSeeded, 6000);
       } catch (err) {
         console.error(err);
         loadFailed = true;

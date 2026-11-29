@@ -117,7 +117,8 @@
     <label class="inline-flex items-baseline font-paper text-lg text-ink" title={p.pointsTitle}>
       <span aria-hidden="true">(</span>
       <input
-        class="hm-points mx-0.5 w-[2.6em] rounded-control border border-transparent bg-transparent px-1 text-center font-paper text-lg text-ink tabular-nums hover:border-line focus:border-line-strong focus:bg-paper"
+        class="hm-points rounded-control border border-transparent bg-transparent px-0 text-center font-paper text-lg text-ink tabular-nums hover:border-line focus:border-line-strong focus:bg-paper focus:px-1"
+        style:width="{Math.max(1, pointsText.length)}ch"
         inputmode="numeric"
         placeholder="–"
         aria-label={p.pointsAria}
@@ -131,7 +132,7 @@
           if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
         }}
       />
-      <span>{p.pointsUnit})</span>
+      <span>&nbsp;{p.pointsUnit})</span>
     </label>
     {#if item.meta.source_label}
       <span class="ml-1 truncate text-sm text-ink-muted" title={p.source}>{item.meta.source_label}</span>
@@ -187,7 +188,7 @@
       <Button variant="ghost" label={hu.actions.cancel} onclick={() => (confirming = false)} />
     {:else}
       {#if editingThis}
-        <Button variant="secondary" icon={Check} label={hu.editor.editing.done} title={hu.editor.editing.doneTitle} onclick={() => editing.commit()} />
+        <Button variant="secondary" icon={Check} label={hu.editor.editing.finishBlock} title={hu.editor.editing.doneTitle} onclick={() => editing.commit()} />
       {:else}
         <Button variant="secondary" icon={Pencil} label={t.edit} title={t.editTitle} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "content_doc" })} />
       {/if}

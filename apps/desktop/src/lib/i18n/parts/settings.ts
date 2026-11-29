@@ -73,7 +73,7 @@ export const settings = {
     keyDeleteYes: "Igen, törlöm",
     keyStored: "A kulcsot elmentettük.",
     keyDeleted: "A kulcsot töröltük.",
-    keyringMissing: "A kulcsot a program csak most, bezárásig jegyzi meg.",
+    keyringMissing: "A kulcsot csak a program bezárásáig tudjuk megőrizni.",
     saved: "Mentve",
   },
 
@@ -97,7 +97,7 @@ export const settings = {
       titleHint: "Ahogy a könyv borítóján szerepel, például: Sokszínű Matematika 10.",
       shortLabel: "Rövid név a feladatkártyán",
       shortLabelHint: "Például: Sokszínű 10.",
-      category: "Fajta",
+      category: "Típus",
       authors: "Szerzők / kiadó",
       grade: "Évfolyam",
       gradeNone: "Nincs megadva",

@@ -21,9 +21,9 @@ export const common = {
     loading: "Betöltés…",
     saving: "Mentés…",
     saved: "Mentve",
-    loadError: "Nem sikerült megnyitni a feladatbankot. Indítsd újra a programot; ha a hiba megmarad, szólj nekünk.",
+    loadError: "Nem sikerült megnyitni a feladatbankot. Indítsd újra a programot; ha a hiba megmarad, indítsd újra a számítógépet, majd próbáld újra.",
     demoMode: "Bemutató mód: a változtatások nem kerülnek mentésre.",
-    welcomeSeeded: "Üdv! Betöltöttük a kezdő feladatgyűjteményt: 30 feladat, közte érettségi feladatok is.",
+    welcomeSeeded: "Üdv! Betöltöttük a kezdő feladatgyűjteményt: 30 feladat, köztük érettségi stílusú bemutató feladatok is.",
   },
   errors: {
     unknown_command: "Ez a művelet ebben a programverzióban nem érhető el.",

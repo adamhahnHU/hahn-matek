@@ -59,7 +59,7 @@ SOURCES = {
     },
     "erettsegi-2011-majus-kozep": {
         "id": "erettsegi-2011-majus-kozep",
-        "title": "Érettségi 2011. május – Középszint",
+        "title": "Érettségi 2011. május – Középszint (bemutató)",
         "short_label": "Érettségi",
         "category": "erettsegi",
         "kind": "erettsegi",
@@ -71,7 +71,7 @@ SOURCES = {
     },
     "erettsegi-2024-majus-kozep": {
         "id": "erettsegi-2024-majus-kozep",
-        "title": "Érettségi 2024. május – Középszint",
+        "title": "Érettségi 2024. május – Középszint (bemutató)",
         "short_label": "Érettségi",
         "category": "erettsegi",
         "kind": "erettsegi",
@@ -727,7 +727,7 @@ problem(
     cimkek=["Érettségi-felkészítés", "Koordinátageometria"],
     statement_markdown_math=r"""Adott a $k$ kör, amelynek egyenlete $x^2 + y^2 + 2x - 6y - 15 = 0$, valamint a $P(2{,}5; -1)$ pont.
 
-a) Határozza meg a kör $K$ középpontjának koordinátáit és a kör sugarát! *(4 pont)*
+a) Határozza meg a $k$ kör $K$ középpontjának koordinátáit és a kör sugarát! *(4 pont)*
 b) Döntse el, hogy a $P$ pont a körön belül vagy a körön kívül helyezkedik el! Válaszát indokolja! *(3 pont)*
 c) Írja fel a $K$ és a $P$ ponton átmenő egyenes egyenletét! *(5 pont)*""",
     solution_markdown_math=r"""**a)** Teljes négyzetté alakítással:

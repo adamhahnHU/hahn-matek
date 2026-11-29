@@ -67,7 +67,7 @@
       <span class="ml-auto"></span>
       {#if ai.confirmRegenerate}
         <span class="text-base text-ink" role="alert">{g.confirmRegenerateAll}</span>
-        <Button variant="primary" icon={Sparkles} label={g.confirmYes} disabled={!!reason} onclick={() => void ai.generateGroupB()} />
+        <Button variant="primary" icon={Sparkles} label={g.confirmYes} title={reason ?? undefined} disabled={!!reason} onclick={() => void ai.generateGroupB()} />
         <Button variant="ghost" label={hu.actions.cancel} onclick={() => (ai.confirmRegenerate = false)} />
       {:else}
         <Button variant="secondary" icon={Sparkles} label={g.regenerateAll} title={reason ?? undefined} disabled={!!reason || a.length === 0} onclick={() => (ai.confirmRegenerate = true)} />

@@ -73,7 +73,7 @@ export const editor = {
     emptyStatement: "Üres feladat — kattints ide, és írd be a szövegét.",
     figureEditTitle: "Kattints az ábra módosításához",
     figureMissing: "Az ábra nem jeleníthető meg.",
-    regenerateB: "B-verzió újragenerálása",
+    regenerateB: "B-változat újragenerálása",
     regenerateBTitle: "Új B-változat készítése ehhez az egy feladathoz",
     deleted: (n: number) => `A(z) ${n}. feladat lekerült a lapról.`,
     undo: "Visszavonás",
@@ -109,6 +109,7 @@ export const editor = {
     ribbonLabel: "Matematikai Eszköztár",
     done: "Kész",
     doneTitle: "A szerkesztés befejezése (Esc)",
+    finishBlock: "Szerkesztés befejezése",
     undo: "Visszavonás",
     redo: "Újra",
     insertFormula: "+ Képlet",
@@ -132,9 +133,9 @@ export const editor = {
 
   ribbon: {
     structures: "Szerkezetek",
-    functions: "Függvények & Jelölések",
+    functions: "Függvények és jelölések",
     greek: "Görög betűk",
-    operators: "Műveletek, Relációk & Halmazok",
+    operators: "Műveletek, relációk és halmazok",
     items: {
       frac: "Tört",
       sqrt: "Gyök",

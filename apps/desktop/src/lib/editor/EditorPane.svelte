@@ -285,7 +285,7 @@
   <!-- The desk -->
   <div bind:this={scroller} class="hm-desk min-h-0 flex-1 overflow-auto px-4 py-5" role="tabpanel" aria-labelledby="hm-tab-{sheet.tab}">
     {#if sheet.tab === "A"}
-      <div class="hm-sheet-width mb-4"><SheetForm {total} /></div>
+      {#if !sheet.editing}<div class="hm-sheet-width mb-4"><SheetForm {total} /></div>{/if}
       <SheetPaper />
     {:else if sheet.tab === "B"}
       <GroupBTab />

@@ -79,7 +79,7 @@
   ondragstart={onDragStart}
   onfocus={() => (bank.focusIndex = index)}
 >
-  {#if badge}<span class="absolute inset-y-[-1px] left-[-1px] w-1.5 rounded-l-card bg-ink" aria-hidden="true"></span>{/if}
+  {#if badge}<span class="absolute inset-y-[-1px] left-[-1px] w-1.5 rounded-l-card bg-primary" aria-hidden="true"></span>{/if}
 
   <div class="flex items-start gap-3 py-2.5 pr-3 {badge ? 'pl-5' : 'pl-3'}">
     <div class="pt-1">

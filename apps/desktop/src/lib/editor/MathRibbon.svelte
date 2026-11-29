@@ -27,8 +27,8 @@
 </script>
 
 <div class="hm-ribbon border-b border-line bg-paper" data-hm-keep-editing role="toolbar" aria-label={t.ribbonLabel}>
-  <div class="flex flex-wrap items-center gap-x-1 gap-y-1 px-3 pt-2 pb-1.5">
-    <span class="mr-2 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
+  <div class="hm-scroll flex items-center gap-x-1 overflow-x-auto px-3 pt-1.5 pb-1 [&>*]:shrink-0">
+    <span class="mr-2 shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
     <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
     <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
     <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
@@ -45,14 +45,14 @@
     <ToolButton icon={Check} label={t.done} title={t.doneTitle} variant="primary" onclick={() => editing.commit()} />
   </div>
 
-  <div class="flex items-end gap-1 border-t border-line px-3 pt-1.5" role="tablist" aria-label={t.ribbonLabel}>
+  <div class="hm-scroll flex items-end gap-1 overflow-x-auto border-t border-line px-3 pt-1" role="tablist" aria-label={t.ribbonLabel}>
     {#each RIBBON as g (g.id)}
       {@const on = g.id === group.id}
       <button
         type="button"
         role="tab"
         aria-selected={on}
-        class="-mb-px rounded-t-control border border-b-0 px-3 py-1.5 text-base transition-colors {on
+        class="-mb-px shrink-0 rounded-t-control border border-b-0 px-3 py-1 text-base whitespace-nowrap transition-colors {on
           ? 'border-line bg-archive font-semibold text-ink'
           : 'border-transparent text-ink-muted hover:text-ink'}"
         onmousedown={(e) => e.preventDefault()}
@@ -61,15 +61,15 @@
         {g.label}
       </button>
     {/each}
-    <p class="ml-auto hidden pb-1.5 text-sm text-ink-muted wide:block" aria-live="polite">{formulaOpen ? t.formulaActiveHint : t.formulaHint}</p>
+    <p class="ml-auto hidden shrink-0 pb-1.5 text-sm text-ink-muted wide:block" aria-live="polite">{formulaOpen ? t.formulaActiveHint : t.formulaHint}</p>
   </div>
 
-  <div class="flex flex-wrap gap-1 border-t border-line bg-archive px-3 py-2" role="group" aria-label={group.label}>
+  <div class="hm-scroll flex gap-1 overflow-x-auto border-t border-line bg-archive px-3 py-1.5" role="group" aria-label={group.label}>
     {#each group.items as it (it.key)}
       {@const markup = mathMarkup(it.glyph)}
       <button
         type="button"
-        class="hm-rbtn flex min-h-[58px] min-w-[52px] flex-col items-center justify-between gap-0.5 rounded-control border border-line bg-paper px-1.5 pt-1.5 pb-1 text-ink transition-colors hover:border-primary hover:bg-primary-subtle"
+        class="hm-rbtn flex min-h-[50px] min-w-[52px] shrink-0 flex-col items-center justify-between gap-0.5 rounded-control border border-line bg-paper px-1.5 pt-1 pb-0.5 text-ink transition-colors hover:border-primary hover:bg-primary-subtle"
         class:min-w-[76px]={it.big}
         title={it.tip}
         aria-label={it.tip}
@@ -85,10 +85,13 @@
 </div>
 
 <style>
+  .hm-scroll {
+    scrollbar-width: thin;
+  }
   .hm-rglyph {
     font-size: 18px;
     line-height: 1;
-    min-height: 26px;
+    min-height: 22px;
   }
   .hm-rglyph :global(.ML__latex) {
     pointer-events: none;

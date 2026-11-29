@@ -12,6 +12,7 @@
   import Button from "../components/Button.svelte";
   import DocView from "../doc/DocView.svelte";
   import { hu } from "../i18n/hu";
+  import { examDate } from "./format";
   import { bank } from "./store.svelte";
 
   interface Props {
@@ -25,6 +26,14 @@
   const source = $derived(p?.source_id ? bank.sources.find((s) => s.id === p.source_id) : undefined);
   const solutionOpen = $derived(bank.solutionOpen.has(id));
   const isExam = $derived(p?.source?.kind === "erettsegi");
+  const examLine = $derived.by(() => {
+    const s = p?.source;
+    if (!p || !s || s.kind !== "erettsegi") return null;
+    const parts = [examDate(s), s.exam_level ? hu.bank.exam.levels[s.exam_level] : null];
+    if (p.exam_part) parts.push(hu.bank.exam.partDivider(p.exam_part));
+    if (p.exam_number != null) parts.push(hu.bank.exam.taskNumber(p.exam_number));
+    return parts.filter(Boolean).join(", ");
+  });
 
   function toggleSolution() {
     if (solutionOpen) bank.solutionOpen.delete(id);
@@ -43,8 +52,12 @@
     <dl class="mt-4 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-base">
       <dt class="text-ink-muted">{hu.bank.details.source}</dt>
       <dd class="text-ink">
-        {source?.title ?? p.source?.short_label ?? hu.bank.card.noSource}{#if p.source_ref}<span class="mx-1.5 text-ink-muted">•</span>{p.source_ref}{/if}
-        {#if isExam && p.exam_number != null}<span class="mx-1.5 text-ink-muted">•</span>{hu.bank.exam.taskNumber(p.exam_number)}{/if}
+        {#if examLine}
+          {examLine}
+        {:else}
+          {source?.title ?? p.source?.short_label ?? hu.bank.card.noSource}{#if p.source_ref}<span class="mx-1.5 text-ink-muted">•</span>{p.source_ref}{/if}
+        {/if}
+        {#if isExam && source?.authors}<span class="block text-sm text-ink-muted">{source.authors}</span>{/if}
       </dd>
       {#if p.chapter_hint}
         <dt class="text-ink-muted">{hu.bank.details.chapter}</dt>

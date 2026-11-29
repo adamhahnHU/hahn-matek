@@ -34,7 +34,7 @@ class UiState {
   /** `navigator.onLine`, kept live by App.svelte. */
   online = $state(true);
 
-  toast(kind: ToastKind, text: string, ms = 4500): void {
+  toast(kind: ToastKind, text: string, ms = 6000): void {
     const id = nextToast++;
     this.toasts.push({ id, kind, text });
     if (ms > 0) setTimeout(() => this.dismissToast(id), ms);
