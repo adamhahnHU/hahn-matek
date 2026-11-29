@@ -349,7 +349,7 @@ class SheetState {
     this.#dirty = false;
     this.saveStatus = "saving";
     const ws = this.ws;
-    const snapshot = $state.snapshot(ws) as Worksheet;
+    const snapshot = JSON.parse(JSON.stringify(ws)) as Worksheet;
     this.#saving = (async () => {
       try {
         const saved = await api.saveWorksheet(snapshot);
