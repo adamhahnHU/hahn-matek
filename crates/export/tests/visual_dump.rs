@@ -72,9 +72,11 @@ fn dump_fixture_sheets() {
         return;
     };
     std::fs::create_dir_all(&dir).unwrap();
-    let mut prefs = PrintPrefs::default();
-    prefs.school_name = "Kossuth Lajos Gimnázium".into();
-    prefs.teacher_name = "Kovács Anna".into();
+    let mut prefs = PrintPrefs {
+        school_name: "Kossuth Lajos Gimnázium".into(),
+        teacher_name: "Kovács Anna".into(),
+        ..PrintPrefs::default()
+    };
     prefs.doc_types.push(custom_type());
     let mut rop = fixture_exam();
     rop.doc_type = DocType::ROPDOLGOZAT;
