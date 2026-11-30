@@ -537,7 +537,10 @@ async fn print_prefs_round_trip_and_reach_the_export() {
         .map(|c| c["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids.len(), 3);
-    assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] && ids.iter().all(|i| !i.is_empty()), "{ids:?}");
+    assert!(
+        ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] && ids.iter().all(|i| !i.is_empty()),
+        "{ids:?}"
+    );
     assert_eq!(ok(&s, "get_print_prefs", Value::Null).await, saved);
     assert_eq!(
         call(&s, "save_print_prefs", json!({"prefs": {"font_size_pt": "x"}})).await,

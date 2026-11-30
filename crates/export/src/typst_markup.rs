@@ -142,7 +142,11 @@ fn typst_cell(c: &CellContent) -> String {
         CellStyle::Box => "box",
         CellStyle::Text => "text",
     };
-    let opt = |name: &str, v: &Option<String>| v.as_ref().map(|t| format!(", {name}: {}", typst_str(t))).unwrap_or_default();
+    let opt = |name: &str, v: &Option<String>| {
+        v.as_ref()
+            .map(|t| format!(", {name}: {}", typst_str(t)))
+            .unwrap_or_default()
+    };
     let al = match f.align {
         HAlign::Left => "left",
         HAlign::Center => "center",
@@ -196,7 +200,7 @@ impl Gen<'_> {
             }
         }
         if sheet.solutions || sheet.header.rule_below {
-        self.out.push_str("#hm-header-rule()\n");
+            self.out.push_str("#hm-header-rule()\n");
         } else {
             self.out.push_str("#v(4mm)\n");
         }
@@ -217,7 +221,11 @@ impl Gen<'_> {
             typst_str(&sheet.subtitle)
         };
         let t = &sheet.header.title;
-        let subtitle = if t.show_subtitle { subtitle } else { "none".to_string() };
+        let subtitle = if t.show_subtitle {
+            subtitle
+        } else {
+            "none".to_string()
+        };
         let al = if t.align == HAlign::Left { "left" } else { "center" };
         let _ = writeln!(
             self.out,

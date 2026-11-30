@@ -381,8 +381,8 @@ pub struct SubtopicFacet {
 // ------------------------------------------------------------------ worksheets
 
 pub use crate::doctypes::{
-    CellStyle, DocType, DocTypeDef, HAlign, HeaderCell, HeaderCellKind, HeaderLayout, HeaderRow, TitleOptions,
-    TitleSize, builtin_doc_types, default_file_code, normalize_doc_types, sanitize_file_code,
+    CellStyle, DocType, DocTypeDef, HAlign, HeaderCell, HeaderCellKind, HeaderLayout, HeaderRow,
+    TitleOptions, TitleSize, builtin_doc_types, default_file_code, normalize_doc_types, sanitize_file_code,
 };
 
 /// A worksheet (draft or past test) with its full content.
@@ -538,9 +538,9 @@ impl From<WorksheetDocWire> for WorksheetDoc {
         }
         // A legacy field list was only stored when the teacher changed this sheet's header: it becomes the sheet's
         // own layout (ADR-018).
-        let header_layout = w
-            .header_layout
-            .or_else(|| (!header_fields.is_empty()).then(|| HeaderLayout::from_legacy_fields(&header_fields)));
+        let header_layout = w.header_layout.or_else(|| {
+            (!header_fields.is_empty()).then(|| HeaderLayout::from_legacy_fields(&header_fields))
+        });
         WorksheetDoc {
             subtitle: w.subtitle,
             date: w.date,
@@ -1006,7 +1006,10 @@ mod print_prefs_tests {
         let again: PrintPrefs = serde_json::from_value(v).unwrap();
         assert_eq!(again, p);
         // Empty / unknown input gives the defaults.
-        assert_eq!(serde_json::from_value::<PrintPrefs>(json!({})).unwrap(), PrintPrefs::default());
+        assert_eq!(
+            serde_json::from_value::<PrintPrefs>(json!({})).unwrap(),
+            PrintPrefs::default()
+        );
     }
 
     #[test]
@@ -1074,8 +1077,15 @@ mod versions_tests {
                 count: LEGACY_ANSWER_LINES
             })
         );
-        let layout = doc.header_layout.clone().expect("legacy flags become the sheet's own header");
-        let kinds: Vec<HeaderCellKind> = layout.rows.iter().flat_map(|r| r.cells.iter().map(|c| c.kind)).collect();
+        let layout = doc
+            .header_layout
+            .clone()
+            .expect("legacy flags become the sheet's own header");
+        let kinds: Vec<HeaderCellKind> = layout
+            .rows
+            .iter()
+            .flat_map(|r| r.cells.iter().map(|c| c.kind))
+            .collect();
         assert_eq!(
             kinds,
             vec![HeaderCellKind::Name, HeaderCellKind::Date, HeaderCellKind::Group]

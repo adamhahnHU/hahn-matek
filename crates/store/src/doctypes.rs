@@ -36,7 +36,12 @@ impl DocType {
     /// A type id from any text: trimmed and cut to [`MAX_DOC_TYPE_ID_LEN`] characters; empty → `temazaro`.
     pub fn new(id: impl Into<String>) -> Self {
         let id: String = id.into();
-        let id: String = id.trim().chars().filter(|c| !c.is_control()).take(MAX_DOC_TYPE_ID_LEN).collect();
+        let id: String = id
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(MAX_DOC_TYPE_ID_LEN)
+            .collect();
         if id.is_empty() {
             Self::TEMAZARO
         } else {
@@ -456,7 +461,9 @@ impl HeaderLayout {
             // The old grid had min(n, 3) equal columns: pad the last row of a multi-row header.
             while seen.len() > 3 && cells.len() < 3 {
                 spacer += 1;
-                cells.push(HeaderCell::new(HeaderCellKind::Spacer, format!("spacer-{spacer}")).with(|c| c.width = 4));
+                cells.push(
+                    HeaderCell::new(HeaderCellKind::Spacer, format!("spacer-{spacer}")).with(|c| c.width = 4),
+                );
             }
             rows.push(HeaderRow {
                 cells,
@@ -720,11 +727,13 @@ mod tests {
                 HeaderRow {
                     cells: (0..9)
                         .map(|i| {
-                            HeaderCell::new(HeaderCellKind::Custom, if i < 2 { "dup" } else { "" }).with(|c| {
-                                c.width = if i == 0 { 0 } else { 99 };
-                                c.label = "x".repeat(100);
-                                c.text = Some("   ".into());
-                            })
+                            HeaderCell::new(HeaderCellKind::Custom, if i < 2 { "dup" } else { "" }).with(
+                                |c| {
+                                    c.width = if i == 0 { 0 } else { 99 };
+                                    c.label = "x".repeat(100);
+                                    c.text = Some("   ".into());
+                                },
+                            )
                         })
                         .collect(),
                     above_title: false,

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
 use hm_math_core::doc::{Block, DocError};
 use hm_store::model::{
-    AnswerSpace, Figure, HeaderLayout, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
-    Worksheet, group_label,
+    AnswerSpace, Figure, HeaderLayout, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle, Worksheet,
+    group_label,
 };
 use serde_json::Value;
 

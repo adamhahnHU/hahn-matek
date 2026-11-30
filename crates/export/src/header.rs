@@ -126,8 +126,11 @@ pub(crate) fn rows(sheet: &Sheet, layout: &HeaderLayout) -> Vec<RowView> {
         .rows
         .iter()
         .filter_map(|r| {
-            let cells: Vec<(u8, CellContent)> =
-                r.cells.iter().map(|c| (c.width.clamp(1, 12), cell_content(sheet, c))).collect();
+            let cells: Vec<(u8, CellContent)> = r
+                .cells
+                .iter()
+                .map(|c| (c.width.clamp(1, 12), cell_content(sheet, c)))
+                .collect();
             cells
                 .iter()
                 .any(|(_, c)| *c != CellContent::Empty)

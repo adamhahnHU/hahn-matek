@@ -216,7 +216,10 @@ fn header_cells_follow_layout_order_and_sheet_override() {
         cell(K::Name, "n", |_| {}),
     ]]));
     let src = typst_source(&ws, Variant::student(1), &prefs);
-    assert!(src.contains("value: \"B\"") && src.contains("bold: true"), "{src}");
+    assert!(
+        src.contains("value: \"B\"") && src.contains("bold: true"),
+        "{src}"
+    );
     assert!(src.find("Osztály:").unwrap() < src.find("Név:").unwrap());
     ws.doc.groups.truncate(1);
     let src = typst_source(&ws, Variant::student(0), &prefs);
@@ -254,7 +257,10 @@ fn header_cell_styles_render_in_typst_and_docx() {
     ]);
     let src = typst_source(&ws, Variant::student(0), &prefs);
     assert!(src.contains("hm-cell(\"line\", label: \"Név:\""), "{src}");
-    assert!(src.contains("hm-cell(\"box\", label: \"Pontszám:\", suffix: \"/ 40 pont\""), "{src}");
+    assert!(
+        src.contains("hm-cell(\"box\", label: \"Pontszám:\", suffix: \"/ 40 pont\""),
+        "{src}"
+    );
     assert!(src.contains("square: true"), "{src}");
     assert!(src.contains("#hm-score-table("), "{src}");
     let out = export_pdf_with(&ws, Variant::student(0), &prefs, &assets()).unwrap();
@@ -262,7 +268,10 @@ fn header_cell_styles_render_in_typst_and_docx() {
     assert!(text.contains("Pontszám:") && text.contains("Max."), "{text}");
 
     let doc = docx_document(&ws, Variant::student(0), &prefs);
-    assert!(doc.contains("<w:tcBorders>") && doc.contains("Max.") && doc.contains("Elért"), "{doc}");
+    assert!(
+        doc.contains("<w:tcBorders>") && doc.contains("Max.") && doc.contains("Elért"),
+        "{doc}"
+    );
 }
 
 #[test]

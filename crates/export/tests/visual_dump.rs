@@ -82,7 +82,12 @@ fn dump_fixture_sheets() {
     let mut gy = fixture_exam();
     gy.doc_type = DocType::new("szobeli-ab12");
     let assets = FixtureAssets::new();
-    for (name, ws) in [("exam", fixture_exam()), ("gyakorlo", fixture_gyakorlo()), ("ropdolgozat", rop), ("custom", gy)] {
+    for (name, ws) in [
+        ("exam", fixture_exam()),
+        ("gyakorlo", fixture_gyakorlo()),
+        ("ropdolgozat", rop),
+        ("custom", gy),
+    ] {
         for (suffix, variant) in [
             ("a", Variant::student(0)),
             ("b", Variant::student(1)),

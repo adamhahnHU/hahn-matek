@@ -238,7 +238,11 @@ fn migration_0003_drops_the_doc_type_check_and_keeps_worksheets() {
     assert!(!old.is_draft);
     assert_eq!(old.updated_at.as_deref(), Some("2026-01-02T00:00:00.000Z"));
     // The legacy per-sheet field list became the sheet's own header.
-    let kinds: Vec<_> = old.doc.header_layout.unwrap().rows[0].cells.iter().map(|c| c.kind).collect();
+    let kinds: Vec<_> = old.doc.header_layout.unwrap().rows[0]
+        .cells
+        .iter()
+        .map(|c| c.kind)
+        .collect();
     assert_eq!(kinds, [HeaderCellKind::Name, HeaderCellKind::Class]);
     assert_eq!(store.get_worksheet(42).unwrap().doc_type, DocType::GYAKORLO);
     assert_eq!(store.latest_draft().unwrap().unwrap().id, Some(42));
@@ -248,7 +252,10 @@ fn migration_0003_drops_the_doc_type_check_and_keeps_worksheets() {
     ws.doc_type = DocType::new("heti-ropi-x7k2");
     let saved = store.save_worksheet(&ws).unwrap();
     assert_eq!(saved.doc_type.as_str(), "heti-ropi-x7k2");
-    assert_eq!(store.list_worksheets().unwrap()[0].doc_type.as_str(), "heti-ropi-x7k2");
+    assert_eq!(
+        store.list_worksheets().unwrap()[0].doc_type.as_str(),
+        "heti-ropi-x7k2"
+    );
     assert!(
         store
             .conn()
@@ -261,7 +268,10 @@ fn migration_0003_drops_the_doc_type_check_and_keeps_worksheets() {
     assert!(
         store
             .conn()
-            .execute("INSERT INTO worksheets (uuid, doc_type, doc) VALUES ('u9', '', '{}')", [])
+            .execute(
+                "INSERT INTO worksheets (uuid, doc_type, doc) VALUES ('u9', '', '{}')",
+                []
+            )
             .is_err()
     );
 }

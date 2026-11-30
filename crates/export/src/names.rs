@@ -67,7 +67,12 @@ pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> Strin
 }
 
 /// Like [`suggested_file_name`], with the document type's file code taken from the print preferences (ADR-018).
-pub fn suggested_file_name_with(ws: &Worksheet, variant: Variant, ext: &str, prefs: Option<&PrintPrefs>) -> String {
+pub fn suggested_file_name_with(
+    ws: &Worksheet,
+    variant: Variant,
+    ext: &str,
+    prefs: Option<&PrintPrefs>,
+) -> String {
     let folded = ascii_fold(&ws.title);
     let tokens: Vec<&str> = folded
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -116,7 +121,9 @@ pub fn suggested_file_name_with(ws: &Worksheet, variant: Variant, ext: &str, pre
         parts.push("feladatlap".to_string());
     }
     let code = match prefs {
-        Some(p) if p.doc_types.iter().any(|d| d.id == ws.doc_type) => p.doc_type(&ws.doc_type).file_code.clone(),
+        Some(p) if p.doc_types.iter().any(|d| d.id == ws.doc_type) => {
+            p.doc_type(&ws.doc_type).file_code.clone()
+        }
         _ => hm_store::model::default_file_code(&ws.doc_type),
     };
     parts.push(code);

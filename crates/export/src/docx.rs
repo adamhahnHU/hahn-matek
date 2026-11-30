@@ -20,9 +20,9 @@ use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement, Worksheet
 
 use crate::answer;
 use crate::content::{self, Engines, FigureData, ResolvedFigure, Sheet, Task};
+use crate::header::{CellContent, RowView};
 use crate::images::{self, ImageKind};
 use crate::page::DOCX_RASTER_DPI;
-use crate::header::{CellContent, RowView};
 use crate::xml::escape;
 use crate::{AssetSource, DocxOutput, ExportError, ExportWarning, PrintPrefs, Variant, WarningCode};
 
@@ -233,14 +233,20 @@ impl DocWriter<'_> {
         let _ = write!(
             self.body,
             "<w:p><w:pPr><w:pStyle w:val=\"HMTitle\"/><w:jc w:val=\"{jc}\"/></w:pPr>{}</w:p>",
-            run(&title, &format!("<w:sz w:val=\"{half_pts}\"/><w:szCs w:val=\"{half_pts}\"/>"))
+            run(
+                &title,
+                &format!("<w:sz w:val=\"{half_pts}\"/><w:szCs w:val=\"{half_pts}\"/>")
+            )
         );
         if t.show_subtitle && !sheet.subtitle.is_empty() {
             let sub = (half_pts * 3 / 4).max(2);
             let _ = write!(
                 self.body,
                 "<w:p><w:pPr><w:pStyle w:val=\"HMSubtitle\"/><w:jc w:val=\"{jc}\"/></w:pPr>{}</w:p>",
-                run(&sheet.subtitle, &format!("<w:sz w:val=\"{sub}\"/><w:szCs w:val=\"{sub}\"/>"))
+                run(
+                    &sheet.subtitle,
+                    &format!("<w:sz w:val=\"{sub}\"/><w:szCs w:val=\"{sub}\"/>")
+                )
             );
         }
     }
@@ -314,8 +320,16 @@ impl DocWriter<'_> {
                         HAlign::Center => "center",
                         HAlign::Right => "right",
                     };
-                    let lab = if label.is_empty() { String::new() } else { run(&format!("{label} "), "") };
-                    let suf = if suffix.is_empty() { String::new() } else { run(&format!(" {suffix}"), "") };
+                    let lab = if label.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!("{label} "), "")
+                    };
+                    let suf = if suffix.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!(" {suffix}"), "")
+                    };
                     grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
                     tcs.push_str(&format!(
                         "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
@@ -323,9 +337,17 @@ impl DocWriter<'_> {
                     ));
                 }
                 CellStyle::Line => {
-                    let lab = if label.is_empty() { String::new() } else { run(&format!("{label} "), "") };
+                    let lab = if label.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!("{label} "), "")
+                    };
                     let tab_pos = w.saturating_sub(if suffix.is_empty() { 0 } else { est(&suffix) + 60 });
-                    let suf = if suffix.is_empty() { String::new() } else { run(&suffix, "") };
+                    let suf = if suffix.is_empty() {
+                        String::new()
+                    } else {
+                        run(&suffix, "")
+                    };
                     grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
                     tcs.push_str(&format!(
                         "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
@@ -404,7 +426,10 @@ impl DocWriter<'_> {
                 format!(
                     "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"center\"/></w:tcPr>\
                      <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:jc w:val=\"center\"/></w:pPr>{}</w:p></w:tc>",
-                    run(text, &format!("{}<w:sz w:val=\"19\"/>", if bold { "<w:b/>" } else { "" }))
+                    run(
+                        text,
+                        &format!("{}<w:sz w:val=\"19\"/>", if bold { "<w:b/>" } else { "" })
+                    )
                 )
             };
             let mut head = cell(LABEL_W, "", false);
@@ -415,7 +440,9 @@ impl DocWriter<'_> {
                 maxs.push_str(&cell(cw, m, false));
                 got.push_str(&cell(cw, "", false));
             }
-            let tr = |h: u32, cells: &str| format!("<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"{h}\"/></w:trPr>{cells}</w:tr>");
+            let tr = |h: u32, cells: &str| {
+                format!("<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"{h}\"/></w:trPr>{cells}</w:tr>")
+            };
             let _ = write!(
                 self.body,
                 "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:jc w:val=\"center\"/><w:tblLayout w:type=\"fixed\"/>\
