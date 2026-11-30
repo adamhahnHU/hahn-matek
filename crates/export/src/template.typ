@@ -25,6 +25,8 @@
   set par(justify: true, leading: 0.6em, spacing: 0.75em)
   show math.equation: set text(font: "New Computer Modern Math")
   show math.equation.where(block: true): set block(above: 2mm, below: 2mm)
+  // Inline formulas never break across lines (e.g. `(x ∈ ℝ)` stays together).
+  show math.equation.where(block: false): it => box(it)
   // Sub-parts a) b): consistent hanging indent, 1.8 mm between items.
   set enum(indent: 1mm, body-indent: 2mm, spacing: 1.8mm, tight: false)
   set list(indent: 1mm, body-indent: 2mm, spacing: 1.8mm)
