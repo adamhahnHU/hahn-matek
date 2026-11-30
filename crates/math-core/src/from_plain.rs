@@ -30,7 +30,9 @@ impl P {
         if ch.is_ascii_digit() {
             let mut s = String::new();
             while let Some(d) = self.peek() {
-                if d.is_ascii_digit() || ((d == '.' || d == ',') && self.c.get(self.i + 1).is_some_and(char::is_ascii_digit)) {
+                if d.is_ascii_digit()
+                    || ((d == '.' || d == ',') && self.c.get(self.i + 1).is_some_and(char::is_ascii_digit))
+                {
                     s.push(d);
                     self.i += 1;
                 } else {

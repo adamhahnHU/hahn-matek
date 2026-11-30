@@ -339,8 +339,7 @@ impl Gen<'_> {
         } else {
             self.column_width_mm
         };
-        self.out
-            .push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
+        self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
             AnswerSpace::Lines { count } => {

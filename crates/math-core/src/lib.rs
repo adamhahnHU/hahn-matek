@@ -24,8 +24,8 @@ pub mod text;
 pub mod typst;
 pub mod verify;
 
-pub use notation::{Normalized, NotationWarning, WarningCode};
 pub use from_plain::from_plain_text;
+pub use notation::{Normalized, NotationWarning, WarningCode};
 pub use typst::typst_decimal;
 
 /// Parses and normalizes a formula into the canonical AST (warnings discarded).
