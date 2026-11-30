@@ -15,6 +15,7 @@
   import TextField from "../components/TextField.svelte";
   import { hu } from "../i18n/hu";
   import Group from "./Group.svelte";
+  import StudentBlanks from "./StudentBlanks.svelte";
   import NumberField from "./NumberField.svelte";
   import { nextInterval, setBounded, suggestCaption, type SpecOf } from "./model";
   import { fill } from "./num";
@@ -131,3 +132,5 @@
     {#if spec.intervals.length >= 2}<span class="text-base text-ink-muted">{T.maxIntervals}</span>{/if}
   </div>
 </Group>
+
+<StudentBlanks {spec} />

@@ -8,6 +8,7 @@
   import TextField from "../components/TextField.svelte";
   import { hu } from "../i18n/hu";
   import Group from "./Group.svelte";
+  import StudentBlanks from "./StudentBlanks.svelte";
   import NumberField from "./NumberField.svelte";
   import { inputsFromSides, sidesFromInputs, switchTemplate, type SpecOf, type TriangleInputs } from "./model";
   import { fill, formatHu } from "./num";
@@ -140,3 +141,5 @@
     <Checkbox label={T.incircle} checked={spec.incircle} onchange={(c) => (spec.incircle = c)} />
   </div>
 </Group>
+
+<StudentBlanks {spec} />

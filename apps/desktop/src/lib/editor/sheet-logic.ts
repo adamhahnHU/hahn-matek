@@ -4,20 +4,22 @@
  */
 import type { DocType } from "../bindings/DocType";
 import type { ExamSession } from "../bindings/ExamSession";
-import type { ExportVariant } from "../bindings/ExportVariant";
 import type { Figure } from "../bindings/Figure";
 import type { Problem } from "../bindings/Problem";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
+import type { SheetGroup } from "../bindings/SheetGroup";
 import type { SheetItem } from "../bindings/SheetItem";
 import type { Worksheet } from "../bindings/Worksheet";
 import type { WorksheetDoc } from "../bindings/WorksheetDoc";
+import { asWorksheetDoc, type Variant } from "./contract";
 
 /** Plain deep copy of reactive state (avoids `$state.snapshot` generics blowing up type instantiation). */
 export function plain<T>(v: unknown): T {
   return JSON.parse(JSON.stringify(v)) as T;
 }
 
-export type GroupKey = "group_a" | "group_b";
+/** A version (csoport) of the sheet, by position in `doc.groups`. */
+export type GroupKey = number;
 
 /** Random stable id for sheet items / worksheets (uuid v4 when available). */
 export function newId(): string {
@@ -155,13 +157,65 @@ export function insertAt<T>(list: readonly T[], gap: number, items: readonly T[]
   return [...list.slice(0, at), ...items, ...list.slice(at)];
 }
 
-/** Orders B items to mirror group A (by `pair_id`); B items whose A pair is gone keep their order at the end. */
-export function alignGroupB(groupA: readonly SheetItem[], groupB: readonly SheetItem[]): SheetItem[] {
-  const index = new Map(groupA.map((a, i) => [a.id, i]));
-  const paired = groupB.filter((b) => b.pair_id != null && index.has(b.pair_id));
-  const orphans = groupB.filter((b) => !(b.pair_id != null && index.has(b.pair_id)));
+/** Orders a generated version's items to mirror its source (by `pair_id`); items whose source is gone keep their order at the end. */
+export function alignGroup(source: readonly SheetItem[], items: readonly SheetItem[]): SheetItem[] {
+  const index = new Map(source.map((a, i) => [a.id, i]));
+  const paired = items.filter((b) => b.pair_id != null && index.has(b.pair_id));
+  const orphans = items.filter((b) => !(b.pair_id != null && index.has(b.pair_id)));
   paired.sort((x, y) => (index.get(x.pair_id!) ?? 0) - (index.get(y.pair_id!) ?? 0));
   return [...paired, ...orphans];
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Versions (csoportok)
+
+/** `null` for a single version, else A, B, C … by position (mirrors `hm_store::group_label`). */
+export function groupLabel(index: number, count: number): string | null {
+  if (count <= 1) return null;
+  let n = index;
+  let out = "";
+  for (;;) {
+    out = String.fromCharCode(65 + (n % 26)) + out;
+    if (n < 26) break;
+    n = Math.floor(n / 26) - 1;
+  }
+  return out;
+}
+
+/** A new, empty version. */
+export function newGroup(items: SheetItem[] = [], generatedFrom: string | null = null): SheetGroup {
+  return { id: newId(), items, generated_from: generatedFrom };
+}
+
+/** True when the version mirrors another one that still exists (its items carry `pair_id`s). */
+export function isGenerated(groups: readonly SheetGroup[], index: number): boolean {
+  const g = groups[index];
+  return !!g && g.generated_from != null && groups.some((x) => x.id === g.generated_from);
+}
+
+/** Index of the version `index` was generated from, or -1. */
+export function sourceIndex(groups: readonly SheetGroup[], index: number): number {
+  const from = groups[index]?.generated_from;
+  return from == null ? -1 : groups.findIndex((x) => x.id === from);
+}
+
+/** Appends a version; returns the new list and the index of the new version. */
+export function addGroup(groups: readonly SheetGroup[], group: SheetGroup): { groups: SheetGroup[]; index: number } {
+  return { groups: [...groups, group], index: groups.length };
+}
+
+/** Removes a version (the last one cannot be removed). Versions generated from it become independent. */
+export function removeGroup(groups: readonly SheetGroup[], index: number): SheetGroup[] {
+  if (groups.length <= 1 || index < 0 || index >= groups.length) return groups.slice();
+  const gone = groups[index]!.id;
+  return groups
+    .filter((_, i) => i !== index)
+    .map((g) => (g.generated_from === gone ? { ...g, generated_from: null } : g));
+}
+
+/** After removing version `removed`, the tab to show: the neighbour that now sits at that position. */
+export function tabAfterRemoval(removed: number, remaining: number): number {
+  return Math.max(0, Math.min(removed, remaining - 1));
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -234,18 +288,17 @@ export function blankItem(): SheetItem {
 
 /** Fresh, unsaved worksheet. */
 export function newWorksheet(title = ""): Worksheet {
-  const doc: WorksheetDoc = {
+  const doc: WorksheetDoc = asWorksheetDoc({
     subtitle: "",
     date: "",
     header: { name: true, class: true, date: true, group: true },
-    layout: { answer_lines: true, two_columns: false },
-    group_a: [],
-    group_b: [],
-    grading_footer: false,
-    groups: [],
+    layout: { answer_lines: false, two_columns: false },
+    groups: [newGroup()],
+    // Empty / null = follow the teacher's print preferences (Beállítások → Nyomtatás).
     header_fields: [],
     default_answer: null,
-  };
+    grading_footer: false,
+  });
   return { id: null, uuid: newId(), title, doc_type: "temazaro", doc, is_draft: true, updated_at: null };
 }
 
@@ -283,15 +336,8 @@ export function huTime(value: string | null | undefined): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-const VARIANT_SUFFIX: Record<ExportVariant, string> = {
-  group_a: "A",
-  group_b: "B",
-  solutions_a: "megoldas_A",
-  solutions_b: "megoldas_B",
-};
-
 /** Friendly file name from the title: "10.B – Másodfokú egyenletek" → "10B_Masodfoku_egyenletek_A.pdf". */
-export function exportFileName(title: string, docType: DocType, variant: ExportVariant, ext: "pdf" | "docx"): string {
+export function exportFileName(title: string, docType: DocType, variant: Variant, ext: "pdf" | "docx", groupCount = 1): string {
   const base =
     title
       .normalize("NFD")
@@ -299,5 +345,9 @@ export function exportFileName(title: string, docType: DocType, variant: ExportV
       .replace(/[^A-Za-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")
       .slice(0, 60) || (docType === "temazaro" ? "dolgozat" : "feladatsor");
-  return `${base}_${VARIANT_SUFFIX[variant]}.${ext}`;
+  const parts = [base];
+  if (variant.solutions) parts.push("megoldas");
+  const label = groupLabel(variant.group, groupCount);
+  if (label) parts.push(label);
+  return `${parts.join("_")}.${ext}`;
 }

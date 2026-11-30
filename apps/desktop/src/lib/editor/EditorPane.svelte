@@ -1,7 +1,7 @@
 <!--
-  Szerkesztő és előnézet (right pane, SPEC §5.3): pane header with autosave status, (A) / (B) / Modellmegoldás tabs,
-  the Matematikai Eszköztár while a block is edited, the white A4 sheet on the desk, and the bottom action bar
-  (blank task, B Csoport, Modellmegoldás, Word, Nyomtatás / PDF).
+  Szerkesztő és előnézet (right pane, SPEC §5.3): pane header with autosave status, one tab per version (Feladatsor,
+  or A / B / C változat) + Modellmegoldás + [ + Új változat ], the Matematikai Eszköztár while a block is edited, the
+  white A4 sheet on the desk, and the bottom action bar (blank task, Modellmegoldás, Word, Nyomtatás / PDF).
 -->
 <script lang="ts">
   import "./editor.css";
@@ -16,7 +16,6 @@
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Printer from "@lucide/svelte/icons/printer";
   import Settings from "@lucide/svelte/icons/settings";
-  import Sparkles from "@lucide/svelte/icons/sparkles";
   import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
   import Undo2 from "@lucide/svelte/icons/undo-2";
   import { onDestroy, onMount, tick } from "svelte";
@@ -24,7 +23,7 @@
   import { api } from "../api/commands";
   import ComposerDialog from "../composer/ComposerDialog.svelte";
   import { composer } from "../composer/composer.svelte";
-  import type { ExportVariant } from "../bindings/ExportVariant";
+  import type { ExportRequest } from "../bindings/ExportRequest";
   import type { Worksheet } from "../bindings/Worksheet";
   import Button from "../components/Button.svelte";
   import { errorText } from "../errors";
@@ -34,14 +33,19 @@
   import { ai } from "./ai.svelte";
   import { editing } from "./editing.svelte";
   import ExportDialog from "./ExportDialog.svelte";
-  import { baseName, blobFromBase64, downloadBase64, inDesktopApp, pickSavePath } from "./files";
-  import GroupBTab from "./GroupBTab.svelte";
+  import { baseName, downloadBase64, inDesktopApp, pickSavePath } from "./files";
+  import GeneratedVersion from "./GeneratedVersion.svelte";
   import MathRibbon from "./MathRibbon.svelte";
-  import PdfPreview from "./PdfPreview.svelte";
+  import NewVersionMenu from "./NewVersionMenu.svelte";
+  import { printPages } from "./print";
+  import PrintPreview from "./PrintPreview.svelte";
   import SheetForm from "./SheetForm.svelte";
   import { exportFileName, huTime, plain } from "./sheet-logic";
   import SheetPaper from "./SheetPaper.svelte";
   import SolutionsTab from "./SolutionsTab.svelte";
+  import VersionBar from "./VersionBar.svelte";
+  import { toApiVariant, type Variant } from "./contract";
+  import { printPrefs } from "../state/print-prefs.svelte";
 
   const e = hu.editor;
 
@@ -50,17 +54,16 @@
   let lastRibbonHeight = 0;
 
   // ---- tabs ------------------------------------------------------------------------------------------------------
-  const tabs: { id: SheetTab; label: string }[] = [
-    { id: "A", label: e.tabs.groupA },
-    { id: "B", label: e.tabs.groupB },
-    { id: "solutions", label: e.tabs.solutions },
-  ];
+  const tabs = $derived([
+    ...sheet.groups.map((_, i) => ({ id: i as SheetTab, label: sheet.label(i) ? e.tabs.version(sheet.label(i) ?? "") : e.tabs.sheet })),
+    { id: "solutions" as SheetTab, label: e.tabs.solutions },
+  ]);
 
   function selectTab(id: SheetTab): void {
     if (sheet.tab === id) return;
     editing.commit();
     sheet.stopEditing();
-    sheet.tab = id;
+    sheet.selectTab(id);
     scroller?.scrollTo({ top: 0 });
   }
 
@@ -101,19 +104,13 @@
 
   // ---- actions ------------------------------------------------------------------------------------------------------
   const aiReason = $derived(ai.unavailable);
-  const hasItems = $derived(sheet.ws.doc.group_a.length > 0);
+  const hasItems = $derived(sheet.totalItems > 0);
 
   async function addBlank(): Promise<void> {
-    if (sheet.tab !== "A") selectTab("A");
+    if (sheet.tab === "solutions") selectTab(sheet.activeIndex);
     const it = sheet.addBlank();
     await tick();
     document.querySelector(`[data-item-id="${it.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }
-
-  function startGroupB(): void {
-    selectTab("B");
-    if (sheet.ws.doc.group_b.length === 0) void ai.generateGroupB();
-    else ai.confirmRegenerate = true;
   }
 
   function startSolutions(): void {
@@ -123,17 +120,14 @@
 
   // ---- export -----------------------------------------------------------------------------------------------------
   let exportMode: "pdf" | "docx" | null = $state(null);
-  let variant: ExportVariant = $state("group_a");
+  let variant: Variant = $state({ group: 0, solutions: false });
   let exportBusy = $state(false);
-  let preview: { url: string; b64: string; fileName: string; pageCount: number | null; variant: ExportVariant; ws: Worksheet } | null =
-    $state(null);
+  let preview: { pages: string[] | null; fileName: string; variant: Variant; ws: Worksheet } | null = $state(null);
   let previewSaving = $state(false);
+  let previewPrinting = $state(false);
 
-  function defaultVariant(): ExportVariant {
-    const hasB = sheet.ws.doc.group_b.length > 0;
-    if (sheet.tab === "B" && hasB) return "group_b";
-    if (sheet.tab === "solutions") return sheet.solutionsGroup === "group_b" && hasB ? "solutions_b" : "solutions_a";
-    return "group_a";
+  function defaultVariant(): Variant {
+    return { group: sheet.activeIndex, solutions: sheet.tab === "solutions" };
   }
 
   function openExport(mode: "pdf" | "docx"): void {
@@ -142,35 +136,37 @@
     exportMode = mode;
   }
 
-  async function confirmExport(v: ExportVariant): Promise<void> {
+  const request = (ws: Worksheet, v: Variant, savePath: string | null): ExportRequest => ({ worksheet: ws, variant: toApiVariant(v), save_path: savePath });
+  const fileNameFor = (ws: Worksheet, v: Variant, ext: "pdf" | "docx") => exportFileName(ws.title, ws.doc_type, v, ext, ws.doc.groups.length);
+
+  async function confirmExport(v: Variant): Promise<void> {
     if (exportBusy || !exportMode) return;
     exportBusy = true;
     const worksheet = plain<Worksheet>(sheet.ws);
     try {
       if (exportMode === "docx") {
         if (inDesktopApp()) {
-          const path = await pickSavePath(exportFileName(worksheet.title, worksheet.doc_type, v, "docx"), "docx");
+          const path = await pickSavePath(fileNameFor(worksheet, v, "docx"), "docx");
           if (!path) return;
-          const r = await api.exportDocx({ worksheet, variant: v, save_path: path });
+          const r = await api.exportDocx(request(worksheet, v, path));
           ui.toast("ok", e.export.savedTo(baseName(r.saved_path ?? path)));
         } else {
-          const r = await api.exportDocx({ worksheet, variant: v, save_path: null });
+          const r = await api.exportDocx(request(worksheet, v, null));
           if (r.bytes_base64) downloadBase64(r.bytes_base64, r.file_name, "docx");
           ui.toast("ok", e.export.downloaded(r.file_name));
         }
         exportMode = null;
       } else {
-        const r = await api.exportPdf({ worksheet, variant: v, save_path: null });
-        if (!r.bytes_base64) throw { code: "export_failed" };
+        // The preview opens at once and fills in when the pages are ready.
         exportMode = null;
-        preview = {
-          url: URL.createObjectURL(blobFromBase64(r.bytes_base64, "pdf")),
-          b64: r.bytes_base64,
-          fileName: r.file_name,
-          pageCount: r.page_count,
-          variant: v,
-          ws: worksheet,
-        };
+        preview = { pages: null, fileName: fileNameFor(worksheet, v, "pdf"), variant: v, ws: worksheet };
+        try {
+          const r = await api.renderPages(request(worksheet, v, null), 150);
+          if (preview) preview = { ...preview, pages: r.pages, fileName: r.file_name || preview.fileName };
+        } catch (err) {
+          preview = null;
+          ui.toast("error", errorText(err) || e.export.previewFailed);
+        }
       }
     } catch (err) {
       ui.toast("error", errorText(err));
@@ -187,11 +183,13 @@
       if (inDesktopApp()) {
         const path = await pickSavePath(p.fileName, "pdf");
         if (!path) return;
-        const r = await api.exportPdf({ worksheet: p.ws, variant: p.variant, save_path: path });
+        const r = await api.exportPdf(request(p.ws, p.variant, path));
         ui.toast("ok", e.export.savedTo(baseName(r.saved_path ?? path)));
       } else {
-        downloadBase64(p.b64, p.fileName, "pdf");
-        ui.toast("ok", e.export.downloaded(p.fileName));
+        const r = await api.exportPdf(request(p.ws, p.variant, null));
+        if (!r.bytes_base64) throw { code: "export_failed" };
+        downloadBase64(r.bytes_base64, r.file_name || p.fileName, "pdf");
+        ui.toast("ok", e.export.downloaded(r.file_name || p.fileName));
       }
     } catch (err) {
       ui.toast("error", errorText(err));
@@ -200,8 +198,22 @@
     }
   }
 
+  /** Prints the real pages (300 dpi), not the app window. */
+  async function printPreview(): Promise<void> {
+    const p = preview;
+    if (!p || previewPrinting) return;
+    previewPrinting = true;
+    try {
+      const r = await api.renderPages(request(p.ws, p.variant, null), 300);
+      void printPages(r.pages);
+    } catch (err) {
+      ui.toast("error", errorText(err));
+    } finally {
+      previewPrinting = false;
+    }
+  }
+
   function closePreview(): void {
-    if (preview) URL.revokeObjectURL(preview.url);
     preview = null;
   }
 
@@ -222,6 +234,7 @@
 
   onMount(() => {
     void sheet.restore();
+    void printPrefs.load();
     void ai.refreshStatus();
     const flush = () => void sheet.flush();
     window.addEventListener("beforeunload", flush);
@@ -244,7 +257,6 @@
           : e.save.saved
         : "",
   );
-  const total = $derived(sheet.tab === "B" ? sheet.totalB : sheet.totalA);
 </script>
 
 <svelte:window onkeydown={onWindowKey} onpointerdowncapture={onPointerDownCapture} />
@@ -283,19 +295,19 @@
         role="tab"
         aria-selected={on}
         tabindex={on ? 0 : -1}
-        class="-mb-px flex h-10 items-center gap-2 rounded-t-card border px-4 text-base transition-colors {on
+        class="-mb-px flex h-10 items-center gap-2 rounded-t-card border px-4 text-base whitespace-nowrap transition-colors {on
           ? 'border-line border-b-paper bg-paper font-semibold text-ink'
           : 'border-transparent text-ink-muted hover:bg-archive hover:text-ink'}"
         onclick={() => selectTab(t.id)}
         onkeydown={(ev) => onTabKey(ev, i)}
       >
         {t.label}
-        {#if t.id === "A" && sheet.ws.doc.group_a.length}<span class="text-sm font-normal text-ink-muted tabular-nums">{sheet.ws.doc.group_a.length}</span>{/if}
-        {#if t.id === "B" && sheet.ws.doc.group_b.some((x) => x.verification?.status === "manual_check")}
-          <span class="size-2 rounded-control bg-warn-line" aria-label={e.groupB.manualCheck}></span>
+        {#if typeof t.id === "number" && sheet.items(t.id).some((x) => x.verification?.status === "manual_check")}
+          <span class="size-2 rounded-control bg-warn-line" aria-label={e.versions.manualCheck}></span>
         {/if}
       </button>
     {/each}
+    <NewVersionMenu />
   </div>
 
   {#if composer.visibleNote}
@@ -314,11 +326,34 @@
 
   <!-- The desk -->
   <div bind:this={scroller} class="hm-desk min-h-0 flex-1 overflow-auto px-4 py-5" role="tabpanel" aria-labelledby="hm-tab-{sheet.tab}">
-    {#if sheet.tab === "A"}
-      {#if !sheet.editing}<div class="hm-sheet-width mb-4"><SheetForm {total} /></div>{/if}
-      <SheetPaper />
-    {:else if sheet.tab === "B"}
-      <GroupBTab />
+    {#if typeof sheet.tab === "number"}
+      {#if sheet.isGenerated(sheet.tab)}
+        <GeneratedVersion group={sheet.tab} />
+      {:else}
+        {#if ai.versionRun && ai.versionRun.target == null}
+          <div class="hm-sheet-width mb-4 flex items-center gap-3 rounded-card border border-line bg-paper px-4 py-3" role="status" aria-live="polite">
+            <LoaderCircle size={20} class="hm-spin shrink-0 text-primary" aria-hidden="true" />
+            <div class="flex-1">
+              <p class="text-base font-semibold text-ink">{e.versions.generating(null)}</p>
+              <p class="text-sm text-ink-muted">
+                {ai.progress && ai.progress.done > 0 ? e.versions.progress(ai.progress.done, ai.progress.total) : e.versions.progressStart(ai.progress?.total ?? 0)}
+              </p>
+            </div>
+            {#if ai.progress}
+              <div class="h-1.5 w-40 overflow-hidden rounded-control bg-desk" aria-hidden="true">
+                <div class="h-full bg-primary transition-[width]" style:width="{Math.max(6, (ai.progress.done / Math.max(1, ai.progress.total)) * 100)}%"></div>
+              </div>
+            {/if}
+          </div>
+        {/if}
+        {#if !sheet.editing}
+          <div class="hm-sheet-width mb-4 flex flex-col gap-3">
+            <VersionBar group={sheet.tab} />
+            <SheetForm total={sheet.total(sheet.tab)} />
+          </div>
+        {/if}
+        <SheetPaper group={sheet.tab} />
+      {/if}
     {:else}
       <SolutionsTab />
     {/if}
@@ -338,14 +373,6 @@
     <div class="flex flex-wrap items-center gap-2">
       <Button variant="secondary" icon={FilePlus} label={e.actions.addBlank} onclick={() => void addBlank()} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
-      <Button
-        variant="secondary"
-        icon={ai.groupBBusy ? LoaderCircle : Sparkles}
-        label={e.actions.generateB}
-        title={aiReason ?? (hasItems ? e.actions.generateBTitle : e.actions.noItemsReason)}
-        disabled={!!aiReason || !hasItems || ai.groupBBusy}
-        onclick={startGroupB}
-      />
       <Button
         variant="secondary"
         icon={ai.solutionsRun ? LoaderCircle : GraduationCap}
@@ -373,4 +400,13 @@
 
 <ComposerDialog />
 <ExportDialog mode={exportMode} bind:variant busy={exportBusy} onclose={() => (exportMode = null)} onconfirm={(v) => void confirmExport(v)} />
-<PdfPreview url={preview?.url ?? null} fileName={preview?.fileName ?? ""} pageCount={preview?.pageCount ?? null} saving={previewSaving} onsave={() => void savePreview()} onclose={closePreview} />
+<PrintPreview
+  open={preview !== null}
+  pages={preview?.pages ?? null}
+  fileName={preview?.fileName ?? ""}
+  saving={previewSaving}
+  printing={previewPrinting}
+  onsave={() => void savePreview()}
+  onprint={() => void printPreview()}
+  onclose={closePreview}
+/>

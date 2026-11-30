@@ -31,6 +31,8 @@
   import { sheet } from "../state/sheet.svelte";
   import { ui } from "../state/ui.svelte";
   import { editing } from "./editing.svelte";
+  import AnswerSpacePicker from "./answer/AnswerSpacePicker.svelte";
+  import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
   import EditableDoc from "./EditableDoc.svelte";
   import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
 
@@ -39,7 +41,6 @@
     item: SheetItem;
     index: number;
     total: number;
-    answerLines: boolean;
     /** Drag handle started (internal reorder). */
     ondragstart?: (e: DragEvent, item: SheetItem) => void;
     ondragend?: () => void;
@@ -52,11 +53,12 @@
     reorderable?: boolean;
   }
 
-  let { group, item, index, total, answerLines, ondragstart, ondragend, onregenerate, regenerating = false, notice, reorderable = true }: Props = $props();
+  let { group, item, index, total, ondragstart, ondragend, onregenerate, regenerating = false, notice, reorderable = true }: Props = $props();
 
   const t = hu.editor.block;
   const p = hu.editor.paper;
-  const g = hu.editor.groupB;
+  const g = hu.editor.versions;
+  const answer = $derived(item.answer ?? sheet.defaultAnswer);
 
   let confirming = $state(false);
   let showReasons = $state(false);
@@ -105,7 +107,7 @@
   function makeVariant(mode: VariantMode, confirmed = false): void {
     menuOpen = false;
     if (editingThis) editing.commit();
-    if (group === "group_a" && sheet.edited[item.id] && !confirmed) {
+    if (!sheet.isGenerated(group) && sheet.edited[item.id] && !confirmed) {
       confirmVariant = mode;
       return;
     }
@@ -229,8 +231,8 @@
     <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} />
   </div>
 
-  {#if answerLines && !editingThis}
-    <div class="hm-lines mt-3" aria-hidden="true"><span></span><span></span><span></span></div>
+  {#if !editingThis}
+    <div style="--mm: calc(var(--sheet-w) / 210)"><AnswerSpacePreview space={answer} /></div>
   {/if}
 
   {#if varBusy}
@@ -300,7 +302,7 @@
           </div>
         {/if}
       </span>
-      {#if group === "group_a" && composer.offersSwap(item.id)}
+      {#if !sheet.isGenerated(group) && composer.offersSwap(item.id)}
         {@const swappable = composer.canSwap(item.id)}
         <Button
           variant="secondary"
@@ -314,6 +316,12 @@
       {#if onregenerate}
         <Button variant="secondary" icon={RefreshCw} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
       {/if}
+      <AnswerSpacePicker
+        value={item.answer}
+        fallback={sheet.defaultAnswer}
+        allowDefault
+        onchange={(v) => sheet.setAnswer(group, item.id, v)}
+      />
       <span class="ml-auto"></span>
       <Button variant="ghost" icon={Trash2} label={t.delete} title={t.deleteTitle} onclick={() => (confirming = true)} />
     {/if}
@@ -321,16 +329,6 @@
 </article>
 
 <style>
-  .hm-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-  .hm-lines span {
-    display: block;
-    height: 2em;
-    border-bottom: 1.5px dotted var(--color-line-strong);
-  }
   .hm-variant :global(button) {
     transition:
       border-color 120ms,

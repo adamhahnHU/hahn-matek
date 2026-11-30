@@ -3,9 +3,12 @@
   and the live point total.
 -->
 <script lang="ts">
+  import type { HeaderField } from "../bindings/HeaderField";
   import Checkbox from "../components/Checkbox.svelte";
   import { hu } from "../i18n/hu";
+  import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
+  import AnswerSpacePicker from "./answer/AnswerSpacePicker.svelte";
 
   interface Props {
     total: number;
@@ -15,6 +18,17 @@
 
   const f = hu.editor.form;
   const uid = $props.id();
+
+  /** Fields a teacher can switch on or off for this one sheet (the full list lives in Beállítások → Nyomtatás). */
+  const fieldChoices: [HeaderField, string][] = [
+    ["name", f.name],
+    ["class", f.class],
+    ["date", f.date],
+    ["group", f.group],
+    ["score", f.score],
+    ["grade", f.grade],
+  ];
+  const fields = $derived(sheet.headerFields);
 </script>
 
 <section class="hm-form rounded-card border border-line bg-paper px-4 py-3" aria-label={f.title}>
@@ -47,10 +61,16 @@
     {#if sheet.ws.doc_type === "temazaro"}
       <span class="text-base font-semibold text-ink">{f.header}</span>
       <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-        <Checkbox label={f.name} checked={sheet.ws.doc.header.name} onchange={(v) => sheet.setHeader("name", v)} />
-        <Checkbox label={f.class} checked={sheet.ws.doc.header.class} onchange={(v) => sheet.setHeader("class", v)} />
-        <Checkbox label={f.date} checked={sheet.ws.doc.header.date} onchange={(v) => sheet.setHeader("date", v)} />
-        <Checkbox label={f.group} checked={sheet.ws.doc.header.group} onchange={(v) => sheet.setHeader("group", v)} />
+        {#each fieldChoices as [field, text] (field)}
+          {@const on = fields.includes(field)}
+          <Checkbox
+            label={text}
+            checked={on}
+            disabled={on && fields.length === 1}
+            title={on && fields.length === 1 ? f.lastField : ""}
+            onchange={(v) => sheet.setHeaderField(field, v)}
+          />
+        {/each}
         <strong class="ml-auto text-base font-semibold text-ink tabular-nums" aria-live="polite">{f.total(total)}</strong>
       </div>
     {:else}
@@ -75,5 +95,18 @@
         <strong class="ml-auto text-base font-semibold text-ink tabular-nums" aria-live="polite">{f.total(total)}</strong>
       </div>
     {/if}
+
+    <span class="text-base font-semibold text-ink">{hu.editor.answer.label}</span>
+    <div>
+      <AnswerSpacePicker
+        label={f.answerDefault}
+        title={hu.editor.answer.sheetTitle}
+        value={sheet.ws.doc.default_answer}
+        fallback={printPrefs.prefs[sheet.ws.doc_type].default_answer}
+        allowDefault
+        defaultLabel={hu.editor.answer.sheetDefaultOption}
+        onchange={(v) => sheet.setDefaultAnswer(v)}
+      />
+    </div>
   </div>
 </section>
