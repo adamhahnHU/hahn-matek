@@ -205,6 +205,7 @@ export function itemFromProblem(p: Problem): SheetItem {
     },
     pair_id: null,
     verification: null,
+    answer: null,
   };
 }
 
@@ -227,6 +228,7 @@ export function blankItem(): SheetItem {
     },
     pair_id: null,
     verification: null,
+    answer: null,
   };
 }
 
@@ -240,6 +242,9 @@ export function newWorksheet(title = ""): Worksheet {
     group_a: [],
     group_b: [],
     grading_footer: false,
+    groups: [],
+    header_fields: [],
+    default_answer: null,
   };
   return { id: null, uuid: newId(), title, doc_type: "temazaro", doc, is_draft: true, updated_at: null };
 }
