@@ -61,7 +61,8 @@ in the same order:
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
    texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
-5. `answer_space` — only when the request lists an answer space (otherwise omit the field): the value-table x values / labels, coordinate ranges or answer unit fitting the
+5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
+   labels, coordinate ranges or answer unit fitting the
    new data.
 6. `solution_md` — a complete Hungarian worked solution of the NEW version (same style as the original).
 7. `final_answers` — every final result, one per sub-part or asked quantity: `label` (\"a\", \"b\", \"x_1\", \"fiúk\") and

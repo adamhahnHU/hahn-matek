@@ -93,8 +93,9 @@ async fn mock_full(
             if let (Some(spec), Some(f)) = (&diagram, schema.get("figures")) {
                 ans["figures"] = json!({"figure_1": fill(&f["properties"]["figure_1"]["properties"], spec)});
             }
-            if let (Some(a), Some(sch)) = (&answer, schema.get("answer_space")) {
-                ans["answer_space"] = fill(&sch["properties"], a);
+            if let (Some(a), Some(sch)) = (&answer, schema.get("answer_spaces")) {
+                ans["answer_spaces"] =
+                    json!({"answer_space_1": fill(&sch["properties"]["answer_space_1"]["properties"], a)});
             }
             gemini_json(&ans)
         })
@@ -380,9 +381,16 @@ async fn answer_space_follows_the_new_numbers_and_figure_width_survives() {
     .await;
     let (s, _d) = ai_service(&g).await;
     let mut item = sheet_item(json!([]));
-    item["answer"] = table;
+    // Block 0 (lines, no data) stays; block 1 (value table under sub-part a) follows the new numbers.
+    item["answers"] =
+        json!([{"part": null, "space": {"kind": "lines", "count": 2}}, {"part": 0, "space": table}]);
     let r = ok(&s, "mutate_item", json!({"item": item, "mode": "numbers_only"})).await;
-    let a = &r["item"]["answer"];
+    assert_eq!(
+        r["item"]["answers"][0]["space"],
+        json!({"kind": "lines", "count": 2})
+    );
+    assert_eq!(r["item"]["answers"][1]["part"], 0);
+    let a = &r["item"]["answers"][1]["space"];
     assert_eq!(a["kind"], "value_table");
     assert_eq!(a["values"], json!(["2", "3", "4"]));
     assert_eq!(a["row_label"], "g(x)");
@@ -392,15 +400,18 @@ async fn answer_space_follows_the_new_numbers_and_figure_width_survives() {
         r["item"]["verification"]
     );
     let body = &stage2_bodies(&g).await[0];
-    assert!(body.contains("ANSWER SPACE (value_table)"));
+    assert!(body.contains("ANSWER SPACE `answer_space_1` (value_table, printed under sub-part a))"));
 
     // An answer space without problem data (lines) is kept as is and never sent to the model.
     let g = mock(json!({"a": "1", "b": "-7", "c": "12"}), json!(["3", "4"]), None).await;
     let (s, _d) = ai_service(&g).await;
     let mut item = sheet_item(json!([]));
-    item["answer"] = json!({"kind": "lines", "count": 3});
+    item["answers"] = json!([{"part": null, "space": {"kind": "lines", "count": 3}}]);
     let r = ok(&s, "mutate_item", json!({"item": item, "mode": "numbers_only"})).await;
-    assert_eq!(r["item"]["answer"], json!({"kind": "lines", "count": 3}));
+    assert_eq!(
+        r["item"]["answers"],
+        json!([{"part": null, "space": {"kind": "lines", "count": 3}}])
+    );
     assert!(!stage2_bodies(&g).await[0].contains("ANSWER SPACE"));
 }
 

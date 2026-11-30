@@ -65,6 +65,10 @@ export const api = {
 
   // Math (single normalizer in Rust — never normalize in the UI, INV-02)
   normalizeMath: (latex: string) => call<Normalized>("normalize_math", { latex }),
+  /** Canonical math → readable plain text the teacher can edit (`-1/2`, `√2`). */
+  mathPlainText: (latex: string) => call<string>("math_plain_text", { latex }),
+  /** Typed plain text (`1/2`, `π`) → canonical math. */
+  mathFromPlain: (text: string) => call<string>("math_from_plain", { text }),
   normalizeDoc: (doc: JsonValue) => call<NormalizedDoc>("normalize_doc", { doc }),
 
   // Worksheets

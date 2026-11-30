@@ -56,10 +56,19 @@ pub struct ProblemForAi {
     pub diagrams: Vec<DiagramParams>,
     /// True if the problem has a raster figure that cannot be updated automatically.
     pub has_static_figure: bool,
-    /// The task's answer space when it carries problem data (value table, coordinate ranges, short-answer unit), as
-    /// the store's `AnswerSpace` JSON. `None` = no answer space or one without data (lines, grid, blank).
+    /// The task's answer spaces that carry problem data (value table, coordinate ranges, short-answer unit), in the
+    /// store's `AnswerSpace` JSON. Spaces without data (lines, grid, blank) are not listed.
     #[serde(default)]
-    pub answer_space: Option<Value>,
+    pub answer_spaces: Vec<AnswerSpaceForAi>,
+}
+
+/// One answer space handed to the variant (ADR-017 §2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnswerSpaceForAi {
+    /// Where it is printed, for the prompt: `after the whole task`, `under sub-part b)`.
+    pub place: String,
+    /// `AnswerSpace` JSON.
+    pub space: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -75,9 +84,9 @@ pub struct MutationOutcome {
     pub solution_md: Option<String>,
     /// Updated parametric diagram specs (same ids as the input; a figure whose update failed is left out).
     pub diagrams: Vec<DiagramParams>,
-    /// Updated answer space (same kind as the input), when the input had one with data.
+    /// Updated answer spaces, aligned with `ProblemForAi::answer_spaces` (`None` = keep the original: not updated).
     #[serde(default)]
-    pub answer_space: Option<Value>,
+    pub answer_spaces: Vec<Option<Value>>,
     /// Deterministic verifier verdict for the returned draft.
     pub verified: bool,
     /// Hungarian reasons for the amber badge (empty if verified).
@@ -220,13 +229,15 @@ struct Leaf {
     kind: LeafKind,
 }
 
-/// A figure or the answer space, flattened into its changeable leaves (exact schema per object, ADR-017 §3).
+/// A figure or an answer space, flattened into its changeable leaves (exact schema per object, ADR-017 §2).
 #[derive(Debug, Clone)]
 struct Editable {
-    /// Property name in the answer: `figure_1`, `figure_2`, …, or `answer_space`.
+    /// Property name in the answer: `figure_1`, … under `figures`; `answer_space_1`, … under `answer_spaces`.
     key: String,
-    /// The figure id (`None` for the answer space).
+    /// The figure id (`None` for an answer space).
     figure_id: Option<String>,
+    /// Index into `ProblemForAi::answer_spaces` (answer spaces only) and where it is printed.
+    answer: Option<(usize, String)>,
     original: Value,
     leaves: Vec<Leaf>,
 }
@@ -278,18 +289,20 @@ fn editables(problem: &ProblemForAi) -> Vec<Editable> {
         out.push(Editable {
             key: format!("figure_{}", i + 1),
             figure_id: Some(d.id.clone()),
+            answer: None,
             original: d.spec.clone(),
             leaves,
         });
     }
-    if let Some(a) = &problem.answer_space {
+    for (i, a) in problem.answer_spaces.iter().enumerate() {
         let mut leaves = Vec::new();
-        collect_leaves(a, "", "", &mut leaves);
+        collect_leaves(&a.space, "", "", &mut leaves);
         if !leaves.is_empty() {
             out.push(Editable {
-                key: "answer_space".into(),
+                key: format!("answer_space_{}", i + 1),
                 figure_id: None,
-                original: a.clone(),
+                answer: Some((i, a.place.clone())),
+                original: a.space.clone(),
                 leaves,
             });
         }
@@ -380,8 +393,8 @@ fn apply_editable(e: &Editable, answer: Option<&Value>) -> Result<Value, String>
                     }
                     json!(hungarian_label(s))
                 } else {
-                    // Answer-space texts are math (canonical LaTeX) except the short-answer unit.
-                    if l.name == "unit" {
+                    // Answer-space texts are math (canonical LaTeX) except the short-answer unit and label.
+                    if l.name == "unit" || l.name == "label" {
                         json!(s.trim())
                     } else {
                         json!(hm_math_core::normalize(s.trim().trim_matches('$')).latex)
@@ -482,20 +495,28 @@ fn variant_schema(families: &[FamilyInfo], lock: Option<&str>, eds: &[Editable])
     );
     props.insert("original".into(), family_union(&allowed, false));
     props.insert("statement_md".into(), str_schema());
-    let figures: Vec<&Editable> = eds.iter().filter(|e| e.figure_id.is_some()).collect();
-    if !figures.is_empty() {
+    for (field, group) in [
+        (
+            "figures",
+            eds.iter().filter(|e| e.figure_id.is_some()).collect::<Vec<_>>(),
+        ),
+        (
+            "answer_spaces",
+            eds.iter().filter(|e| e.answer.is_some()).collect::<Vec<_>>(),
+        ),
+    ] {
+        if group.is_empty() {
+            continue;
+        }
         let mut fp = Map::new();
-        for e in &figures {
+        for e in &group {
             fp.insert(e.key.clone(), editable_schema(e));
         }
-        let req: Vec<&str> = figures.iter().map(|e| e.key.as_str()).collect();
+        let req: Vec<&str> = group.iter().map(|e| e.key.as_str()).collect();
         props.insert(
-            "figures".into(),
+            field.into(),
             json!({"type": "object", "properties": fp, "required": req, "additionalProperties": false}),
         );
-    }
-    if let Some(a) = eds.iter().find(|e| e.figure_id.is_none()) {
-        props.insert("answer_space".into(), editable_schema(a));
     }
     props.insert("solution_md".into(), str_schema());
     props.insert(
@@ -574,10 +595,14 @@ fn variant_user(
                     .original
                     .get("kind")
                     .and_then(Value::as_str)
-                    .unwrap_or("answer_space");
+                    .unwrap_or("answer space");
+                let place = e.answer.as_ref().map_or("", |(_, p)| p.as_str());
                 t.push_str(&format!(
-                    "\nANSWER SPACE ({kind}) under the task. Return under answer_space every value below, fitting \
-                     your version (value-table and labels are LaTeX, the unit is plain text):\n{}\n",
+                    "\nANSWER SPACE `{}` ({kind}, printed {place}). Return under answer_spaces.{} every value below, \
+                     fitting your version (value-table header/values/row label are LaTeX; unit and label are plain \
+                     text):\n{}\n",
+                    e.key,
+                    e.key,
                     editable_values(e)
                 ));
             }
@@ -620,7 +645,7 @@ struct Draft {
     statement_md: String,
     solution_md: Option<String>,
     diagrams: Vec<DiagramParams>,
-    answer_space: Option<Value>,
+    answer_spaces: Vec<Option<Value>>,
     family: String,
     params: Value,
     reasons: Vec<FailReason>,
@@ -812,8 +837,9 @@ async fn attempt(
 
     // Figures: exact leaf objects → full specs, each drawable, each still referenced by the statement.
     let figures = json.get("figures");
+    let spaces = json.get("answer_spaces");
     let mut diagrams = Vec::new();
-    let mut answer_space = None;
+    let mut answer_spaces: Vec<Option<Value>> = vec![None; problem.answer_spaces.len()];
     for e in &eds {
         match &e.figure_id {
             Some(id) => {
@@ -835,8 +861,14 @@ async fn attempt(
                     ));
                 }
             }
-            None => match apply_editable(e, json.get("answer_space")) {
-                Ok(a) => answer_space = Some(a),
+            None => match apply_editable(e, spaces.and_then(|s| s.get(&e.key))) {
+                Ok(a) => {
+                    if let Some((i, _)) = e.answer
+                        && let Some(slot) = answer_spaces.get_mut(i)
+                    {
+                        *slot = Some(a);
+                    }
+                }
                 Err(why) => reasons.push(reason("answer_space_invalid", why, HU_ANSWER_SPACE)),
             },
         }
@@ -846,7 +878,7 @@ async fn attempt(
         statement_md,
         solution_md,
         diagrams,
-        answer_space,
+        answer_spaces,
         family: analysis.family.clone(),
         params,
         reasons,
@@ -954,7 +986,7 @@ async fn mutate_inner(
             statement_md: best.statement_md,
             solution_md: best.solution_md,
             diagrams: best.diagrams,
-            answer_space: best.answer_space,
+            answer_spaces: best.answer_spaces,
             verified,
             reasons_hu,
             attempts,

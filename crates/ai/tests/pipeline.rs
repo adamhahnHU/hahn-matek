@@ -9,8 +9,8 @@ use std::sync::Mutex;
 
 use common::*;
 use hm_ai::pipeline::{
-    DiagramParams, MathCoreVerifier, MutationMode, ProblemForAi, Verifier, generate_group_b,
-    generate_model_solution, mutate_single_problem,
+    AnswerSpaceForAi, DiagramParams, MathCoreVerifier, MutationMode, ProblemForAi, Verifier,
+    generate_group_b, generate_model_solution, mutate_single_problem,
 };
 use hm_ai::{ProviderKind, Router};
 use hm_math_core::verify::{
@@ -98,7 +98,7 @@ fn problem(marker: &str) -> ProblemForAi {
         points: Some(4),
         diagrams: Vec::new(),
         has_static_figure: false,
-        answer_space: None,
+        answer_spaces: Vec::new(),
     }
 }
 
@@ -168,8 +168,8 @@ fn responder(r: &Request) -> ResponseTemplate {
             "B változat {marker}: $x^2 - 7x + 12 = 0$\n\n![](diagram:fig1)"
         ));
     }
-    if body.contains("ANSWER SPACE (value_table)") {
-        ans["answer_space"] = json!({"header": "x", "values.0": "3", "values.1": "4", "row_label": "$f(x)$"});
+    if body.contains("ANSWER SPACE `answer_space_1` (value_table") {
+        ans["answer_spaces"] = json!({"answer_space_1": {"header": "x", "values.0": "3", "values.1": "4", "row_label": "$f(x)$"}});
     }
     gemini_json(&ans)
 }
@@ -375,8 +375,10 @@ async fn story_mode_figures_and_answer_space_move_in_lockstep() {
         id: "fig1".into(),
         spec: triangle_spec([3.0, 4.0, 5.0], ["a = 3 cm", "b = 4 cm", "c"]),
     }];
-    p.answer_space =
-        Some(json!({"kind": "value_table", "header": "x", "values": ["1", "2"], "row_label": "f(x)"}));
+    p.answer_spaces = vec![AnswerSpaceForAi {
+        place: "under sub-part b)".into(),
+        space: json!({"kind": "value_table", "header": "x", "values": ["1", "2"], "row_label": "f(x)"}),
+    }];
     let out = mutate_single_problem(&r, &v, &p, MutationMode::StoryAndNumbers)
         .await
         .unwrap();
@@ -393,7 +395,8 @@ async fn story_mode_figures_and_answer_space_move_in_lockstep() {
         spec["side_labels"][1], "b = 8,5 cm",
         "decimal comma in figure labels"
     );
-    let a = out.answer_space.unwrap();
+    assert_eq!(out.answer_spaces.len(), 1);
+    let a = out.answer_spaces[0].clone().unwrap();
     assert_eq!(a["kind"], "value_table");
     assert_eq!(a["values"], json!(["3", "4"]));
     assert_eq!(a["row_label"], "f(x)", "math normalized, $ stripped");

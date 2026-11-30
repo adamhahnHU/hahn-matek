@@ -117,7 +117,7 @@ pub fn corpus_item(c: &Value, idx: usize) -> Value {
                  "temakor_al": c["temakor_al"], "nehezseg": c["nehezseg"], "source_label": null},
         "pair_id": null,
         "verification": null,
-        "answer": c.get("answer").cloned().unwrap_or(Value::Null)
+        "answers": c.get("answer").map_or(Value::Null, |a| json!([{"part": null, "space": a}]))
     })
 }
 
@@ -265,8 +265,8 @@ fn summary_of_item(before: &Value, after: &Value) -> Value {
         "solution": after["solution_doc"].as_object().map(|_| text(&after["solution_doc"])),
         "content_changed": before["content_doc"] != after["content_doc"],
         "figures_changed": before["diagrams"] != after["diagrams"],
-        "answer_changed": before["answer"] != after["answer"],
-        "answer": after["answer"],
+        "answer_changed": before["answers"] != after["answers"],
+        "answer": after["answers"],
         "diagrams": after["diagrams"],
         "points_kept": before["points"] == after["points"],
     })

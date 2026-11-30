@@ -9,6 +9,7 @@
  * A worksheet has ≥ 1 versions (`doc.groups`); they are addressed by position everywhere in the UI.
  */
 import { api } from "../api/commands";
+import type { AnswerBlock } from "../bindings/AnswerBlock";
 import type { AnswerSpace } from "../bindings/AnswerSpace";
 import type { DocType } from "../bindings/DocType";
 import type { Figure } from "../bindings/Figure";
@@ -351,11 +352,16 @@ class SheetState {
     this.touch();
   }
 
-  /** Answer space of one task (`null` = follow the sheet's default). */
+  /** One common answer space of a task, at its end (`null` = follow the sheet's default). */
   setAnswer(group: GroupKey, id: string, answer: AnswerSpace | null): void {
+    this.setAnswers(group, id, answer ? [{ part: null, space: answer }] : null);
+  }
+
+  /** The answer layout of a task: spaces under its sub-parts and/or at its end (`null` = the sheet's default). */
+  setAnswers(group: GroupKey, id: string, answers: AnswerBlock[] | null): void {
     const it = this.find(group, id);
     if (!it) return;
-    it.answer = answer;
+    it.answers = answers;
     this.touch();
   }
 

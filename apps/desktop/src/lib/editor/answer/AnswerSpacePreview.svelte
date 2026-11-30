@@ -94,9 +94,13 @@
     </tbody>
   </table>
 {:else if space.kind === "short_answer"}
-  <p class="mt-4 flex items-end gap-2 font-paper text-body text-ink">
-    <span>{a.shortAnswer}</span>
-    <span class="min-w-40 flex-1 border-b border-dotted border-ink-muted">&nbsp;</span>
-    {#if space.unit}<span>{space.unit}</span>{/if}
-  </p>
+  <div class="mt-3 flex {space.boxed ? 'justify-end' : ''}">
+    <p
+      class="flex items-end gap-2 font-paper text-body text-ink {space.boxed ? 'w-[50%] min-w-60 border border-ink px-3 pt-4 pb-1.5' : 'w-full'}"
+    >
+      <span>{space.label || a.shortAnswer}</span>
+      <span class="min-w-16 flex-1 border-b border-dotted border-ink-muted">&nbsp;</span>
+      {#if space.unit}<span>{space.unit}</span>{/if}
+    </p>
+  </div>
 {/if}

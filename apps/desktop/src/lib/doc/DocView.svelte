@@ -6,6 +6,8 @@
 <script lang="ts">
   import type { Figure } from "../bindings/Figure";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
+  import type { Snippet } from "svelte";
+
   import { hu } from "../i18n/hu";
   import DocFigure from "./DocFigure.svelte";
   import { children, docBlocks, hasMark, latexOf, listMarker, type DocNode } from "./doc";
@@ -21,11 +23,14 @@
     variant?: "card" | "paper";
     /** Hide figures (compact card rows). */
     hideFigures?: boolean;
+    /** Rendered inside item `i` of the task's first `a) b) c)` list (answer spaces under their sub-part, ADR-019). */
+    partSlot?: Snippet<[number]> | undefined;
   }
 
-  let { doc, figures = [], clamp = 0, variant = "card", hideFigures = false }: Props = $props();
+  let { doc, figures = [], clamp = 0, variant = "card", hideFigures = false, partSlot }: Props = $props();
 
   const blocks = $derived(docBlocks(doc));
+  const partNode = $derived(partSlot ? (blocks.find((b) => b.type === "orderedList" && b.attrs?.["type"] === "a") ?? null) : null);
   const figureById = $derived(new Map(figures.map((f) => [f.id, f] as const)));
 
   function figureFor(n: DocNode): Figure | undefined {
@@ -70,7 +75,9 @@
     {:else if n.type === "orderedList"}
       <ol class="hm-list">
         {#each children(n) as li, j (j)}
-          <li><span class="hm-marker" aria-hidden="true">{listMarker(n.attrs?.["type"], n.attrs?.["start"], j)}</span>{@render blockList(children(li))}</li>
+          <li>
+            <span class="hm-marker" aria-hidden="true">{listMarker(n.attrs?.["type"], n.attrs?.["start"], j)}</span>{@render blockList(children(li))}{#if partSlot && n === partNode}{@render partSlot(j)}{/if}
+          </li>
         {/each}
       </ol>
     {:else if n.type === "bulletList"}

@@ -3,4 +3,4 @@
 /**
  * Space left for the student's work under a task.
  */
-export type AnswerSpace = { "kind": "none" } | { "kind": "lines", count: number, } | { "kind": "grid", height_mm: number, } | { "kind": "blank", height_mm: number, } | { "kind": "coordinate", x_min: number, x_max: number, y_min: number, y_max: number, } | { "kind": "value_table", header: string, values: Array<string>, row_label: string, } | { "kind": "short_answer", unit: string | null, };
+export type AnswerSpace = { "kind": "none" } | { "kind": "lines", count: number, } | { "kind": "grid", height_mm: number, } | { "kind": "blank", height_mm: number, } | { "kind": "coordinate", x_min: number, x_max: number, y_min: number, y_max: number, } | { "kind": "value_table", header: string, values: Array<string>, row_label: string, } | { "kind": "short_answer", unit: string | null, label: string | null, boxed: boolean, };

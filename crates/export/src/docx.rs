@@ -384,6 +384,15 @@ impl DocWriter<'_> {
         self.task = task.number;
         // Heading: bold `1. feladat`, points right-aligned on a tab stop (same baseline) or after the number.
         let mut heading = run(&sheet.style.task_label(task.number), "<w:b/>");
+        // Solution sheet: the source as a small muted tag on the heading line (as in the PDF).
+        if sheet.solutions
+            && let Some(label) = &task.source_label
+        {
+            heading.push_str(&run(
+                &format!("\u{2003}{label}"),
+                "<w:color w:val=\"404040\"/><w:sz w:val=\"17\"/>",
+            ));
+        }
         if let Some(p) = task.points {
             match sheet.style.points_placement {
                 PointsPlacement::Right => {
@@ -412,21 +421,10 @@ impl DocWriter<'_> {
         );
         let mut paras: Vec<String> = Vec::new();
         if sheet.solutions {
-            if let Some(label) = &task.source_label {
-                paras.push(format!(
-                    "{}{}</w:p>",
-                    Para {
-                        style: Some("HMSource"),
-                        ..Para::default()
-                    }
-                    .open(),
-                    run(label, "")
-                ));
-            }
             self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
             paras.push(format!(
                 "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
-                run("Megoldás:", "")
+                run("Megoldás", "")
             ));
             match &task.solution {
                 Some(sol) => self.blocks(sol, task, "HMBody", 0, &mut paras),
@@ -436,7 +434,7 @@ impl DocWriter<'_> {
                 )),
             }
         } else {
-            self.blocks(&task.body, task, "HMBody", 0, &mut paras);
+            self.student_body(task, &mut paras);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
@@ -445,8 +443,8 @@ impl DocWriter<'_> {
                     run(label, "")
                 ));
             }
-            if let Some(space) = &task.answer {
-                self.answer(space, &mut paras);
+            for space in &task.answers.end {
+                self.answer(space, 0, &mut paras);
             }
         }
         // Keep the whole task on one page: every paragraph but the last keeps with the next one.
@@ -461,8 +459,45 @@ impl DocWriter<'_> {
         }
     }
 
-    /// The student's answer space as editable Word content.
-    fn answer(&mut self, space: &AnswerSpace, out: &mut Vec<String>) {
+    /// The statement on the student sheet: each sub-part (ADR-019) is followed by its answer space, indented to the
+    /// part's text.
+    fn student_body(&mut self, task: &Task, out: &mut Vec<String>) {
+        let parts_at = crate::content::sub_part_list(&task.body)
+            .map(|(i, _)| i)
+            .filter(|_| task.answers.parts.iter().any(Option::is_some));
+        for (i, b) in task.body.iter().enumerate() {
+            match b {
+                Block::OrderedList { style, start, items } if Some(i) == parts_at => {
+                    for (k, item) in items.iter().enumerate() {
+                        let n = (*start).max(1) as usize + k;
+                        let l = match style {
+                            ListStyle::LowerAlpha => format!("{})", alpha_label(n)),
+                            ListStyle::Decimal => format!("{n}."),
+                        };
+                        self.list_item(item, task, "HMBody", 0, &l, out);
+                        if let Some(space) = task.answers.part(k) {
+                            let before = out.len();
+                            self.answer(space, PART_INDENT_TW, out);
+                            // A little room before the next part.
+                            if out.len() > before && k + 1 < items.len() {
+                                out.push(PART_GAP_PARA.to_string());
+                            }
+                        }
+                    }
+                }
+                _ => self.block(b, task, "HMBody", 0, None, out),
+            }
+        }
+    }
+
+    /// The student's answer space as editable Word content, indented by `indent` twips (inside a sub-part).
+    fn answer(&mut self, space: &AnswerSpace, indent: u32, out: &mut Vec<String>) {
+        let ind = if indent > 0 {
+            format!("<w:ind w:left=\"{indent}\"/>")
+        } else {
+            String::new()
+        };
+        let width_mm = self.column_mm - f64::from(indent) / 56.692_9;
         match space {
             AnswerSpace::None => {}
             AnswerSpace::Lines { count } => {
@@ -474,7 +509,7 @@ impl DocWriter<'_> {
                         ""
                     };
                     out.push(format!(
-                        "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/>{before}</w:pPr></w:p>"
+                        "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/>{before}{ind}</w:pPr></w:p>"
                     ));
                 }
             }
@@ -485,11 +520,10 @@ impl DocWriter<'_> {
                 ));
             }
             AnswerSpace::Grid { height_mm } => {
-                let (svg, w, h) =
-                    answer::grid_svg(answer::grid_width_mm(self.column_mm), f64::from(*height_mm));
+                let (svg, w, h) = answer::grid_svg(answer::grid_width_mm(width_mm), f64::from(*height_mm));
                 let drawing = self.answer_image(svg, w, h);
                 out.push(format!(
-                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/><w:jc w:val=\"left\"/></w:pPr>{drawing}</w:p>"
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}<w:jc w:val=\"left\"/></w:pPr>{drawing}</w:p>"
                 ));
             }
             AnswerSpace::Coordinate {
@@ -498,10 +532,10 @@ impl DocWriter<'_> {
                 y_min,
                 y_max,
             } => {
-                let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_mm);
+                let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width_mm);
                 let drawing = self.answer_image(svg, w, h);
                 out.push(format!(
-                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/></w:pPr>{drawing}</w:p>"
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
                 ));
             }
             AnswerSpace::ValueTable {
@@ -509,9 +543,18 @@ impl DocWriter<'_> {
                 values,
                 row_label,
             } => out.push(self.value_table(header, values, row_label)),
-            AnswerSpace::ShortAnswer { unit } => {
-                let mut p = String::from("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/></w:pPr>");
-                p.push_str(&run("Válasz: ", ""));
+            AnswerSpace::ShortAnswer { unit, label, boxed } => {
+                // Boxed: the érettségi result frame as a paragraph border around the same right-aligned line.
+                let frame = if *boxed {
+                    "<w:pBdr><w:top w:val=\"single\" w:sz=\"6\" w:space=\"6\" w:color=\"000000\"/>\
+                     <w:left w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/>\
+                     <w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/>\
+                     <w:right w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/></w:pBdr>"
+                } else {
+                    ""
+                };
+                let mut p = format!("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{frame}</w:pPr>");
+                p.push_str(&run(&format!("{} ", label.as_deref().unwrap_or("Válasz:")), ""));
                 p.push_str("<w:r><w:tab/></w:r>");
                 if let Some(u) = unit {
                     p.push_str(&run(&format!(" {u}"), ""));
@@ -873,6 +916,12 @@ fn mm_to_twips(mm: f64) -> u32 {
 }
 
 /// `a`, `b`, … `z`, `aa`, …
+/// Indent of a sub-part's text (twips): answer spaces inside a part line up with it (ADR-019).
+const PART_INDENT_TW: u32 = 360;
+/// Room after a part's answer space, before the next part.
+const PART_GAP_PARA: &str =
+    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"180\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+
 fn alpha_label(n: usize) -> String {
     let mut n = n.max(1);
     let mut s = Vec::new();

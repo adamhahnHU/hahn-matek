@@ -21,6 +21,8 @@ pub(crate) const TEMPLATE: &str = include_str!("template.typ");
 /// Width of one column in two-column mode (8 mm gutter).
 const TWO_COLUMN_WIDTH_MM: f64 = ((A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64 - 8.0) / 2.0;
 const ONE_COLUMN_WIDTH_MM: f64 = (A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64;
+/// Indent of a sub-part's text (label `a)` + `body-indent` of the template's `enum`), for answer areas inside it.
+const PART_INDENT_MM: f64 = 6.0;
 
 /// Elements that fell back after a failed compile, by emission index.
 #[derive(Debug, Default, Clone)]
@@ -278,11 +280,16 @@ impl Gen<'_> {
                 PointsPlacement::Hidden => {}
             }
         }
-        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
         if sheet.solutions {
             if let Some(label) = &task.source_label {
-                let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
+                let _ = write!(extra, ", meta: hm-source-tag({})", typst_str(label));
             }
+            if sheet.tasks.first().is_some_and(|t| t.number != task.number) {
+                extra.push_str(", divider: true");
+            }
+        }
+        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
+        if sheet.solutions {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
             self.out.push_str("]\n#hm-solution-label()\n\n");
@@ -291,33 +298,60 @@ impl Gen<'_> {
                 None => self.out.push_str("#hm-no-solution()\n"),
             }
         } else {
-            self.blocks(&task.body, task);
+            self.student_body(task);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
                 let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
             }
-            if let Some(space) = &task.answer {
-                self.answer(space);
+            for (i, space) in task.answers.end.iter().enumerate() {
+                let slot = if i == 0 { String::new() } else { format!("-{i}") };
+                self.answer(space, &slot, false, false);
             }
         }
         self.out.push_str("]\n");
     }
 
-    fn answer(&mut self, space: &AnswerSpace) {
+    /// The statement on the student sheet: like [`Self::blocks`], but the sub-part list (ADR-019) gets each part's
+    /// answer space inside its item.
+    fn student_body(&mut self, task: &Task) {
+        let parts_at = crate::content::sub_part_list(&task.body)
+            .map(|(i, _)| i)
+            .filter(|_| task.answers.parts.iter().any(Option::is_some));
+        for (i, b) in task.body.iter().enumerate() {
+            match b {
+                Block::OrderedList { style, start, items } if Some(i) == parts_at => {
+                    self.ordered_list(*style, *start, items, task, true);
+                }
+                _ => self.block(b, task),
+            }
+        }
+    }
+
+    /// One answer space. `slot` makes the generated file names unique within the task (`""`, `"a"`, `"-1"`);
+    /// `in_part` = printed inside a sub-part's list item (narrower); `gap` = a little room before the next part.
+    fn answer(&mut self, space: &AnswerSpace, slot: &str, in_part: bool, gap: bool) {
+        if matches!(space, AnswerSpace::None) {
+            return;
+        }
+        let width = if in_part {
+            self.column_width_mm - PART_INDENT_MM
+        } else {
+            self.column_width_mm
+        };
+        self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
             AnswerSpace::Lines { count } => {
-                let _ = writeln!(self.out, "\n#hm-lines({count})");
+                let _ = write!(self.out, "hm-lines({count})");
             }
             AnswerSpace::Blank { height_mm } => {
-                let _ = writeln!(self.out, "\n#hm-blank-space({height_mm}mm)");
+                let _ = write!(self.out, "hm-blank-space({height_mm}mm)");
             }
             AnswerSpace::Grid { height_mm } => {
-                let (svg, w, _) =
-                    answer::grid_svg(answer::grid_width_mm(self.column_width_mm), f64::from(*height_mm));
-                let path = format!("answer/{}-grid.svg", self.task);
-                let _ = writeln!(self.out, "\n#hm-grid-image({}, {w:.2}mm)", typst_str(&path));
+                let (svg, w, _) = answer::grid_svg(answer::grid_width_mm(width), f64::from(*height_mm));
+                let path = format!("answer/{}{slot}-grid.svg", self.task);
+                let _ = write!(self.out, "hm-grid-image({}, {w:.2}mm)", typst_str(&path));
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::Coordinate {
@@ -326,10 +360,9 @@ impl Gen<'_> {
                 y_min,
                 y_max,
             } => {
-                let (svg, w, _) =
-                    answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_width_mm);
-                let path = format!("answer/{}-coord.svg", self.task);
-                let _ = writeln!(self.out, "\n#hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                let (svg, w, _) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width);
+                let path = format!("answer/{}{slot}-coord.svg", self.task);
+                let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::ValueTable {
@@ -339,8 +372,8 @@ impl Gen<'_> {
             } => {
                 let cols = values.len() + 1;
                 // Value cells: at most 18 mm, narrower when many values share the column.
-                let cell = ((self.column_width_mm - 22.0) / values.len().max(1) as f64).clamp(8.0, 18.0);
-                let _ = write!(self.out, "\n#hm-value-table({cell:.2}mm");
+                let cell = ((width - 22.0) / values.len().max(1) as f64).clamp(8.0, 18.0);
+                let _ = write!(self.out, "hm-value-table({cell:.2}mm");
                 self.out.push_str(", [");
                 self.formula(header, false);
                 self.out.push(']');
@@ -355,13 +388,21 @@ impl Gen<'_> {
                 for _ in 1..cols {
                     self.out.push_str(", []");
                 }
-                self.out.push_str(")\n");
+                self.out.push(')');
             }
-            AnswerSpace::ShortAnswer { unit } => {
+            AnswerSpace::ShortAnswer { unit, label, boxed } => {
                 let unit = unit.as_deref().map_or_else(|| "none".to_string(), typst_str);
-                let _ = writeln!(self.out, "\n#hm-short-answer({unit})");
+                let _ = write!(self.out, "hm-short-answer({unit}");
+                if let Some(label) = label {
+                    let _ = write!(self.out, ", label: {}", typst_str(label));
+                }
+                if *boxed {
+                    self.out.push_str(", boxed: true");
+                }
+                self.out.push(')');
             }
         }
+        self.out.push_str(if gap { ")\n" } else { "\n" });
     }
 
     fn blocks(&mut self, blocks: &[Block], task: &Task) {
@@ -383,21 +424,7 @@ impl Gen<'_> {
                 self.out.push_str("\n\n");
             }
             Block::OrderedList { style, start, items } => {
-                let numbering = match style {
-                    ListStyle::LowerAlpha => "a)",
-                    ListStyle::Decimal => "1.",
-                };
-                let _ = write!(
-                    self.out,
-                    "#enum(numbering: \"{numbering}\", start: {}",
-                    (*start).max(1)
-                );
-                for item in items {
-                    self.out.push_str(", [\n");
-                    self.blocks(item, task);
-                    self.out.push(']');
-                }
-                self.out.push_str(")\n\n");
+                self.ordered_list(*style, *start, items, task, false);
             }
             Block::BulletList { items } => {
                 self.out.push_str("#list(");
@@ -418,6 +445,39 @@ impl Gen<'_> {
                 self.out.push_str("\n\n");
             }
         }
+    }
+
+    /// `a)` / `1.` list. With `answers`, each item ends with its sub-part's answer space (ADR-019).
+    fn ordered_list(
+        &mut self,
+        style: ListStyle,
+        start: u32,
+        items: &[Vec<Block>],
+        task: &Task,
+        answers: bool,
+    ) {
+        let numbering = match style {
+            ListStyle::LowerAlpha => "a)",
+            ListStyle::Decimal => "1.",
+        };
+        let _ = write!(
+            self.out,
+            "#enum(numbering: \"{numbering}\", start: {}",
+            start.max(1)
+        );
+        for (k, item) in items.iter().enumerate() {
+            self.out.push_str(", [\n");
+            self.blocks(item, task);
+            if answers && let Some(space) = task.answers.part(k) {
+                let slot = u8::try_from(k)
+                    .ok()
+                    .filter(|k| *k < 26)
+                    .map_or_else(|| format!("p{k}"), |k| char::from(b'a' + k).to_string());
+                self.answer(space, &slot, true, k + 1 < items.len());
+            }
+            self.out.push(']');
+        }
+        self.out.push_str(")\n\n");
     }
 
     fn inline(&mut self, i: &Inline) {

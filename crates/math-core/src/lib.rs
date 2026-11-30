@@ -10,6 +10,7 @@
 pub mod ast;
 pub mod doc;
 pub mod eval;
+pub mod from_plain;
 pub mod latex;
 pub mod normalize;
 pub mod notation;
@@ -23,6 +24,7 @@ pub mod text;
 pub mod typst;
 pub mod verify;
 
+pub use from_plain::from_plain_text;
 pub use notation::{Normalized, NotationWarning, WarningCode};
 pub use typst::typst_decimal;
 

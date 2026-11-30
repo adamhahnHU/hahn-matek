@@ -259,7 +259,7 @@ export function itemFromProblem(p: Problem): SheetItem {
     },
     pair_id: null,
     verification: null,
-    answer: null,
+    answers: null,
   };
 }
 
@@ -282,7 +282,7 @@ export function blankItem(): SheetItem {
     },
     pair_id: null,
     verification: null,
-    answer: null,
+    answers: null,
   };
 }
 

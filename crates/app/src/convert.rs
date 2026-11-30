@@ -2,13 +2,13 @@
 
 use hm_ai::composer::{CandidateSummary, ComposePreset, DocumentType, SearchBankArgs, truncate_statement};
 use hm_ai::pipeline::{
-    DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
+    AnswerSpaceForAi, DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
 };
 use hm_math_core::doc;
 use hm_store::compose::CandidateFilter;
 use hm_store::model::{
-    ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SourceKind, Tipus,
-    VerificationStatus,
+    AnswerSpace, ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SourceKind,
+    Tipus, VerificationStatus,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -50,74 +50,45 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         points: item.points,
         diagrams,
         has_static_figure,
-        answer_space: data_answer_space(item),
+        answer_spaces: data_answer_spaces(item)
+            .into_iter()
+            .map(|(_, space)| space)
+            .collect(),
     }
 }
 
-// ------------------------------------------------------------------ answer space adapter (ADR-017)
-//
-// The AI pipeline works on the answer space as JSON. These functions are the only place that knows where it sits on a
-// sheet item: today `SheetItem.answer: Option<AnswerSpace>`. Any nesting under `answer` / `answers` (a list, or an
-// object of lists such as per-sub-part spaces) is searched too, so a change of that field's shape needs no pipeline
-// change.
+// ------------------------------------------------------------------ answer spaces (ADR-017, ADR-019)
 
-/// Answer-space kinds whose content depends on the problem's numbers.
-fn has_problem_data(a: &Value) -> bool {
-    match a.get("kind").and_then(Value::as_str) {
-        Some("value_table" | "coordinate") => true,
-        Some("short_answer") => a.get("unit").is_some_and(Value::is_string),
+/// Whether an answer space depends on the problem's numbers (and is therefore handed to the variant).
+fn has_problem_data(a: &AnswerSpace) -> bool {
+    match a {
+        AnswerSpace::ValueTable { .. } | AnswerSpace::Coordinate { .. } => true,
+        AnswerSpace::ShortAnswer { unit, .. } => unit.is_some(),
         _ => false,
     }
 }
 
-/// Every answer-space object (an object with a `kind`) under `answer` / `answers`, depth first.
-fn answer_slots(item: &Value) -> Vec<Value> {
-    fn walk(v: &Value, out: &mut Vec<Value>) {
-        match v {
-            Value::Object(m) if m.get("kind").is_some_and(Value::is_string) => out.push(v.clone()),
-            Value::Object(m) => m.values().for_each(|c| walk(c, out)),
-            Value::Array(a) => a.iter().for_each(|c| walk(c, out)),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    for k in ["answer", "answers"] {
-        if let Some(v) = item.get(k) {
-            walk(v, &mut out);
-        }
-    }
-    out
-}
-
-/// The first answer space of the item that carries problem data (what the variant must update).
-pub(crate) fn data_answer_space(item: &SheetItem) -> Option<Value> {
-    let v = serde_json::to_value(item).ok()?;
-    answer_slots(&v).into_iter().find(has_problem_data)
-}
-
-/// `item` with the answer space equal to `old` replaced by `new` (wherever it sits); unchanged when the result would
-/// not deserialize (e.g. an out-of-range coordinate) — the original answer space is then kept.
-pub(crate) fn with_answer_space(item: SheetItem, old: &Value, new: &Value) -> SheetItem {
-    fn replace(v: &mut Value, old: &Value, new: &Value) {
-        if v == old {
-            *v = new.clone();
-            return;
-        }
-        match v {
-            Value::Object(m) => m.values_mut().for_each(|c| replace(c, old, new)),
-            Value::Array(a) => a.iter_mut().for_each(|c| replace(c, old, new)),
-            _ => {}
-        }
-    }
-    let Ok(mut v) = serde_json::to_value(&item) else {
-        return item;
-    };
-    for k in ["answer", "answers"] {
-        if let Some(slot) = v.get_mut(k) {
-            replace(slot, old, new);
-        }
-    }
-    serde_json::from_value(v).unwrap_or(item)
+/// The item's answer blocks that carry problem data: (block index, what the pipeline sees).
+pub(crate) fn data_answer_spaces(item: &SheetItem) -> Vec<(usize, AnswerSpaceForAi)> {
+    item.answer_blocks()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| has_problem_data(&b.space))
+        .filter_map(|(i, b)| {
+            let place = match b.part {
+                None => "after the whole task".to_string(),
+                Some(p) => format!("under sub-part {})", char::from(b'a' + p.min(25))),
+            };
+            Some((
+                i,
+                AnswerSpaceForAi {
+                    place,
+                    space: serde_json::to_value(&b.space).ok()?,
+                },
+            ))
+        })
+        .collect()
 }
 
 /// Copies `widthMm` of every figure node in `original` onto the figure nodes with the same `ref` in `doc` (the
@@ -198,7 +169,7 @@ pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> Vari
 /// parametric figure could not be updated (kept as is, with the amber reason).
 fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool) {
     let a = base;
-    let old_answer = data_answer_space(a);
+    let data_blocks: Vec<usize> = data_answer_spaces(a).into_iter().map(|(i, _)| i).collect();
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
     let diagrams =
@@ -236,8 +207,8 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
     let mut content_doc = doc::from_markdown_math(&outcome.statement_md).doc;
     keep_figure_widths(&mut content_doc, &a.content_doc);
     let item = SheetItem {
-        // The task keeps its answer space; one with problem data follows the new numbers below.
-        answer: a.answer.clone(),
+        // The task keeps its answer spaces; those with problem data follow the new numbers below.
+        answers: a.answers.clone(),
         id: a.id.clone(),
         origin_problem_id: a.origin_problem_id,
         points: a.points,
@@ -256,10 +227,18 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
             family: outcome.family,
         }),
     };
-    let item = match (&old_answer, &outcome.answer_space) {
-        (Some(old), Some(new)) => with_answer_space(item, old, new),
-        _ => item,
-    };
+    // Updated answer spaces replace their blocks; one that does not deserialize keeps the original.
+    let mut item = item;
+    if let Some(blocks) = item.answers.as_mut() {
+        for (k, new) in outcome.answer_spaces.iter().enumerate() {
+            if let (Some(&i), Some(new)) = (data_blocks.get(k), new)
+                && let Ok(space) = serde_json::from_value::<AnswerSpace>(new.clone())
+                && let Some(block) = blocks.get_mut(i)
+            {
+                block.space = space;
+            }
+        }
+    }
     (item, diagram_stale)
 }
 
@@ -332,7 +311,7 @@ pub(crate) fn source_label(p: &Problem) -> Option<String> {
 /// Snapshot of a bank problem as a new group A item (mirrors the frontend's `itemFromProblem`).
 pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
     SheetItem {
-        answer: None,
+        answers: None,
         id: uuid::Uuid::now_v7().to_string(),
         origin_problem_id: Some(p.id),
         points: p.official_points.or(p.ajanlott_pontszam),
@@ -457,14 +436,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn answer_slots_are_found_at_any_nesting() {
-        let v = json!({"answers": {"end": [{"kind": "lines", "count": 2}],
-            "parts": [null, {"kind": "value_table", "header": "x", "values": ["1"], "row_label": "y"}]}});
-        let slots = answer_slots(&v);
-        assert_eq!(slots.len(), 2);
-        assert!(!has_problem_data(&slots[0]) && has_problem_data(&slots[1]));
-        assert!(!has_problem_data(&json!({"kind": "short_answer", "unit": null})));
-        assert!(has_problem_data(&json!({"kind": "short_answer", "unit": "cm"})));
+    fn only_answer_spaces_with_problem_data_are_handed_over() {
+        assert!(!has_problem_data(&AnswerSpace::Lines { count: 3 }));
+        assert!(has_problem_data(&AnswerSpace::Coordinate {
+            x_min: -1,
+            x_max: 5,
+            y_min: -2,
+            y_max: 6
+        }));
+        let short = |unit: Option<&str>| AnswerSpace::ShortAnswer {
+            unit: unit.map(str::to_string),
+            label: None,
+            boxed: false,
+        };
+        assert!(has_problem_data(&short(Some("cm"))));
+        assert!(!has_problem_data(&short(None)));
     }
 
     #[test]
