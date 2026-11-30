@@ -123,7 +123,7 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
         VerificationStatus::ManualCheck
     };
     let item = SheetItem {
-        answer: None,
+        answers: None,
         id: a.id.clone(),
         origin_problem_id: a.origin_problem_id,
         points: a.points,
@@ -214,7 +214,7 @@ pub(crate) fn source_label(p: &Problem) -> Option<String> {
 /// Snapshot of a bank problem as a new group A item (mirrors the frontend's `itemFromProblem`).
 pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
     SheetItem {
-        answer: None,
+        answers: None,
         id: uuid::Uuid::now_v7().to_string(),
         origin_problem_id: Some(p.id),
         points: p.official_points.or(p.ajanlott_pontszam),

@@ -35,10 +35,12 @@ fn answer_sheet() -> Worksheet {
         },
         AnswerSpace::ShortAnswer {
             unit: Some("cm²".into()),
+            label: None,
+            boxed: false,
         },
     ];
     for (item, space) in ws.doc.groups[0].items.iter_mut().zip(spaces) {
-        item.answer = Some(space);
+        item.set_single_answer(Some(space));
     }
     ws
 }
@@ -144,7 +146,7 @@ fn every_answer_kind_reaches_the_docx() {
 fn answer_space_resolution_order() {
     let mut ws = common::fixture_exam();
     ws.doc.groups[0].items.truncate(2);
-    ws.doc.groups[0].items[0].answer = Some(AnswerSpace::Blank { height_mm: 40 });
+    ws.doc.groups[0].items[0].set_single_answer(Some(AnswerSpace::Blank { height_mm: 40 }));
     let mut prefs = PrintPrefs::default();
     prefs.temazaro.default_answer = AnswerSpace::Grid { height_mm: 20 };
     // Sheet default `None` → the doc type's preference.
@@ -164,9 +166,98 @@ fn answer_space_resolution_order() {
     // Gyakorló uses its own preference.
     ws.doc_type = DocType::Gyakorlo;
     ws.doc.default_answer = None;
-    prefs.gyakorlo.default_answer = AnswerSpace::ShortAnswer { unit: None };
+    prefs.gyakorlo.default_answer = AnswerSpace::ShortAnswer {
+        unit: None,
+        label: None,
+        boxed: false,
+    };
     let src = typst_source(&ws, Variant::student(0), &prefs);
     assert!(src.contains("#hm-short-answer(none)"), "{src}");
+}
+
+/// The body of task `n` in the generated Typst source (up to the next task).
+fn task_source(src: &str, n: u32) -> &str {
+    let start = src.find(&format!("#hm-task({n},")).unwrap();
+    let end = src[start + 1..]
+        .find("#hm-task(")
+        .map_or(src.len(), |e| start + 1 + e);
+    &src[start..end]
+}
+
+#[test]
+fn per_part_answers_print_inside_their_sub_part() {
+    for two in [false, true] {
+        let ws = common::fixture_answer_parts(two);
+        let src = typst_source(&ws, Variant::student(0), &PrintPrefs::default());
+        let t1 = task_source(&src, 1);
+        // Inside the enum: a) coordinate system, b) lines, c) boxed short answer — each in its own item.
+        let enum_at = t1.find("#enum(numbering: \"a)\"").unwrap();
+        let coord = t1
+            .find("#hm-part-answer(hm-answer-image(\"answer/1a-coord.svg\"")
+            .unwrap();
+        let lines = t1.find("#hm-part-answer(hm-lines(3))").unwrap();
+        let boxed = t1
+            .find("\n#hm-short-answer(\"cm²\", label: \"T =\", boxed: true)\n]")
+            .unwrap();
+        let enum_end = t1.rfind(")\n\n").unwrap();
+        assert!(
+            enum_at < coord && coord < lines && lines < boxed && boxed < enum_end,
+            "{t1}"
+        );
+        // The sheet default is not added to a task with its own layout.
+        assert!(!t1.contains("#hm-lines(4)"), "{t1}");
+
+        // Task 2: two short answers inside the parts, the grid after the closing paragraph.
+        let t2 = task_source(&src, 2);
+        assert!(
+            t2.contains("hm-short-answer(\"cm\", label: \"A másik befogó hossza:\")"),
+            "{t2}"
+        );
+        assert!(t2.contains("hm-short-answer(\"°\", boxed: true)"), "{t2}");
+        let grid = t2.find("\n#hm-grid-image(\"answer/2-grid.svg\"").unwrap();
+        assert!(t2.find("Készíts vázlatot!").unwrap() < grid, "{t2}");
+
+        // Task 4: the space of the deleted part c) falls back to the end, before the end slot.
+        let t4 = task_source(&src, 4);
+        let orphan = t4.find("\n#hm-blank-space(15mm)").unwrap();
+        let end = t4.find("\n#hm-short-answer(none)").unwrap();
+        assert!(orphan < end, "{t4}");
+        // The last part needs no extra room before the next part.
+        assert_eq!(t4.matches("#hm-part-answer(hm-lines(2))").count(), 1, "{t4}");
+        assert!(t4.contains("\n#hm-lines(2)\n]"), "{t4}");
+
+        let out = export_pdf_with(&ws, Variant::student(0), &PrintPrefs::default(), &assets()).unwrap();
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let text = common::pdf_text::extract(&out.bytes);
+        assert!(
+            text.contains("T =") && text.contains("A másik befogó hossza:"),
+            "{text}"
+        );
+        scratch(&format!("answer_parts_{two}.pdf"), &out.bytes);
+    }
+}
+
+#[test]
+fn per_part_answers_in_the_docx() {
+    let ws = common::fixture_answer_parts(false);
+    let doc = docx_document(&ws, Variant::student(0), &PrintPrefs::default());
+    // Lines of b) are indented to the part's text and come right after it (before part c)).
+    let b = doc.find("zérushelyeit!").unwrap();
+    let line = doc[b..].find("w:val=\"HMAnswerLine\"").unwrap() + b;
+    let c = doc.find("csúcspontja").unwrap();
+    assert!(line < c, "lines of b) must precede part c)");
+    assert!(doc[line..c].contains("<w:ind w:left=\"360\"/>"));
+    // c): the boxed short answer with its label and unit.
+    let boxed = doc[c..].find("HMShortAnswer").unwrap() + c;
+    assert!(
+        doc[boxed..boxed + 900].contains("<w:pBdr>"),
+        "{}",
+        &doc[boxed..boxed + 900]
+    );
+    assert!(doc.contains(">T = <") && doc.contains("> cm²<"));
+    // Labels replace "Válasz:"; the end slot of task 4 keeps it.
+    assert!(doc.contains(">A másik befogó hossza: <"));
+    assert_eq!(doc.matches(">Válasz: <").count(), 2, "task 2 b) and task 4 end");
 }
 
 #[test]

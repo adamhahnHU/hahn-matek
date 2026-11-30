@@ -19,6 +19,7 @@
 //! | `delete_problem` | `{ id }` | `null` |
 //! | `facets` | – | `Facets` |
 //! | `normalize_math` | `{ latex }` | `Normalized` |
+//! | `math_plain_text` | `{ latex }` | `string` (readable plain text, e.g. `−1/2`, `√2`; ADR-019) |
 //! | `normalize_doc` | `{ doc }` | `NormalizedDoc` |
 //! | `list_worksheets` | – | `WorksheetSummary[]` |
 //! | `get_worksheet` | `{ id }` | `Worksheet` |

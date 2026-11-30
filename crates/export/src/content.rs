@@ -3,13 +3,14 @@
 use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
-use hm_math_core::doc::{Block, DocError};
+use hm_math_core::doc::{Block, DocError, ListStyle};
 use hm_store::model::{
-    AnswerSpace, DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
-    Worksheet, group_label,
+    DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle, Worksheet,
+    group_label,
 };
 use serde_json::Value;
 
+use crate::answer::TaskAnswers;
 use crate::images::{self, ImageKind};
 use crate::page::DEFAULT_FIGURE_WIDTH_MM;
 use crate::{AssetSource, ExportError, ExportWarning, Variant, WarningCode};
@@ -116,8 +117,8 @@ pub(crate) struct Task {
     pub source_label: Option<String>,
     /// Figures by id.
     pub figures: HashMap<String, ResolvedFigure>,
-    /// Student sheets only: the effective answer space (already clamped).
-    pub answer: Option<AnswerSpace>,
+    /// Student sheets only: the effective answer spaces, per sub-part and at the end (already clamped, ADR-019).
+    pub answers: TaskAnswers,
 }
 
 #[derive(Debug, Clone)]
@@ -176,7 +177,8 @@ pub(crate) fn prepare(
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
         let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
         if !variant.solutions {
-            task.answer = crate::answer::resolve(item, ws, prefs);
+            let parts = sub_part_list(&task.body).map_or(0, |(_, n)| n);
+            task.answers = crate::answer::resolve(item, ws, prefs, parts);
         }
         tasks.push(task);
     }
@@ -282,7 +284,7 @@ fn prepare_task(
             .map(clean_text)
             .filter(|s| !s.is_empty()),
         figures,
-        answer: None,
+        answers: TaskAnswers::default(),
     }
 }
 
@@ -298,6 +300,18 @@ fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<Exp
             Vec::new()
         }
     }
+}
+
+/// The task's sub-parts (ADR-019): the first top-level `a)` list of the statement, as `(block index, item count)`.
+pub(crate) fn sub_part_list(blocks: &[Block]) -> Option<(usize, usize)> {
+    blocks.iter().enumerate().find_map(|(i, b)| match b {
+        Block::OrderedList {
+            style: ListStyle::LowerAlpha,
+            items,
+            ..
+        } => Some((i, items.len())),
+        _ => None,
+    })
 }
 
 pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {

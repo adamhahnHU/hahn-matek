@@ -128,6 +128,13 @@
 // ---------------------------------------------------------------- answer spaces
 
 #let hm-answer(body) = block(above: 3.5mm, below: 0pt, width: 100%, body)
+#let hm-part-gap = 3.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
+
+// An answer space printed inside a sub-part's list item (`a)` … then its room, then `b)`).
+#let hm-part-answer(body) = {
+  body
+  v(hm-part-gap)
+}
 
 // Dotted full-width lines, 8.5 mm apart.
 #let hm-lines(n) = hm-answer({
@@ -153,14 +160,26 @@
   ..cells,
 )))
 
-// `Válasz: …………… unit`, right-aligned.
-#let hm-short-answer(unit) = hm-answer(align(right, box(width: 85mm, grid(
-  columns: if unit == none { (auto, 1fr) } else { (auto, 1fr, auto) },
-  column-gutter: 1.5mm,
-  align: bottom,
-  [Válasz:], hm-fill([]),
-  ..if unit == none { () } else { (unit,) },
-))))
+// `Válasz: …………… unit`, right-aligned in an 85 mm area. `label` replaces `Válasz:` (e.g. `B =`); `boxed` frames it
+// like the result boxes of the érettségi (label left inside the frame, room to write, unit right).
+#let hm-short-answer(unit, label: none, boxed: false) = {
+  let row = grid(
+    columns: if unit == none { (auto, 1fr) } else { (auto, 1fr, auto) },
+    column-gutter: 1.5mm,
+    align: bottom,
+    if label == none [Válasz:] else { label }, hm-fill([]),
+    ..if unit == none { () } else { (unit,) },
+  )
+  // 85 mm, or the whole width in a narrow column (two columns, inside a sub-part).
+  hm-answer(layout(size => {
+    let w = if size.width < 90mm { size.width } else { 85mm }
+    align(right, if boxed {
+      box(width: w, stroke: 0.7pt, inset: (x: 2.6mm, top: 3.6mm, bottom: 2.4mm), row)
+    } else {
+      box(width: w, row)
+    })
+  }))
+}
 
 // ---------------------------------------------------------------- solutions sheet pieces
 

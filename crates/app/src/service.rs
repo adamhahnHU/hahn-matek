@@ -420,6 +420,12 @@ impl AppService {
                 let a: LatexArgs = parse(args)?;
                 to_json(hm_math_core::normalize(&a.latex))
             }
+            "math_plain_text" => {
+                // ADR-019: a formula as plain text the teacher can edit (value-table cells); typed back through
+                // `normalize_math`, so the UI never shows or converts LaTeX itself.
+                let a: LatexArgs = parse(args)?;
+                to_json(hm_math_core::to_plain_text(&a.latex))
+            }
             "normalize_doc" => {
                 let a: DocArgs = parse(args)?;
                 to_json(hm_math_core::doc::normalize_doc(&a.doc))

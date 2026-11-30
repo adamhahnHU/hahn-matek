@@ -591,7 +591,9 @@ pub struct LayoutOptions {
 }
 
 /// One task on the sheet: a snapshot copy of a bank problem (ADR-005 copy semantics) or a blank new task.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+///
+/// Deserialization accepts the legacy single `answer` field (before ADR-019) and turns it into [`Self::answers`].
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct SheetItem {
     /// Stable item id (uuid) within the worksheet.
@@ -606,9 +608,74 @@ pub struct SheetItem {
     pub pair_id: Option<String>,
     /// B items: outcome of the deterministic sanity gate.
     pub verification: Option<ItemVerification>,
-    /// Student answer space under this task (`None` = sheet default).
+    /// Student answer spaces of this task, keyed to its sub-parts (ADR-019). `None` = the sheet default (one space
+    /// at the end of the task); `Some(vec![])` = explicitly nothing.
+    pub answers: Option<Vec<AnswerBlock>>,
+}
+
+/// One answer space of a task (ADR-019): under sub-part `part` (`0` = `a)`, `1` = `b)`, …) or, with `part = None`,
+/// after the whole task. A task has at most one block per slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AnswerBlock {
+    pub part: Option<u8>,
+    pub space: AnswerSpace,
+}
+
+impl SheetItem {
+    /// The task's own answer blocks (`None` = it follows the sheet default).
+    pub fn answer_blocks(&self) -> Option<&[AnswerBlock]> {
+        self.answers.as_deref()
+    }
+
+    /// Sets one answer space after the whole task (`None` = follow the sheet default again).
+    pub fn set_single_answer(&mut self, space: Option<AnswerSpace>) {
+        self.answers = space.map(|space| vec![AnswerBlock { part: None, space }]);
+    }
+}
+
+/// Wire shape of [`SheetItem`]: the current fields plus the legacy single `answer`.
+#[derive(Deserialize)]
+struct SheetItemWire {
+    id: String,
+    origin_problem_id: Option<i32>,
+    points: Option<u32>,
+    content_doc: Value,
+    solution_doc: Option<Value>,
+    diagrams: Vec<Figure>,
+    meta: ItemMeta,
+    pair_id: Option<String>,
+    verification: Option<ItemVerification>,
     #[serde(default)]
-    pub answer: Option<AnswerSpace>,
+    answers: Option<Vec<AnswerBlock>>,
+    #[serde(default)]
+    answer: Option<AnswerSpace>,
+}
+
+impl From<SheetItemWire> for SheetItem {
+    fn from(w: SheetItemWire) -> Self {
+        let answers = w
+            .answers
+            .or_else(|| w.answer.map(|space| vec![AnswerBlock { part: None, space }]));
+        SheetItem {
+            id: w.id,
+            origin_problem_id: w.origin_problem_id,
+            points: w.points,
+            content_doc: w.content_doc,
+            solution_doc: w.solution_doc,
+            diagrams: w.diagrams,
+            meta: w.meta,
+            pair_id: w.pair_id,
+            verification: w.verification,
+            answers,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SheetItem {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        SheetItemWire::deserialize(d).map(Into::into)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -747,8 +814,15 @@ pub enum AnswerSpace {
         values: Vec<String>,
         row_label: String,
     },
-    /// Rövid válasz: one line `Válasz: …………` with an optional unit after it (e.g. `cm²`).
-    ShortAnswer { unit: Option<String> },
+    /// Rövid válasz: one line `Válasz: …………` with an optional unit after it (e.g. `cm²`). `label` replaces
+    /// `Válasz:` (e.g. `B =`); `boxed` frames it like the érettségi result boxes (ADR-019).
+    ShortAnswer {
+        unit: Option<String>,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        boxed: bool,
+    },
 }
 
 /// A field of the sheet header.
@@ -955,6 +1029,63 @@ mod versions_tests {
         assert_eq!(doc.groups.len(), 1);
         assert_eq!(doc.default_answer, Some(AnswerSpace::None));
         assert!(doc.header_fields.is_empty());
+    }
+
+    #[test]
+    fn legacy_single_answer_becomes_an_end_of_task_block() {
+        let mut v = item("a1");
+        v["answer"] = json!({"kind": "lines", "count": 5});
+        let it: SheetItem = serde_json::from_value(v).unwrap();
+        assert_eq!(
+            it.answers,
+            Some(vec![AnswerBlock {
+                part: None,
+                space: AnswerSpace::Lines { count: 5 }
+            }])
+        );
+        // Written back only as `answers`; reads back identically.
+        let out = serde_json::to_value(&it).unwrap();
+        assert!(out.get("answer").is_none());
+        assert_eq!(serde_json::from_value::<SheetItem>(out).unwrap(), it);
+
+        // `null` / missing stays "follow the sheet".
+        let mut v = item("a2");
+        v["answer"] = Value::Null;
+        assert_eq!(serde_json::from_value::<SheetItem>(v).unwrap().answers, None);
+        assert_eq!(
+            serde_json::from_value::<SheetItem>(item("a3")).unwrap().answers,
+            None
+        );
+    }
+
+    #[test]
+    fn per_part_answers_and_short_answer_round_trip() {
+        let mut v = item("a1");
+        v["answers"] = json!([
+            {"part": 0, "space": {"kind": "coordinate", "x_min": -5, "x_max": 5, "y_min": -4, "y_max": 4}},
+            {"part": 2, "space": {"kind": "short_answer", "unit": "cm", "label": "B =", "boxed": true}},
+            {"part": null, "space": {"kind": "short_answer", "unit": null}}
+        ]);
+        let it: SheetItem = serde_json::from_value(v).unwrap();
+        let blocks = it.answer_blocks().unwrap();
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[1].part, Some(2));
+        assert_eq!(
+            blocks[2].space,
+            AnswerSpace::ShortAnswer {
+                unit: None,
+                label: None,
+                boxed: false
+            }
+        );
+        let again: SheetItem = serde_json::from_value(serde_json::to_value(&it).unwrap()).unwrap();
+        assert_eq!(again, it);
+
+        let mut it = it;
+        it.set_single_answer(Some(AnswerSpace::Grid { height_mm: 40 }));
+        assert_eq!(it.answer_blocks().map(<[AnswerBlock]>::len), Some(1));
+        it.set_single_answer(None);
+        assert_eq!(it.answers, None);
     }
 
     #[test]

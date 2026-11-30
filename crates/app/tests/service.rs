@@ -230,6 +230,8 @@ async fn diagrams_and_normalizer() {
     let n = ok(&s, "normalize_math", json!({"latex": "tan x = 3.5"})).await;
     let out = n.to_string();
     assert!(out.contains("operatorname{tg}") && out.contains("3{,}5"), "{out}");
+    let p = ok(&s, "math_plain_text", json!({"latex": "-\\frac{1}{2}"})).await;
+    assert_eq!(p, json!("−1/2"));
     let d = ok(
         &s,
         "normalize_doc",
