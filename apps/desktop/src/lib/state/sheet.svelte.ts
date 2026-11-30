@@ -3,34 +3,48 @@
  *
  * The Feladatbank uses ONLY `addFromBank` / `addManyFromBank` / `itemCount` / `originIds` (Total Commander copy:
  * a snapshot of the bank problem becomes a sheet item, ADR-005 §6). Everything else is the editor's API:
- * the worksheet (title, type, header, layout, group A/B), the active tab, editing state, reorder/delete with undo,
- * B Csoport + Modellmegoldás actions and the debounced autosave. Pure logic lives in `editor/sheet-logic.ts`.
+ * the worksheet (title, type, header, layout, versions), the active tab, editing state, reorder/delete with undo,
+ * version generation + Modellmegoldás actions and the debounced autosave. Pure logic lives in `editor/sheet-logic.ts`.
+ *
+ * A worksheet has ≥ 1 versions (`doc.groups`); they are addressed by position everywhere in the UI.
  */
 import { api } from "../api/commands";
+import type { AnswerSpace } from "../bindings/AnswerSpace";
 import type { DocType } from "../bindings/DocType";
 import type { Figure } from "../bindings/Figure";
+import type { HeaderField } from "../bindings/HeaderField";
 import type { HeaderFlags } from "../bindings/HeaderFlags";
 import type { LayoutOptions } from "../bindings/LayoutOptions";
 import type { ParityReport } from "../bindings/ParityReport";
 import type { Problem } from "../bindings/Problem";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
+import type { SheetGroup } from "../bindings/SheetGroup";
 import type { SheetItem } from "../bindings/SheetItem";
 import type { Worksheet } from "../bindings/Worksheet";
 import {
-  alignGroupB,
+  addGroup,
+  alignGroup,
   appendFigureRef,
   blankItem,
+  groupLabel,
   insertAt,
+  isGenerated,
   itemFromProblem,
   moveItem,
   moveToGap,
+  newGroup,
   newId,
   newWorksheet,
+  removeGroup,
+  tabAfterRemoval,
   totalPoints,
   type GroupKey,
 } from "../editor/sheet-logic";
+import { effectiveHeaderFields, toggleField } from "../settings/print-logic";
+import { printPrefs } from "./print-prefs.svelte";
 
-export type SheetTab = "A" | "B" | "solutions";
+/** A version's position, or the Modellmegoldás tab. */
+export type SheetTab = number | "solutions";
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 /** Which document of an item is being edited. */
@@ -53,37 +67,148 @@ const AUTOSAVE_MS = 800;
 class SheetState {
   /** The active worksheet (always present; unsaved until the first change). */
   ws: Worksheet = $state(newWorksheet());
-  tab: SheetTab = $state("A");
-  /** Which group the Modellmegoldás tab shows. */
-  solutionsGroup: GroupKey = $state("group_a");
+  /** The shown version (by position) or the Modellmegoldás tab. */
+  tab: SheetTab = $state(0);
+  /** Which version the Modellmegoldás tab shows. */
+  solutionsGroup: GroupKey = $state(0);
   /** The one block being edited on the sheet (one Tiptap editor at a time, ADR-003). */
   editing: EditTarget | null = $state(null);
-  /** Last B Csoport parity report (not persisted; shown until the next generation). */
-  parity: ParityReport | null = $state(null);
+  /** Last generation parity report per version id (not persisted; shown until the next generation). */
+  parity: Record<string, ParityReport> = $state({});
   saveStatus: SaveStatus = $state("idle");
   lastSavedAt: string | null = $state(null);
   /** Set by the last delete, for the "Visszavonás" bar. */
   lastRemoved: RemovedItem | null = $state(null);
-  /** A items whose statement the teacher changed by hand (swap/variants must not overwrite them silently). Session only. */
+  /** Tasks whose statement the teacher changed by hand (swap/variants must not overwrite them silently). Session only. */
   edited: Record<string, true> = $state({});
-  /** A items whose B partner was dropped because the A task changed underneath it. Session only. */
+  /** Source tasks whose generated partner was dropped because the task changed underneath it. Session only. */
   stalePairs: Record<string, true> = $state({});
   /** True once the launch restore has finished (avoids flashing the empty state). */
   ready = $state(false);
 
-  /** Number of tasks on the active (A) sheet — the bank uses it for the "már a lapon" hint. */
-  itemCount = $derived(this.ws.doc.group_a.length);
-  /** Bank problem ids already copied to group A. */
-  originIds: Set<number> = $derived(
-    new Set(this.ws.doc.group_a.map((i) => i.origin_problem_id).filter((x): x is number => x != null)),
+  groups: SheetGroup[] = $derived(this.ws.doc.groups);
+  /** The version new tasks go to (the shown version; on the Modellmegoldás tab the one being shown there). */
+  activeIndex: GroupKey = $derived(
+    Math.max(0, Math.min(this.groups.length - 1, typeof this.tab === "number" ? this.tab : this.solutionsGroup)),
   );
-  totalA = $derived(totalPoints(this.ws.doc.group_a));
-  totalB = $derived(totalPoints(this.ws.doc.group_b));
+  activeItems: SheetItem[] = $derived(this.groups[this.activeIndex]?.items ?? []);
+
+  /** Number of tasks on the shown version — the bank uses it for the "már a lapon" hint. */
+  itemCount = $derived(this.activeItems.length);
+  /** Bank problem ids already copied to the shown version. */
+  originIds: Set<number> = $derived(new Set(this.activeItems.map((i) => i.origin_problem_id).filter((x): x is number => x != null)));
+  totalItems = $derived(this.groups.reduce((n, g) => n + g.items.length, 0));
 
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #saving: Promise<void> | null = null;
   #dirty = false;
   #restoreStarted = false;
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Versions
+
+  /** `null` for a single version, else "A", "B" … */
+  label(index: GroupKey): string | null {
+    return groupLabel(index, this.groups.length);
+  }
+
+  isGenerated(index: GroupKey): boolean {
+    return isGenerated(this.groups, index);
+  }
+
+  total(index: GroupKey): number {
+    return totalPoints(this.groups[index]?.items ?? []);
+  }
+
+  selectTab(tab: SheetTab): void {
+    // The Modellmegoldás tab starts on the version that was shown.
+    if (tab === "solutions" && typeof this.tab === "number") this.solutionsGroup = this.activeIndex;
+    this.tab = tab === "solutions" ? tab : Math.max(0, Math.min(this.groups.length - 1, tab));
+  }
+
+  /** Adds an empty version (the teacher fills it) and shows it. */
+  addEmptyVersion(): number {
+    const r = addGroup(this.ws.doc.groups, newGroup());
+    this.ws.doc.groups = r.groups;
+    this.tab = r.index;
+    this.touch();
+    return r.index;
+  }
+
+  /** Adds a version generated from version `from` (its items carry `pair_id`s) and shows it. */
+  addGeneratedVersion(from: GroupKey, items: SheetItem[], parity: ParityReport | null): number {
+    const src = this.groups[from];
+    const group = newGroup(alignGroup(src?.items ?? [], items), src?.id ?? null);
+    const r = addGroup(this.ws.doc.groups, group);
+    this.ws.doc.groups = r.groups;
+    if (parity) this.parity[group.id] = parity;
+    this.tab = r.index;
+    this.touch();
+    return r.index;
+  }
+
+  /** Replaces the items of a generated version with a freshly generated set. */
+  setGeneratedItems(index: GroupKey, items: SheetItem[], parity: ParityReport | null): void {
+    const g = this.groups[index];
+    if (!g) return;
+    const src = this.groups.find((x) => x.id === g.generated_from);
+    g.items = alignGroup(src?.items ?? [], items);
+    for (const it of g.items) if (it.pair_id) delete this.stalePairs[it.pair_id];
+    if (parity) this.parity[g.id] = parity;
+    else delete this.parity[g.id];
+    this.touch();
+  }
+
+  /** Removes a version (never the last one); versions generated from it become independent. */
+  removeVersion(index: GroupKey): boolean {
+    const gone = this.groups[index];
+    if (this.groups.length <= 1 || !gone) return false;
+    this.editing = null;
+    this.lastRemoved = null;
+    this.ws.doc.groups = removeGroup(this.ws.doc.groups, index);
+    delete this.parity[gone.id];
+    this.tab = tabAfterRemoval(index, this.groups.length);
+    this.solutionsGroup = Math.min(this.solutionsGroup, this.groups.length - 1);
+    this.touch();
+    return true;
+  }
+
+  /** Inserts or replaces the partner of one source task inside generated version `index`. */
+  upsertPair(index: GroupKey, item: SheetItem): void {
+    const g = this.groups[index];
+    if (!g) return;
+    const i = g.items.findIndex((b) => b.pair_id != null && b.pair_id === item.pair_id);
+    const src = this.groups.find((x) => x.id === g.generated_from);
+    g.items = alignGroup(src?.items ?? [], i >= 0 ? g.items.map((b, j) => (j === i ? item : b)) : [...g.items, item]);
+    if (item.pair_id) delete this.stalePairs[item.pair_id];
+    this.touch();
+  }
+
+  /** The partner of source task `sourceId` inside generated version `index`. */
+  pairIn(index: GroupKey, sourceId: string): SheetItem | undefined {
+    return this.groups[index]?.items.find((b) => b.pair_id === sourceId);
+  }
+
+  /** Versions generated from version `index`. */
+  #dependents(index: GroupKey): SheetGroup[] {
+    const id = this.groups[index]?.id;
+    return id ? this.groups.filter((g) => g.generated_from === id) : [];
+  }
+
+  #realign(index: GroupKey): void {
+    const src = this.groups[index];
+    if (!src) return;
+    for (const d of this.#dependents(index)) d.items = alignGroup(src.items, d.items);
+  }
+
+  /** Finds the version and position of an item by its id. */
+  locate(itemId: string): { group: GroupKey; index: number } | null {
+    for (let g = 0; g < this.groups.length; g++) {
+      const index = this.groups[g]!.items.findIndex((i) => i.id === itemId);
+      if (index >= 0) return { group: g, index };
+    }
+    return null;
+  }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Bank contract
@@ -92,75 +217,86 @@ class SheetState {
     this.addManyFromBank([problem]);
   }
 
-  addManyFromBank(problems: Problem[], at?: number): void {
+  addManyFromBank(problems: Problem[], at?: number, group: GroupKey = this.activeIndex): void {
     if (!problems.length) return;
     const items = problems.map(itemFromProblem);
-    const list = this.ws.doc.group_a;
-    this.ws.doc.group_a = insertAt(list, at ?? list.length, items);
-    if (this.tab !== "A") this.tab = "A";
+    const g = this.groups[group];
+    if (!g) return;
+    g.items = insertAt(g.items, at ?? g.items.length, items);
+    this.#realign(group);
+    this.tab = group;
     this.touch();
   }
 
-  /** Appends ready-made items (inbox approval, composer) to group A with fresh ids; returns the first 1-based number and the ids. */
+  /** Appends ready-made items (inbox approval, composer) to the shown version with fresh ids; returns the first 1-based number and the ids. */
   addItems(items: SheetItem[]): { first: number; ids: string[] } {
-    const list = this.ws.doc.group_a;
-    const first = list.length + 1;
+    const group = this.activeIndex;
+    const g = this.groups[group]!;
+    const first = g.items.length + 1;
     const fresh = items.map((i) => ({ ...(JSON.parse(JSON.stringify(i)) as SheetItem), id: newId() }));
-    this.ws.doc.group_a = insertAt(list, list.length, fresh);
-    if (this.tab !== "A") this.tab = "A";
+    g.items = insertAt(g.items, g.items.length, fresh);
+    this.#realign(group);
+    this.tab = group;
     this.touch();
     return { first, ids: fresh.map((i) => i.id) };
   }
 
   /**
    * Swaps one item for another in place, keeping its position (variants, composer swaps). The id of `item` is kept.
-   * Replacing an A task makes its B partner stale: the partner is dropped (and remembered in `stalePairs` for a
-   * Hungarian note on the B tab). Returns true when a B partner was dropped.
+   * Replacing a task makes its generated partners stale: they are dropped (and remembered in `stalePairs` for a
+   * Hungarian note on the generated versions). Returns true when a partner was dropped.
    */
   replaceItem(group: GroupKey, id: string, item: SheetItem): boolean {
+    const g = this.groups[group];
     const i = this.indexOf(group, id);
-    if (i < 0) return false;
-    const list = [...this.ws.doc[group]];
+    if (!g || i < 0) return false;
+    const list = [...g.items];
     list[i] = JSON.parse(JSON.stringify(item)) as SheetItem;
-    this.ws.doc[group] = list;
+    g.items = list;
     if (this.editing?.itemId === id) this.editing = null;
+    delete this.edited[id];
     let dropped = false;
-    if (group === "group_a") {
-      delete this.edited[id];
-      if (this.pairOf(id)) {
-        this.ws.doc.group_b = this.ws.doc.group_b.filter((b) => b.pair_id !== id);
-        this.stalePairs[id] = true;
+    for (const d of this.#dependents(group)) {
+      if (d.items.some((b) => b.pair_id === id)) {
+        d.items = d.items.filter((b) => b.pair_id !== id);
         dropped = true;
       }
     }
+    if (dropped) this.stalePairs[id] = true;
     this.touch();
     return dropped;
   }
 
   #markEdited(group: GroupKey, id: string): void {
-    if (group === "group_a") this.edited[id] = true;
+    if (!this.isGenerated(group)) this.edited[id] = true;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
   // Items
 
   items(group: GroupKey): SheetItem[] {
-    return this.ws.doc[group];
+    return this.groups[group]?.items ?? [];
   }
 
   find(group: GroupKey, id: string): SheetItem | undefined {
-    return this.ws.doc[group].find((i) => i.id === id);
+    return this.items(group).find((i) => i.id === id);
   }
 
   indexOf(group: GroupKey, id: string): number {
-    return this.ws.doc[group].findIndex((i) => i.id === id);
+    return this.items(group).findIndex((i) => i.id === id);
+  }
+
+  #set(group: GroupKey, items: SheetItem[]): void {
+    const g = this.groups[group];
+    if (g) g.items = items;
   }
 
   /** Adds an empty task (at the end or at a gap) and opens it for editing. */
-  addBlank(group: GroupKey = "group_a", at?: number): SheetItem {
+  addBlank(group: GroupKey = this.activeIndex, at?: number): SheetItem {
     const it = blankItem();
-    const list = this.ws.doc[group];
-    this.ws.doc[group] = insertAt(list, at ?? list.length, [it]);
+    const list = this.items(group);
+    this.#set(group, insertAt(list, at ?? list.length, [it]));
+    this.#realign(group);
     this.editing = { group, itemId: it.id, field: "content_doc" };
     this.touch();
     return it;
@@ -169,7 +305,7 @@ class SheetState {
   move(group: GroupKey, id: string, delta: -1 | 1): void {
     const i = this.indexOf(group, id);
     if (i < 0) return;
-    this.ws.doc[group] = moveItem(this.ws.doc[group], i, i + delta);
+    this.#set(group, moveItem(this.items(group), i, i + delta));
     this.#afterReorder(group);
   }
 
@@ -177,20 +313,23 @@ class SheetState {
   moveToGap(group: GroupKey, id: string, gap: number): void {
     const i = this.indexOf(group, id);
     if (i < 0) return;
-    this.ws.doc[group] = moveToGap(this.ws.doc[group], i, gap);
+    this.#set(group, moveToGap(this.items(group), i, gap));
     this.#afterReorder(group);
   }
 
   #afterReorder(group: GroupKey): void {
-    if (group === "group_a") this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, this.ws.doc.group_b);
+    this.#realign(group);
     this.touch();
   }
 
   removeItem(group: GroupKey, id: string): void {
     const index = this.indexOf(group, id);
     if (index < 0) return;
-    const item = this.ws.doc[group][index]!;
-    this.ws.doc[group] = this.ws.doc[group].filter((i) => i.id !== id);
+    const item = this.items(group)[index]!;
+    this.#set(
+      group,
+      this.items(group).filter((i) => i.id !== id),
+    );
     if (this.editing?.itemId === id) this.editing = null;
     this.lastRemoved = { group, index, item: JSON.parse(JSON.stringify(item)) as SheetItem, number: index + 1 };
     this.touch();
@@ -198,9 +337,9 @@ class SheetState {
 
   undoRemove(): void {
     const r = this.lastRemoved;
-    if (!r) return;
-    this.ws.doc[r.group] = insertAt(this.ws.doc[r.group], r.index, [r.item]);
-    if (r.group === "group_a") this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, this.ws.doc.group_b);
+    if (!r || !this.groups[r.group]) return;
+    this.#set(r.group, insertAt(this.items(r.group), r.index, [r.item]));
+    this.#realign(r.group);
     this.lastRemoved = null;
     this.touch();
   }
@@ -209,6 +348,14 @@ class SheetState {
     const it = this.find(group, id);
     if (!it || it.points === points) return;
     it.points = points;
+    this.touch();
+  }
+
+  /** Answer space of one task (`null` = follow the sheet's default). */
+  setAnswer(group: GroupKey, id: string, answer: AnswerSpace | null): void {
+    const it = this.find(group, id);
+    if (!it) return;
+    it.answer = answer;
     this.touch();
   }
 
@@ -277,11 +424,33 @@ class SheetState {
     this.touch();
   }
 
+  /** Header fields printed on this sheet: its own list, else the document type's preference. */
+  headerFields = $derived(effectiveHeaderFields(this.ws.doc.header_fields, this.ws.doc_type, printPrefs.prefs));
+
+  /** Per-sheet override of one header field (the first change copies the effective list, so the order is kept). */
+  setHeaderField(field: HeaderField, on: boolean): void {
+    const next = toggleField(this.headerFields, field, on);
+    if (next.length === 0) return;
+    this.ws.doc.header_fields = next;
+    const flag = ({ name: "name", class: "class", date: "date", group: "group" } as Record<string, keyof HeaderFlags | undefined>)[field];
+    if (flag) this.ws.doc.header[flag] = on;
+    this.touch();
+  }
+
   setLayout(key: keyof LayoutOptions, on: boolean): void {
     if (this.ws.doc.layout[key] === on) return;
     this.ws.doc.layout[key] = on;
     this.touch();
   }
+
+  /** The sheet's own default answer space (`null` = the document type's preference). */
+  setDefaultAnswer(space: AnswerSpace | null): void {
+    this.ws.doc.default_answer = space;
+    this.touch();
+  }
+
+  /** The default answer space in effect for tasks without their own setting. */
+  defaultAnswer: AnswerSpace = $derived(this.ws.doc.default_answer ?? printPrefs.prefs[this.ws.doc_type].default_answer);
 
   setSubtitle(s: string): void {
     this.ws.doc.subtitle = s;
@@ -294,30 +463,6 @@ class SheetState {
   }
 
   // ---------------------------------------------------------------------------------------------------------------
-  // B Csoport
-
-  /** Replaces group B with a freshly generated set. */
-  setGroupB(items: SheetItem[], parity: ParityReport | null): void {
-    this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, items);
-    this.stalePairs = {};
-    this.parity = parity;
-    this.touch();
-  }
-
-  /** Inserts or replaces the B pair of one A item. */
-  upsertPair(item: SheetItem): void {
-    const list = this.ws.doc.group_b;
-    const i = list.findIndex((b) => b.pair_id != null && b.pair_id === item.pair_id);
-    this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, i >= 0 ? list.map((b, j) => (j === i ? item : b)) : [...list, item]);
-    if (item.pair_id) delete this.stalePairs[item.pair_id];
-    this.touch();
-  }
-
-  pairOf(aId: string): SheetItem | undefined {
-    return this.ws.doc.group_b.find((b) => b.pair_id === aId);
-  }
-
-  // ---------------------------------------------------------------------------------------------------------------
   // Worksheet lifecycle & autosave
 
   /** Launch: restore the latest draft (once). */
@@ -327,7 +472,7 @@ class SheetState {
     try {
       const draft = await api.latestDraft();
       // Only adopt it if the teacher has not started a new sheet meanwhile.
-      if (draft && !this.#dirty && this.ws.id == null && this.ws.doc.group_a.length === 0) this.#load(draft);
+      if (draft && !this.#dirty && this.ws.id == null && this.totalItems === 0) this.#load(draft);
     } catch (err) {
       console.warn("latest_draft failed", err);
     } finally {
@@ -336,11 +481,13 @@ class SheetState {
   }
 
   #load(w: Worksheet): void {
-    w.doc.group_b = alignGroupB(w.doc.group_a, w.doc.group_b);
+    if (w.doc.groups.length === 0) w.doc.groups = [newGroup()];
     this.ws = w;
-    this.tab = "A";
+    for (let i = 0; i < w.doc.groups.length; i++) this.#realign(i);
+    this.tab = 0;
+    this.solutionsGroup = 0;
     this.editing = null;
-    this.parity = null;
+    this.parity = {};
     this.edited = {};
     this.stalePairs = {};
     this.lastRemoved = null;

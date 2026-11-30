@@ -3,11 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { Problem } from "../bindings/Problem";
 import type { SheetItem } from "../bindings/SheetItem";
 import {
-  alignGroupB,
+  addGroup,
+  alignGroup,
   appendFigureRef,
   blankItem,
   exportFileName,
   figureRefs,
+  groupLabel,
+  isGenerated,
+  newGroup,
+  removeGroup,
+  sourceIndex,
+  tabAfterRemoval,
   huDate,
   insertAt,
   isDocEmpty,
@@ -98,10 +105,10 @@ describe("reordering", () => {
     expect(insertAt(list, 99, ["x"])).toEqual([...list, "x"]);
   });
 
-  it("aligns group B to group A order, orphans last", () => {
+  it("aligns a generated version to its source order, orphans last", () => {
     const a = [item("a1"), item("a2"), item("a3")];
     const b = [item("b3", null, "a3"), item("bx", null, "gone"), item("b1", null, "a1")];
-    expect(alignGroupB(a, b).map((x) => x.id)).toEqual(["b1", "b3", "bx"]);
+    expect(alignGroup(a, b).map((x) => x.id)).toEqual(["b1", "b3", "bx"]);
   });
 });
 
@@ -185,7 +192,53 @@ describe("Hungarian formatting", () => {
   });
 
   it("builds friendly file names without accents", () => {
-    expect(exportFileName("10.B – Másodfokú egyenletek TZ", "temazaro", "group_a", "pdf")).toBe("10_B_Masodfoku_egyenletek_TZ_A.pdf");
-    expect(exportFileName("", "gyakorlo", "solutions_b", "docx")).toBe("feladatsor_megoldas_B.docx");
+    expect(exportFileName("10.B – Másodfokú egyenletek TZ", "temazaro", { group: 0, solutions: false }, "pdf", 2)).toBe("10_B_Masodfoku_egyenletek_TZ_A.pdf");
+    expect(exportFileName("", "gyakorlo", { group: 1, solutions: true }, "docx", 2)).toBe("feladatsor_megoldas_B.docx");
+  });
+});
+
+describe("versions", () => {
+  it("labels versions by position, none for a single one", () => {
+    expect(groupLabel(0, 1)).toBeNull();
+    expect([0, 1, 2].map((i) => groupLabel(i, 3))).toEqual(["A", "B", "C"]);
+    expect(groupLabel(26, 30)).toBe("AA");
+  });
+
+  it("names a single-version file without a letter", () => {
+    expect(exportFileName("Dolgozat", "temazaro", { group: 0, solutions: false }, "pdf")).toBe("Dolgozat.pdf");
+    expect(exportFileName("Dolgozat", "temazaro", { group: 0, solutions: true }, "pdf")).toBe("Dolgozat_megoldas.pdf");
+  });
+
+  it("adds a version at the end and reports its position", () => {
+    const first = newGroup();
+    const r = addGroup([first], newGroup([item("x")], first.id));
+    expect(r.index).toBe(1);
+    expect(r.groups).toHaveLength(2);
+    expect(isGenerated(r.groups, 1)).toBe(true);
+    expect(isGenerated(r.groups, 0)).toBe(false);
+    expect(sourceIndex(r.groups, 1)).toBe(0);
+  });
+
+  it("removes a version, frees the versions generated from it and never removes the last one", () => {
+    const a = newGroup();
+    const b = newGroup([], a.id);
+    const c = newGroup([], b.id);
+    const left = removeGroup([a, b, c], 1);
+    expect(left.map((g) => g.id)).toEqual([a.id, c.id]);
+    expect(left[1]!.generated_from).toBeNull();
+    expect(isGenerated(left, 1)).toBe(false);
+    expect(removeGroup([a], 0)).toHaveLength(1);
+    expect(removeGroup([a, b], 5)).toHaveLength(2);
+  });
+
+  it("treats a version whose source vanished as independent", () => {
+    const g = newGroup([], "gone");
+    expect(isGenerated([newGroup(), g], 1)).toBe(false);
+  });
+
+  it("shows the neighbouring tab after a removal", () => {
+    expect(tabAfterRemoval(0, 2)).toBe(0);
+    expect(tabAfterRemoval(2, 2)).toBe(1);
+    expect(tabAfterRemoval(1, 3)).toBe(1);
   });
 });

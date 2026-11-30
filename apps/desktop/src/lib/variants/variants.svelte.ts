@@ -7,14 +7,13 @@ import type { SheetItem } from "../bindings/SheetItem";
 import type { VariantMode } from "../bindings/VariantMode";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
-import { plain, type GroupKey } from "../editor/sheet-logic";
+import { plain } from "../editor/sheet-logic";
 import { sheet } from "../state/sheet.svelte";
 import { ui } from "../state/ui.svelte";
 import { entryOf, pushVariant, redo, revert, shownItem, startTrack, withId, type VariantTrack } from "./variants-logic";
 
 interface Stored {
   wsUuid: string;
-  group: GroupKey;
   track: VariantTrack;
 }
 
@@ -30,7 +29,7 @@ class VariantState {
   }
 
   /** Makes a variant (from the original when one exists) and swaps it into the sheet. */
-  async make(group: GroupKey, itemId: string, mode: VariantMode): Promise<void> {
+  async make(group: number, itemId: string, mode: VariantMode): Promise<void> {
     if (this.busy[itemId]) return;
     const live = sheet.find(group, itemId);
     if (!live) return;
@@ -42,8 +41,8 @@ class VariantState {
       const entry = entryOf(result);
       entry.item = withId(entry.item, itemId);
       const next = prior ? pushVariant(prior, mode, entry) : startTrack(plain<SheetItem>(live), mode, entry);
-      this.#tracks[itemId] = { wsUuid: sheet.ws.uuid, group, track: next };
-      if (sheet.replaceItem(group, itemId, shownItem(next))) ui.toast("warn", hu.editor.groupB.stalePair);
+      this.#tracks[itemId] = { wsUuid: sheet.ws.uuid, track: next };
+      if (sheet.replaceItem(sheet.locate(itemId)?.group ?? group, itemId, shownItem(next))) ui.toast("warn", hu.editor.versions.stalePair);
     } catch (err) {
       ui.toast("error", errorText(err) || hu.variant.failed);
     } finally {
@@ -55,7 +54,7 @@ class VariantState {
     const s = this.#tracks[itemId];
     if (!s) return;
     this.#tracks[itemId] = { ...s, track: next };
-    if (sheet.replaceItem(s.group, itemId, shownItem(next))) ui.toast("warn", hu.editor.groupB.stalePair);
+    if (sheet.replaceItem(sheet.locate(itemId)?.group ?? 0, itemId, shownItem(next))) ui.toast("warn", hu.editor.versions.stalePair);
   }
 
   revert(itemId: string): void {
@@ -72,7 +71,8 @@ class VariantState {
 
   async saveToBank(itemId: string): Promise<void> {
     const s = this.#tracks[itemId];
-    const item = s ? sheet.find(s.group, itemId) : undefined;
+    const at = sheet.locate(itemId);
+    const item = s && at ? sheet.find(at.group, itemId) : undefined;
     if (!s || !item || this.savingBank[itemId]) return;
     this.savingBank[itemId] = true;
     try {

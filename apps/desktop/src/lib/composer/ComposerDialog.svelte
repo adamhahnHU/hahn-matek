@@ -27,7 +27,7 @@
   let hintIndex = $state(0);
   let field: HTMLTextAreaElement | undefined = $state();
 
-  const hasTasks = $derived(sheet.ws.doc.group_a.length > 0);
+  const hasTasks = $derived(sheet.totalItems > 0);
   const blocked = $derived(ai.unavailable);
   const request = $derived(buildRequest(text, preset, c.presetFill));
 

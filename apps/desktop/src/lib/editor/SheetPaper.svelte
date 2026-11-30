@@ -1,5 +1,5 @@
 <!--
-  The (A) Csoport paper: header, task blocks, empty state, and the drop target for problems dragged from the
+  The paper of one version (the only one, or "A változat" …): header, task blocks, empty state, and the drop target for problems dragged from the
   Feladatbank (anywhere on the sheet, with an insertion line) as well as for drag-reordering blocks.
 -->
 <script lang="ts">
@@ -20,8 +20,11 @@
 
   const ITEM_DRAG_TYPE = "application/x-hahn-matek-sheet-item";
 
-  const items = $derived(sheet.ws.doc.group_a);
+  let { group }: { group: number } = $props();
+
+  const items = $derived(sheet.items(group));
   const layout = $derived(sheet.ws.doc.layout);
+  const label = $derived(sheet.label(group));
 
   let list: HTMLElement | undefined = $state();
   /** Insertion gap (0 … items.length) while something is dragged over the sheet. */
@@ -73,13 +76,13 @@
     e.preventDefault();
     if (k === "item") {
       const id = e.dataTransfer.getData(ITEM_DRAG_TYPE);
-      if (id) sheet.moveToGap("group_a", id, at);
+      if (id) sheet.moveToGap(group, id, at);
       return;
     }
     try {
       const payload = JSON.parse(e.dataTransfer.getData(PROBLEM_DRAG_TYPE)) as ProblemDragPayload;
       const problems = await Promise.all(payload.ids.map((id) => api.getProblem(id)));
-      sheet.addManyFromBank(problems, at);
+      sheet.addManyFromBank(problems, at, group);
     } catch (err) {
       ui.toast("error", errorText(err));
     }
@@ -109,7 +112,7 @@
   class="hm-sheet relative transition-[outline-color]"
   class:hm-sheet-drop={dragKind === "bank"}
   role="region"
-  aria-label={hu.editor.tabs.groupA}
+  aria-label={label ? hu.editor.tabs.version(label) : hu.editor.tabs.sheet}
   ondragover={onDragOver}
   ondragleave={onDragLeave}
   ondrop={(e) => void onDrop(e)}
@@ -122,7 +125,7 @@
         : 'border-line-strong'}"
     >
       <div class="flex flex-wrap items-center justify-center gap-2">
-        <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank()} />
+        <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank(group)} />
         <Button variant="primary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
       </div>
       <p class="max-w-[30em] text-body text-ink">{dragKind ? hu.editor.drop.hint : hu.editor.empty.text}</p>
@@ -130,7 +133,7 @@
     </div>
   {/if}
 
-  <PaperHeader ws={sheet.ws} group="A" />
+  <PaperHeader ws={sheet.ws} {label} {group} />
 
   {#if items.length > 0}
     <div bind:this={list} class="mt-6 flex flex-col gap-7" class:hm-two-col={layout.two_columns} class:block={layout.two_columns}>
@@ -138,11 +141,10 @@
         <div class:opacity-40={draggingId === item.id} class:mb-7={layout.two_columns}>
           {#if gap === i}{@render indicator()}{/if}
           <ProblemBlock
-            group="group_a"
+            {group}
             {item}
             index={i}
             total={items.length}
-            answerLines={layout.answer_lines}
             ondragstart={onItemDragStart}
             ondragend={() => {
               draggingId = null;
