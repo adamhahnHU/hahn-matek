@@ -738,7 +738,8 @@ async fn attempt(
         }
     };
 
-    let (statement_md, _) = hm_math_core::normalize_text(&crate::markdown::tidy(&str_field(&json, "statement_md")));
+    let (statement_md, _) =
+        hm_math_core::normalize_text(&crate::markdown::tidy(&str_field(&json, "statement_md")));
     let solution_md = Some(str_field(&json, "solution_md"))
         .filter(|s| !s.trim().is_empty())
         .map(|s| hm_math_core::normalize_text(&crate::markdown::tidy(&s)).0);

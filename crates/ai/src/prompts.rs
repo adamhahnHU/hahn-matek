@@ -56,12 +56,12 @@ in the same order:
    display equations as $$...$$ on their own paragraph where the original has them, every figure reference
    ![...](diagram:<id>) kept exactly at the same place. Every number that is problem data changes; structural numbers
    (\"két kocka\", exponent 2, \"derékszögű\") stay.
-4. `figures` — for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
+4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
    texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
-5. `answer_space` — when present: the value-table x values / labels, coordinate ranges or answer unit fitting the
+5. `answer_space` — only when the request lists an answer space (otherwise omit the field): the value-table x values / labels, coordinate ranges or answer unit fitting the
    new data.
 6. `solution_md` — a complete Hungarian worked solution of the NEW version (same style as the original).
 7. `final_answers` — every final result, one per sub-part or asked quantity: `label` (\"a\", \"b\", \"x_1\", \"fiúk\") and

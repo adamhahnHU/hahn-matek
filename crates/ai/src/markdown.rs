@@ -89,7 +89,10 @@ mod tests {
     #[test]
     fn blank_lines_between_sub_parts_are_removed() {
         let md = "Oldd meg!\n\na) $x = 1$\n\nb) $x = 2$\n\n\nc) ábrázold\n\nKész.";
-        assert_eq!(tidy(md), "Oldd meg!\n\na) $x = 1$\nb) $x = 2$\nc) ábrázold\n\nKész.");
+        assert_eq!(
+            tidy(md),
+            "Oldd meg!\n\na) $x = 1$\nb) $x = 2$\nc) ábrázold\n\nKész."
+        );
         assert_eq!(tidy(&tidy(md)), tidy(md));
         // The document now has ONE three-item sub-part list.
         let doc = hm_math_core::doc::from_markdown_math(&tidy(md)).doc;
@@ -107,7 +110,8 @@ mod tests {
     fn unrelated_paragraphs_stay_separate() {
         // `a)` then a prose paragraph then `a)` again (two separate exercises) is left alone, as are numbered steps
         // that do not continue (1. then 3.).
-        let md = "a) első\n\nMásik feladat.\n\na) új\n\n1. lépés\n\n3. lépés\n\n**a)** félkövér\n\n**b)** címke";
+        let md =
+            "a) első\n\nMásik feladat.\n\na) új\n\n1. lépés\n\n3. lépés\n\n**a)** félkövér\n\n**b)** címke";
         assert_eq!(
             tidy(md),
             "a) első\n\nMásik feladat.\n\na) új\n\n1. lépés\n\n3. lépés\n\n**a)** félkövér\n\n**b)** címke"

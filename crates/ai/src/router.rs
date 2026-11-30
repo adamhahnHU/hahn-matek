@@ -23,7 +23,7 @@ use crate::debug::{
     AiCallRecord, CallKind, DebugLog, RESPONSE_BYTES, USER_TEXT_CHARS, now_ms, truncate_bytes, truncate_chars,
 };
 use crate::prompts::REPAIR_INSTRUCTION;
-use crate::schema::{parse_model_json, validate};
+use crate::schema::{parse_model_json, prune_undeclared, validate};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, ConnectionResult, TierConfig};
 use crate::tools::{Route, ToolRequest, ToolResponse};
@@ -550,11 +550,12 @@ struct CheckError {
 
 /// The single parse → repair → validate path for every structured answer (ADR-017).
 fn check(schema: &Value, text: &str) -> Result<Value, CheckError> {
-    let v = parse_model_json(text).map_err(|f| CheckError {
+    let mut v = parse_model_json(text).map_err(|f| CheckError {
         code: f.code(),
         errors: vec![f.detail_en()],
         parsed: None,
     })?;
+    prune_undeclared(schema, &mut v);
     validate(schema, &v).map_err(|errors| CheckError {
         code: "schema_invalid",
         errors,

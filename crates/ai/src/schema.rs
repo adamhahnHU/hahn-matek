@@ -500,6 +500,27 @@ pub fn parse_model_json(text: &str) -> Result<Value, ParseFailure> {
     })
 }
 
+/// Drops top-level keys a closed schema (`additionalProperties: false`) does not declare. Hosts without a strict mode
+/// (live: `deepseek-flash`) add empty extras such as `"figures": {}`; nothing reads them, so they are not worth a
+/// repair round trip. Returns the dropped key names.
+pub fn prune_undeclared(schema: &Value, v: &mut Value) -> Vec<String> {
+    let closed = schema.get("additionalProperties") == Some(&Value::Bool(false));
+    let (Some(props), Some(obj)) = (
+        schema.get("properties").and_then(Value::as_object),
+        v.as_object_mut(),
+    ) else {
+        return Vec::new();
+    };
+    if !closed {
+        return Vec::new();
+    }
+    let extra: Vec<String> = obj.keys().filter(|k| !props.contains_key(*k)).cloned().collect();
+    for k in &extra {
+        obj.remove(k);
+    }
+    extra
+}
+
 /// Extracts the JSON value from a model answer (see [`parse_model_json`]). Returns `None` if nothing parses.
 pub fn extract_json(text: &str) -> Option<Value> {
     parse_model_json(text).ok()
@@ -839,6 +860,18 @@ mod tests {
             v["s"],
             "Adott az $f(x) = -2x + 5$ függvény.\n\na) Töltsd ki!\nb) $x \\neq 1$, $\\nu$"
         );
+    }
+
+    #[test]
+    fn undeclared_top_level_keys_are_pruned_only_for_closed_schemas() {
+        let closed = json!({"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"],
+            "additionalProperties": false});
+        let mut v = json!({"a": "x", "figures": {}});
+        assert_eq!(prune_undeclared(&closed, &mut v), vec!["figures".to_string()]);
+        assert_eq!(v, json!({"a": "x"}));
+        let open = json!({"type": "object", "properties": {"a": {"type": "string"}}});
+        let mut v = json!({"a": "x", "b": 1});
+        assert!(prune_undeclared(&open, &mut v).is_empty());
     }
 
     #[test]

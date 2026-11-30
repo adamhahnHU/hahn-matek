@@ -354,7 +354,11 @@ fn split_top_level(s: &str) -> Vec<String> {
         .map(|p| p.trim().to_string())
         .filter(|p| !p.is_empty())
         .collect();
-    if parts.is_empty() { vec![String::new()] } else { parts }
+    if parts.is_empty() {
+        vec![String::new()]
+    } else {
+        parts
+    }
 }
 
 /// Recomputes every check and decides which final answers are backed by a true computation.
@@ -603,7 +607,11 @@ mod tests {
         assert!(r.hard.is_empty(), "{r:?}");
         // `b` is a point (not a number) without a tagged check → uncovered, but not split into pieces.
         assert_eq!(r.coverage.len(), 1);
-        assert!(r.coverage[0].detail_en.contains("`b` = (2{,}5; 0)"), "{}", r.coverage[0].detail_en);
+        assert!(
+            r.coverage[0].detail_en.contains("`b` = (2{,}5; 0)"),
+            "{}",
+            r.coverage[0].detail_en
+        );
     }
 
     #[test]

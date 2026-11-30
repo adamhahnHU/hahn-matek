@@ -424,7 +424,10 @@ async fn live_ai_matrix() {
                 .find(|j| j["job_id"] == id.as_str())
                 .cloned()
                 .unwrap_or(Value::Null);
-            if !matches!(last["status"].as_str(), Some("received" | "preprocessed" | "ocr_running")) {
+            if !matches!(
+                last["status"].as_str(),
+                Some("received" | "preprocessed" | "ocr_running")
+            ) {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
