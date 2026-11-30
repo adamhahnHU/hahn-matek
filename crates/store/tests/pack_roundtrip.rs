@@ -7,7 +7,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use hm_store::model::*;
-use hm_store::pack::{AssetTarget, ImportProgress, ImportSummary, import_pack_zip};
+use hm_store::pack::{
+    AssetTarget, DuplicatePolicy, ImportOptions, ImportProgress, ImportSummary, import_pack_zip,
+    import_pack_zip_with, preview_pack_zip,
+};
 use hm_store::{PackError, Store, StoreError};
 use serde_json::{Value, json};
 
@@ -431,4 +434,315 @@ fn newer_pack_versions_and_fatal_errors_commit_nothing() {
     assert!(matches!(err, StoreError::Pack(PackError::AssetWrite)), "{err:?}");
     let c = store.counts().unwrap();
     assert_eq!((c.problems, c.sources), (0, 0));
+}
+
+// ------------------------------------------------------------------ Phase 3: duplicate policies, preview, Érettségi
+
+fn import_with(store: &mut Store, zip: &Path, assets: &Path, policy: DuplicatePolicy) -> ImportSummary {
+    let options = ImportOptions {
+        on_duplicate: policy,
+        dry_run: false,
+    };
+    import_pack_zip_with(store, zip, &AssetTarget::packs(assets), options, &mut |_| {}).unwrap()
+}
+
+fn ext_id(store: &Store, ext: &str) -> Option<i32> {
+    store
+        .conn()
+        .query_row("SELECT id FROM problems WHERE external_id = ?1", [ext], |r| {
+            r.get(0)
+        })
+        .ok()
+}
+
+/// Teacher edits 145/2 locally; v2 of the pack changes 145/1 and 145/2.
+fn edited_bank_and_v2(dir: &Path, store: &mut Store) -> (PathBuf, i32) {
+    let assets = dir.join("assets");
+    let zip = write_zip(dir, "v1.hahnpack.zip", &manifest(1, 10), &ten_problems());
+    import(store, &zip, &assets);
+    let edited = ext_id(store, "145/2").unwrap();
+    let p = store.get_problem(edited).unwrap();
+    let input = ProblemInput {
+        id: Some(p.id),
+        evfolyam: p.evfolyam,
+        szint: p.szint,
+        temakor_fo: p.temakor_fo,
+        temakor_al: p.temakor_al.clone(),
+        nehezseg: p.nehezseg,
+        tipus: p.tipus,
+        source_id: p.source_id.clone(),
+        source_ref: p.source_ref.clone(),
+        chapter_hint: p.chapter_hint.clone(),
+        ajanlott_pontszam: p.ajanlott_pontszam,
+        exam_part: None,
+        exam_number: None,
+        official_points: None,
+        cimkek: p.cimkek.clone(),
+        content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Saját átírás"}]}]}),
+        solution_doc: p.solution_doc.clone(),
+        diagrams: p.diagrams.clone(),
+    };
+    store.save_problem(&input).unwrap();
+    let mut v2 = ten_problems();
+    v2[0]["statement_markdown_math"] =
+        json!("Egy henger sugara $4$ cm, magassága $9$ cm. Mekkora a térfogata?");
+    v2[1]["statement_markdown_math"] = json!("Új szöveg a kiadótól.");
+    (write_zip(dir, "v2.hahnpack.zip", &manifest(1, 10), &v2), edited)
+}
+
+fn text_of(store: &Store, id: i32) -> String {
+    let mut t = String::new();
+    doc_strings(&store.get_problem(id).unwrap().content_doc, &mut t);
+    t
+}
+
+#[test]
+fn duplicate_policy_skip_is_the_adr006_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let (v2, edited) = edited_bank_and_v2(dir.path(), &mut store);
+    let s = import_with(&mut store, &v2, &dir.path().join("assets"), DuplicatePolicy::Skip);
+    assert_eq!((s.inserted, s.updated), (0, 1), "{s:?}");
+    assert_eq!(s.kept_local, vec![(2, edited)]);
+    assert_eq!(s.skipped_duplicates.len(), 8);
+    assert!(text_of(&store, edited).contains("Saját átírás"));
+}
+
+#[test]
+fn duplicate_policy_update_overwrites_local_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let (v2, edited) = edited_bank_and_v2(dir.path(), &mut store);
+    let before = store.counts().unwrap().problems;
+    let s = import_with(
+        &mut store,
+        &v2,
+        &dir.path().join("assets"),
+        DuplicatePolicy::Update,
+    );
+    assert_eq!((s.inserted, s.updated), (0, 2), "{s:?}");
+    assert!(s.kept_local.is_empty());
+    assert_eq!(s.skipped_duplicates.len(), 8);
+    assert!(text_of(&store, edited).contains("Új szöveg a kiadótól"));
+    assert_eq!(store.counts().unwrap().problems, before);
+    // idempotent afterwards
+    let again = import_with(
+        &mut store,
+        &v2,
+        &dir.path().join("assets"),
+        DuplicatePolicy::Update,
+    );
+    assert_eq!(
+        (again.inserted, again.updated, again.skipped_duplicates.len()),
+        (0, 0, 10)
+    );
+}
+
+#[test]
+fn duplicate_policy_keep_both_inserts_copies_with_fresh_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let (v2, edited) = edited_bank_and_v2(dir.path(), &mut store);
+    let before = store.counts().unwrap().problems;
+    let s = import_with(
+        &mut store,
+        &v2,
+        &dir.path().join("assets"),
+        DuplicatePolicy::KeepBoth,
+    );
+    assert_eq!((s.inserted, s.updated), (2, 0), "{s:?}");
+    assert_eq!(s.skipped_duplicates.len(), 8);
+    assert_eq!(store.counts().unwrap().problems, before + 2);
+    // originals untouched (incl. the local edit), copies under suffixed ids
+    assert!(text_of(&store, edited).contains("Saját átírás"));
+    assert!(text_of(&store, ext_id(&store, "145/1").unwrap()).contains("3{,}5"));
+    assert!(text_of(&store, ext_id(&store, "145/1~2").unwrap()).contains("Mekkora a térfogata"));
+    assert!(!text_of(&store, ext_id(&store, "145/1").unwrap()).contains("Mekkora a térfogata"));
+    assert!(text_of(&store, ext_id(&store, "145/2~2").unwrap()).contains("Új szöveg"));
+    assert!(s.warnings.iter().any(|(l, w)| *l == 1 && w.contains("145/1~2")));
+    // re-import: the copies are recognised, nothing new
+    let again = import_with(
+        &mut store,
+        &v2,
+        &dir.path().join("assets"),
+        DuplicatePolicy::KeepBoth,
+    );
+    assert_eq!(again.inserted, 0, "{again:?}");
+    assert_eq!(store.counts().unwrap().problems, before + 2);
+}
+
+#[test]
+fn preview_counts_match_the_import_and_write_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let assets = dir.path().join("assets");
+    let mut lines = ten_problems();
+    lines.push(
+        json!({"external_id": "bad", "evfolyam": 9, "szint": "kozepszint", "temakor_fo": "geometria",
+                      "nehezseg": 2, "tipus": "dolgozat", "statement_markdown_math": "x"}),
+    );
+    let zip = write_zip(dir.path(), "p.hahnpack.zip", &manifest(1, 11), &lines);
+    let mut store = Store::open_in_memory().unwrap();
+
+    let pv = preview_pack_zip(&mut store, &zip).unwrap();
+    assert_eq!(pv.pack_id, "sokszinu-mat-9-2026");
+    assert_eq!(pv.source_title, "Sokszínű Matematika 9.");
+    assert!(pv.source_is_new);
+    assert_eq!((pv.problem_count, pv.new_count, pv.duplicate_count), (11, 10, 0));
+    assert_eq!(pv.invalid.len(), 1);
+    assert_eq!(pv.invalid[0].0, 11);
+    // nothing written: no rows, no source, no asset files
+    let c = store.counts().unwrap();
+    assert_eq!((c.problems, c.sources), (0, 0));
+    assert!(!assets.exists());
+    assert!(!Path::new("packs").exists());
+
+    let s = import(&mut store, &zip, &assets).0;
+    assert_eq!(s.inserted, pv.new_count);
+    let pv2 = preview_pack_zip(&mut store, &zip).unwrap();
+    assert!(!pv2.source_is_new);
+    assert_eq!((pv2.new_count, pv2.duplicate_count), (0, 10));
+}
+
+#[test]
+fn progress_is_reported_every_50_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines: Vec<Value> = (1..=120)
+        .map(|i| {
+            json!({"external_id": format!("p{i}"), "evfolyam": 10, "szint": "kozepszint",
+                   "temakor_fo": "szamelmelet_algebra", "nehezseg": 1, "tipus": "gyakorlo",
+                   "statement_markdown_math": format!("Számítsd ki: ${i} + {i}$")})
+        })
+        .collect();
+    let zip = write_zip(dir.path(), "big.hahnpack.zip", &manifest(1, 120), &lines);
+    let mut store = Store::open_in_memory().unwrap();
+    let (s, events) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 120);
+    let done: Vec<u32> = events.iter().map(|e| e.done).collect();
+    assert_eq!(done, vec![50, 100, 120]);
+    assert!(events.iter().all(|e| e.total == 120));
+}
+
+fn erettsegi_manifest() -> Value {
+    json!({
+        "schema_version": 1,
+        "pack_id": "erettsegi-2024-majus-kozep",
+        "created_at": "2026-12-05T10:00:00Z",
+        "source": {
+            "id": "erettsegi-2024-majus-kozep",
+            "title": "Matematika érettségi 2024. május (középszint)",
+            "short_label": "Érettségi 2024 máj.",
+            "category": "erettsegi",
+            "kind": "erettsegi",
+            "exam_year": 2024,
+            "exam_session": "majus",
+            "exam_level": "kozep"
+        },
+        "problem_count": 2
+    })
+}
+
+fn erettsegi_line(ext: &str, part: Value, number: Value, points: Value) -> Value {
+    json!({"external_id": ext, "evfolyam": 12, "szint": "kozepszint", "temakor_fo": "szamelmelet_algebra",
+           "nehezseg": 2, "tipus": "gyakorlo",
+           "statement_markdown_math": format!("Érettségi feladat {ext}: $2x = 6$"),
+           "exam_part": part, "exam_number": number, "official_points": points})
+}
+
+#[test]
+fn erettsegi_fields_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = vec![
+        erettsegi_line("1", json!("I."), json!(1), json!(2)),
+        erettsegi_line("13", json!("II/A."), json!(13), json!(12)),
+    ];
+    let zip = write_zip(dir.path(), "e.hahnpack.zip", &erettsegi_manifest(), &lines);
+    let mut store = Store::open_in_memory().unwrap();
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 2, "{s:?}");
+    assert!(s.warnings.is_empty(), "{:?}", s.warnings);
+    let src = store.get_source("erettsegi-2024-majus-kozep").unwrap();
+    assert_eq!(src.kind, SourceKind::Erettsegi);
+    assert_eq!(
+        (src.exam_year, src.exam_session, src.exam_level),
+        (Some(2024), Some(ExamSession::Majus), Some(ExamLevel::Kozep))
+    );
+    let p = store.get_problem(ext_id(&store, "13").unwrap()).unwrap();
+    assert_eq!(
+        (p.exam_part, p.exam_number, p.official_points),
+        (Some(ExamPart::IIA), Some(13), Some(12))
+    );
+    let p = store.get_problem(ext_id(&store, "1").unwrap()).unwrap();
+    assert_eq!(
+        (p.exam_part, p.exam_number, p.official_points),
+        (Some(ExamPart::I), Some(1), Some(2))
+    );
+}
+
+#[test]
+fn invalid_erettsegi_values_are_rejected_with_hungarian_reasons() {
+    let dir = tempfile::tempdir().unwrap();
+    let lines = vec![
+        erettsegi_line("1", json!("III."), json!(1), json!(2)),
+        erettsegi_line("2", json!("I."), json!(31), json!(2)),
+        erettsegi_line("3", json!("I."), json!(3), json!(-1)),
+        erettsegi_line("4", json!("I."), json!(4), json!(2)),
+    ];
+    let zip = write_zip(dir.path(), "e.hahnpack.zip", &erettsegi_manifest(), &lines);
+    let mut store = Store::open_in_memory().unwrap();
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 1);
+    assert_eq!(
+        s.invalid,
+        vec![
+            (
+                1,
+                "Ismeretlen vizsgarész (I., II., II/A. vagy II/B. lehet).".to_string()
+            ),
+            (2, "A vizsgafeladat sorszáma csak 1–30 lehet.".to_string()),
+            (
+                3,
+                "A hivatalos pontszám csak nemnegatív egész szám lehet.".to_string()
+            ),
+        ]
+    );
+
+    // manifest-level enums: the whole pack is rejected with a Hungarian reason
+    for (key, value, expected) in [
+        (
+            "exam_session",
+            json!("junius"),
+            "az érettségi időszaka csak május, október vagy február lehet.",
+        ),
+        (
+            "exam_level",
+            json!("alap"),
+            "az érettségi szintje csak közép- vagy emelt szint lehet.",
+        ),
+        (
+            "kind",
+            json!("tankonyv"),
+            "ismeretlen forrástípus (tankönyv, érettségi, saját vagy feladatlap lehet).",
+        ),
+        (
+            "exam_year",
+            json!(1850),
+            "az érettségi éve csak 1990 és 2100 közötti évszám lehet.",
+        ),
+    ] {
+        let mut m = erettsegi_manifest();
+        m["source"][key] = value;
+        let zip = write_zip(dir.path(), "bad.hahnpack.zip", &m, &lines);
+        let mut store = Store::open_in_memory().unwrap();
+        let err =
+            import_pack_zip(&mut store, &zip, &AssetTarget::packs(dir.path()), &mut |_| {}).unwrap_err();
+        match err {
+            StoreError::Pack(p) => assert_eq!(
+                p.message_hu(),
+                format!("A feladatcsomag adatlapja hibás: {expected}"),
+                "{key}"
+            ),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(store.counts().unwrap().problems, 0);
+    }
 }

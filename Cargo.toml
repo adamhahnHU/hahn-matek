@@ -49,6 +49,8 @@ tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "time", "sy
 async-trait = "0.1.92"
 jsonschema = { version = "0.63", default-features = false }
 keyring = "4.2"
+# Legacy Word import: OLE compound files (Equation Editor 3.0 / MathType objects, ADR-012)
+cfb = "0.14"
 tiny_http = "0.12"
 # dev/test
 proptest = "1.12"

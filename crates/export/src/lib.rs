@@ -12,6 +12,7 @@
 
 mod content;
 mod docx;
+pub mod docx_import;
 pub mod fonts;
 mod images;
 mod names;

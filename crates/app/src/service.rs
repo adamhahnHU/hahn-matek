@@ -324,7 +324,7 @@ impl AppService {
                 self.export(parse::<ExportArgs>(args)?.request, ExportFormat::Docx)
                     .await
             }
-            "import_pack" => self.import_pack(parse::<PathArgs>(args)?.path).await,
+            "import_pack" => crate::cmd_import::import_pack(self, args, events).await,
             "test_ai_connection" => {
                 let tier = parse::<TierArgs>(args)?.tier;
                 let router = self.router()?;
@@ -542,19 +542,6 @@ impl AppService {
         .await
         .map_err(join_error)??;
         to_json(result)
-    }
-
-    async fn import_pack(&self, path: String) -> Result<Value, CommandError> {
-        let store = self.store.clone();
-        let target = hm_store::pack::AssetTarget::packs(&self.assets_dir);
-        let summary = tokio::task::spawn_blocking(move || {
-            let mut store = store.lock().map_err(|_| CommandError::Storage)?;
-            hm_store::pack::import_pack_zip(&mut store, Path::new(&path), &target, &mut |_| {})
-                .map_err(CommandError::from)
-        })
-        .await
-        .map_err(join_error)??;
-        to_json(summary)
     }
 
     async fn generate_group_b(

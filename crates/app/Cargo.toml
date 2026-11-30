@@ -23,6 +23,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+zip.workspace = true
 wiremock.workspace = true
 
 [lints]
