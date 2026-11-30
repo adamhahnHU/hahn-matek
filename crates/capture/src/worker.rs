@@ -37,14 +37,13 @@ pub mod keys {
 
 pub const PAIRED_HU: &str = "Sikeresen összekapcsolva a Hahn-Matek asztali programmal!";
 const PAIRING_FAILED_HU: &str =
-    "Ez a kód érvénytelen vagy lejárt. Kérjen újat a Hahn-Matek asztali programban.";
+    "Ez a kód érvénytelen vagy lejárt. Kérj újat a Hahn-Matek asztali programban.";
 const ALREADY_PAIRED_HU: &str = "Ez a telefon már össze van kapcsolva a Hahn-Matek programmal.";
-const HELP_HU: &str = "Küldjön egy fényképet (vagy képfájlt) a feladatról, és a Hahn-Matek beolvassa. \
+const HELP_HU: &str = "Küldj egy fényképet (vagy képfájlt) a feladatról, és a Hahn-Matek beolvassa. \
     A képhez írt megjegyzést is felhasználom. Más üzenetet nem tudok feldolgozni.";
-const DOWNLOAD_FAILED_HU: &str = "Nem sikerült letölteni a képet. Kérem, küldje el újra.";
-const TOO_LARGE_HU: &str = "Ez a kép túl nagy (legfeljebb 20 MB lehet). Kérem, küldjön kisebbet.";
-const NOT_IMAGE_HU: &str =
-    "Ezt a fájlt nem tudtam képként megnyitni. Kérem, küldjön fényképet vagy képfájlt.";
+const DOWNLOAD_FAILED_HU: &str = "Nem sikerült letölteni a képet. Küldd el újra.";
+const TOO_LARGE_HU: &str = "Ez a kép túl nagy (legfeljebb 20 MB lehet). Küldj kisebbet.";
+const NOT_IMAGE_HU: &str = "Ezt a fájlt nem tudtam képként megnyitni. Küldj fényképet vagy képfájlt.";
 const SINGLE_DONE_HU: &str = "Megérkezett és feldolgozva (1 fotó). Megtalálod a Beérkezett fotók között!";
 const SINGLE_WAITING_HU: &str =
     "Megérkezett (1 fotó). A feldolgozás megtörténik, amint lehet. Megtalálod a Beérkezett fotók között!";

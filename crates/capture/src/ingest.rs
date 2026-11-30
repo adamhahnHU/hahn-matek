@@ -22,16 +22,17 @@ use crate::util::{now_rfc3339, sha256_hex};
 use crate::{CaptureEvent, EventFn};
 
 /// Waiting notes (teacher-facing). The first two are retried automatically; the others need a teacher action.
-pub const WAITING_OFFLINE_HU: &str = "Feldolgozás AI-val, ha lesz internet.";
-pub const WAITING_KEY_HU: &str = "Feldolgozás AI-val, ha megadja az AI-kulcsot a Beállításokban.";
+pub const WAITING_OFFLINE_HU: &str = "Feldolgozom, amint lesz internet.";
+pub const WAITING_KEY_HU: &str =
+    "Feldolgozom, amint megadod a mesterséges intelligencia kulcsát a Beállításokban.";
 const KEY_REJECTED_HU: &str =
-    "Az AI-kulcsot elutasították. Ellenőrizze a Beállításokban, majd próbálja újra.";
+    "A mesterséges intelligencia kulcsát elutasították. Ellenőrizd a Beállításokban, majd próbáld újra.";
 const NO_VISION_HU: &str =
-    "A kiválasztott AI-modell nem tud képet olvasni. Válasszon másikat a Beállításokban, majd próbálja újra.";
-const MODEL_MISSING_HU: &str = "A beállított AI-modell nem található. Ellenőrizze a Beállításokban.";
+    "A kiválasztott modell nem tud képet olvasni. Válassz másikat a Beállításokban, majd próbáld újra.";
+const MODEL_MISSING_HU: &str = "A beállított modell nem található. Ellenőrizd a Beállításokban.";
 const OCR_FAILED_HU: &str =
-    "A kép beolvasása most nem sikerült. Próbálja újra, vagy írja be a feladatot kézzel.";
-const UNREADABLE_HU: &str = "A kép nem olvasható. Kérem, készítsen új fotót, és küldje el újra.";
+    "A kép beolvasása most nem sikerült. Próbáld újra, vagy írd be a feladatot kézzel.";
+const UNREADABLE_HU: &str = "A kép nem olvasható. Készíts új fotót, és küldd el újra.";
 
 /// Vision OCR backend. Implemented for [`hm_ai::Router`]; tests and `hm-app` plug in their own.
 #[async_trait]

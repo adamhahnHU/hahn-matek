@@ -1,5 +1,5 @@
-//! Problem Pack + legacy Word importers (ADR-006, ADR-012). Command handlers for: `preview_pack`, `import_pack`
-//! (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`.
+//! Problem Pack + legacy Word importers (ADR-006, ADR-012). Command handlers for: `preview_pack`, `preview_pack_bytes`,
+//! `import_pack` (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`.
 //! Contract types: [`crate::contracts`]. Heavy work runs in `spawn_blocking`; pack imports emit
 //! [`IMPORT_PROGRESS_EVENT`] (`ImportProgress`) every 50 lines.
 
@@ -46,6 +46,13 @@ struct PreviewArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PreviewBytesArgs {
+    file_name: String,
+    bytes_base64: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PackBytesArgs {
     file_name: String,
     bytes_base64: String,
@@ -75,6 +82,7 @@ pub(crate) async fn dispatch(
 ) -> Option<Result<Value, CommandError>> {
     let result = match cmd {
         "preview_pack" => preview_pack(svc, args.clone()).await,
+        "preview_pack_bytes" => preview_pack_bytes(svc, args.clone()).await,
         "import_pack" => import_pack(svc, args.clone(), events).await,
         "import_pack_bytes" => import_pack_bytes(svc, args.clone(), events).await,
         "import_word" => import_word(svc, args.clone()).await,
@@ -138,10 +146,29 @@ impl Drop for TempFile {
 
 async fn preview_pack(svc: &AppService, args: Value) -> Result<Value, CommandError> {
     let a: PreviewArgs = parse(args)?;
+    preview_at(svc, PathBuf::from(a.path), None).await
+}
+
+/// `preview_pack_bytes { file_name, bytes_base64 }` — same answer as `preview_pack` for a browser/drag-drop upload.
+async fn preview_pack_bytes(svc: &AppService, args: Value) -> Result<Value, CommandError> {
+    let a: PreviewBytesArgs = parse(args)?;
+    let _ = a.file_name; // informational only
+    let bytes = decode_base64(&a.bytes_base64, MAX_PACK_BYTES)?;
+    let tmp = TempFile::write(&bytes, "zip")?;
+    let path = tmp.0.clone();
+    preview_at(svc, path, Some(tmp)).await
+}
+
+async fn preview_at(
+    svc: &AppService,
+    path: PathBuf,
+    keep_alive: Option<TempFile>,
+) -> Result<Value, CommandError> {
     let store = svc.store.clone();
     let preview = tokio::task::spawn_blocking(move || {
+        let _keep = keep_alive;
         let mut store = store.lock().map_err(|_| CommandError::Storage)?;
-        pack::preview_pack_zip(&mut store, Path::new(&a.path)).map_err(CommandError::from)
+        pack::preview_pack_zip(&mut store, &path).map_err(CommandError::from)
     })
     .await
     .map_err(join_error)??;

@@ -369,6 +369,16 @@ async fn desktop_drop_runs_the_pipeline_and_lists_newest_first() {
 }
 
 #[tokio::test]
+async fn missing_key_job_reports_a_key_waiting_reason() {
+    let f = fixture();
+    *f.ocr.0.lock().unwrap() = Err(AiError::KeyMissing);
+    drop_photo(&f, 4).await;
+    let jobs = list(&f, false).await;
+    assert_eq!(jobs[0]["status"], "preprocessed");
+    assert_eq!(jobs[0]["waiting_reason"], "key");
+}
+
+#[tokio::test]
 async fn offline_job_waits_and_manual_retry_completes_it() {
     let f = fixture();
     *f.ocr.0.lock().unwrap() = Err(AiError::Offline);
@@ -380,8 +390,9 @@ async fn offline_job_waits_and_manual_retry_completes_it() {
         jobs[0]["error_message_hu"]
             .as_str()
             .unwrap()
-            .contains("ha lesz internet")
+            .contains("lesz internet")
     );
+    assert_eq!(jobs[0]["waiting_reason"], "offline");
 
     *f.ocr.0.lock().unwrap() = Ok(draft());
     let rec = Rec::default();
@@ -394,6 +405,7 @@ async fn offline_job_waits_and_manual_retry_completes_it() {
     let jobs = list(&f, false).await;
     assert_eq!(jobs[0]["status"], "awaiting_review");
     assert_eq!(jobs[0]["error_message_hu"], Value::Null);
+    assert_eq!(jobs[0]["waiting_reason"], Value::Null);
 
     *f.ocr.0.lock().unwrap() = Err(AiError::BadResponse);
     call(&f.svc, "inbox_retry", json!({"job_id": id})).await.unwrap();

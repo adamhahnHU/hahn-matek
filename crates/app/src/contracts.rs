@@ -129,6 +129,18 @@ pub struct InboxJob {
     pub ocr: Option<InboxOcr>,
     /// Teacher-facing Hungarian error (status `failed`, or waiting for internet).
     pub error_message_hu: Option<String>,
+    /// Why a waiting photo has not been processed yet (absent for every other state).
+    #[serde(default)]
+    pub waiting_reason: Option<WaitingReason>,
+}
+
+/// What a waiting photo needs: connectivity (retried automatically) or a key from the teacher.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WaitingReason {
+    Offline,
+    Key,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

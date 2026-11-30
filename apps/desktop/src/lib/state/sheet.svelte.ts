@@ -64,6 +64,10 @@ class SheetState {
   lastSavedAt: string | null = $state(null);
   /** Set by the last delete, for the "Visszavonás" bar. */
   lastRemoved: RemovedItem | null = $state(null);
+  /** A items whose statement the teacher changed by hand (swap/variants must not overwrite them silently). Session only. */
+  edited: Record<string, true> = $state({});
+  /** A items whose B partner was dropped because the A task changed underneath it. Session only. */
+  stalePairs: Record<string, true> = $state({});
   /** True once the launch restore has finished (avoids flashing the empty state). */
   ready = $state(false);
 
@@ -108,15 +112,33 @@ class SheetState {
     return { first, ids: fresh.map((i) => i.id) };
   }
 
-  /** Swaps one item for another in place, keeping its position (variants, composer swaps). The id of `item` is kept. */
-  replaceItem(group: GroupKey, id: string, item: SheetItem): void {
+  /**
+   * Swaps one item for another in place, keeping its position (variants, composer swaps). The id of `item` is kept.
+   * Replacing an A task makes its B partner stale: the partner is dropped (and remembered in `stalePairs` for a
+   * Hungarian note on the B tab). Returns true when a B partner was dropped.
+   */
+  replaceItem(group: GroupKey, id: string, item: SheetItem): boolean {
     const i = this.indexOf(group, id);
-    if (i < 0) return;
+    if (i < 0) return false;
     const list = [...this.ws.doc[group]];
     list[i] = JSON.parse(JSON.stringify(item)) as SheetItem;
     this.ws.doc[group] = list;
     if (this.editing?.itemId === id) this.editing = null;
+    let dropped = false;
+    if (group === "group_a") {
+      delete this.edited[id];
+      if (this.pairOf(id)) {
+        this.ws.doc.group_b = this.ws.doc.group_b.filter((b) => b.pair_id !== id);
+        this.stalePairs[id] = true;
+        dropped = true;
+      }
+    }
     this.touch();
+    return dropped;
+  }
+
+  #markEdited(group: GroupKey, id: string): void {
+    if (group === "group_a") this.edited[id] = true;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -193,6 +215,7 @@ class SheetState {
   setDoc(group: GroupKey, id: string, field: "content_doc" | "solution_doc", doc: JsonValue): void {
     const it = this.find(group, id);
     if (!it) return;
+    if (field === "content_doc" && JSON.stringify(it[field]) !== JSON.stringify(doc)) this.#markEdited(group, id);
     it[field] = doc;
     this.touch();
   }
@@ -201,6 +224,7 @@ class SheetState {
   addFigure(group: GroupKey, id: string, figure: Figure, field: "content_doc" | "solution_doc" = "content_doc"): void {
     const it = this.find(group, id);
     if (!it) return;
+    this.#markEdited(group, id);
     it.diagrams = [...it.diagrams, figure];
     it[field] = appendFigureRef(it[field] ?? { type: "doc", content: [] }, figure.id);
     this.touch();
@@ -217,6 +241,7 @@ class SheetState {
   replaceFigure(group: GroupKey, id: string, figure: Figure): void {
     const it = this.find(group, id);
     if (!it) return;
+    this.#markEdited(group, id);
     it.diagrams = it.diagrams.map((f) => (f.id === figure.id ? figure : f));
     this.touch();
   }
@@ -274,6 +299,7 @@ class SheetState {
   /** Replaces group B with a freshly generated set. */
   setGroupB(items: SheetItem[], parity: ParityReport | null): void {
     this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, items);
+    this.stalePairs = {};
     this.parity = parity;
     this.touch();
   }
@@ -283,6 +309,7 @@ class SheetState {
     const list = this.ws.doc.group_b;
     const i = list.findIndex((b) => b.pair_id != null && b.pair_id === item.pair_id);
     this.ws.doc.group_b = alignGroupB(this.ws.doc.group_a, i >= 0 ? list.map((b, j) => (j === i ? item : b)) : [...list, item]);
+    if (item.pair_id) delete this.stalePairs[item.pair_id];
     this.touch();
   }
 
@@ -314,6 +341,8 @@ class SheetState {
     this.tab = "A";
     this.editing = null;
     this.parity = null;
+    this.edited = {};
+    this.stalePairs = {};
     this.lastRemoved = null;
     this.saveStatus = w.id != null ? "saved" : "idle";
     this.lastSavedAt = w.updated_at;

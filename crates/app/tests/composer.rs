@@ -183,11 +183,29 @@ async fn erettsegi_source_kind_returns_only_past_exam_problems() {
         assert!(p["source"].as_str().unwrap().contains("rettségi"));
         assert!(p["statement"].as_str().unwrap().chars().count() <= 200);
     }
-    // exam_part + exam_year range filter strictly.
-    for p in responses[1]["problems"].as_array().unwrap() {
+    // exam_part + exam_year range filter strictly — and actually exclude something.
+    let filtered = responses[1]["problems"].as_array().unwrap();
+    assert!(
+        !filtered.is_empty(),
+        "the filter must still find the 2024 part I problems"
+    );
+    assert!(
+        filtered.len() < all["problems"].as_array().unwrap().len(),
+        "part + year filter must exclude other papers/parts"
+    );
+    assert_eq!(
+        filtered.len(),
+        2,
+        "only part I of the 2024 paper matches: {filtered:?}"
+    );
+    for p in filtered {
         assert_eq!(p["exam_part"], "I.");
         assert!(p["exam_year"].as_u64().unwrap() >= 2020);
     }
+    assert!(
+        !filtered.iter().any(|p| p["exam_year"] == 2011),
+        "the 2011 paper is filtered out"
+    );
     for it in r["items"].as_array().unwrap() {
         assert!(it["meta"]["source_label"].as_str().unwrap().contains("rettségi"));
     }

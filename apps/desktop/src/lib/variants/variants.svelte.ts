@@ -43,7 +43,7 @@ class VariantState {
       entry.item = withId(entry.item, itemId);
       const next = prior ? pushVariant(prior, mode, entry) : startTrack(plain<SheetItem>(live), mode, entry);
       this.#tracks[itemId] = { wsUuid: sheet.ws.uuid, group, track: next };
-      sheet.replaceItem(group, itemId, shownItem(next));
+      if (sheet.replaceItem(group, itemId, shownItem(next))) ui.toast("warn", hu.editor.groupB.stalePair);
     } catch (err) {
       ui.toast("error", errorText(err) || hu.variant.failed);
     } finally {
@@ -55,7 +55,7 @@ class VariantState {
     const s = this.#tracks[itemId];
     if (!s) return;
     this.#tracks[itemId] = { ...s, track: next };
-    sheet.replaceItem(s.group, itemId, shownItem(next));
+    if (sheet.replaceItem(s.group, itemId, shownItem(next))) ui.toast("warn", hu.editor.groupB.stalePair);
   }
 
   revert(itemId: string): void {

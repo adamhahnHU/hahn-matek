@@ -20,8 +20,10 @@ export const variant = {
   manualCheck: "Kézi ellenőrzés javasolt",
   showReasons: "Miért?",
   hideReasons: "Elrejtés",
-  staticFigure: "Az ábra nem frissült automatikusan — ellenőrizze a számokat!",
+  staticFigure: "Az ábra nem frissült automatikusan — ellenőrizd a számokat!",
   failed: "Az új változatot nem sikerült elkészíteni. Próbáld újra.",
+  editedConfirm: "Ezt a feladatot kézzel átírtad. Az új változat felülírja a módosításaidat. Folytatod?",
+  editedYes: "Igen, felülírom",
 } as const;
 
 export const composer = {
@@ -58,8 +60,10 @@ export const composer = {
   placementNote: "A lapon már vannak feladatok.",
   done: (n: number) => `Összeállítottunk ${n} feladatot.`,
   noteHeading: "A válogatásról",
+  noteDismiss: "Megjegyzés bezárása",
   swap: "Másik hasonlót",
   swapTitle: "A feladatot egy hasonló feladatra cseréli a Feladatbankból.",
+  swapEditedTitle: "Ezt a feladatot kézzel átírtad, ezért nem cseréljük le. Ha mégis cserélnél, töröld, és vegyél fel újat.",
   swapExhausted: "Nincs több hasonló feladat a válogatásban.",
   swapped: "Kicseréltük egy hasonló feladatra.",
   needKey: "Ehhez add meg a mesterséges intelligencia kulcsát a Beállításokban.",

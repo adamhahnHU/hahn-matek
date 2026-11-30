@@ -80,6 +80,7 @@ let jobs: InboxJob[] = [
     status: "awaiting_review",
     ocr: structuredClone(OCR_BASE) as unknown as InboxJob["ocr"],
     error_message_hu: null,
+    waiting_reason: null,
   },
   {
     job_id: "job-album-2",
@@ -97,6 +98,7 @@ let jobs: InboxJob[] = [
       notation_warnings: [],
     },
     error_message_hu: null,
+    waiting_reason: null,
   },
   {
     job_id: "job-single-1",
@@ -114,6 +116,7 @@ let jobs: InboxJob[] = [
       notation_warnings: [],
     },
     error_message_hu: null,
+    waiting_reason: null,
   },
   {
     job_id: "job-wait-1",
@@ -126,6 +129,20 @@ let jobs: InboxJob[] = [
     status: "preprocessed",
     ocr: null,
     error_message_hu: "A felismeréshez internet kell. A fotó megvan, később feldolgozzuk.",
+    waiting_reason: "offline",
+  },
+  {
+    job_id: "job-wait-key",
+    source: "desktop_file_drop",
+    batch_id: null,
+    received_at: now(300),
+    teacher_hint: null,
+    raw_image_path: "inbox/foto-4.jpg",
+    enhanced_image_path: null,
+    status: "preprocessed",
+    ocr: null,
+    error_message_hu: "Feldolgozom, amint megadod a mesterséges intelligencia kulcsát a Beállításokban.",
+    waiting_reason: "key",
   },
   {
     job_id: "job-failed-1",
@@ -138,6 +155,7 @@ let jobs: InboxJob[] = [
     status: "failed",
     ocr: null,
     error_message_hu: "A fotón nem találtunk olvasható szöveget. Próbáld élesebben, jobb fényben lefotózni.",
+    waiting_reason: null,
   },
 ];
 
@@ -156,6 +174,7 @@ function finishOcr(id: string): void {
   j.status = "awaiting_review";
   j.ocr = structuredClone(OCR_BASE) as unknown as InboxJob["ocr"];
   j.error_message_hu = null;
+  j.waiting_reason = null;
   changed();
 }
 
@@ -209,6 +228,7 @@ export const captureHandlers: Handlers = {
       status: offline() ? "preprocessed" : "ocr_running",
       ocr: null,
       error_message_hu: offline() ? "A felismeréshez internet kell. A fotó megvan, később feldolgozzuk." : null,
+      waiting_reason: offline() ? "offline" : null,
     };
     jobs = [job, ...jobs];
     if (!offline()) setTimeout(() => finishOcr(job.job_id), 1800);
@@ -220,6 +240,7 @@ export const captureHandlers: Handlers = {
     if (offline()) throw { code: "ai_offline" };
     j.status = "ocr_running";
     j.error_message_hu = null;
+    j.waiting_reason = null;
     setTimeout(() => finishOcr(j.job_id), 1500);
     setTimeout(changed, 0);
     return j;

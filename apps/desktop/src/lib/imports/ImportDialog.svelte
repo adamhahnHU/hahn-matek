@@ -122,7 +122,7 @@
     error = null;
     try {
       if (kind === "pack") {
-        preview = p.kind === "path" ? await api.previewPack(p.path) : null;
+        preview = p.kind === "path" ? await api.previewPack(p.path) : await api.previewPackBytes(p.name, p.base64);
         policy = "skip";
         phase = "pack";
       } else {
@@ -199,10 +199,10 @@
   const policyLabel: Record<DuplicatePolicy, string> = { skip: t.duplicates.skip, update: t.duplicates.update, keep_both: t.duplicates.keepBoth };
 </script>
 
-<Modal open={ui.importOpen} title={t.title} description={t.description} width={phase === "word" ? "860px" : "640px"} onclose={close}>
+<Modal open={ui.importOpen} title={t.title} description={t.description} width="860px" onclose={close}>
   <input bind:this={fileInput} type="file" accept={acceptAttr(kind)} class="sr-only" tabindex="-1" aria-hidden="true" onchange={onBrowserFile} />
 
-  <div class="flex flex-col gap-4 px-5 py-4">
+  <div class="flex min-h-[32rem] flex-col gap-4 px-5 py-4">
     {#if error}
       <p class="rounded-control border border-line-strong bg-archive px-3 py-2 text-base text-ink" role="alert">{error}</p>
     {/if}

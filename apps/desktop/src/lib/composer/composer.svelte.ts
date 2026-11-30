@@ -18,8 +18,19 @@ class ComposerState {
   error: { text: string; code: string } | null = $state(null);
   /** Explanation of the last selection. */
   note: string | null = $state(null);
+  /** Sheet the note belongs to (it is hidden on other sheets). */
+  noteSheet: string | null = null;
   session: ComposerSession | undefined = $state();
   swapBusy: Record<string, boolean> = $state({});
+
+  /** The note to show above the sheet right now, if the teacher has not dismissed it. */
+  get visibleNote(): string | null {
+    return this.note && this.noteSheet === sheet.ws.uuid ? this.note : null;
+  }
+
+  dismissNote(): void {
+    this.note = null;
+  }
 
   show(): void {
     this.error = null;
@@ -30,8 +41,14 @@ class ComposerState {
     this.open = false;
   }
 
-  canSwap(itemId: string): boolean {
+  /** The card came from the composer and the backup pool still has something to offer. */
+  offersSwap(itemId: string): boolean {
     return canSwap(this.session, sheet.ws.uuid, itemId);
+  }
+
+  /** …and the teacher has not rewritten it by hand (a swap would silently throw those edits away). */
+  canSwap(itemId: string): boolean {
+    return this.offersSwap(itemId) && !sheet.edited[itemId];
   }
 
   async compose(request: ComposeRequest, placement: Placement): Promise<boolean> {
@@ -48,9 +65,10 @@ class ComposerState {
         sheet.setDocType(r.document_type === "temazaro" ? "temazaro" : "gyakorlo");
       }
       this.session = mergeSession(this.session, sheet.ws.uuid, ids, r.backup_pool_ids);
-      this.note = r.note_hu;
+      this.note = r.note_hu.trim() || null;
+      this.noteSheet = sheet.ws.uuid;
       this.open = false;
-      ui.toast("ok", `${hu.composer.done(r.items.length)} ${r.note_hu}`, 9000);
+      ui.toast("ok", hu.composer.done(r.items.length), 6000);
       return true;
     } catch (err) {
       const code = err && typeof err === "object" && "code" in err ? String((err as { code: string }).code) : "storage";
@@ -74,7 +92,8 @@ class ComposerState {
         ui.toast("info", hu.composer.swapExhausted);
         return;
       }
-      sheet.replaceItem("group_a", itemId, { ...plain<SheetItem>(result.item), id: itemId });
+      const droppedPair = sheet.replaceItem("group_a", itemId, { ...plain<SheetItem>(result.item), id: itemId });
+      if (droppedPair) ui.toast("warn", hu.editor.groupB.stalePair);
     } catch (err) {
       ui.toast("error", errorText(err));
     } finally {

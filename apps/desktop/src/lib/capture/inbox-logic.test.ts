@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { InboxJob } from "../bindings/InboxJob";
-import { canRetry, chipKey, draftFromJob, draftReady, flattenEntries, groupJobs, inputFromDraft, isImageFile, isWaiting, reviewCount } from "./inbox-logic";
+import { canRetry, chipKey, draftFromJob, draftReady, flattenEntries, groupJobs, inputFromDraft, isImageFile, isWaiting, waitingReason, reviewCount } from "./inbox-logic";
 
 function job(id: string, over: Partial<InboxJob> = {}): InboxJob {
   return {
@@ -15,6 +15,7 @@ function job(id: string, over: Partial<InboxJob> = {}): InboxJob {
     status: "awaiting_review",
     ocr: null,
     error_message_hu: null,
+    waiting_reason: null,
     ...over,
   };
 }
@@ -53,6 +54,16 @@ describe("status chips and retry", () => {
     expect(chipKey(job("ok"))).toBe("awaiting_review");
     expect(canRetry(job("ok"))).toBe(false);
     expect(canRetry(job("f", { status: "failed", error_message_hu: "x" }))).toBe(true);
+  });
+});
+
+describe("waiting reason", () => {
+  it("distinguishes a missing key from missing internet without reading the message text", () => {
+    const base = { status: "preprocessed" as const, error_message_hu: "bármi" };
+    expect(waitingReason(job("a", { ...base, waiting_reason: "key" }))).toBe("key");
+    expect(waitingReason(job("b", { ...base, waiting_reason: "offline" }))).toBe("offline");
+    expect(waitingReason(job("c", base))).toBe("offline");
+    expect(waitingReason(job("d", { status: "failed", error_message_hu: "x" }))).toBeNull();
   });
 });
 

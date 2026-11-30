@@ -597,7 +597,7 @@ async fn missing_key_waits_while_a_rejected_key_needs_the_teacher() {
     env.ingest.process_job(&row.job_id).await.unwrap();
     let job = env.jobs().remove(0);
     assert_eq!(job.status, JobStatus::Preprocessed);
-    assert!(job.error_message_hu.unwrap().contains("AI-kulcs"));
+    assert!(job.error_message_hu.unwrap().contains("kulcs"));
 
     *ocr.result.lock().unwrap() = Err(AiError::InvalidKey);
     env.ingest.retry_job(&row.job_id).await.unwrap();

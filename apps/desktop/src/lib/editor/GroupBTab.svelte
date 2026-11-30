@@ -114,7 +114,9 @@
           {:else}
             <section class="rounded-card border border-dashed border-line-strong px-4 py-3" data-item-id={aItem.id}>
               <h3 class="font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
-              <p class="mt-1 text-base text-ink-muted">{g.missingPair}</p>
+              <p class="mt-1 text-base {sheet.stalePairs[aItem.id] ? 'text-warn-ink' : 'text-ink-muted'}">
+                {sheet.stalePairs[aItem.id] ? g.stalePair : g.missingPair}
+              </p>
               <div class="mt-2">
                 <Button
                   variant="secondary"

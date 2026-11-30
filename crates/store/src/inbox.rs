@@ -391,7 +391,7 @@ mod tests {
         s.set_inbox_status(
             "job-1",
             JobStatus::Preprocessed,
-            Some("Feldolgozás AI-val, ha lesz internet"),
+            Some("Feldolgozom, amint lesz internet"),
         )
         .unwrap();
         let j = s.get_inbox_job("job-1").unwrap();

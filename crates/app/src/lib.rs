@@ -51,6 +51,7 @@
 //! | `inbox_discard` | `{ job_id }` | `null` |
 //! | **Phase 3 — importers** (`cmd_import.rs`) | | |
 //! | `preview_pack` | `{ path }` | `PackPreview` |
+//! | `preview_pack_bytes` | `{ file_name, bytes_base64 }` (browser/drag-drop) | `PackPreview` |
 //! | `import_pack_bytes` | `{ file_name, bytes_base64, on_duplicate?: DuplicatePolicy }` (browser/drag-drop) | `ImportSummary` |
 //! | `import_word` | `{ path }` (`.docx`, or `.doc` via Word on Windows) | `WordImportResult` |
 //! | `import_word_bytes` | `{ file_name, bytes_base64 }` | `WordImportResult` |

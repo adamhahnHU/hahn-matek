@@ -91,6 +91,7 @@ function staged(name: string): WordImportResult {
 
 export const importHandlers: Handlers = {
   preview_pack: (args) => previewOf(String(args["path"] ?? "")),
+  preview_pack_bytes: (args) => previewOf(String(args["file_name"] ?? "")),
   import_pack: (args) => runImport((args["on_duplicate"] as DuplicatePolicy | undefined) ?? "skip"),
   import_pack_bytes: (args) => runImport((args["on_duplicate"] as DuplicatePolicy | undefined) ?? "skip"),
   import_word: (args) => {

@@ -9,11 +9,16 @@ import type { Tipus } from "../bindings/Tipus";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import { emptyDoc, isDocEmpty, newId, plain } from "../editor/sheet-logic";
 
-/** Chip key: the backend status, plus "waiting" for a photo that only needs internet. */
+/** Chip key: the backend status, plus "waiting" for a photo that needs internet or an AI key. */
 export type ChipKey = InboxJob["status"] | "waiting";
 
 export function isWaiting(job: InboxJob): boolean {
-  return (job.status === "received" || job.status === "preprocessed") && job.error_message_hu != null;
+  return (job.status === "received" || job.status === "preprocessed") && (job.waiting_reason != null || job.error_message_hu != null);
+}
+
+/** What a waiting photo needs: the internet (retried automatically) or the teacher's AI key (Beállítások). */
+export function waitingReason(job: InboxJob): "offline" | "key" | null {
+  return isWaiting(job) ? (job.waiting_reason ?? "offline") : null;
 }
 
 export function chipKey(job: InboxJob): ChipKey {

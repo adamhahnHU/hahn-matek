@@ -75,6 +75,16 @@ async fn pack_preview_import_progress_and_duplicate_policy() {
     assert_eq!((pv.problem_count, pv.new_count, pv.duplicate_count), (60, 60, 0));
     assert!(pv.source_is_new);
 
+    // the same preview from uploaded bytes (browser mode): identical counts, nothing left behind
+    let bytes_args = json!({ "file_name": "p.hahnpack.zip", "bytes_base64": b64(&pack(60, "Oldd meg")) });
+    let pvb: PackPreview = serde_json::from_value(
+        s.call("preview_pack_bytes", bytes_args.clone(), &NoEvents)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(pvb, pv);
+
     let rec = Rec::default();
     let summary = s
         .call("import_pack", json!({ "path": path_str }), &rec)
@@ -88,6 +98,20 @@ async fn pack_preview_import_progress_and_duplicate_policy() {
         .map(|(_, p)| p["done"].as_u64().unwrap())
         .collect();
     assert_eq!(done, vec![50, 60]);
+
+    // after the import, the preview reports every problem as a duplicate
+    let pvd: PackPreview =
+        serde_json::from_value(s.call("preview_pack_bytes", bytes_args, &NoEvents).await.unwrap()).unwrap();
+    assert_eq!((pvd.new_count, pvd.duplicate_count), (0, 60));
+    assert!(!pvd.source_is_new);
+    let broken_preview = s
+        .call(
+            "preview_pack_bytes",
+            json!({ "file_name": "x.zip", "bytes_base64": "%%%" }),
+            &NoEvents,
+        )
+        .await;
+    assert!(matches!(broken_preview, Err(CommandError::InvalidInput { .. })));
 
     // changed pack via bytes with keep_both → 60 copies; repeating it adds nothing
     let v2 = b64(&pack(60, "Számítsd ki"));

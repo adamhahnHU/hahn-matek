@@ -2,6 +2,7 @@
 <script lang="ts">
   import Eye from "@lucide/svelte/icons/eye";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Settings from "@lucide/svelte/icons/settings";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
 
@@ -10,7 +11,8 @@
   import Button from "../components/Button.svelte";
   import { huDate, huTime } from "../editor/sheet-logic";
   import { hu } from "../i18n/hu";
-  import { awaitingReview, canRetry, chipKey, isWaiting, type ChipKey } from "./inbox-logic";
+  import { ui } from "../state/ui.svelte";
+  import { awaitingReview, canRetry, chipKey, isWaiting, waitingReason, type ChipKey } from "./inbox-logic";
   import { inbox } from "./inbox.svelte";
 
   interface Props {
@@ -24,6 +26,7 @@
   let confirming = $state(false);
 
   const key = $derived(chipKey(job));
+  const needsKey = $derived(waitingReason(job) === "key");
   const busy = $derived(!!inbox.busy[job.job_id]);
   const running = $derived(job.status === "ocr_running" || busy);
 
@@ -58,13 +61,13 @@
   <div class="min-w-0 flex-1">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span class="inline-flex items-center gap-1.5 rounded-control border px-2 py-0.5 text-sm {tone[key]}">
-        {#if running}<LoaderCircle size={13} class="hm-spin" aria-hidden="true" />{/if}{t.status[key]}
+        {#if running}<LoaderCircle size={13} class="hm-spin" aria-hidden="true" />{/if}{needsKey ? t.status.waitingKey : t.status[key]}
       </span>
       <span class="text-sm text-ink-muted">{t.receivedAt(`${huDate(job.received_at)} ${huTime(job.received_at)}`)}</span>
     </div>
     {#if job.teacher_hint}<p class="mt-1 truncate text-base text-ink" title={job.teacher_hint}>{t.hint(job.teacher_hint)}</p>{/if}
     {#if job.error_message_hu && !awaitingReview(job)}
-      <p class="mt-1 text-base text-ink-muted">{isWaiting(job) ? t.needsInternet : job.error_message_hu}</p>
+      <p class="mt-1 text-base text-ink-muted">{needsKey ? t.needsKey : isWaiting(job) ? t.needsInternet : job.error_message_hu}</p>
     {/if}
     <div class="mt-2 flex flex-wrap items-center gap-1.5">
       {#if confirming}
@@ -74,6 +77,9 @@
       {:else}
         {#if awaitingReview(job)}
           <Button variant="primary" icon={Eye} label={t.review} onclick={() => (inbox.reviewId = job.job_id)} />
+        {/if}
+        {#if needsKey}
+          <Button variant="primary" icon={Settings} label={t.openSettings} onclick={() => ui.openSettings("ai")} />
         {/if}
         {#if canRetry(job)}
           <Button

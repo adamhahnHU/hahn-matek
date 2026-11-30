@@ -99,9 +99,17 @@
   const varBusy = $derived(!!variants.busy[item.id]);
   const entry = $derived(track ? current(track) : null);
 
-  function makeVariant(mode: VariantMode): void {
+  /** A variant of a hand-edited card needs a yes first: it starts from the original and would drop the edits. */
+  let confirmVariant: VariantMode | null = $state(null);
+
+  function makeVariant(mode: VariantMode, confirmed = false): void {
     menuOpen = false;
     if (editingThis) editing.commit();
+    if (group === "group_a" && sheet.edited[item.id] && !confirmed) {
+      confirmVariant = mode;
+      return;
+    }
+    confirmVariant = null;
     void variants.make(group, item.id, mode);
   }
 
@@ -218,6 +226,14 @@
       <TriangleAlert size={16} aria-hidden="true" />{hu.variant.staticFigure}
     </p>
   {/if}
+  {#if confirmVariant}
+    <div class="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-warn-line bg-warn-bg px-3 py-1.5 text-warn-ink" role="alert">
+      <TriangleAlert size={16} aria-hidden="true" />
+      <span class="flex-1 text-base">{hu.variant.editedConfirm}</span>
+      <Button variant="secondary" label={hu.variant.editedYes} onclick={() => confirmVariant && makeVariant(confirmVariant, true)} />
+      <Button variant="ghost" label={hu.actions.cancel} onclick={() => (confirmVariant = null)} />
+    </div>
+  {/if}
   {#if track}
     <div class="mt-2 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-archive px-2.5 py-1.5" role="group" aria-label={hu.variant.barLabel}>
       <span class="mr-1 text-sm text-ink-muted">{isOnVariant(track) ? hu.variant.barInfo : hu.variant.barOriginal}</span>
@@ -269,13 +285,14 @@
           </div>
         {/if}
       </span>
-      {#if group === "group_a" && composer.canSwap(item.id)}
+      {#if group === "group_a" && composer.offersSwap(item.id)}
+        {@const swappable = composer.canSwap(item.id)}
         <Button
           variant="secondary"
           icon={composer.swapBusy[item.id] ? LoaderCircle : ArrowLeftRight}
           label={hu.composer.swap}
-          title={hu.composer.swapTitle}
-          disabled={!!composer.swapBusy[item.id]}
+          title={swappable ? hu.composer.swapTitle : hu.composer.swapEditedTitle}
+          disabled={!swappable || !!composer.swapBusy[item.id]}
           onclick={() => void composer.swap(item.id)}
         />
       {/if}

@@ -19,7 +19,7 @@
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
   import Undo2 from "@lucide/svelte/icons/undo-2";
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
 
   import { api } from "../api/commands";
   import ComposerDialog from "../composer/ComposerDialog.svelte";
@@ -228,6 +228,22 @@
     return () => window.removeEventListener("beforeunload", flush);
   });
 
+  // Notices stack just above the action bar (bottom right of this pane), never over the sheet controls or the tabs.
+  let actionBarHeight = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--hm-toast-bottom", `${actionBarHeight + 12}px`);
+  });
+  onDestroy(() => document.documentElement.style.removeProperty("--hm-toast-bottom"));
+
+  const saveText = $derived(
+    sheet.saveStatus === "saving"
+      ? e.save.saving
+      : sheet.saveStatus === "saved"
+        ? huTime(sheet.lastSavedAt)
+          ? e.save.savedAt(huTime(sheet.lastSavedAt))
+          : e.save.saved
+        : "",
+  );
   const total = $derived(sheet.tab === "B" ? sheet.totalB : sheet.totalA);
 </script>
 
@@ -236,15 +252,17 @@
 <div class="flex h-full min-h-0 flex-col bg-desk">
   <!-- Pane header -->
   <div class="flex h-11 shrink-0 items-center gap-3 border-b border-line bg-paper px-4">
-    <h2 class="text-sm font-semibold tracking-caps text-ink-muted uppercase">{e.heading}</h2>
-    <span class="inline-flex items-center gap-1.5 text-sm text-ink-muted" role="status" aria-live="polite">
+    <h2 class="shrink-0 text-sm font-semibold tracking-caps whitespace-nowrap text-ink-muted uppercase">{e.heading}</h2>
+    <!-- Below ~1400 px only the icon stays (the text is its tooltip), so the header never wraps. -->
+    <span class="inline-flex min-w-0 items-center gap-1.5 text-sm whitespace-nowrap text-ink-muted" role="status" aria-live="polite" title={saveText}>
       {#if sheet.saveStatus === "saving"}
-        <LoaderCircle size={14} class="hm-spin" aria-hidden="true" />{e.save.saving}
+        <LoaderCircle size={14} class="hm-spin shrink-0" aria-hidden="true" /><span class="hidden min-[1400px]:inline">{saveText}</span>
       {:else if sheet.saveStatus === "saved"}
-        <CircleCheck size={14} class="text-ok" aria-hidden="true" />{huTime(sheet.lastSavedAt) ? e.save.savedAt(huTime(sheet.lastSavedAt)) : e.save.saved}
+        <CircleCheck size={14} class="shrink-0 text-ok" aria-hidden="true" /><span class="hidden min-[1400px]:inline">{saveText}</span>
       {:else if sheet.saveStatus === "error"}
-        <CircleAlert size={14} class="text-warn-ink" aria-hidden="true" /><span class="text-warn-ink">{e.save.failed}</span>
+        <CircleAlert size={14} class="shrink-0 text-warn-ink" aria-hidden="true" /><span class="text-warn-ink">{e.save.failed}</span>
       {/if}
+      <span class="sr-only min-[1400px]:hidden">{saveText}</span>
     </span>
     <span class="ml-auto"></span>
     <Button variant="secondary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
@@ -280,6 +298,14 @@
     {/each}
   </div>
 
+  {#if composer.visibleNote}
+    <div class="flex shrink-0 items-start gap-3 border-b border-line bg-paper px-4 py-2" role="status" data-testid="composer-note">
+      <WandSparkles size={16} class="mt-1 shrink-0 text-primary" aria-hidden="true" />
+      <p class="min-w-0 flex-1 text-base text-ink"><strong class="font-semibold">{hu.composer.noteHeading}:</strong> {composer.visibleNote}</p>
+      <Button variant="ghost" label={hu.actions.close} title={hu.composer.noteDismiss} onclick={() => composer.dismissNote()} />
+    </div>
+  {/if}
+
   {#if sheet.editing}
     <div bind:clientHeight={ribbonHeight} class="shrink-0">
       <MathRibbon />
@@ -308,7 +334,7 @@
   {/if}
 
   <!-- Action bar -->
-  <div class="shrink-0 border-t border-line bg-paper px-4 py-2.5">
+  <div bind:clientHeight={actionBarHeight} class="shrink-0 border-t border-line bg-paper px-4 py-2.5">
     <div class="flex flex-wrap items-center gap-2">
       <Button variant="secondary" icon={FilePlus} label={e.actions.addBlank} onclick={() => void addBlank()} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>

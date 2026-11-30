@@ -2,6 +2,7 @@
 import type { InboxOcr } from "./InboxOcr";
 import type { InboxSource } from "./InboxSource";
 import type { InboxStatus } from "./InboxStatus";
+import type { WaitingReason } from "./WaitingReason";
 
 export type InboxJob = { job_id: string, source: InboxSource, 
 /**
@@ -19,4 +20,8 @@ raw_image_path: string, enhanced_image_path: string | null, status: InboxStatus,
 /**
  * Teacher-facing Hungarian error (status `failed`, or waiting for internet).
  */
-error_message_hu: string | null, };
+error_message_hu: string | null, 
+/**
+ * Why a waiting photo has not been processed yet (absent for every other state).
+ */
+waiting_reason: WaitingReason | null, };

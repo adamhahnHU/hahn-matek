@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::SystemTime;
 
 use base64::Engine as _;
-use hm_capture::ingest::{Ingestor, OcrEngine};
+use hm_capture::ingest::{Ingestor, OcrEngine, WAITING_KEY_HU, WAITING_OFFLINE_HU};
 use hm_capture::pairing;
 use hm_capture::telegram::{ApiError, HttpTelegram, TelegramApi};
 use hm_capture::token::{KeyringToken, MemoryToken, TokenStore};
@@ -27,6 +27,7 @@ use tokio::task::JoinHandle;
 use crate::contracts::{
     INBOX_CHANGED_EVENT, INBOX_READY_EVENT, InboxCommitResult, InboxJob, InboxOcr, InboxReadyEvent,
     InboxSource, InboxStatus, PairingInfo, PollingState, TELEGRAM_STATUS_EVENT, TelegramStatus,
+    WaitingReason,
 };
 use crate::service::{parse, to_json};
 use crate::{AppService, CommandError, EventSink};
@@ -122,7 +123,19 @@ fn polling_dto(s: CapturePolling) -> PollingState {
     }
 }
 
+fn waiting_reason(row: &InboxRow) -> Option<WaitingReason> {
+    if !matches!(row.status, JobStatus::Received | JobStatus::Preprocessed) {
+        return None;
+    }
+    match row.error_message_hu.as_deref() {
+        Some(WAITING_OFFLINE_HU) => Some(WaitingReason::Offline),
+        Some(WAITING_KEY_HU) => Some(WaitingReason::Key),
+        _ => None,
+    }
+}
+
 fn job_dto(row: InboxRow) -> InboxJob {
+    let waiting_reason = waiting_reason(&row);
     InboxJob {
         job_id: row.job_id,
         source: source_dto(row.source),
@@ -136,6 +149,7 @@ fn job_dto(row: InboxRow) -> InboxJob {
             .ocr_result
             .and_then(|v| serde_json::from_value::<InboxOcr>(v).ok()),
         error_message_hu: row.error_message_hu,
+        waiting_reason,
     }
 }
 

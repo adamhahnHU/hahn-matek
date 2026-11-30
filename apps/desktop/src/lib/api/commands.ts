@@ -113,6 +113,7 @@ export const api = {
   // Importers
   importPack: (path: string, onDuplicate: DuplicatePolicy = "skip") => call<ImportSummary>("import_pack", { path, on_duplicate: onDuplicate }),
   previewPack: (path: string) => call<PackPreview>("preview_pack", { path }),
+  previewPackBytes: (fileName: string, bytesBase64: string) => call<PackPreview>("preview_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
   importPackBytes: (fileName: string, bytesBase64: string, onDuplicate: DuplicatePolicy = "skip") =>
     call<ImportSummary>("import_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64, on_duplicate: onDuplicate }),
   importWord: (path: string) => call<WordImportResult>("import_word", { path }),

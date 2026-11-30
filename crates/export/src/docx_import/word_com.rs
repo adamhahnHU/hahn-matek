@@ -5,7 +5,7 @@
 //!
 //! 1. remembers the running `WINWORD` processes, creates `Word.Application`, and prints `HM_PID=<pid>` of the
 //!    Word process it started (new `WINWORD` process, or `GetWindowThreadProcessId(Application.Hwnd)`);
-//! 2. `Visible = false`, `DisplayAlerts = 0` (wdAlertsNone);
+//! 2. `Visible = false`, `AutomationSecurity = 3` (msoAutomationSecurityForceDisable: no macros run), `DisplayAlerts = 0` (wdAlertsNone);
 //! 3. `Documents.Open(path, ConfirmConversions=false, ReadOnly=true, AddToRecentFiles=false,
 //!    PasswordDocument=<dummy>)` — the dummy password makes protected files fail instead of prompting;
 //! 4. `SaveAs2(tmp.docx, 16)` (wdFormatDocumentDefault), `Close(false)`;
@@ -87,6 +87,7 @@ try {{
   }}
   [Console]::Out.WriteLine("HM_PID=$wordPid"); [Console]::Out.Flush()
   $word.Visible = $false
+  $word.AutomationSecurity = 3
   $word.DisplayAlerts = 0
   $doc = $word.Documents.Open($src, $false, $true, $false, 'hm-no-password')
   $doc.SaveAs2($dst, 16)
@@ -269,6 +270,10 @@ mod tests {
         assert!(s.contains("Documents.Open($src, $false, $true, $false"));
         assert!(s.contains("DisplayAlerts = 0"));
         assert!(s.contains("Visible = $false"));
+        // Macros of an untrusted .doc must never run: force-disable before the document is opened.
+        let sec = s.find("$word.AutomationSecurity = 3").unwrap();
+        assert!(s.find("Visible = $false").unwrap() < sec);
+        assert!(sec < s.find("Documents.Open").unwrap());
         let pid = s.find("HM_PID=").unwrap();
         let open = s.find("Documents.Open").unwrap();
         let fin = s.find("finally").unwrap();
