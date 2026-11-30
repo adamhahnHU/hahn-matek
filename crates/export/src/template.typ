@@ -7,7 +7,8 @@
 #let hm-rule = 0.6pt
 #let hm-tall-limit = 248mm      // tasks taller than this may break across pages (A4 minus 2 × 20 mm, minus slack)
 #let hm-task-gap = 7mm          // between two tasks
-#let hm-head-gap = 3.2mm        // extra space between the task heading and the statement (on top of a normal line gap)
+#let hm-head-gap = 2.8mm        // between the task heading and the statement
+#let hm-divider = luma(78%)     // thin rule between tasks on the solution sheet
 
 #let hm-setup(two-columns: false, font-size: 11pt, page-numbers: true, body) = {
   set document(date: none)
@@ -22,14 +23,15 @@
   )
   set columns(gutter: 8mm)
   set text(font: "Libertinus Serif", size: font-size, lang: "hu", region: "HU")
-  set par(justify: true, leading: 0.6em, spacing: 0.75em)
+  // Narrow columns stay ragged-right: justified 85 mm lines open ugly word gaps.
+  set par(justify: not two-columns, leading: 0.6em, spacing: 0.75em)
   show math.equation: set text(font: "New Computer Modern Math")
   show math.equation.where(block: true): set block(above: 2mm, below: 2mm)
   // Inline formulas never break across lines (e.g. `(x ∈ ℝ)` stays together).
   show math.equation.where(block: false): it => box(it)
-  // Sub-parts a) b): consistent hanging indent, 1.8 mm between items.
-  set enum(indent: 1mm, body-indent: 2mm, spacing: 1.8mm, tight: false)
-  set list(indent: 1mm, body-indent: 2mm, spacing: 1.8mm)
+  // Sub-parts a) b): flush with the text, hanging indent, 1.8 mm between items.
+  set enum(indent: 0mm, body-indent: 2.4mm, spacing: 1.8mm, tight: false)
+  set list(indent: 0.6mm, body-indent: 2.4mm, spacing: 1.8mm)
   body
 }
 
@@ -88,13 +90,21 @@
 #let hm-scorebox(points) = box(stroke: 0.6pt, inset: (x: 1.6mm, y: 1.1mm), baseline: 1.1mm,
   text(size: 0.95em)[#h(9mm)/ #str(points) p])
 
+// Muted source tag on the heading line of the solution sheet (`Sokszínű 10. • 145/8`).
+#let hm-source-tag(label) = text(size: 8.5pt, fill: hm-muted, label)
+
 // A task: bold heading (points on the same baseline), statement, answer space. Kept on one page
-// (`breakable: false`) unless it is taller than a page.
-#let hm-task(num, label, after: none, right: none, body) = {
+// (`breakable: false`) unless it is taller than a page. `meta` is a muted tag after the label (source on the solution
+// sheet); `divider` draws a thin rule above the heading (solution sheet, every task but the first).
+#let hm-task(num, label, after: none, right: none, meta: none, divider: false, body) = {
   v(hm-task-gap, weak: true)
   let head = block(below: 0pt, above: 0pt, width: 100%, par(justify: false,
-    [#strong(label)#if after != none [ #after]#if right != none [#h(1fr)#right]]))
+    [#strong(label)#if after != none [ #after]#if meta != none [#h(2.5mm)#meta]#if right != none [#h(1fr)#right]]))
   let content = {
+    // The rule travels with the task, so it is never left alone at the bottom of a page.
+    if divider {
+      block(above: 0pt, below: 3mm, line(length: 100%, stroke: 0.4pt + hm-divider))
+    }
     head
     v(hm-head-gap)
     body
@@ -154,8 +164,10 @@
 
 // ---------------------------------------------------------------- solutions sheet pieces
 
+// Source line under a task on the student sheet (only when the teacher asks for it).
 #let hm-source(label) = block(above: 2mm, below: 0pt, text(size: 8.5pt, fill: hm-muted, label))
-#let hm-statement(body) = block(width: 100%, inset: (left: 3mm), stroke: (left: 0.6pt + hm-muted),
-  text(size: 0.9em, body))
-#let hm-solution-label() = block(above: 3mm, below: 1.5mm, text(size: 0.9em, weight: "bold")[Megoldás:])
+// The statement on the solution sheet: slightly smaller, set off by a thin rule on the left.
+#let hm-statement(body) = block(width: 100%, above: 0pt, below: 0pt, inset: (left: 3.2mm, top: 0.4mm, bottom: 0.8mm),
+  stroke: (left: 0.8pt + hm-faint), text(size: 0.92em, body))
+#let hm-solution-label() = block(above: 3.4mm, below: 2mm, text(weight: "bold")[Megoldás])
 #let hm-no-solution() = text(fill: hm-muted, style: "italic")[Ehhez a feladathoz még nincs megoldás.]

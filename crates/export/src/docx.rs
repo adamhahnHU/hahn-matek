@@ -384,6 +384,15 @@ impl DocWriter<'_> {
         self.task = task.number;
         // Heading: bold `1. feladat`, points right-aligned on a tab stop (same baseline) or after the number.
         let mut heading = run(&sheet.style.task_label(task.number), "<w:b/>");
+        // Solution sheet: the source as a small muted tag on the heading line (as in the PDF).
+        if sheet.solutions
+            && let Some(label) = &task.source_label
+        {
+            heading.push_str(&run(
+                &format!("\u{2003}{label}"),
+                "<w:color w:val=\"404040\"/><w:sz w:val=\"17\"/>",
+            ));
+        }
         if let Some(p) = task.points {
             match sheet.style.points_placement {
                 PointsPlacement::Right => {
@@ -412,21 +421,10 @@ impl DocWriter<'_> {
         );
         let mut paras: Vec<String> = Vec::new();
         if sheet.solutions {
-            if let Some(label) = &task.source_label {
-                paras.push(format!(
-                    "{}{}</w:p>",
-                    Para {
-                        style: Some("HMSource"),
-                        ..Para::default()
-                    }
-                    .open(),
-                    run(label, "")
-                ));
-            }
             self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
             paras.push(format!(
                 "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
-                run("Megoldás:", "")
+                run("Megoldás", "")
             ));
             match &task.solution {
                 Some(sol) => self.blocks(sol, task, "HMBody", 0, &mut paras),

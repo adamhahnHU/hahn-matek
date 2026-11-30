@@ -11,6 +11,8 @@
 //! 2. Whitespace between a string literal and its neighbour is dropped when the string itself starts/ends with a
 //!    space on that side (`10 " cm"` → `10" cm"`). (`- "0,25"` needs no extra rule: after fix 1 the space sits
 //!    between two math atoms, where Typst ignores it.)
+//! 3. Whitespace between a string literal and closing punctuation is dropped (`12 " cm" .` → `12" cm".`), so a
+//!    sentence-ending period after a unit is not pushed away from it.
 
 /// Applies the fixes. Never panics; returns the input unchanged if it cannot be tokenized.
 pub(crate) fn apply(typst: &str) -> String {
@@ -25,7 +27,9 @@ pub(crate) fn apply(typst: &str) -> String {
                 let next = tokens.get(i + 1);
                 // A decimal string becomes math digits below, after which the space is insignificant anyway.
                 let drop = matches!(next, Some(Tok::Str(c)) if c.starts_with(' ') && !is_decimal(c))
-                    || matches!(prev, Some(Tok::Str(c)) if c.ends_with(' ') && !is_decimal(c));
+                    || matches!(prev, Some(Tok::Str(c)) if c.ends_with(' ') && !is_decimal(c))
+                    || (matches!(prev, Some(Tok::Str(c)) if !is_decimal(c))
+                        && matches!(next, Some(Tok::Other(o)) if o.starts_with(['.', ',', ';', ':', '!', '?', ')'])));
                 if !drop {
                     out.push_str(s);
                 }
@@ -151,6 +155,10 @@ mod tests {
         assert_eq!(apply(r#"10 " cm""#), r#"10" cm""#);
         assert_eq!(apply(r#"5 " m"^2"#), r#"5" m"^2"#);
         assert_eq!(apply(r#"P ( "2,5" \; - 1 )"#), r#"P ( 2","5 \; - 1 )"#);
+        // Sentence punctuation stays attached to a unit.
+        assert_eq!(apply(r#"x = 12 " cm" ."#), r#"x = 12" cm"."#);
+        assert_eq!(apply(r#"≈ "8,66" " cm" ."#), r#"≈ 8","66" cm"."#);
+        assert_eq!(apply(r#"5 " m" , y"#), r#"5" m", y"#);
     }
 
     #[test]

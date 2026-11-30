@@ -278,11 +278,16 @@ impl Gen<'_> {
                 PointsPlacement::Hidden => {}
             }
         }
-        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
         if sheet.solutions {
             if let Some(label) = &task.source_label {
-                let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
+                let _ = write!(extra, ", meta: hm-source-tag({})", typst_str(label));
             }
+            if sheet.tasks.first().is_some_and(|t| t.number != task.number) {
+                extra.push_str(", divider: true");
+            }
+        }
+        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
+        if sheet.solutions {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
             self.out.push_str("]\n#hm-solution-label()\n\n");

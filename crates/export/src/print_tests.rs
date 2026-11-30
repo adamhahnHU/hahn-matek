@@ -326,3 +326,19 @@ fn render_pages_returns_one_png_per_page() {
         }
     }
 }
+
+#[test]
+fn solution_sheet_puts_source_on_the_heading_and_divides_tasks() {
+    let ws = common::fixture_exam();
+    let src = typst_source(&ws, Variant::solutions(0), &PrintPrefs::default());
+    assert!(
+        src.contains("meta: hm-source-tag(\"Sokszínű 10. • 145/8\")"),
+        "{src}"
+    );
+    assert!(!src.contains("#hm-source("), "{src}");
+    // The first task has no rule above it, the second one has.
+    let first = src.find("#hm-task(1,").unwrap();
+    let first_line = &src[first..src[first..].find('\n').unwrap() + first];
+    assert!(!first_line.contains("divider"), "{first_line}");
+    assert!(src.contains("divider: true)["), "{src}");
+}
