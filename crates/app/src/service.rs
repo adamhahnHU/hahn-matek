@@ -216,13 +216,10 @@ fn safe_asset_path(path: &str) -> Option<&Path> {
         .then_some(p)
 }
 
-fn export_variant(v: ExportVariant) -> hm_export::Variant {
-    use hm_export::{Group, Variant};
-    match v {
-        ExportVariant::GroupA => Variant::Student { group: Group::A },
-        ExportVariant::GroupB => Variant::Student { group: Group::B },
-        ExportVariant::SolutionsA => Variant::Solutions { group: Group::A },
-        ExportVariant::SolutionsB => Variant::Solutions { group: Group::B },
+pub(crate) fn export_variant(v: ExportVariant) -> hm_export::Variant {
+    hm_export::Variant {
+        group: usize::try_from(v.group).unwrap_or(usize::MAX),
+        solutions: v.solutions,
     }
 }
 
@@ -330,7 +327,8 @@ impl AppService {
                 let router = self.router()?;
                 to_json(hm_ai::settings::test_connection(&router, tier).await)
             }
-            "generate_group_b" => {
+            // `generate_group` is the version-neutral name (2026-11-30); both take the source version's items.
+            "generate_group_b" | "generate_group" => {
                 self.generate_group_b(parse::<ItemsArgs>(args)?.items, events)
                     .await
             }
@@ -354,6 +352,9 @@ impl AppService {
                     return r;
                 }
                 if let Some(r) = crate::cmd_composer::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                if let Some(r) = crate::cmd_print::dispatch(self, cmd, &args, events).await {
                     return r;
                 }
                 self.call_sync(cmd, args)
@@ -506,17 +507,18 @@ impl AppService {
 
     async fn export(&self, request: ExportRequest, format: ExportFormat) -> Result<Value, CommandError> {
         let assets_dir = self.assets_dir.clone();
+        let prefs = crate::cmd_print::load_print_prefs(&*self.store()?);
         let result = tokio::task::spawn_blocking(move || -> Result<ExportResult, CommandError> {
             let started = Instant::now();
             let variant = export_variant(request.variant);
             let assets = hm_export::DirAssets::new(assets_dir);
             let (bytes, page_count, ext) = match format {
                 ExportFormat::Pdf => {
-                    let out = hm_export::export_pdf(&request.worksheet, variant, &assets)?;
+                    let out = hm_export::export_pdf_with(&request.worksheet, variant, &prefs, &assets)?;
                     (out.bytes, Some(out.page_count), "pdf")
                 }
                 ExportFormat::Docx => {
-                    let out = hm_export::export_docx(&request.worksheet, variant, &assets)?;
+                    let out = hm_export::export_docx_with(&request.worksheet, variant, &prefs, &assets)?;
                     (out.bytes, None, "docx")
                 }
             };

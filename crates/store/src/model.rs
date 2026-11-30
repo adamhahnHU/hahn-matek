@@ -179,6 +179,9 @@ pub struct SourceBadge {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(export)]
+// The parametric spec is larger than an asset reference; figures live in short per-task lists, so boxing would only
+// complicate every constructor.
+#[allow(clippy::large_enum_variant)]
 pub enum Figure {
     /// Pathway 3: parametric SVG (re-editable).
     Parametric {
@@ -402,24 +405,23 @@ pub struct Worksheet {
     pub updated_at: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
-#[serde(default)]
+/// The editable content of a worksheet.
+///
+/// Deserialization migrates legacy documents (before 2026-11-30: `group_a` / `group_b`) into [`Self::groups`] and
+/// guarantees at least one (possibly empty) version.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct WorksheetDoc {
     /// Topic subtitle (Gyakorló feladatsor) / optional line under the title.
     pub subtitle: String,
     /// Free date text, e.g. `2026. december 3.` (empty = blank line on témazáró).
     pub date: String,
+    /// Legacy header switches; superseded by [`Self::header_fields`] (kept for older documents, not used by export).
     pub header: HeaderFlags,
     pub layout: LayoutOptions,
-    /// Group A items in order; numbering is derived from position.
-    pub group_a: Vec<SheetItem>,
-    /// Group B items (each `pair_id` = the A item it mirrors).
-    pub group_b: Vec<SheetItem>,
-    /// **Versions (csoportok), replacing `group_a`/`group_b` (2026-11-30).** One version at first, shown without a
-    /// letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]). Each version is
-    /// either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
-    /// Legacy documents (`group_a`/`group_b`) are migrated on load by the store.
+    /// **Versions (csoportok)** — the only source of truth for the sheet's tasks (2026-11-30). One version at first,
+    /// shown without a letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]).
+    /// Each version is either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
     pub groups: Vec<SheetGroup>,
     /// Ordered header fields actually printed on this sheet (initialized from [`PrintPrefs`] for the doc type).
     /// Empty = use the doc type's defaults from the print preferences.
@@ -428,6 +430,135 @@ pub struct WorksheetDoc {
     pub default_answer: Option<AnswerSpace>,
     /// Optional grading table under the solution sheet (Phase 4 fills thresholds).
     pub grading_footer: bool,
+}
+
+impl Default for WorksheetDoc {
+    /// A new sheet: one empty, unlabelled version.
+    fn default() -> Self {
+        Self {
+            subtitle: String::new(),
+            date: String::new(),
+            header: HeaderFlags::default(),
+            layout: LayoutOptions::default(),
+            groups: vec![SheetGroup::new()],
+            header_fields: Vec::new(),
+            default_answer: None,
+            grading_footer: false,
+        }
+    }
+}
+
+impl WorksheetDoc {
+    /// Items of version `index` (empty slice when out of range).
+    pub fn group_items(&self, index: usize) -> &[SheetItem] {
+        self.groups.get(index).map_or(&[], |g| g.items.as_slice())
+    }
+
+    /// Items of the first version (what lists/summaries count).
+    pub fn first_items(&self) -> &[SheetItem] {
+        self.group_items(0)
+    }
+}
+
+/// Wire shape accepted on input: the current fields plus the legacy `group_a` / `group_b` lists.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct WorksheetDocWire {
+    subtitle: String,
+    date: String,
+    header: HeaderFlags,
+    layout: LegacyLayout,
+    groups: Vec<SheetGroup>,
+    header_fields: Vec<HeaderField>,
+    default_answer: Option<AnswerSpace>,
+    grading_footer: bool,
+    group_a: Option<Vec<SheetItem>>,
+    group_b: Option<Vec<SheetItem>>,
+}
+
+/// [`LayoutOptions`] plus the legacy `answer_lines` switch.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct LegacyLayout {
+    answer_lines: Option<bool>,
+    two_columns: bool,
+}
+
+/// Legacy answer-line count used when migrating `layout.answer_lines = true` documents.
+pub const LEGACY_ANSWER_LINES: u8 = 4;
+
+/// Stable ids given to migrated legacy versions (ids are only unique within a worksheet).
+pub const LEGACY_GROUP_A_ID: &str = "legacy-group-a";
+pub const LEGACY_GROUP_B_ID: &str = "legacy-group-b";
+
+impl From<WorksheetDocWire> for WorksheetDoc {
+    fn from(w: WorksheetDocWire) -> Self {
+        let legacy = w.group_a.is_some() || w.group_b.is_some();
+        let mut groups = w.groups;
+        let mut header_fields = w.header_fields;
+        let mut default_answer = w.default_answer;
+        if legacy && groups.is_empty() {
+            let a = w.group_a.unwrap_or_default();
+            let b = w.group_b.unwrap_or_default();
+            groups.push(SheetGroup {
+                id: LEGACY_GROUP_A_ID.into(),
+                items: a,
+                generated_from: None,
+            });
+            if !b.is_empty() {
+                groups.push(SheetGroup {
+                    id: LEGACY_GROUP_B_ID.into(),
+                    items: b,
+                    generated_from: Some(LEGACY_GROUP_A_ID.into()),
+                });
+            }
+            // The old header switches become an explicit field list when the teacher had changed them.
+            if header_fields.is_empty() && w.header != HeaderFlags::default() {
+                let h = w.header;
+                for (on, f) in [
+                    (h.name, HeaderField::Name),
+                    (h.class, HeaderField::Class),
+                    (h.date, HeaderField::Date),
+                    (h.group, HeaderField::Group),
+                ] {
+                    if on {
+                        header_fields.push(f);
+                    }
+                }
+            }
+            // The old global dotted-lines switch keeps its look; without it the sheet had no answer space.
+            if default_answer.is_none() {
+                default_answer = Some(if w.layout.answer_lines == Some(true) {
+                    AnswerSpace::Lines {
+                        count: LEGACY_ANSWER_LINES,
+                    }
+                } else {
+                    AnswerSpace::None
+                });
+            }
+        }
+        if groups.is_empty() {
+            groups.push(SheetGroup::new());
+        }
+        WorksheetDoc {
+            subtitle: w.subtitle,
+            date: w.date,
+            header: w.header,
+            layout: LayoutOptions {
+                two_columns: w.layout.two_columns,
+            },
+            groups,
+            header_fields,
+            default_answer,
+            grading_footer: w.grading_footer,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for WorksheetDoc {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        WorksheetDocWire::deserialize(d).map(Into::into)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -455,8 +586,6 @@ impl Default for HeaderFlags {
 #[serde(default)]
 #[ts(export)]
 pub struct LayoutOptions {
-    /// Pontozott kidolgozási sorok.
-    pub answer_lines: bool,
     /// Kéthasábos takarékos elrendezés.
     pub two_columns: bool,
 }
@@ -525,7 +654,11 @@ pub struct WorksheetSummary {
     pub doc_type: DocType,
     pub item_count: u32,
     pub total_points: u32,
+    /// The sheet has ≥ 2 versions (kept name for compatibility).
     pub has_group_b: bool,
+    /// Number of versions (csoportok) on the sheet.
+    #[serde(default)]
+    pub group_count: u32,
     pub is_draft: bool,
     pub updated_at: String,
 }
@@ -555,6 +688,17 @@ pub struct SheetGroup {
     pub items: Vec<SheetItem>,
     /// Set when the version was generated from another one (items' `pair_id` reference that version's items).
     pub generated_from: Option<String>,
+}
+
+impl SheetGroup {
+    /// A new empty version with a fresh id.
+    pub fn new() -> Self {
+        Self {
+            id: uuid::Uuid::now_v7().to_string(),
+            items: Vec::new(),
+            generated_from: None,
+        }
+    }
 }
 
 /// Teacher-facing label of version `index` among `count` versions: `None` for a single version, else `A`, `B`, …
@@ -748,5 +892,79 @@ mod group_label_tests {
         assert_eq!(group_label(4, 5).as_deref(), Some("E"));
         assert_eq!(group_label(25, 30).as_deref(), Some("Z"));
         assert_eq!(group_label(26, 30).as_deref(), Some("AA"));
+    }
+}
+
+#[cfg(test)]
+mod versions_tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn item(id: &str) -> Value {
+        json!({
+            "id": id, "origin_problem_id": null, "points": 3,
+            "content_doc": {"type": "doc", "content": []}, "solution_doc": null, "diagrams": [],
+            "meta": {"evfolyam": 10, "szint": "kozepszint", "temakor_fo": "geometria", "temakor_al": null,
+                     "nehezseg": 2, "source_label": null},
+            "pair_id": null, "verification": null
+        })
+    }
+
+    #[test]
+    fn legacy_document_migrates_to_versions_and_round_trips() {
+        let legacy = json!({
+            "subtitle": "x", "date": "",
+            "header": {"name": true, "class": false, "date": true, "group": true},
+            "layout": {"answer_lines": true, "two_columns": true},
+            "group_a": [item("a1"), item("a2")],
+            "group_b": [item("b1")],
+            "grading_footer": false
+        });
+        let doc: WorksheetDoc = serde_json::from_value(legacy).unwrap();
+        assert_eq!(doc.groups.len(), 2);
+        assert_eq!(doc.groups[0].id, LEGACY_GROUP_A_ID);
+        assert_eq!(doc.groups[0].items.len(), 2);
+        assert_eq!(doc.groups[0].generated_from, None);
+        assert_eq!(doc.groups[1].items[0].id, "b1");
+        assert_eq!(doc.groups[1].generated_from.as_deref(), Some(LEGACY_GROUP_A_ID));
+        assert!(doc.layout.two_columns);
+        assert_eq!(
+            doc.default_answer,
+            Some(AnswerSpace::Lines {
+                count: LEGACY_ANSWER_LINES
+            })
+        );
+        assert_eq!(
+            doc.header_fields,
+            vec![HeaderField::Name, HeaderField::Date, HeaderField::Group]
+        );
+
+        // The new shape has no legacy keys and reads back identically.
+        let v = serde_json::to_value(&doc).unwrap();
+        assert!(v.get("group_a").is_none() && v.get("group_b").is_none());
+        assert!(v["layout"].get("answer_lines").is_none());
+        let again: WorksheetDoc = serde_json::from_value(v).unwrap();
+        assert_eq!(again, doc);
+    }
+
+    #[test]
+    fn legacy_without_b_and_without_lines() {
+        let doc: WorksheetDoc =
+            serde_json::from_value(json!({"group_a": [item("a1")], "group_b": []})).unwrap();
+        assert_eq!(doc.groups.len(), 1);
+        assert_eq!(doc.default_answer, Some(AnswerSpace::None));
+        assert!(doc.header_fields.is_empty());
+    }
+
+    #[test]
+    fn new_and_empty_documents_have_one_unlabelled_version() {
+        let doc: WorksheetDoc = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(doc.groups.len(), 1);
+        assert!(doc.groups[0].items.is_empty());
+        assert!(!doc.groups[0].id.is_empty());
+        assert_eq!(doc.default_answer, None);
+        assert_eq!(WorksheetDoc::default().groups.len(), 1);
+        assert_eq!(group_label(0, doc.groups.len()), None);
     }
 }

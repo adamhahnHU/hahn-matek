@@ -82,9 +82,10 @@ impl Store {
                     id,
                     title,
                     doc_type,
-                    item_count: u32::try_from(doc.group_a.len()).unwrap_or(u32::MAX),
-                    total_points: doc.group_a.iter().filter_map(|i| i.points).sum(),
-                    has_group_b: !doc.group_b.is_empty(),
+                    item_count: u32::try_from(doc.first_items().len()).unwrap_or(u32::MAX),
+                    total_points: doc.first_items().iter().filter_map(|i| i.points).sum(),
+                    has_group_b: doc.groups.len() >= 2,
+                    group_count: u32::try_from(doc.groups.len()).unwrap_or(u32::MAX),
                     is_draft,
                     updated_at,
                 })

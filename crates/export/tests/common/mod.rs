@@ -10,8 +10,8 @@ use std::collections::HashMap;
 
 use hm_diagrams::{DiagramSpec, TriangleSpec, TriangleTemplate};
 use hm_store::model::{
-    DocType, Figure, HeaderFlags, ItemMeta, LayoutOptions, SheetItem, Szint, TemakorFo, Worksheet,
-    WorksheetDoc,
+    AnswerSpace, DocType, Figure, HeaderFlags, ItemMeta, LayoutOptions, SheetGroup, SheetItem, Szint,
+    TemakorFo, Worksheet, WorksheetDoc,
 };
 use serde_json::{Value, json};
 
@@ -200,6 +200,7 @@ pub fn triangle_spec() -> DiagramSpec {
         bisector: None,
         circumcircle: false,
         incircle: false,
+        blank_labels: None,
     })
 }
 
@@ -366,15 +367,25 @@ pub fn fixture_exam() -> Worksheet {
         title: "10.B – Másodfokú egyenletek és geometria TZ".into(),
         doc_type: DocType::Temazaro,
         doc: WorksheetDoc {
-            groups: Vec::new(),
+            groups: vec![
+                SheetGroup {
+                    id: "g-a".into(),
+                    items: vec![a1, a2, a3, a4, a5, a6],
+                    generated_from: None,
+                },
+                SheetGroup {
+                    id: "g-b".into(),
+                    items: vec![b1, b2, b4],
+                    generated_from: Some("g-a".into()),
+                },
+            ],
             header_fields: Vec::new(),
-            default_answer: None,
+            // No answer space: the gate fixture must fit on one page (answer spaces have their own tests).
+            default_answer: Some(AnswerSpace::None),
             subtitle: "Második témazáró dolgozat".into(),
             date: String::new(),
             header: HeaderFlags::default(),
             layout: LayoutOptions::default(),
-            group_a: vec![a1, a2, a3, a4, a5, a6],
-            group_b: vec![b1, b2, b4],
             grading_footer: false,
         },
         is_draft: false,
@@ -389,10 +400,8 @@ pub fn fixture_gyakorlo() -> Worksheet {
     ws.title = "Gyakorló feladatsor – másodfokú egyenletek".into();
     ws.doc.subtitle = "Ismétlés a témazáró előtt".into();
     ws.doc.date = "2026. december 3.".into();
-    ws.doc.layout = LayoutOptions {
-        answer_lines: true,
-        two_columns: true,
-    };
+    ws.doc.layout = LayoutOptions { two_columns: true };
+    ws.doc.default_answer = Some(AnswerSpace::Lines { count: 4 });
     ws
 }
 

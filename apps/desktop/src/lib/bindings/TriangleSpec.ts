@@ -31,4 +31,10 @@ right_angle_mark: boolean,
 /**
  * Dashed altitude from this vertex, with right-angle mark at the foot; label `m_a`/`m_b`/`m_c`.
  */
-altitude: Vertex | null, median: Vertex | null, bisector: Vertex | null, circumcircle: boolean, incircle: boolean, };
+altitude: Vertex | null, median: Vertex | null, bisector: Vertex | null, circumcircle: boolean, incircle: boolean, 
+/**
+ * Fill-in figure (2026-11-30): labels printed as empty boxes for students to fill in. Ids: `side_a`, `side_b`,
+ * `side_c`, `angle_a`, `angle_b`, `angle_c`, `vertex_a`, `vertex_b`, `vertex_c`. A label `c = 10 cm` keeps its
+ * name (`c =` ☐); a blank whose label is empty prints just the box.
+ */
+blank_labels?: Array<string>, };

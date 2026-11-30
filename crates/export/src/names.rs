@@ -1,6 +1,6 @@
 //! Suggested export file names (ASCII only, safe on every file system), e.g. `10B_masodfoku_TZ_A.pdf`.
 
-use hm_store::model::{DocType, Worksheet};
+use hm_store::model::{DocType, Worksheet, group_label};
 
 use crate::Variant;
 
@@ -59,8 +59,9 @@ const SKIP_WORDS: [&str; 10] = [
     "az",
 ];
 
-/// Suggested file name for a sheet: `<class>_<keyword>_<TZ|GY>_<A|B>[_megoldas].<ext>`, ASCII only,
-/// e.g. `"10.B - Másodfokú egyenletek és geometria TZ"` → `10B_masodfoku_TZ_A.pdf`.
+/// Suggested file name for a sheet: `<class>_<keyword>_<TZ|GY>[_<A|B|…>][_megoldas].<ext>`, ASCII only,
+/// e.g. `"10.B - Másodfokú egyenletek és geometria TZ"` → `10B_masodfoku_TZ_A.pdf`. The version letter is only
+/// added when the worksheet has ≥ 2 versions.
 pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> String {
     let folded = ascii_fold(&ws.title);
     let tokens: Vec<&str> = folded
@@ -116,7 +117,9 @@ pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> Strin
         }
         .to_string(),
     );
-    parts.push(variant.group().letter().to_string());
+    if let Some(label) = group_label(variant.group, ws.doc.groups.len()) {
+        parts.push(label);
+    }
     if variant.is_solutions() {
         parts.push("megoldas".to_string());
     }
@@ -134,10 +137,9 @@ pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> Strin
 
 #[cfg(test)]
 mod tests {
-    use hm_store::model::{DocType, Worksheet, WorksheetDoc};
+    use hm_store::model::{DocType, SheetGroup, Worksheet, WorksheetDoc};
 
     use super::*;
-    use crate::Group;
 
     fn ws(title: &str, doc_type: DocType) -> Worksheet {
         Worksheet {
@@ -145,7 +147,10 @@ mod tests {
             uuid: "u".into(),
             title: title.into(),
             doc_type,
-            doc: WorksheetDoc::default(),
+            doc: WorksheetDoc {
+                groups: vec![SheetGroup::new(), SheetGroup::new()],
+                ..WorksheetDoc::default()
+            },
             is_draft: true,
             updated_at: None,
         }
@@ -160,9 +165,9 @@ mod tests {
     #[test]
     fn spec_example_name() {
         let w = ws("10.B - Másodfokú egyenletek és geometria TZ", DocType::Temazaro);
-        let a = Variant::Student { group: Group::A };
+        let a = Variant::student(0);
         assert_eq!(suggested_file_name(&w, a, "pdf"), "10B_masodfoku_TZ_A.pdf");
-        let b = Variant::Solutions { group: Group::B };
+        let b = Variant::solutions(1);
         assert_eq!(
             suggested_file_name(&w, b, ".docx"),
             "10B_masodfoku_TZ_B_megoldas.docx"
@@ -171,7 +176,7 @@ mod tests {
 
     #[test]
     fn other_titles() {
-        let g = Variant::Student { group: Group::A };
+        let g = Variant::student(0);
         assert_eq!(
             suggested_file_name(&ws("Őszi ismétlés – törtek", DocType::Gyakorlo), g, "pdf"),
             "oszi_GY_A.pdf"
@@ -192,6 +197,25 @@ mod tests {
         assert!(
             name.is_ascii() && !name.contains(['/', '"', '?', '*', ' ']),
             "{name}"
+        );
+    }
+
+    #[test]
+    fn single_version_has_no_letter_and_third_version_is_c() {
+        let mut w = ws("10.B - Másodfokú egyenletek TZ", DocType::Temazaro);
+        w.doc.groups.truncate(1);
+        assert_eq!(
+            suggested_file_name(&w, Variant::student(0), "pdf"),
+            "10B_masodfoku_TZ.pdf"
+        );
+        assert_eq!(
+            suggested_file_name(&w, Variant::solutions(0), "pdf"),
+            "10B_masodfoku_TZ_megoldas.pdf"
+        );
+        w.doc.groups.extend([SheetGroup::new(), SheetGroup::new()]);
+        assert_eq!(
+            suggested_file_name(&w, Variant::student(2), "docx"),
+            "10B_masodfoku_TZ_C.docx"
         );
     }
 }

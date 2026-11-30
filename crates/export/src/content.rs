@@ -4,12 +4,15 @@ use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
 use hm_math_core::doc::{Block, DocError};
-use hm_store::model::{DocType, Figure, HeaderFlags, LayoutOptions, SheetItem, Worksheet};
+use hm_store::model::{
+    AnswerSpace, DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
+    Worksheet, group_label,
+};
 use serde_json::Value;
 
 use crate::images::{self, ImageKind};
 use crate::page::DEFAULT_FIGURE_WIDTH_MM;
-use crate::{AssetSource, ExportError, ExportWarning, Group, Variant, WarningCode};
+use crate::{AssetSource, ExportError, ExportWarning, Variant, WarningCode};
 
 /// The functions the exporters borrow from other crates. Production code always uses [`Engines::REAL`]; unit tests
 /// may substitute fixtures while the real implementations are still being written.
@@ -38,13 +41,68 @@ pub(crate) struct Sheet {
     pub title: String,
     pub subtitle: String,
     pub date: String,
-    pub doc_type: DocType,
-    pub header: HeaderFlags,
-    pub layout: LayoutOptions,
-    pub group: Group,
+    /// `A`, `B`, … — `None` when the sheet has a single version.
+    pub group_label: Option<String>,
     pub solutions: bool,
     pub total_points: u32,
     pub tasks: Vec<Task>,
+    pub two_columns: bool,
+    /// Header fields in print order (sheet override or the doc type's preference); `Group` only when labelled.
+    pub header_fields: Vec<HeaderField>,
+    pub style: PrintStyle,
+}
+
+/// The print preferences the exporters need (already clamped).
+#[derive(Debug, Clone)]
+pub(crate) struct PrintStyle {
+    pub number_style: TaskNumberStyle,
+    pub points_placement: PointsPlacement,
+    pub show_source_on_student_sheet: bool,
+    pub font_size_pt: f64,
+    pub school_name: String,
+    pub teacher_name: String,
+    pub time_minutes: u16,
+    pub page_numbers: bool,
+}
+
+impl PrintStyle {
+    pub fn from_prefs(p: &PrintPrefs) -> Self {
+        Self {
+            number_style: p.number_style,
+            points_placement: p.points_placement,
+            show_source_on_student_sheet: p.show_source_on_student_sheet,
+            font_size_pt: f64::from(p.font_size_pt.clamp(10, 13)),
+            school_name: clean_text(&p.school_name),
+            teacher_name: clean_text(&p.teacher_name),
+            time_minutes: p.time_minutes.min(600),
+            page_numbers: p.page_numbers,
+        }
+    }
+
+    /// `1. feladat` / `1.` / `1)`.
+    pub fn task_label(&self, number: u32) -> String {
+        match self.number_style {
+            TaskNumberStyle::Feladat => format!("{number}. feladat"),
+            TaskNumberStyle::Number => format!("{number}."),
+            TaskNumberStyle::Paren => format!("{number})"),
+        }
+    }
+}
+
+/// Header fields are laid out in up to 3 equal columns. The name field spans two columns when that costs no extra
+/// row (4 or 5 fields, …), so the grid stays balanced and compact.
+pub(crate) fn wide_name(field_count: usize) -> bool {
+    field_count > 3 && (field_count + 1).div_ceil(3) == field_count.div_ceil(3)
+}
+
+impl Sheet {
+    /// Teacher-facing title of the solutions sheet: `Modellmegoldás` (+ ` – A csoport`).
+    pub fn solutions_title(&self) -> String {
+        match &self.group_label {
+            Some(l) => format!("Modellmegoldás – {l} csoport"),
+            None => "Modellmegoldás".to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +116,8 @@ pub(crate) struct Task {
     pub source_label: Option<String>,
     /// Figures by id.
     pub figures: HashMap<String, ResolvedFigure>,
+    /// Student sheets only: the effective answer space (already clamped).
+    pub answer: Option<AnswerSpace>,
 }
 
 #[derive(Debug, Clone)]
@@ -101,42 +161,53 @@ impl ResolvedFigure {
 pub(crate) fn prepare(
     ws: &Worksheet,
     variant: Variant,
+    prefs: &PrintPrefs,
     assets: &dyn AssetSource,
     engines: &Engines,
     warnings: &mut Vec<ExportWarning>,
 ) -> Result<Sheet, ExportError> {
-    let group = variant.group();
-    let items = match group {
-        Group::A => &ws.doc.group_a,
-        Group::B => &ws.doc.group_b,
-    };
+    let items = ws.doc.group_items(variant.group);
     if items.is_empty() {
         return Err(ExportError::EmptyGroup);
     }
+    let label = group_label(variant.group, ws.doc.groups.len());
     let mut tasks = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        tasks.push(prepare_task(
-            item,
-            number,
-            variant.is_solutions(),
-            assets,
-            engines,
-            warnings,
-        ));
+        let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
+        if !variant.solutions {
+            task.answer = crate::answer::resolve(item, ws, prefs);
+        }
+        tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
+    let doc_prefs = match ws.doc_type {
+        DocType::Temazaro => &prefs.temazaro,
+        DocType::Gyakorlo => &prefs.gyakorlo,
+    };
+    let fields = if ws.doc.header_fields.is_empty() {
+        &doc_prefs.header_fields
+    } else {
+        &ws.doc.header_fields
+    };
+    let mut header_fields: Vec<HeaderField> = Vec::with_capacity(fields.len());
+    for f in fields {
+        if header_fields.contains(f) || (*f == HeaderField::Group && label.is_none()) {
+            continue;
+        }
+        header_fields.push(*f);
+    }
     Ok(Sheet {
         title: clean_text(&ws.title),
         subtitle: clean_text(&ws.doc.subtitle),
         date: clean_text(&ws.doc.date),
-        doc_type: ws.doc_type,
-        header: ws.doc.header,
-        layout: ws.doc.layout,
-        group,
-        solutions: variant.is_solutions(),
+        group_label: label,
+        solutions: variant.solutions,
         total_points,
         tasks,
+        two_columns: ws.doc.layout.two_columns || doc_prefs.two_columns,
+        header_fields,
+        style: PrintStyle::from_prefs(prefs),
     })
 }
 
@@ -211,6 +282,7 @@ fn prepare_task(
             .map(clean_text)
             .filter(|s| !s.is_empty()),
         figures,
+        answer: None,
     }
 }
 

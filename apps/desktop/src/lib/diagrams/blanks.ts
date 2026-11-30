@@ -1,17 +1,13 @@
 /**
  * Fill-in diagrams ("Tanulói kitöltésre"): the teacher marks values of a figure that stay empty on the printed sheet.
  *
- * Adapter: the backend spec carries the marked values as an additive list of keys (`student_blanks`, or
- * `blank_labels` in the alternative spelling). Until the generated bindings contain it, the field is read and
- * written through this module only, so the forms never depend on the exact binding.
- *
- * Keys: triangle `side:0|1|2` (a, b, c) and `angle:0|1|2` (A, B, C); number line `point:0…` (the bounded endpoints of
- * the intervals, in order).
+ * The spec carries the marked values in `blank_labels` (hm-diagrams). Keys are the renderer's ids:
+ * triangle `side_a|side_b|side_c` and `angle_a|angle_b|angle_c`; number line `tick:<value>` for an interval endpoint.
  */
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import { hu } from "../i18n/hu";
 
-type Carrier = { student_blanks?: string[]; blank_labels?: string[] };
+type Carrier = { blank_labels?: string[] | null };
 
 export interface BlankChoice {
   key: string;
@@ -30,14 +26,14 @@ export function supportsBlanks(spec: DiagramSpec): boolean {
 /** The values currently left empty for the student. */
 export function blanksOf(spec: DiagramSpec): string[] {
   const c = carrier(spec);
-  return [...(c.student_blanks ?? c.blank_labels ?? [])];
+  return [...(c.blank_labels ?? [])];
 }
 
 /** Writes the list (an empty list removes the field's content). */
 export function setBlanks(spec: DiagramSpec, keys: readonly string[]): void {
   const c = carrier(spec);
-  if ("blank_labels" in c && !("student_blanks" in c)) c.blank_labels = [...keys];
-  else c.student_blanks = [...keys];
+  if (keys.length === 0) delete c.blank_labels;
+  else c.blank_labels = [...keys];
 }
 
 /** Toggles one value; keys keep the order of `choices`. */
@@ -55,10 +51,10 @@ export function blankChoices(spec: DiagramSpec): BlankChoice[] {
     const out: BlankChoice[] = [];
     const sideNames = ["a", "b", "c"];
     spec.side_labels.forEach((l, i) => {
-      if (l.trim() !== "") out.push({ key: `side:${i}`, label: b.side(sideNames[i] ?? ""), group: "sides" });
+      if (l.trim() !== "") out.push({ key: `side_${sideNames[i] ?? "a"}`, label: b.side(sideNames[i] ?? ""), group: "sides" });
     });
     spec.angle_labels.forEach((l, i) => {
-      if (l.trim() !== "") out.push({ key: `angle:${i}`, label: b.angle(spec.vertex_labels[i]?.trim() || ["A", "B", "C"][i] || ""), group: "angles" });
+      if (l.trim() !== "") out.push({ key: `angle_${sideNames[i] ?? "a"}`, label: b.angle(spec.vertex_labels[i]?.trim() || ["A", "B", "C"][i] || ""), group: "angles" });
     });
     return out;
   }
@@ -68,7 +64,7 @@ export function blankChoices(spec: DiagramSpec): BlankChoice[] {
     for (const iv of spec.intervals) {
       for (const end of [iv.from, iv.to]) {
         if (end) {
-          out.push({ key: `point:${n}`, label: b.point(n + 1), group: "points" });
+          out.push({ key: `tick:${end.value}`, label: b.point(n + 1), group: "points" });
           n++;
         }
       }

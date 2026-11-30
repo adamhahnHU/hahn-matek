@@ -44,12 +44,30 @@ fn item(id: &str, text: &str) -> Value {
     })
 }
 
+/// A worksheet with two versions (A, B) in the current shape.
 fn worksheet(title: &str, a: Vec<Value>, b: Vec<Value>) -> Value {
     json!({
         "id": null, "uuid": "", "title": title, "doc_type": "temazaro",
-        "doc": {"subtitle": "", "date": "", "group_a": a, "group_b": b},
+        "doc": {"subtitle": "", "date": "", "groups": [
+            {"id": "ga", "items": a, "generated_from": null},
+            {"id": "gb", "items": b, "generated_from": "ga"}
+        ]},
         "is_draft": true, "updated_at": null
     })
+}
+
+/// A worksheet as stored before 2026-11-30 (`group_a` / `group_b`).
+fn legacy_worksheet(title: &str, a: Vec<Value>, b: Vec<Value>) -> Value {
+    json!({
+        "id": null, "uuid": "", "title": title, "doc_type": "temazaro",
+        "doc": {"subtitle": "", "date": "", "group_a": a, "group_b": b,
+                "layout": {"answer_lines": true, "two_columns": false}},
+        "is_draft": true, "updated_at": null
+    })
+}
+
+fn variant(group: u32, solutions: bool) -> Value {
+    json!({"group": group, "solutions": solutions})
 }
 
 #[tokio::test]
@@ -170,7 +188,7 @@ async fn worksheets_crud_latest_draft_duplicate() {
     let dup = ok(&s, "duplicate_worksheet", json!({"id": id})).await;
     assert_eq!(dup["title"], "Dolgozat (másolat)");
     assert_eq!(
-        ok(&s, "get_worksheet", json!({"id": dup["id"]})).await["doc"]["group_a"][0]["id"],
+        ok(&s, "get_worksheet", json!({"id": dup["id"]})).await["doc"]["groups"][0]["items"][0]["id"],
         "a1"
     );
     ok(&s, "delete_worksheet", json!({"id": id})).await;
@@ -370,6 +388,13 @@ async fn group_b_and_model_solution_against_mock() {
         .call("generate_group_b", json!({"items": items}), &rec)
         .await
         .unwrap();
+    // The version-neutral alias runs the same pipeline.
+    let alias = s
+        .call("generate_group", json!({"items": items}), &NoEvents)
+        .await
+        .unwrap();
+    assert_eq!(alias["items"].as_array().unwrap().len(), 2);
+    assert_eq!(alias["items"][1]["pair_id"], "a2");
     let b = res["items"].as_array().unwrap();
     assert_eq!(b.len(), 2);
     assert_eq!(b[0]["pair_id"], "a1");
@@ -409,30 +434,191 @@ async fn exports_produce_pdf_and_docx() {
     let pdf = ok(
         &s,
         "export_pdf",
-        json!({"request": {"worksheet": ws, "variant": "group_a", "save_path": null}}),
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}}),
     )
     .await;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(pdf["bytes_base64"].as_str().unwrap())
         .unwrap();
     assert!(bytes.starts_with(b"%PDF-"));
-    assert!(pdf["file_name"].as_str().unwrap().ends_with(".pdf"));
+    assert_eq!(pdf["file_name"], "feladatlap_TZ_A.pdf");
     assert!(pdf["elapsed_ms"].is_number());
     let path = d.path().join("out.docx");
     let docx = ok(
         &s,
         "export_docx",
-        json!({"request": {"worksheet": ws, "variant": "solutions_b", "save_path": path.to_str().unwrap()}}),
+        json!({"request": {"worksheet": ws, "variant": variant(1, true), "save_path": path.to_str().unwrap()}}),
     )
     .await;
     assert_eq!(docx["saved_path"], path.to_str().unwrap());
+    assert_eq!(docx["file_name"], "feladatlap_TZ_B_megoldas.docx");
+    // A version that does not exist / the old string variants are rejected.
+    assert!(
+        call(
+            &s,
+            "export_pdf",
+            json!({"request": {"worksheet": ws, "variant": variant(5, false), "save_path": null}}),
+        )
+        .await
+        .is_err()
+    );
+    assert_eq!(
+        call(
+            &s,
+            "export_pdf",
+            json!({"request": {"worksheet": ws, "variant": "group_a", "save_path": null}}),
+        )
+        .await,
+        Err(CommandError::InvalidArgs)
+    );
     assert!(docx["bytes_base64"].is_null());
     assert!(std::fs::read(&path).unwrap().starts_with(b"PK"));
     let bad = call(
         &s,
         "export_pdf",
-        json!({"request": {"worksheet": ws, "variant": "group_a", "save_path": d.path().join("no/such/dir/x.pdf").to_str().unwrap()}}),
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": d.path().join("no/such/dir/x.pdf").to_str().unwrap()}}),
     )
     .await;
     assert_eq!(bad, Err(CommandError::FileWrite));
+}
+
+#[tokio::test]
+async fn legacy_worksheet_is_migrated_to_versions() {
+    let (s, _d) = svc();
+    let saved = ok(
+        &s,
+        "save_worksheet",
+        json!({"worksheet": legacy_worksheet("Régi dolgozat", vec![item("a1", "x"), item("a2", "y")], vec![item("b1", "z")])}),
+    )
+    .await;
+    let doc = &saved["doc"];
+    assert!(doc.get("group_a").is_none() && doc.get("group_b").is_none());
+    let groups = doc["groups"].as_array().unwrap();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(groups[1]["items"][0]["id"], "b1");
+    assert_eq!(groups[1]["generated_from"], groups[0]["id"]);
+    assert_eq!(doc["default_answer"], json!({"kind": "lines", "count": 4}));
+    let again = ok(&s, "get_worksheet", json!({"id": saved["id"]})).await;
+    assert_eq!(again["doc"], saved["doc"]);
+    let list = ok(&s, "list_worksheets", json!({})).await;
+    assert_eq!(list[0]["has_group_b"], true);
+    assert_eq!(list[0]["group_count"], 2);
+}
+
+#[tokio::test]
+async fn print_prefs_round_trip_and_reach_the_export() {
+    let (s, _d) = svc();
+    let defaults = ok(&s, "get_print_prefs", json!({})).await;
+    assert_eq!(defaults["font_size_pt"], 11);
+    assert_eq!(defaults["points_placement"], "right");
+    assert_eq!(
+        defaults["temazaro"]["default_answer"],
+        json!({"kind": "lines", "count": 6})
+    );
+
+    let mut prefs = defaults.clone();
+    prefs["font_size_pt"] = json!(40);
+    prefs["teacher_name"] = json!("  Kovács Éva  ");
+    prefs["points_placement"] = json!("score_box");
+    prefs["temazaro"]["header_fields"] = json!(["grade", "name", "name", "teacher"]);
+    prefs["temazaro"]["default_answer"] = json!({"kind": "none"});
+    let saved = ok(&s, "save_print_prefs", json!({"prefs": prefs})).await;
+    assert_eq!(saved["font_size_pt"], 13, "clamped");
+    assert_eq!(saved["teacher_name"], "Kovács Éva");
+    assert_eq!(
+        saved["temazaro"]["header_fields"],
+        json!(["grade", "name", "teacher"])
+    );
+    assert_eq!(ok(&s, "get_print_prefs", Value::Null).await, saved);
+    assert_eq!(
+        call(&s, "save_print_prefs", json!({"prefs": {"font_size_pt": "x"}})).await,
+        Err(CommandError::InvalidArgs)
+    );
+
+    // The export uses them (header order, teacher name, score box).
+    let ws = worksheet("Dolgozat", vec![item("a1", "Oldja meg!")], vec![]);
+    let pdf = ok(
+        &s,
+        "export_docx",
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}}),
+    )
+    .await;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(pdf["bytes_base64"].as_str().unwrap())
+        .unwrap();
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut doc = String::new();
+    std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
+    let pos = |n: &str| doc.find(n).unwrap_or_else(|| panic!("missing {n}"));
+    assert!(pos("Érdemjegy: ") < pos("Név: ") && pos("Név: ") < pos("Tanár: Kovács Éva"));
+    assert!(doc.contains("/ 4 p"), "score box");
+    // An empty second version is still a version: the first one is labelled A.
+    assert_eq!(pdf["file_name"], "feladatlap_TZ_A.docx");
+}
+
+#[tokio::test]
+async fn render_pages_returns_png_data_urls_per_page() {
+    let (s, _d) = svc();
+    // Enough tasks with answer lines for two pages.
+    let items: Vec<Value> = (0..9)
+        .map(|k| {
+            let mut it = item(&format!("a{k}"), "Számítsa ki a háromszög területét!");
+            it["answer"] = json!({"kind": "lines", "count": 5});
+            it
+        })
+        .collect();
+    let mut ws = worksheet("Dolgozat", items, vec![]);
+    ws["doc"]["groups"].as_array_mut().unwrap().truncate(1);
+    let pdf = ok(
+        &s,
+        "export_pdf",
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}}),
+    )
+    .await;
+    let page_count = pdf["page_count"].as_u64().unwrap();
+    assert!(page_count >= 2, "{page_count}");
+    assert_eq!(pdf["file_name"], "feladatlap_TZ.pdf", "single version: no letter");
+    let preview = ok(
+        &s,
+        "render_pages",
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}, "dpi": 60}),
+    )
+    .await;
+    let pages = preview["pages"].as_array().unwrap();
+    assert_eq!(pages.len() as u64, page_count);
+    for p in pages {
+        let url = p.as_str().unwrap();
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(url.strip_prefix("data:image/png;base64,").unwrap())
+            .unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+    }
+    assert_eq!(preview["dpi"], 60);
+    assert_eq!(preview["file_name"], "feladatlap_TZ.pdf");
+    assert!(preview["elapsed_ms"].is_number());
+    // Default and capped resolution.
+    let dflt = ok(
+        &s,
+        "render_pages",
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}}),
+    )
+    .await;
+    assert_eq!(dflt["dpi"], 150);
+    let capped = ok(
+        &s,
+        "render_pages",
+        json!({"request": {"worksheet": ws, "variant": variant(0, false), "save_path": null}, "dpi": 1200}),
+    )
+    .await;
+    assert_eq!(capped["dpi"], 300);
+    assert_eq!(
+        call(
+            &s,
+            "render_pages",
+            json!({"request": {"worksheet": ws, "variant": variant(3, false), "save_path": null}}),
+        )
+        .await,
+        Err(CommandError::ExportFailed)
+    );
 }

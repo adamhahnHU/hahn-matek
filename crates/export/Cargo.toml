@@ -17,6 +17,8 @@ zip.workspace = true
 typst = "0.15.1"
 typst-pdf = "0.15.1"
 typst-layout = "0.15.1"
+# Page previews / printing the real document as PNG pages (ADR-008, 2026-11-30).
+typst-render = "0.15.1"
 # No system fonts: SVG figures are rasterized with the embedded fonts only (ADR-008 acceptance check 1).
 resvg = { version = "0.50", default-features = false, features = ["text"] }
 roxmltree.workspace = true

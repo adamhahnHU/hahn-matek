@@ -4,4 +4,12 @@ import type { DocType } from "./DocType";
 /**
  * Row of the "Korábbi dolgozatok" drawer.
  */
-export type WorksheetSummary = { id: number, title: string, doc_type: DocType, item_count: number, total_points: number, has_group_b: boolean, is_draft: boolean, updated_at: string, };
+export type WorksheetSummary = { id: number, title: string, doc_type: DocType, item_count: number, total_points: number, 
+/**
+ * The sheet has ≥ 2 versions (kept name for compatibility).
+ */
+has_group_b: boolean, 
+/**
+ * Number of versions (csoportok) on the sheet.
+ */
+group_count: number, is_draft: boolean, updated_at: string, };

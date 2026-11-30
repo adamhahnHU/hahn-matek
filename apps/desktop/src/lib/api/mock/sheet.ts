@@ -37,6 +37,7 @@ function summary(w: Worksheet): WorksheetSummary {
     item_count: w.doc.groups[0]?.items.length ?? 0,
     total_points: totalPoints(w.doc.groups[0]?.items ?? []),
     has_group_b: w.doc.groups.length > 1,
+    group_count: w.doc.groups.length,
     is_draft: w.is_draft,
     updated_at: w.updated_at ?? now(),
   };
@@ -485,6 +486,7 @@ export const sheetHandlers: Handlers = {
       elapsed_ms: Math.round(performance.now() - start),
     };
   },
+  generate_group: (args) => sheetHandlers["generate_group_b"]!(args),
   get_print_prefs: (): PrintPrefs => prefs,
   save_print_prefs: (args): PrintPrefs => {
     prefs = structuredClone(args["prefs"] as PrintPrefs);

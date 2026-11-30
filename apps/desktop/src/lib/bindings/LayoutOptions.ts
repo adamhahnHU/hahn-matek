@@ -2,10 +2,6 @@
 
 export type LayoutOptions = { 
 /**
- * Pontozott kidolgozási sorok.
- */
-answer_lines: boolean, 
-/**
  * Kéthasábos takarékos elrendezés.
  */
 two_columns: boolean, };

@@ -292,7 +292,7 @@ export function newWorksheet(title = ""): Worksheet {
     subtitle: "",
     date: "",
     header: { name: true, class: true, date: true, group: true },
-    layout: { answer_lines: false, two_columns: false },
+    layout: { two_columns: false },
     groups: [newGroup()],
     // Empty / null = follow the teacher's print preferences (Beállítások → Nyomtatás).
     header_fields: [],

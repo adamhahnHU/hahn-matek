@@ -5,7 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "../tests/common/mod.rs"]
-mod common;
+pub(crate) mod common;
 
 use std::sync::OnceLock;
 use std::time::Instant;
@@ -15,7 +15,7 @@ use hm_math_core::doc::{Block, DocError, Inline, ListStyle};
 use serde_json::Value;
 
 use crate::content::Engines;
-use crate::{Group, Variant, WarningCode};
+use crate::{PrintPrefs, Variant, WarningCode};
 
 // ------------------------------------------------------------------ test engines
 
@@ -143,9 +143,8 @@ const TEST_ENGINES: Engines = Engines {
 };
 
 pub(crate) fn scratch_dir() -> Option<std::path::PathBuf> {
-    let dir = std::path::PathBuf::from(
-        "/tmp/claude-0/-home-user-hahn-matek/b1fdfdda-a625-547e-a025-d8c14b287614/scratchpad/export",
-    );
+    // Set `HM_EXPORT_SCRATCH=<dir>` to keep the produced files for visual inspection.
+    let dir = std::path::PathBuf::from(std::env::var_os("HM_EXPORT_SCRATCH")?);
     std::fs::create_dir_all(&dir).ok().map(|_| dir)
 }
 
@@ -158,14 +157,19 @@ fn pdf_text(bytes: &[u8]) -> String {
     common::pdf_text::extract(bytes)
 }
 
-const STUDENT_A: Variant = Variant::Student { group: Group::A };
+const STUDENT_A: Variant = Variant::student(0);
+
+fn prefs() -> &'static PrintPrefs {
+    static P: OnceLock<PrintPrefs> = OnceLock::new();
+    P.get_or_init(PrintPrefs::default)
+}
 
 // ------------------------------------------------------------------ tests
 
 #[test]
 fn pipeline_pdf_with_fixture_engines() {
     let ws = common::fixture_exam();
-    let out = crate::pdf::export(&ws, STUDENT_A, assets(), &TEST_ENGINES).expect("pdf");
+    let out = crate::pdf::export(&ws, STUDENT_A, prefs(), assets(), &TEST_ENGINES).expect("pdf");
     assert!(out.bytes.starts_with(b"%PDF-"));
     assert!(out.page_count >= 1);
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
@@ -175,8 +179,9 @@ fn pipeline_pdf_with_fixture_engines() {
         "Osztály:",
         "Dátum:",
         "Csoport:",
-        "Összesen:",
-        "40",
+        "Elért pontszám:",
+        "Érdemjegy:",
+        "/ 40",
         "pont",
         "feladat",
     ] {
@@ -198,11 +203,11 @@ fn pipeline_pdf_variants_compile() {
     let ws = common::fixture_exam();
     let gy = common::fixture_gyakorlo();
     for (name, ws, variant) in [
-        ("unit_temazaro_B", &ws, Variant::Student { group: Group::B }),
-        ("unit_megoldas_A", &ws, Variant::Solutions { group: Group::A }),
+        ("unit_temazaro_B", &ws, Variant::student(1)),
+        ("unit_megoldas_A", &ws, Variant::solutions(0)),
         ("unit_gyakorlo_A", &gy, STUDENT_A),
     ] {
-        let out = crate::pdf::export(ws, variant, assets(), &TEST_ENGINES).expect(name);
+        let out = crate::pdf::export(ws, variant, prefs(), assets(), &TEST_ENGINES).expect(name);
         let text = pdf_text(&out.bytes);
         if variant.is_solutions() {
             assert!(text.contains("Modellmegoldás"), "{text}");
@@ -225,15 +230,16 @@ fn pipeline_pdf_variants_compile() {
 fn broken_formula_and_figure_fall_back_with_warnings() {
     let mut ws = common::fixture_exam();
     // A formula the Typst emitter cannot handle and an asset that does not exist.
-    ws.doc.group_a[0].content_doc = common::doc(vec![common::p(vec![
+    ws.doc.groups[0].items[0].content_doc = common::doc(vec![common::p(vec![
         common::t("Hibás: "),
         serde_json::json!({"type": "mathInline", "attrs": {"latex": "sqrt(x"}}),
         serde_json::json!({"type": "mathInline", "attrs": {"latex": "undefinedvar + 1"}}),
     ])]);
-    if let hm_store::model::Figure::Asset { path, .. } = &mut ws.doc.group_a[5].diagrams[0] {
+    if let hm_store::model::Figure::Asset { path, .. } = &mut ws.doc.groups[0].items[5].diagrams[0] {
         *path = "missing.png".into();
     }
-    let out = crate::pdf::export(&ws, STUDENT_A, assets(), &TEST_ENGINES).expect("pdf despite errors");
+    let out =
+        crate::pdf::export(&ws, STUDENT_A, prefs(), assets(), &TEST_ENGINES).expect("pdf despite errors");
     let codes: Vec<WarningCode> = out.warnings.iter().map(|w| w.code).collect();
     assert_eq!(
         codes.iter().filter(|c| **c == WarningCode::MathFallback).count(),
@@ -261,8 +267,10 @@ fn public_api_exports_with_real_engines() {
 #[test]
 fn empty_group_is_a_stable_error() {
     let mut ws = common::fixture_exam();
-    ws.doc.group_b.clear();
-    let err = crate::export_pdf(&ws, Variant::Student { group: Group::B }, assets()).unwrap_err();
+    ws.doc.groups[1].items.clear();
+    let err = crate::export_pdf(&ws, Variant::student(1), assets()).unwrap_err();
+    assert_eq!(err.code(), "group_empty");
+    let err = crate::export_pdf(&ws, Variant::student(7), assets()).unwrap_err();
     assert_eq!(err.code(), "group_empty");
 }
 
@@ -270,11 +278,11 @@ fn empty_group_is_a_stable_error() {
 fn warm_compile_is_fast() {
     crate::warm_up();
     let ws = common::fixture_exam();
-    let _ = crate::pdf::export(&ws, STUDENT_A, assets(), &TEST_ENGINES).unwrap();
+    let _ = crate::pdf::export(&ws, STUDENT_A, prefs(), assets(), &TEST_ENGINES).unwrap();
     let mut times = Vec::new();
     for _ in 0..7 {
         let t = Instant::now();
-        let _ = crate::pdf::export(&ws, STUDENT_A, assets(), &TEST_ENGINES).unwrap();
+        let _ = crate::pdf::export(&ws, STUDENT_A, prefs(), assets(), &TEST_ENGINES).unwrap();
         times.push(t.elapsed().as_secs_f64() * 1000.0);
     }
     times.sort_by(f64::total_cmp);
@@ -355,12 +363,12 @@ fn pipeline_docx_with_fixture_engines() {
     let gy = common::fixture_gyakorlo();
     for (name, ws, variant) in [
         ("unit_temazaro_A", &ws, STUDENT_A),
-        ("unit_megoldas_A", &ws, Variant::Solutions { group: Group::A }),
+        ("unit_megoldas_A", &ws, Variant::solutions(0)),
         ("unit_gyakorlo_A", &gy, STUDENT_A),
     ] {
-        let out = crate::docx::export(ws, variant, assets(), &TEST_ENGINES).expect(name);
+        let out = crate::docx::export(ws, variant, prefs(), assets(), &TEST_ENGINES).expect(name);
         assert!(out.warnings.is_empty(), "{name}: {:?}", out.warnings);
-        let again = crate::docx::export(ws, variant, assets(), &TEST_ENGINES).unwrap();
+        let again = crate::docx::export(ws, variant, prefs(), assets(), &TEST_ENGINES).unwrap();
         assert_eq!(out.bytes, again.bytes, "{name}: not deterministic");
         let files = unzip(&out.bytes);
         for (path, data) in &files {

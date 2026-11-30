@@ -91,13 +91,15 @@ export const api = {
   getPrintPrefs: () => call<PrintPrefs>("get_print_prefs"),
   savePrintPrefs: (prefs: PrintPrefs) => call<PrintPrefs>("save_print_prefs", { prefs }),
 
+
   // AI
   getAiSettings: () => call<AiSettingsView>("get_ai_settings"),
   saveAiSettings: (settings: AiSettings) => call<AiSettingsView>("save_ai_settings", { settings }),
   setApiKey: (provider: ProviderKind, key: string | null) => call<AiSettingsView>("set_api_key", { provider, key }),
   testAiConnection: (tier: Tier) => call<ConnectionResult>("test_ai_connection", { tier }),
-  /** A new version from the items of another version (verifier-backed; items come back with `pair_id`s). */
-  generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
+  generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
+  /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
+  generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),
   generateModelSolution: (item: SheetItem) => call<ModelSolutionResult>("generate_model_solution", { item }),
   onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
 
