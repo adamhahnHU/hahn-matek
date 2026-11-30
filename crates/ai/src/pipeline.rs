@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use hm_math_core::verify::{
     COVERAGE_CODES, DifficultyProfile, FailReason, FamilyInfo, FinalAnswer, Invariants, MutationCandidate,
-    NumericCheck, Verdict, evaluate_checks,
+    NumericCheck, Verdict,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -149,18 +149,7 @@ pub trait Verifier: Send + Sync {
         checks: &[NumericCheck],
         answers: &[FinalAnswer],
     ) -> Verdict {
-        let mut reasons = match self.verify(candidate, invariants) {
-            Verdict::Pass | Verdict::Unverifiable { .. } => Vec::new(),
-            Verdict::Fail { reasons } => reasons,
-        };
-        let report = evaluate_checks(checks, answers);
-        reasons.extend(report.hard);
-        reasons.extend(report.coverage);
-        if reasons.is_empty() {
-            Verdict::Pass
-        } else {
-            Verdict::Fail { reasons }
-        }
+        hm_math_core::verify::combine_variant(self.verify(candidate, invariants), candidate, checks, answers)
     }
 
     /// Whether an updated parametric figure can be drawn (`hm_diagrams::render`); `Some` reason otherwise.
@@ -409,13 +398,47 @@ fn apply_editable(e: &Editable, answer: Option<&Value>) -> Result<Value, String>
 
 // ------------------------------------------------------------------ schema and prompt
 
+/// Drops `description` keywords: the family catalogue in the system prompt already explains every field, and the
+/// union is sent twice per request (≈ 40 % of the prompt tokens otherwise).
+fn without_descriptions(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .filter(|(k, _)| k.as_str() != "description")
+                .map(|(k, c)| {
+                    // `properties` maps names to schemas: a property may itself be called `description`.
+                    let c = if k == "properties" {
+                        Value::Object(
+                            c.as_object()
+                                .map(|p| {
+                                    p.iter()
+                                        .map(|(n, s)| (n.clone(), without_descriptions(s)))
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
+                        )
+                    } else {
+                        without_descriptions(c)
+                    };
+                    (k.clone(), c)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(without_descriptions).collect()),
+        other => other.clone(),
+    }
+}
+
 fn family_branch(f: &FamilyInfo, with_solution: bool) -> Value {
     let mut props = Map::new();
     props.insert("family".into(), json!({"type": "string", "enum": [f.code]}));
     if f.code != "generic" {
-        props.insert("params".into(), f.params_schema.clone());
+        props.insert("params".into(), without_descriptions(&f.params_schema));
         if with_solution {
-            props.insert("claimed_solution".into(), f.solution_schema.clone());
+            props.insert(
+                "claimed_solution".into(),
+                without_descriptions(&f.solution_schema),
+            );
         }
     }
     let required: Vec<String> = props.keys().cloned().collect();

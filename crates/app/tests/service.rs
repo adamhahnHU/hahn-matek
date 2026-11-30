@@ -325,15 +325,6 @@ fn gemini_json(v: &Value) -> ResponseTemplate {
 
 fn responder(r: &Request) -> ResponseTemplate {
     let body = String::from_utf8_lossy(&r.body).into_owned();
-    if body.contains("STRUCTURAL DIDACTIC") {
-        return gemini_json(&json!({
-            "family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"},
-            "skill": "másodfokú egyenlet", "solution_type": "two distinct integer roots",
-            "geometric_constraints": [],
-            "claimed_invariants": {"integer_roots": true, "rational_roots": true, "real_solution_count": 2,
-                "positive_integer_quantities": false, "special_angles": false}
-        }));
-    }
     if body.contains("Modellmegoldás") {
         return gemini_json(&json!({
             "domain_md": null,
@@ -342,11 +333,17 @@ fn responder(r: &Request) -> ResponseTemplate {
             "answer_md": "Az egyenlet megoldásai: $x_1 = 2$ és $x_2 = 3$."
         }));
     }
+    // ADR-017 variant answer (one call per attempt).
     gemini_json(&json!({
+        "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "gyökök 3 és 4"},
+        "original": {"family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"}},
         "statement_md": "B változat: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!",
         "solution_md": "$x_1 = 3$, $x_2 = 4$",
-        "family": "quadratic_eq", "params": {"a": "1", "b": "-7", "c": "12"},
-        "claimed_solution": {"roots": ["3", "4"]}, "diagram_params": []
+        "final_answers": [{"label": "x_1", "value": "3"}, {"label": "x_2", "value": "4"}],
+        "checks": [{"relation": "3^2 - 7 \\cdot 3 + 12 = 0", "answer": "x_1"},
+                   {"relation": "4^2 - 7 \\cdot 4 + 12 = 0", "answer": "x_2"}],
+        "family_data": {"family": "quadratic_eq", "params": {"a": "1", "b": "-7", "c": "12"},
+            "claimed_solution": {"roots": ["3", "4"]}}
     }))
 }
 
@@ -400,8 +397,11 @@ async fn group_b_and_model_solution_against_mock() {
     assert_eq!(b[0]["pair_id"], "a1");
     assert_eq!(b[1]["pair_id"], "a2");
     assert_ne!(b[0]["id"], "a1");
-    let status = b[0]["verification"]["status"].as_str().unwrap();
-    assert!(status == "verified" || status == "manual_check");
+    assert_eq!(
+        b[0]["verification"]["status"], "verified",
+        "{}",
+        b[0]["verification"]
+    );
     assert!(res["parity"].is_object());
     {
         let ev = rec.0.lock().unwrap();

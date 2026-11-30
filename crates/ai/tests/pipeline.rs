@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used)]
-//! Mutation / Group B / Modellmegoldás pipelines against wiremock with a scripted verifier.
+//! Variant (ADR-017) / Group B / Modellmegoldás pipelines against wiremock, with a scripted family verifier (the
+//! numeric checks are always evaluated for real by `hm_math_core`).
 
 mod common;
 
@@ -21,7 +22,7 @@ use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const G: (ProviderKind, &str) = (ProviderKind::Gemini, "g-key");
 
-/// Scripted verifier: pops verdicts in order (default `Pass`); difficulty score = `params.a`.
+/// Scripted family verifier: pops verdicts in order (default `Pass`); difficulty score = `params.a`.
 #[derive(Default)]
 struct StubVerifier {
     verdicts: Mutex<VecDeque<Verdict>>,
@@ -39,14 +40,22 @@ impl StubVerifier {
 
 impl Verifier for StubVerifier {
     fn families(&self) -> Vec<FamilyInfo> {
-        vec![FamilyInfo {
-            code: "quadratic_eq",
-            description_en: "ax^2+bx+c=0; params {a,b,c} integers; claimed_solution {roots: number[]}",
-            params_schema: json!({"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"},
-                "c": {"type": "integer"}}, "required": ["a", "b", "c"]}),
-            solution_schema: json!({"type": "object", "properties": {"roots": {"type": "array", "items": {"type": "number"}}},
-                "required": ["roots"]}),
-        }]
+        vec![
+            FamilyInfo {
+                code: "quadratic_eq",
+                description_en: "ax^2+bx+c=0; params {a,b,c} integers; claimed_solution {roots: number[]}",
+                params_schema: json!({"type": "object", "properties": {"a": {"type": "integer"}, "b": {"type": "integer"},
+                    "c": {"type": "integer"}}, "required": ["a", "b", "c"], "additionalProperties": false}),
+                solution_schema: json!({"type": "object", "properties": {"roots": {"type": "array", "items": {"type": "number"}}},
+                    "required": ["roots"], "additionalProperties": false}),
+            },
+            FamilyInfo {
+                code: "generic",
+                description_en: "anything else",
+                params_schema: json!({"type": "object"}),
+                solution_schema: json!({"type": "object"}),
+            },
+        ]
     }
     fn derive_invariants(&self, _f: &str, _p: &Value) -> Invariants {
         Invariants {
@@ -89,26 +98,55 @@ fn problem(marker: &str) -> ProblemForAi {
         points: Some(4),
         diagrams: Vec::new(),
         has_static_figure: false,
+        answer_space: None,
     }
+}
+
+fn triangle_spec(sides: [f64; 3], labels: [&str; 3]) -> Value {
+    json!({"kind": "triangle", "template": "right", "sides": sides, "vertex_labels": ["A", "B", "C"],
+        "side_labels": labels, "angle_labels": ["", "", ""], "angle_arcs": [false, false, false],
+        "right_angle_mark": true, "altitude": null, "median": null, "bisector": null,
+        "circumcircle": false, "incircle": false})
+}
+
+/// The leaf answer for [`triangle_spec`] with new sides/labels.
+fn triangle_leaves(sides: [f64; 3], labels: [&str; 3]) -> Value {
+    json!({"sides.0": sides[0], "sides.1": sides[1], "sides.2": sides[2],
+        "vertex_labels.0": "A", "vertex_labels.1": "B", "vertex_labels.2": "C",
+        "side_labels.0": labels[0], "side_labels.1": labels[1], "side_labels.2": labels[2],
+        "angle_labels.0": "", "angle_labels.1": "", "angle_labels.2": ""})
 }
 
 fn body_text(r: &Request) -> String {
     String::from_utf8_lossy(&r.body).into_owned()
 }
 
-/// Gemini mock that answers stage 1 / stage 2 / model solution by looking at the system prompt.
-/// Stage 2 echoes the `ITEM-n` marker into the B statement; `ITEM-2` gets a much larger `a` (parity outlier).
+fn is_variant(body: &str) -> bool {
+    body.contains("UNDERSTAND THE INTENT")
+}
+
+/// A complete, correct variant answer for x² − 7x + 12 = 0 (roots 3 and 4), with valid checks.
+fn variant_answer(marker: &str, a: i64, family: &str) -> Value {
+    json!({
+        "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "gyökök: 3 és 4"},
+        "original": {"family": "quadratic_eq", "params": {"a": 1, "b": -5, "c": 6}},
+        "statement_md": format!("B változat {marker}: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!"),
+        "solution_md": "$x_1 = 3$, $x_2 = 4$",
+        "final_answers": [{"label": "x_1", "value": "3"}, {"label": "x_2", "value": "4"}],
+        "checks": [
+            {"relation": "3^2 - 7 \\cdot 3 + 12 = 0", "answer": "x_1"},
+            {"relation": "4^2 - 7 \\cdot 4 + 12 = 0", "answer": "x_2"}
+        ],
+        "family_data": if family == "generic" { json!({"family": "generic"}) } else {
+            json!({"family": family, "params": {"a": a, "b": -7, "c": 12}, "claimed_solution": {"roots": [3, 4]}})
+        }
+    })
+}
+
+/// Gemini mock: model solution or variant by the system prompt. The variant echoes the `ITEM-n` marker into the
+/// statement; `ITEM-2` gets a much larger `a` (parity outlier); figures/answer space are answered when asked.
 fn responder(r: &Request) -> ResponseTemplate {
     let body = body_text(r);
-    if body.contains("STRUCTURAL DIDACTIC") {
-        return gemini_json(&json!({
-            "family": "quadratic_eq", "params": {"a": 1, "b": -5, "c": 6},
-            "skill": "másodfokú egyenlet megoldóképlettel", "solution_type": "two distinct integer roots",
-            "geometric_constraints": [],
-            "claimed_invariants": {"integer_roots": true, "rational_roots": true, "real_solution_count": 2,
-                "positive_integer_quantities": false, "special_angles": false}
-        }));
-    }
     if body.contains("Modellmegoldás") {
         return gemini_json(&json!({
             "domain_md": null,
@@ -122,19 +160,18 @@ fn responder(r: &Request) -> ResponseTemplate {
         .find(|m| body.contains(m.as_str()))
         .unwrap_or_default();
     let a = if marker == "ITEM-2" { 9 } else { 1 };
-    let diagrams = if body.contains("Parametric diagram id `fig1`") {
-        json!([{"id": "fig1", "spec": {"kind": "triangle", "a": 4}}])
-    } else {
-        json!([])
-    };
-    gemini_json(&json!({
-        "statement_md": format!("B változat {marker}: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!"),
-        "solution_md": "$x_1 = 3$, $x_2 = 4$",
-        "family": "quadratic_eq",
-        "params": {"a": a, "b": -7, "c": 12},
-        "claimed_solution": {"roots": [3, 4]},
-        "diagram_params": diagrams
-    }))
+    let mut ans = variant_answer(&marker, a, "quadratic_eq");
+    if body.contains("FIGURE `figure_1`") {
+        ans["figures"] =
+            json!({"figure_1": triangle_leaves([6.0, 8.0, 10.0], ["a = 6 cm", "b = 8.5 cm", "c"])});
+        ans["statement_md"] = json!(format!(
+            "B változat {marker}: $x^2 - 7x + 12 = 0$\n\n![](diagram:fig1)"
+        ));
+    }
+    if body.contains("ANSWER SPACE (value_table)") {
+        ans["answer_space"] = json!({"header": "x", "values.0": "3", "values.1": "4", "row_label": "$f(x)$"});
+    }
+    gemini_json(&ans)
 }
 
 async fn setup() -> (MockServer, Router) {
@@ -147,44 +184,45 @@ async fn setup() -> (MockServer, Router) {
     (g, r)
 }
 
-async fn stage2_bodies(g: &MockServer) -> Vec<String> {
+async fn variant_bodies(g: &MockServer) -> Vec<String> {
     g.received_requests()
         .await
         .unwrap_or_default()
         .iter()
         .map(body_text)
-        .filter(|b| b.contains("PARAMETER MUTATION"))
+        .filter(|b| is_variant(b))
         .collect()
 }
 
 #[tokio::test]
-async fn mutation_passes_on_first_attempt() {
+async fn variant_passes_on_first_attempt_with_one_call() {
     let (g, r) = setup().await;
     let v = StubVerifier::scripted(vec![Verdict::Pass]);
     let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
         .await
         .unwrap();
-    assert!(out.verified);
+    assert!(out.verified, "{:?}", out.reasons_hu);
     assert!(out.reasons_hu.is_empty());
     assert_eq!(out.attempts, 1);
     assert_eq!(out.family.as_deref(), Some("quadratic_eq"));
     assert!(out.statement_md.starts_with("B változat"));
-    assert_eq!(request_count(&g).await, 2, "stage 1 + one stage 2");
-    let bodies = bodies(&g).await;
-    for b in &bodies {
-        assert_eq!(b["generationConfig"]["thinkingConfig"]["thinkingLevel"], "MEDIUM");
-    }
-    let s1 = bodies[0]["systemInstruction"]["parts"][0]["text"]
-        .as_str()
-        .unwrap();
+    assert_eq!(request_count(&g).await, 1, "one structured call per attempt");
+    let b = &bodies(&g).await[0];
+    assert_eq!(b["generationConfig"]["thinkingConfig"]["thinkingLevel"], "MEDIUM");
+    // No free-form object anywhere: the schema is expressible in Gemini's responseSchema.
     assert!(
-        s1.contains("`quadratic_eq`: ax^2"),
+        b["generationConfig"]["responseSchema"].is_object(),
+        "{}",
+        b["generationConfig"]
+    );
+    assert!(b["generationConfig"].get("responseJsonSchema").is_none());
+    let sys = b["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(
+        sys.contains("`quadratic_eq`: ax^2"),
         "catalogue listed with description_en"
     );
-    let s2 = bodies[1]["systemInstruction"]["parts"][0]["text"]
-        .as_str()
-        .unwrap();
-    assert!(s2.contains("Számok cseréje") && s2.contains("\\operatorname{tg}"));
+    assert!(sys.contains("Számok cseréje") && sys.contains("\\operatorname{tg}"));
+    assert!(sys.contains("UNDERSTAND THE INTENT") && sys.contains("each LaTeX backslash is written TWICE"));
 }
 
 #[tokio::test]
@@ -202,14 +240,16 @@ async fn failure_reason_is_fed_back_and_second_attempt_passes() {
         .unwrap();
     assert!(out.verified);
     assert_eq!(out.attempts, 2);
-    let s2 = stage2_bodies(&g).await;
+    let s2 = variant_bodies(&g).await;
     assert_eq!(s2.len(), 2);
     assert!(!s2[0].contains("discriminant 13"));
     assert!(
         s2[1].contains("discriminant 13 is not a perfect square"),
         "exact detail_en fed back"
     );
-    assert!(s2[1].contains("REJECTED by the deterministic verifier"));
+    assert!(s2[1].contains("REJECTED by our deterministic recomputation"));
+    // Attempt 2 is locked to the family chosen in attempt 1.
+    assert!(s2[1].contains("keep exactly this family"));
 }
 
 #[tokio::test]
@@ -228,41 +268,185 @@ async fn three_failures_return_amber_draft() {
     assert_eq!(out.attempts, 3);
     assert_eq!(out.reasons_hu, vec!["A gyök nem egész szám.".to_string()]);
     assert_eq!(*v.verify_calls.lock().unwrap(), 3);
-    assert_eq!(stage2_bodies(&g).await.len(), 3);
+    assert_eq!(variant_bodies(&g).await.len(), 3);
 }
 
+/// A generic problem is verified when its checks recompute and cover every answer (no family verifier needed).
 #[tokio::test]
-async fn unverifiable_stops_immediately() {
-    let (g, r) = setup().await;
-    let v = StubVerifier::scripted(vec![Verdict::Unverifiable { reasons: vec![] }, Verdict::Pass]);
+async fn generic_family_is_verified_by_recomputed_checks() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|_: &Request| {
+            gemini_json(&json!({
+                "analysis": {"skill": "Pitagorasz", "nice_numbers": "számhármas", "plan": "5-12-13"},
+                "original": {"family": "generic"},
+                "statement_md": "Egy derékszögű háromszög befogói $5\\text{ cm}$ és $12\\text{ cm}$. a) Átfogó? b) Terület?",
+                "solution_md": "$c = 13$, $T = 30$",
+                "final_answers": [{"label": "a", "value": "13"}, {"label": "b", "value": "30\\text{ cm}^2"}],
+                "checks": [{"relation": "\\sqrt{5^2 + 12^2} = 13", "answer": "a"},
+                           {"relation": "\\frac{5 \\cdot 12}{2} = 30", "answer": "b"}],
+                "family_data": {"family": "generic"}
+            }))
+        })
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    let v = StubVerifier::scripted(vec![Verdict::Unverifiable { reasons: vec![] }]);
+    let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
+        .await
+        .unwrap();
+    assert!(out.verified, "{:?}", out.reasons_hu);
+    assert_eq!(out.attempts, 1);
+}
+
+/// A false check is fed back with the recomputed values; missing evidence alone ends amber after two attempts.
+#[tokio::test]
+async fn false_check_is_fed_back_and_missing_evidence_ends_amber() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|_: &Request| {
+            gemini_json(&json!({
+                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "original": {"family": "generic"},
+                "statement_md": "Mennyi $\\sqrt{50^2 - 14^2}$?",
+                "solution_md": "47",
+                "final_answers": [{"label": "a", "value": "47"}, {"label": "b", "value": "5"}],
+                "checks": [{"relation": "\\sqrt{50^2 - 14^2} = 47", "answer": "a"}],
+                "family_data": {"family": "generic"}
+            }))
+        })
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    let v = StubVerifier::default();
     let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
         .await
         .unwrap();
     assert!(!out.verified);
-    assert_eq!(out.attempts, 1);
-    assert_eq!(out.reasons_hu.len(), 1);
-    assert!(out.reasons_hu[0].contains("kézi ellenőrzés"));
-    assert_eq!(stage2_bodies(&g).await.len(), 1);
+    assert_eq!(
+        out.attempts, 3,
+        "a false check is a hard failure: every attempt is used"
+    );
+    let second = &variant_bodies(&g).await[1];
+    assert!(
+        second.contains("check_false") && second.contains("evaluates to 48"),
+        "{second}"
+    );
+    assert!(
+        out.reasons_hu
+            .iter()
+            .all(|r| !r.contains('\\') && !r.contains("LaTeX"))
+    );
+
+    // Only coverage missing (the check is true, answer `b` has none): one retry, then amber.
+    let g2 = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|_: &Request| {
+            gemini_json(&json!({
+                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "original": {"family": "generic"},
+                "statement_md": "Mennyi $\\sqrt{50^2 - 14^2}$?", "solution_md": "48",
+                "final_answers": [{"label": "a", "value": "48"}, {"label": "b", "value": "5"}],
+                "checks": [{"relation": "\\sqrt{50^2 - 14^2} = 48", "answer": "a"}],
+                "family_data": {"family": "generic"}
+            }))
+        })
+        .mount(&g2)
+        .await;
+    let r2 = router(settings(&g2.uri(), "http://127.0.0.1:9"), &[G]);
+    let out = mutate_single_problem(&r2, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
+        .await
+        .unwrap();
+    assert!(!out.verified);
+    assert_eq!(out.attempts, 2);
+    assert_eq!(
+        out.reasons_hu,
+        vec!["Nem minden végeredményt sikerült géppel újraszámolni, kézi ellenőrzés javasolt.".to_string()]
+    );
 }
 
 #[tokio::test]
-async fn story_mode_and_diagram_lockstep() {
+async fn story_mode_figures_and_answer_space_move_in_lockstep() {
     let (g, r) = setup().await;
     let v = StubVerifier::default();
     let mut p = problem("ITEM-0");
+    p.statement_md.push_str("\n\n![](diagram:fig1)");
     p.diagrams = vec![DiagramParams {
         id: "fig1".into(),
-        spec: json!({"kind": "triangle", "a": 3}),
+        spec: triangle_spec([3.0, 4.0, 5.0], ["a = 3 cm", "b = 4 cm", "c"]),
     }];
+    p.answer_space =
+        Some(json!({"kind": "value_table", "header": "x", "values": ["1", "2"], "row_label": "f(x)"}));
     let out = mutate_single_problem(&r, &v, &p, MutationMode::StoryAndNumbers)
         .await
         .unwrap();
-    assert!(out.verified);
+    assert!(out.verified, "{:?}", out.reasons_hu);
     assert_eq!(out.diagrams.len(), 1);
+    let spec = &out.diagrams[0].spec;
     assert_eq!(out.diagrams[0].id, "fig1");
-    assert_eq!(out.diagrams[0].spec["a"], 4);
-    let s2 = stage2_bodies(&g).await;
-    assert!(s2[0].contains("Új szöveges keret"));
+    assert_eq!(spec["sides"], json!([6.0, 8.0, 10.0]));
+    assert_eq!(
+        spec["template"], "right",
+        "structure comes from the original, never from the model"
+    );
+    assert_eq!(
+        spec["side_labels"][1], "b = 8,5 cm",
+        "decimal comma in figure labels"
+    );
+    let a = out.answer_space.unwrap();
+    assert_eq!(a["kind"], "value_table");
+    assert_eq!(a["values"], json!(["3", "4"]));
+    assert_eq!(a["row_label"], "f(x)", "math normalized, $ stripped");
+    let body = &variant_bodies(&g).await[0];
+    assert!(body.contains("Új szöveges keret"));
+    assert!(body.contains("FIGURE `figure_1` = diagram `fig1`"));
+    let b: Value = serde_json::from_str(body).unwrap();
+    let schema = &b["generationConfig"]["responseSchema"];
+    assert_eq!(
+        schema["properties"]["figures"]["properties"]["figure_1"]["properties"]["sides.0"]["type"],
+        "NUMBER"
+    );
+    assert!(
+        schema["properties"]["figures"]["properties"]["figure_1"]["properties"]
+            .get("template")
+            .is_none(),
+        "structural keys are never offered"
+    );
+}
+
+#[tokio::test]
+async fn undrawable_figure_and_lost_figure_reference_are_rejected() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(|_: &Request| {
+            let mut a = variant_answer("ITEM-0", 1, "quadratic_eq");
+            // 2 + 3 < 9: not a triangle; and the statement dropped ![](diagram:fig1).
+            a["figures"] = json!({"figure_1": triangle_leaves([2.0, 3.0, 9.0], ["a", "b", "c"])});
+            gemini_json(&a)
+        })
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    let mut p = problem("ITEM-0");
+    p.statement_md.push_str("\n\n![](diagram:fig1)");
+    let mut spec = triangle_spec([3.0, 4.0, 5.0], ["a", "b", "c"]);
+    spec["template"] = json!("general");
+    spec["right_angle_mark"] = json!(false);
+    p.diagrams = vec![DiagramParams {
+        id: "fig1".into(),
+        spec,
+    }];
+    let out = mutate_single_problem(&r, &StubVerifier::default(), &p, MutationMode::NumbersOnly)
+        .await
+        .unwrap();
+    assert!(!out.verified);
+    assert!(out.diagrams.is_empty(), "an undrawable figure is never returned");
+    assert!(out.reasons_hu.iter().any(|r| r.contains("nem rajzolható")));
+    assert!(
+        out.reasons_hu
+            .iter()
+            .any(|r| r.contains("kimaradt az ábra helye"))
+    );
 }
 
 #[tokio::test]
@@ -280,6 +464,44 @@ async fn static_figure_is_never_green() {
             .iter()
             .any(|r| r == "Az ábra nem frissült automatikusan — ellenőrizze a számokat!")
     );
+}
+
+/// Recorded failure shape: LaTeX written with single backslashes inside JSON (`\frac` = form feed + "rac",
+/// `\cdot` = invalid escape) — repaired by the one parsing path, no repair round trip needed.
+#[tokio::test]
+async fn single_backslash_latex_answer_is_repaired_without_a_retry() {
+    let g = MockServer::start().await;
+    let raw = r#"{"analysis":{"skill":"s","nice_numbers":"n","plan":"p"},"original":{"family":"generic"},
+"statement_md":"Mennyi $\frac{6 \cdot 8}{2}$ és $\sqrt{100}$?\na) terület\nb) átfogó","solution_md":"$\text{T} = 24$",
+"final_answers":[{"label":"a","value":"24"},{"label":"b","value":"10"}],
+"checks":[{"relation":"\frac{6 \cdot 8}{2} = 24","answer":"a"},{"relation":"\sqrt{6^2 + 8^2} = 10","answer":"b"}],
+"family_data":{"family":"generic"}}"#;
+    Mock::given(method("POST"))
+        .respond_with(move |_: &Request| gemini_text(raw))
+        .mount(&g)
+        .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
+    let out = mutate_single_problem(
+        &r,
+        &StubVerifier::default(),
+        &problem("ITEM-0"),
+        MutationMode::NumbersOnly,
+    )
+    .await
+    .unwrap();
+    assert!(out.verified, "{:?}", out.reasons_hu);
+    assert!(
+        out.statement_md.contains("\\frac{6 \\cdot 8}{2}"),
+        "{}",
+        out.statement_md
+    );
+    assert!(out.solution_md.unwrap().contains("\\text{T}"));
+    assert_eq!(request_count(&g).await, 1);
+    let log = r.debug_log();
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0].error, None);
+    assert_eq!(log[0].prompt_id, "variant.numbers_only.v2");
+    assert_eq!(log[0].attempt, Some(1));
 }
 
 #[tokio::test]
@@ -358,28 +580,28 @@ fn pipeline_futures_are_send() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Real `hm_math_core` verifier (expected to fail while math-core's verifier is still a contract stub).
+// Real `hm_math_core` verifier.
 // ---------------------------------------------------------------------------------------------------------------
 
-/// Gemini mock returning a fixed family/params for stage 1 and a fixed B candidate for stage 2.
+/// Gemini mock returning a fixed original classification and variant (with a substitution check per answer).
 async fn real_setup(
     family: &'static str,
     a_params: Value,
     b_params: Value,
     b_solution: Value,
+    checks: Value,
+    answers: Value,
 ) -> (MockServer, Router) {
     let g = MockServer::start().await;
     Mock::given(method("POST"))
-        .respond_with(move |r: &Request| {
-            let body = body_text(r);
-            if body.contains("STRUCTURAL DIDACTIC") {
-                gemini_json(&json!({"family": family, "params": a_params, "skill": "s", "solution_type": "t",
-                    "geometric_constraints": [], "claimed_invariants": {"integer_roots": true, "rational_roots": true,
-                    "real_solution_count": null, "positive_integer_quantities": false, "special_angles": false}}))
-            } else {
-                gemini_json(&json!({"statement_md": "B: $x$", "solution_md": "-", "family": family,
-                    "params": b_params, "claimed_solution": b_solution, "diagram_params": []}))
-            }
+        .respond_with(move |_: &Request| {
+            gemini_json(&json!({
+                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "original": {"family": family, "params": a_params},
+                "statement_md": "B: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!", "solution_md": "-",
+                "final_answers": answers, "checks": checks,
+                "family_data": {"family": family, "params": b_params, "claimed_solution": b_solution}
+            }))
         })
         .mount(&g)
         .await;
@@ -394,6 +616,9 @@ async fn real_verifier_accepts_valid_quadratic_variant() {
         json!({"a": "1", "b": "-5", "c": "6"}),
         json!({"a": "1", "b": "-7", "c": "12"}),
         json!({"roots": ["3", "4"]}),
+        json!([{"relation": "3^2 - 7 \\cdot 3 + 12 = 0", "answer": "x_1"},
+               {"relation": "4^2 - 7 \\cdot 4 + 12 = 0", "answer": "x_2"}]),
+        json!([{"label": "x_1", "value": "3"}, {"label": "x_2", "value": "4"}]),
     )
     .await;
     let out = mutate_single_problem(
@@ -409,12 +634,37 @@ async fn real_verifier_accepts_valid_quadratic_variant() {
 }
 
 #[tokio::test]
+async fn real_verifier_covers_answers_recomputed_by_the_family() {
+    // No checks at all: the quadratic family recomputes both roots, which covers the two final answers.
+    let (_g, r) = real_setup(
+        "quadratic_eq",
+        json!({"a": "1", "b": "-5", "c": "6"}),
+        json!({"a": "1", "b": "-7", "c": "12"}),
+        json!({"roots": ["3", "4"]}),
+        json!([]),
+        json!([{"label": "x_1", "value": "3"}, {"label": "x_2", "value": "4"}]),
+    )
+    .await;
+    let out = mutate_single_problem(
+        &r,
+        &MathCoreVerifier,
+        &problem("ITEM-0"),
+        MutationMode::NumbersOnly,
+    )
+    .await
+    .unwrap();
+    assert!(out.verified, "{:?}", out.reasons_hu);
+}
+
+#[tokio::test]
 async fn real_verifier_rejects_degenerate_triangle() {
     let (_g, r) = real_setup(
         "triangle",
         json!({"a": "3", "b": "4", "c": "5", "alpha": null, "beta": null, "gamma": null}),
         json!({"a": "2", "b": "3", "c": "9", "alpha": null, "beta": null, "gamma": null}),
         json!({"a": "2", "b": "3", "c": "9", "alpha": "30", "beta": "50", "gamma": "100", "area": null}),
+        json!([{"relation": "2 + 3 + 9 = 14", "answer": "k"}]),
+        json!([{"label": "k", "value": "14"}]),
     )
     .await;
     let out = mutate_single_problem(
@@ -426,65 +676,65 @@ async fn real_verifier_rejects_degenerate_triangle() {
     .await
     .unwrap();
     assert!(!out.verified);
-    assert_eq!(out.attempts, 3, "Fail (not Unverifiable) → all attempts used");
+    assert_eq!(out.attempts, 3, "a family failure is hard: all attempts used");
 }
 
 #[tokio::test]
 async fn family_change_is_rejected_fed_back_and_retried() {
     let g = MockServer::start().await;
-    let stage2 = std::sync::atomic::AtomicUsize::new(0);
+    let n = std::sync::atomic::AtomicUsize::new(0);
     Mock::given(method("POST"))
-        .respond_with(move |r: &Request| {
-            let body = body_text(r);
-            if body.contains("STRUCTURAL DIDACTIC") {
-                return responder(r);
-            }
-            let n = stage2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            let family = if n == 0 { "linear_eq" } else { "quadratic_eq" };
-            gemini_json(&json!({
-                "statement_md": "Anna 3 kosárba összesen 12 almát tesz. Hány alma jut egy kosárba?",
-                "solution_md": "$12 : 3 = 4$", "family": family, "params": {"a": 1, "b": -7, "c": 12},
-                "claimed_solution": {"roots": [3, 4]}, "diagram_params": []
-            }))
+        .respond_with(move |_: &Request| {
+            let k = n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let family = if k == 0 { "generic" } else { "quadratic_eq" };
+            let mut a = variant_answer("ITEM-0", 1, family);
+            a["statement_md"] = json!("Anna 3 kosárba összesen 12 almát tesz: $x^2 - 7x + 12 = 0$.");
+            gemini_json(&a)
         })
         .mount(&g)
         .await;
     let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
-    // The stub verifier would pass everything: only the family check can reject attempt 1.
     let v = StubVerifier::default();
     let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::StoryAndNumbers)
         .await
         .unwrap();
-    assert!(out.verified);
+    assert!(out.verified, "{:?}", out.reasons_hu);
     assert_eq!(out.attempts, 2);
     assert_eq!(out.family.as_deref(), Some("quadratic_eq"));
-    let s2 = stage2_bodies(&g).await;
+    let s2 = variant_bodies(&g).await;
     assert_eq!(s2.len(), 2);
     assert!(s2[0].contains("Új szöveges keret") && s2[0].contains("Hungarian first names"));
-    assert!(s2[1].contains("family_changed") && s2[1].contains("you returned family `linear_eq`"));
+    assert!(s2[1].contains("family_changed") && s2[1].contains("you returned family `generic`"));
 }
 
 #[tokio::test]
-async fn persistent_family_change_ends_amber_with_hungarian_reason() {
+async fn persistent_family_change_and_identical_statement_end_amber() {
     let g = MockServer::start().await;
     Mock::given(method("POST"))
-        .respond_with(|r: &Request| {
-            if body_text(r).contains("STRUCTURAL DIDACTIC") {
-                return responder(r);
-            }
-            gemini_json(&json!({
-                "statement_md": "B: $2x = 6$", "solution_md": "$x = 3$", "family": "linear_eq",
-                "params": {"a": 1, "b": -7, "c": 12}, "claimed_solution": {"roots": [3]}, "diagram_params": []
-            }))
+        .respond_with(|_: &Request| {
+            let mut a = variant_answer("ITEM-0", 1, "generic");
+            a["statement_md"] = json!("ITEM-0: Oldja meg az $x^2 - 5x + 6 = 0$ egyenletet!");
+            gemini_json(&a)
         })
         .mount(&g)
         .await;
     let r = router(settings(&g.uri(), "http://127.0.0.1:9"), &[G]);
-    let v = StubVerifier::default();
-    let out = mutate_single_problem(&r, &v, &problem("ITEM-0"), MutationMode::NumbersOnly)
-        .await
-        .unwrap();
+    let out = mutate_single_problem(
+        &r,
+        &StubVerifier::default(),
+        &problem("ITEM-0"),
+        MutationMode::NumbersOnly,
+    )
+    .await
+    .unwrap();
     assert!(!out.verified, "a different family is never green");
-    assert_eq!(out.attempts, 3);
+    // From attempt 2 on the schema only admits the locked family: the mock's answer is rejected as malformed and
+    // the best draft so far ships amber.
+    assert_eq!(out.attempts, 2);
     assert!(out.reasons_hu.iter().any(|r| r.contains("más feladattípusba")));
+    assert!(
+        out.reasons_hu
+            .iter()
+            .any(|r| r.contains("megegyezik az eredetivel"))
+    );
 }

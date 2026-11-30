@@ -29,7 +29,8 @@ TEXT FORMAT (Markdown-math, mandatory for every *_md field):
 /// JSON-in-JSON escaping: the most common cause of broken answers (`"\frac"` is a valid JSON string with a form feed).
 pub const JSON_ESCAPING_RULE: &str = "\
 JSON ENCODING: inside every JSON string each LaTeX backslash is written TWICE (\"$\\\\frac{1}{2}$\",
-\"\\\\sqrt{2}\", \"30^\\\\circ\"); a single backslash before f, b, n, r, t, u silently corrupts the formula.";
+\"\\\\sqrt{2}\", \"30^\\\\circ\"); a single backslash before f, b, n, r, t, u silently corrupts the formula.
+Line breaks and paragraph breaks are ordinary JSON newlines (\\n, one backslash) — never \\\\n.";
 
 /// Prompt id of the variant contract (debug log; bump when the stable prefix changes).
 pub const VARIANT_PROMPT_VERSION: &str = "v2";

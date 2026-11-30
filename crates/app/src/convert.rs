@@ -451,3 +451,30 @@ pub(crate) fn model_solution_doc(sol: &ModelSolution) -> Value {
     section(SECTION_ANSWER_HU, &sol.answer_md);
     json!({"type": "doc", "content": content})
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn answer_slots_are_found_at_any_nesting() {
+        let v = json!({"answers": {"end": [{"kind": "lines", "count": 2}],
+            "parts": [null, {"kind": "value_table", "header": "x", "values": ["1"], "row_label": "y"}]}});
+        let slots = answer_slots(&v);
+        assert_eq!(slots.len(), 2);
+        assert!(!has_problem_data(&slots[0]) && has_problem_data(&slots[1]));
+        assert!(!has_problem_data(&json!({"kind": "short_answer", "unit": null})));
+        assert!(has_problem_data(&json!({"kind": "short_answer", "unit": "cm"})));
+    }
+
+    #[test]
+    fn figure_widths_are_copied_by_ref() {
+        let original =
+            json!({"type": "doc", "content": [{"type": "figure", "attrs": {"ref": "f1", "widthMm": 55}}]});
+        let mut doc = json!({"type": "doc", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "x"}]},
+            {"type": "figure", "attrs": {"ref": "f1"}}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(doc["content"][1]["attrs"]["widthMm"], 55);
+    }
+}

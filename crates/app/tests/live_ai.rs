@@ -25,6 +25,39 @@ use serde_json::{Value, json};
 
 const CORPUS: &str = include_str!("fixtures/live_corpus.json");
 
+/// Offline: every corpus statement/solution (and tricky shapes) survives document → Markdown-math → document, which
+/// is how sheet content travels to the model and back (`convert::problem_for_ai` / `mutated_copy`).
+#[test]
+fn content_round_trips_through_markdown_math() {
+    use hm_math_core::doc::{from_markdown_math, to_markdown_math};
+    let all: Vec<Value> = serde_json::from_str(CORPUS).unwrap();
+    let mut samples: Vec<String> = all
+        .iter()
+        .flat_map(|c| [c["statement_md"].as_str(), c["solution_md"].as_str()])
+        .flatten()
+        .map(str::to_string)
+        .collect();
+    samples.extend(
+        [
+            "Adott: **félkövér** és *dőlt* szöveg, $x^2$.\n\na) első $\\frac{1}{2}$\nb) második **rész**\nc) harmadik",
+            "Oldd meg!\n\n$$\\frac{x + 3}{x - 1} = 3$$\n\nMajd ellenőrizd.",
+            "Számítsd ki!\n\n![Ábra](diagram:fig-1)\n\na) $c = ?$\nb) $T = ?$",
+            "1. első lépés\n2. második lépés\n\n- pont\n- másik pont",
+        ]
+        .map(str::to_string),
+    );
+    for md in samples {
+        let doc = from_markdown_math(&md).doc;
+        let back = from_markdown_math(&to_markdown_math(&doc)).doc;
+        assert_eq!(
+            back,
+            doc,
+            "round trip changed the document of:\n{md}\n→\n{}",
+            to_markdown_math(&doc)
+        );
+    }
+}
+
 fn load_keys() {
     if let Ok(path) = std::env::var("HM_KEYS_FILE")
         && let Ok(text) = std::fs::read_to_string(path)

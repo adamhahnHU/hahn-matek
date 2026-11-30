@@ -381,6 +381,18 @@ fn repair_string(s: &str) -> (String, usize) {
             i += 1;
             continue;
         }
+        // Over-escaped line break: a literal `\n` (backslash + n) that does not start a LaTeX command (`\neq`, `\nu`)
+        // is what a model writes when it doubles *every* backslash, including the JSON `\n` escape.
+        if c == '\\'
+            && chars.get(i + 1) == Some(&'n')
+            && (i == 0 || chars[i - 1] != '\\')
+            && !is_any_latex_command(&run)
+        {
+            out.push('\n');
+            n += 1;
+            i += 2;
+            continue;
+        }
         if c == '\\' && chars.get(i + 1) == Some(&'\\') && (in_math || !has_dollar) {
             let name: String = chars[i + 2..]
                 .iter()
@@ -815,6 +827,18 @@ mod tests {
         assert_eq!(v["b"][0], r"$\text{ cm}$");
         assert_eq!(v["c"], r"$\sqrt{2}$");
         assert_eq!(v["d"], "sor\nalatt");
+    }
+
+    #[test]
+    fn over_escaped_line_breaks_become_line_breaks() {
+        // Recorded from gemini-4-hydrogen (2026-11-30): the JSON had `\\\\n` for every paragraph break.
+        let raw =
+            r#"{"s": "Adott az $f(x) = -2x + 5$ függvény.\\n\\na) Töltsd ki!\\nb) $x \\neq 1$, $\\nu$"}"#;
+        let v = parse_model_json(raw).unwrap();
+        assert_eq!(
+            v["s"],
+            "Adott az $f(x) = -2x + 5$ függvény.\n\na) Töltsd ki!\nb) $x \\neq 1$, $\\nu$"
+        );
     }
 
     #[test]

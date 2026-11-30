@@ -324,6 +324,16 @@ fn literals(latex: &str) -> Vec<Value> {
 
 /// Recomputes every check and decides which final answers are backed by a true computation.
 pub fn evaluate_checks(checks: &[NumericCheck], answers: &[FinalAnswer]) -> CheckReport {
+    evaluate_checks_with(checks, answers, &[])
+}
+
+/// [`evaluate_checks`] where `recomputed` are values a family verifier has already recomputed and accepted (e.g. the
+/// median and modes of `statistics_dataset`): a final answer equal to one of them counts as covered.
+pub fn evaluate_checks_with(
+    checks: &[NumericCheck],
+    answers: &[FinalAnswer],
+    recomputed: &[Value],
+) -> CheckReport {
     let mut report = CheckReport::default();
     // (normalized answer tag, links, source) of the true checks
     let mut true_checks: Vec<(String, Vec<Link>, String)> = Vec::new();
@@ -394,7 +404,8 @@ pub fn evaluate_checks(checks: &[NumericCheck], answers: &[FinalAnswer]) -> Chec
                     links.iter().any(|l| !l.literal)
                         && literals(src).iter().any(|lit| equals_with_tol(lit, &v, tol))
                 });
-                computed || substituted
+                let by_family = recomputed.iter().any(|r| equals_with_tol(r, &v, tol));
+                computed || substituted || by_family
             }
         };
         if !covered {
@@ -505,6 +516,17 @@ mod tests {
         // `48 = 48` is true but no link is a computation → not covered.
         assert_eq!(r.coverage[0].code, "answer_unchecked");
         assert_eq!(evaluate_checks(&[], &[]).coverage[0].code, "no_final_answers");
+    }
+
+    #[test]
+    fn family_recomputed_values_cover_answers_and_spaced_thousands_merge() {
+        let r = evaluate_checks_with(&[], &[ans("medián", "14")], &[Value::int(14)]);
+        assert!(r.coverage.is_empty(), "{r:?}");
+        let r = evaluate_checks(
+            &[chk("24 000 \\cdot 0{,}85 = 20 400", "e")],
+            &[ans("e", "20 400")],
+        );
+        assert!(r.hard.is_empty() && r.coverage.is_empty(), "{r:?}");
     }
 
     #[test]
