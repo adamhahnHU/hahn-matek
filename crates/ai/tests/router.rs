@@ -524,3 +524,45 @@ fn router_futures_are_send() {
     let t = r.test_connection(Tier::Fast);
     assert_send(&t);
 }
+
+#[tokio::test]
+async fn custom_text_only_id_never_receives_images_and_deepseek_needs_its_key() {
+    let d = MockServer::start().await;
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(openai_text("{}"))
+        .expect(0)
+        .mount(&d)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(gemini_text("ok"))
+        .mount(&g)
+        .await;
+    // A custom OpenAI-compatible id is treated as text-only → failover to the Gemini vision model.
+    let mut s = settings(&g.uri(), &d.uri());
+    s.fast = tier(ProviderKind::OpenAiCompatible, &d.uri(), "my-org/custom-text-1");
+    s.fast_fallback = Some(tier(ProviderKind::Gemini, &g.uri(), "gemini-4-hydrogen"));
+    let r = router(s, &[G, D]);
+    let resp = r
+        .complete(
+            AiRequest::new(Task::Ocr, "ocr")
+                .image("image/png", vec![1])
+                .text("x"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.model, "gemini-4-hydrogen");
+
+    // Without a DeepSeek key the DeepSeek fallback is inactive even when Gemini fails.
+    let g2 = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&g2)
+        .await;
+    let r = router(settings(&g2.uri(), &d.uri()), &[G]);
+    let err = r
+        .complete(AiRequest::new(Task::GroupBMutation, "s").text("x"))
+        .await
+        .unwrap_err();
+    assert_eq!(err, AiError::Server);
+}

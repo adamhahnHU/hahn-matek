@@ -38,11 +38,38 @@
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
 //! | `generate_group_b` | `{ items: SheetItem[] }` (group A) | [`GroupBResult`] — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |
-//! | `import_pack` | `{ path }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` |
+//! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
+//! | **Phase 3 — capture** (`cmd_capture.rs`) | | |
+//! | `telegram_status` | – | `TelegramStatus` |
+//! | `telegram_set_token` | `{ token: string \| null }` (validated with `getMe`; `null` forgets token + pairing) | `TelegramStatus` |
+//! | `telegram_start_pairing` | – | `PairingInfo` |
+//! | `telegram_unpair` | – | `TelegramStatus` |
+//! | `list_inbox` | `{ include_done: bool }` | `InboxJob[]` (newest first; `committed`/`discarded` only when `include_done`) |
+//! | `inbox_drop_photo` | `{ file_name, bytes_base64 }` (desktop photo drop) | `InboxJob` |
+//! | `inbox_retry` | `{ job_id }` | `InboxJob` (re-runs preprocessing/OCR) |
+//! | `inbox_commit` | `{ job_id, input: ProblemInput, save_to_bank: bool }` | `InboxCommitResult` |
+//! | `inbox_discard` | `{ job_id }` | `null` |
+//! | **Phase 3 — importers** (`cmd_import.rs`) | | |
+//! | `preview_pack` | `{ path }` | `PackPreview` |
+//! | `preview_pack_bytes` | `{ file_name, bytes_base64 }` (browser/drag-drop) | `PackPreview` |
+//! | `import_pack_bytes` | `{ file_name, bytes_base64, on_duplicate?: DuplicatePolicy }` (browser/drag-drop) | `ImportSummary` |
+//! | `import_word` | `{ path }` (`.docx`, or `.doc` via Word on Windows) | `WordImportResult` |
+//! | `import_word_bytes` | `{ file_name, bytes_base64 }` | `WordImportResult` |
+//! | **Phase 3 — variants** (`cmd_variant.rs`) | | |
+//! | `mutate_item` | `{ item: SheetItem, mode: VariantMode }` | `VariantResult` |
+//! | `save_item_to_bank` | `{ item: SheetItem, source_id?: string }` (new `own` problem, never overwrites the origin) | `SaveProblemResult` |
+//! | **Phase 4 — composer** (`cmd_composer.rs`) | | |
+//! | `compose_worksheet` | `{ request: ComposeRequest }` | `ComposeResult` |
+//! | `composer_swap` | `{ used_ids: number[], backup_pool_ids: number[] }` (zero network) | `SwapResult` |
 //!
 //! No-argument commands accept `{}` or `null`; every other command rejects unknown or missing fields
 //! (`invalid_args`). Errors are [`CommandError`] JSON objects, e.g. `{"code":"not_found"}`.
 
+mod cmd_capture;
+mod cmd_composer;
+mod cmd_import;
+mod cmd_variant;
+pub mod contracts;
 mod convert;
 mod errors;
 mod service;
@@ -172,4 +199,31 @@ pub enum CommandError {
     /// Hungarian explanation (`PackError::message_hu`).
     #[error("problem pack rejected")]
     PackRejected { message_hu: String },
+    /// Command declared in the contract but not available in this build.
+    #[error("not implemented")]
+    NotImplemented,
+    /// Telegram rejected the bot token.
+    #[error("telegram token rejected")]
+    TelegramInvalidToken,
+    /// Telegram could not be reached.
+    #[error("telegram unreachable")]
+    TelegramOffline,
+    /// The action needs a bot token / pairing first.
+    #[error("telegram not configured")]
+    TelegramNotConfigured,
+    /// The photo/image could not be decoded.
+    #[error("image unreadable")]
+    ImageUnreadable,
+    /// The Word file could not be read (corrupt, password-protected, not a Word file).
+    #[error("word file unreadable")]
+    WordUnreadable,
+    /// `.doc` conversion needs Microsoft Word, which is not installed (or this is not Windows).
+    #[error("microsoft word not available")]
+    WordNotInstalled,
+    /// Word did not finish converting in time (process was closed).
+    #[error("word conversion timed out")]
+    WordTimeout,
+    /// The composer found nothing usable in the bank, even after relaxing filters.
+    #[error("no matching problems")]
+    ComposerNoMatch,
 }

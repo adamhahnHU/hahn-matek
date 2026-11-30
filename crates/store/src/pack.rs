@@ -90,6 +90,49 @@ pub struct ImportProgress {
     pub total: u32,
 }
 
+/// What to do with a pack problem that already exists in the bank (same pack identity).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DuplicatePolicy {
+    /// ADR-006 rules: exact re-imports are skipped, unchanged problems updated, local edits kept.
+    #[default]
+    Skip,
+    /// Overwrite with the pack's version, also problems the teacher edited locally.
+    Update,
+    /// Keep the bank's version and insert the pack's version as an additional problem (fresh identity: the
+    /// external id gets a `~2`, `~3` … suffix). Exact re-imports are still skipped.
+    KeepBoth,
+}
+
+/// Import switches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ImportOptions {
+    pub on_duplicate: DuplicatePolicy,
+    /// Run every check and dedup decision, then roll back: nothing is written (database or asset files).
+    pub dry_run: bool,
+}
+
+/// Dry-run result of a pack ([`preview_pack_zip`]).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PackPreview {
+    pub pack_id: String,
+    pub source_id: String,
+    pub source_title: String,
+    pub source_is_new: bool,
+    /// Non-empty lines in `problems.jsonl`.
+    pub problem_count: u32,
+    /// Would be inserted (with the default [`DuplicatePolicy::Skip`]).
+    pub new_count: u32,
+    /// Already in the bank: exact re-imports, content duplicates, updates of unchanged problems and local edits.
+    pub duplicate_count: u32,
+    /// Part of `duplicate_count`: unchanged problems that would be updated to the pack's newer version.
+    pub update_count: u32,
+    /// Part of `duplicate_count`: problems the teacher edited (kept with the default policy).
+    pub kept_local_count: u32,
+    pub invalid: Vec<(u32, String)>,
+    pub warnings: Vec<(u32, String)>,
+}
+
 // ------------------------------------------------------------------ pack contract types
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -200,6 +243,11 @@ pub fn parse_manifest(text: &str) -> std::result::Result<PackManifest, PackError
             });
         }
     }
+    if let Some(reason_hu) = check_manifest_source(raw.get("source")) {
+        return Err(PackError::InvalidManifest {
+            reason_hu: reason_hu.into(),
+        });
+    }
     let m: PackManifest = serde_json::from_value(raw).map_err(|_| PackError::InvalidManifest {
         reason_hu: "a forrás (könyv) adatai hiányosak vagy hibásak.".into(),
     })?;
@@ -211,13 +259,93 @@ pub fn parse_manifest(text: &str) -> std::result::Result<PackManifest, PackError
     Ok(m)
 }
 
-/// Imports a `*.hahnpack.zip` archive (one transaction).
+/// Schema checks of `manifest.source` with precise Hungarian reasons (JSON Schema semantics of
+/// `docs/schemas/hahnpack-v1.schema.json`, incl. the Addendum A fields).
+fn check_manifest_source(source: Option<&Value>) -> Option<&'static str> {
+    let Some(src) = source.and_then(Value::as_object) else {
+        return Some("hiányoznak a forrás (könyv) adatai.");
+    };
+    let enum_ok = |key: &str, allowed: &[&str]| match src.get(key) {
+        None | Some(Value::Null) => true,
+        Some(v) => v.as_str().is_some_and(|s| allowed.contains(&s)),
+    };
+    if !src
+        .get("category")
+        .and_then(Value::as_str)
+        .is_some_and(|c| ["tankonyv", "feladatgyujtemeny", "erettsegi", "sajat", "egyeb"].contains(&c))
+    {
+        return Some("hiányzik vagy ismeretlen a forrás kategóriája.");
+    }
+    if !enum_ok("kind", &["textbook", "erettsegi", "own", "worksheet"]) {
+        return Some("ismeretlen forrástípus (tankönyv, érettségi, saját vagy feladatlap lehet).");
+    }
+    if !enum_ok("exam_session", &["majus", "oktober", "februar"]) {
+        return Some("az érettségi időszaka csak május, október vagy február lehet.");
+    }
+    if !enum_ok("exam_level", &["kozep", "emelt"]) {
+        return Some("az érettségi szintje csak közép- vagy emelt szint lehet.");
+    }
+    match src.get("exam_year") {
+        None | Some(Value::Null) => {}
+        Some(v) if v.as_u64().is_some_and(|y| (1990..=2100).contains(&y)) => {}
+        Some(_) => return Some("az érettségi éve csak 1990 és 2100 közötti évszám lehet."),
+    }
+    match src.get("grade_hint") {
+        None | Some(Value::Null) => {}
+        Some(v) if v.as_u64().is_some_and(|g| (9..=12).contains(&g)) => {}
+        Some(_) => return Some("a forrás évfolyama csak 9–12 lehet."),
+    }
+    None
+}
+
+/// Imports a `*.hahnpack.zip` archive (one transaction) with the default options.
 pub fn import_pack_zip(
     store: &mut Store,
     zip_path: &Path,
     assets: &AssetTarget,
     progress: &mut dyn FnMut(ImportProgress),
 ) -> Result<ImportSummary> {
+    import_pack_zip_with(store, zip_path, assets, ImportOptions::default(), progress)
+}
+
+/// Dry run of a `*.hahnpack.zip`: counts what an import with the default policy would do; writes nothing.
+pub fn preview_pack_zip(store: &mut Store, zip_path: &Path) -> Result<PackPreview> {
+    let (manifest, _, _) = open_pack(zip_path)?;
+    let source_is_new = !source_exists(&store.conn, &manifest.source.id)?;
+    // assets are never written in a dry run; the target only shapes relative paths
+    let target = AssetTarget::packs(Path::new(""));
+    let options = ImportOptions {
+        on_duplicate: DuplicatePolicy::Skip,
+        dry_run: true,
+    };
+    let s = import_pack_zip_with(store, zip_path, &target, options, &mut |_| {})?;
+    let count = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+    let duplicate_count = s.updated + count(s.skipped_duplicates.len()) + count(s.kept_local.len());
+    Ok(PackPreview {
+        pack_id: manifest.pack_id.clone(),
+        source_id: manifest.source.id.clone(),
+        source_title: manifest.source.title.clone(),
+        source_is_new,
+        problem_count: s.inserted + duplicate_count + count(s.invalid.len()),
+        new_count: s.inserted,
+        duplicate_count,
+        update_count: s.updated,
+        kept_local_count: count(s.kept_local.len()),
+        invalid: s.invalid,
+        warnings: s.warnings,
+    })
+}
+
+fn source_exists(conn: &Connection, id: &str) -> Result<bool> {
+    Ok(conn
+        .query_row("SELECT 1 FROM sources WHERE id = ?1", [id], |_| Ok(()))
+        .optional()?
+        .is_some())
+}
+
+type OpenedPack = (PackManifest, String, zip::ZipArchive<std::fs::File>);
+
+fn open_pack(zip_path: &Path) -> Result<OpenedPack> {
     let file = std::fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|_| PackError::Unreadable)?;
     let manifest_text =
@@ -233,10 +361,22 @@ pub fn import_pack_zip(
     })?;
     let lines = String::from_utf8(lines).map_err(|_| PackError::Unreadable)?;
     let manifest = parse_manifest(&manifest_text)?;
+    Ok((manifest, lines, archive))
+}
+
+/// Imports a `*.hahnpack.zip` archive (one transaction) with explicit options.
+pub fn import_pack_zip_with(
+    store: &mut Store,
+    zip_path: &Path,
+    assets: &AssetTarget,
+    options: ImportOptions,
+    progress: &mut dyn FnMut(ImportProgress),
+) -> Result<ImportSummary> {
+    let (manifest, lines, mut archive) = open_pack(zip_path)?;
     let mut reader = |path: &str| -> std::io::Result<Option<Vec<u8>>> {
         read_entry(&mut archive, path, MAX_ASSET_BYTES).map_err(|_| std::io::Error::other("asset"))
     };
-    import_pack(store, &manifest, &lines, &mut reader, assets, progress)
+    import_pack_with(store, &manifest, &lines, &mut reader, assets, options, progress)
 }
 
 fn read_entry(
@@ -264,14 +404,36 @@ fn read_entry(
     Ok(Some(buf))
 }
 
-/// Imports an already-opened pack: `lines` is the `problems.jsonl` text, `asset_reader` returns pack files by
-/// path. The whole pack runs in one transaction; invalid lines are reported and skipped, fatal errors roll back.
+/// Imports an already-opened pack with the default options (see [`import_pack_with`]).
 pub fn import_pack(
     store: &mut Store,
     manifest: &PackManifest,
     lines: &str,
     asset_reader: &mut AssetReader<'_>,
     assets: &AssetTarget,
+    progress: &mut dyn FnMut(ImportProgress),
+) -> Result<ImportSummary> {
+    import_pack_with(
+        store,
+        manifest,
+        lines,
+        asset_reader,
+        assets,
+        ImportOptions::default(),
+        progress,
+    )
+}
+
+/// Imports an already-opened pack: `lines` is the `problems.jsonl` text, `asset_reader` returns pack files by
+/// path. The whole pack runs in one transaction; invalid lines are reported and skipped, fatal errors roll back.
+/// With `options.dry_run` the transaction is rolled back and no asset file is written.
+pub fn import_pack_with(
+    store: &mut Store,
+    manifest: &PackManifest,
+    lines: &str,
+    asset_reader: &mut AssetReader<'_>,
+    assets: &AssetTarget,
+    options: ImportOptions,
     progress: &mut dyn FnMut(ImportProgress),
 ) -> Result<ImportSummary> {
     let mut summary = ImportSummary::default();
@@ -297,6 +459,7 @@ pub fn import_pack(
         source_id: &source.id,
         reader: asset_reader,
         assets,
+        options,
         seen_external: HashMap::new(),
     };
     let mut done = 0u32;
@@ -324,7 +487,11 @@ pub fn import_pack(
             progress(ImportProgress { done, total });
         }
     }
-    tx.commit()?;
+    if options.dry_run {
+        tx.rollback()?;
+    } else {
+        tx.commit()?;
+    }
     progress(ImportProgress { done, total });
     summary.summary_hu = summary_sentence(&summary);
     Ok(summary)
@@ -415,6 +582,7 @@ struct LineCtx<'a, 'r> {
     source_id: &'a str,
     reader: &'a mut AssetReader<'r>,
     assets: &'a AssetTarget,
+    options: ImportOptions,
     seen_external: HashMap<String, u32>,
 }
 
@@ -505,17 +673,34 @@ impl LineCtx<'_, '_> {
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()?;
+        let policy = self.options.on_duplicate;
         let kind = match existing {
             Some((id, current, _)) if current == hash => Outcome::Duplicate(id),
-            Some((id, current, origin)) if origin.as_deref() == Some(current.as_str()) => {
+            Some((id, current, origin))
+                if policy == DuplicatePolicy::Update
+                    || (policy == DuplicatePolicy::Skip && origin.as_deref() == Some(current.as_str())) =>
+            {
                 self.persist_assets(&pending)?;
                 update_prepared(self.conn, id, &prepared, Some(&hash))?;
                 Outcome::Updated
             }
-            Some((id, _, _)) => Outcome::KeptLocal(id),
-            None => match find_by_hash(self.conn, &hash, None)? {
+            Some((id, _, _)) if policy == DuplicatePolicy::Skip => Outcome::KeptLocal(id),
+            Some(_) => match find_by_hash(self.conn, &hash, None)? {
+                // KeepBoth: the pack's version may already be in the bank as an earlier copy
                 Some(id) => Outcome::Duplicate(id),
                 None => {
+                    let copy_ext = self.fresh_external_id(&ext)?;
+                    self.persist_assets(&pending)?;
+                    insert_prepared(self.conn, &prepared, Some(&copy_ext), Some(&hash))?;
+                    warnings.push(format!(
+                        "A bankban lévő változat mellé új példányként mentettük ({copy_ext})."
+                    ));
+                    Outcome::Inserted
+                }
+            },
+            None => match find_by_hash(self.conn, &hash, None)? {
+                Some(id) if policy != DuplicatePolicy::KeepBoth => Outcome::Duplicate(id),
+                _ => {
                     self.persist_assets(&pending)?;
                     insert_prepared(self.conn, &prepared, Some(&ext), Some(&hash))?;
                     Outcome::Inserted
@@ -662,11 +847,30 @@ impl LineCtx<'_, '_> {
         }))
     }
 
-    /// Copies assets into the asset directory (content-addressed) and registers them.
+    /// `ext~2`, `ext~3` … — the first external id not yet used in this source.
+    fn fresh_external_id(&self, ext: &str) -> Result<String> {
+        for n in 2..10_000u32 {
+            let candidate = format!("{ext}~{n}");
+            let taken: Option<i32> = self
+                .conn
+                .query_row(
+                    "SELECT id FROM problems WHERE source_id = ?1 AND external_id = ?2",
+                    params![self.source_id, candidate],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if taken.is_none() {
+                return Ok(candidate);
+            }
+        }
+        Err(StoreError::invalid("external_id"))
+    }
+
+    /// Copies assets into the asset directory (content-addressed) and registers them. Dry runs write no files.
     fn persist_assets(&self, pending: &[PendingAsset]) -> Result<()> {
         for a in pending {
             let dest = self.assets.root.join(&a.rel_path);
-            if !dest.exists() {
+            if !self.options.dry_run && !dest.exists() {
                 if let Some(dir) = dest.parent() {
                     std::fs::create_dir_all(dir).map_err(|_| PackError::AssetWrite)?;
                 }
@@ -756,11 +960,26 @@ fn validate_line(v: &Value) -> std::result::Result<PackProblem, String> {
     {
         return Err("Ismeretlen vizsgarész (I., II., II/A. vagy II/B. lehet).".into());
     }
+    if let Some(p) = obj.get("official_points").filter(|v| !v.is_null())
+        && p.as_u64().is_none()
+    {
+        return Err("A hivatalos pontszám csak nemnegatív egész szám lehet.".into());
+    }
+    if let Some(p) = obj.get("ajanlott_pontszam").filter(|v| !v.is_null())
+        && p.as_u64().is_none()
+    {
+        return Err("Az ajánlott pontszám csak nemnegatív egész szám lehet.".into());
+    }
     if let Some(assets) = obj.get("assets").and_then(Value::as_array) {
         for a in assets {
             let path = a.get("path").and_then(Value::as_str).unwrap_or_default();
             if asset_ext(path).is_none() {
                 return Err(format!("Érvénytelen ábrafájl-hivatkozás: {path}"));
+            }
+            if let Some(role) = a.get("role").filter(|v| !v.is_null())
+                && !matches!(role.as_str(), Some("figure" | "solution_figure"))
+            {
+                return Err("Egy ábra szerepe csak „figure” vagy „solution_figure” lehet.".into());
             }
         }
     }

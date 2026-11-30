@@ -66,6 +66,42 @@ free-form diagram specs) are sent as `responseJsonSchema`; every answer is still
   `deepseek-flash`). Its output may only reference problem IDs returned by `search_bank` in the same session; Rust rejects
   unknown IDs (`INV-AI-NO-FABRICATION`). No MCP server, no new crates, no new tables.
 
+## Phase 3–4 implementation notes (2026-11-29)
+
+**Router audit (rev. 4 constraints re-tested).** Gemini requests (plain and tool-calling) share one
+`GenerationConfig` type without sampling fields: `thinkingConfig.thinkingLevel` is always explicit, `maxOutputTokens`
+is always 65 536, nothing calls `cachedContents`. DeepSeek is only a candidate once its key is stored (also covered for
+the outage path). Image-bearing requests — plain or tool-calling — never reach `deepseek-v4-pro` or a custom
+OpenAI-compatible id (`ModelLacksVision` before any HTTP call, failover to the next vision model).
+
+**Native function calling (`hm_ai::tools`, `Router::complete_tools`).** Provider-neutral `ToolDecl` / `ToolCall` /
+`ToolResult` / `Message` types; one round per call, `ToolChoice::{Auto, None}`.
+- Gemini: `tools[].functionDeclarations` (`parameters` in the OpenAPI subset, else `parametersJsonSchema`),
+  `toolConfig.functionCallingConfig.mode` `AUTO`/`NONE`, results as `functionResponse` parts (non-object results wrapped
+  as `{"result": …}`). The model's `content` is echoed back **verbatim**, so every `thoughtSignature` on
+  `functionCall` (and text) parts returns exactly as received, as Gemini 3+/4 requires; a turn without a raw copy is
+  rebuilt with `ToolCall::thought_signature` on its part. Consecutive user parts (tool results + a follow-up text) are
+  merged into one user turn.
+- OpenAI-compatible (deepseek-flash fallback): `tools[{type:"function"}]`, `tool_choice` `"auto"`/`"none"`, assistant
+  message echoed verbatim (incl. `tool_calls` and any `reasoning_content`), results as `role:"tool"` messages.
+- Anthropic: `tools[].input_schema`, `tool_choice {type}`, assistant blocks echoed verbatim (thinking signatures),
+  results as `tool_result` blocks.
+- Because the echo is provider-native, a conversation is **pinned** (`tools::Route`) to the model that answered its
+  first round; failover only happens on round 1.
+- The final structured answer is not requested via `responseSchema` (combining it with function calling is not
+  relied on): the schema goes into the system prompt and the answer is validated locally (one repair message).
+
+**Composer (`hm_ai::composer`, Addendum C).** `Task::Compose` → Tier 1, thinking MEDIUM, text only. One tool,
+`search_bank`, executed through the `BankSearch` trait (`hm-app` → `hm_store::compose::compose_candidates`, a new
+read-only query; strict `source_kind` / `exam_year` range / `exam_part`; `own` also matches source-less problems; ≤ 35
+summaries, statement preview ≤ 200 characters). Loop: ≤ 3 executed tool rounds; the 4th request is sent with
+`ToolChoice::None` plus a "budget used up" note, and a model that still calls tools ends with `RoundLimit`
+(`ai_bad_response`). Arguments are parsed leniently and invalid codes are returned to the model as tool errors.
+`INV-AI-NO-FABRICATION`: ids not returned by this session's searches → one corrective message, then dropped; empty
+selection → `ComposerNoMatch`. `selected_ids` are stable-sorted by `nehezseg` in Rust. The sheet items are built from
+the bank records (`convert::item_from_problem`, same rules as the frontend copy), never from model text.
+`composer_swap` has no router access at all.
+
 ## Default model IDs (revision 3 — official details verified by the product owner on 2026-11-28)
 
 The sandbox open items of revision 2 (unverifiable IDs/prices) are **closed** by these confirmed values:

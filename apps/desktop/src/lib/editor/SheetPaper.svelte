@@ -4,8 +4,10 @@
 -->
 <script lang="ts">
   import FilePlus from "@lucide/svelte/icons/file-plus";
+  import WandSparkles from "@lucide/svelte/icons/wand-sparkles";
 
   import { api } from "../api/commands";
+  import { composer } from "../composer/composer.svelte";
   import type { SheetItem } from "../bindings/SheetItem";
   import Button from "../components/Button.svelte";
   import { PROBLEM_DRAG_TYPE, type ProblemDragPayload } from "../dnd";
@@ -112,18 +114,25 @@
   ondragleave={onDragLeave}
   ondrop={(e) => void onDrop(e)}
 >
-  <PaperHeader ws={sheet.ws} group="A" />
-
+  <!-- Empty sheet: the call to action comes first, so „Összeállítás kérés alapján” is visible without scrolling. -->
   {#if items.length === 0}
     <div
-      class="mt-10 flex flex-col items-center gap-4 rounded-card border border-dashed px-6 py-12 text-center {dragKind
+      class="mb-6 flex flex-col items-center gap-4 rounded-card border border-dashed px-6 py-6 text-center {dragKind
         ? 'border-primary bg-primary-subtle'
         : 'border-line-strong'}"
     >
+      <div class="flex flex-wrap items-center justify-center gap-2">
+        <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank()} />
+        <Button variant="primary" icon={WandSparkles} label={hu.composer.button} title={hu.composer.buttonTitle} onclick={() => composer.show()} />
+      </div>
       <p class="max-w-[30em] text-body text-ink">{dragKind ? hu.editor.drop.hint : hu.editor.empty.text}</p>
-      <Button variant="secondary" icon={FilePlus} label={hu.editor.actions.addBlank} onclick={() => sheet.addBlank()} />
+      {#if !dragKind}<p class="max-w-[30em] text-base text-ink-muted">{hu.composer.emptyHint}</p>{/if}
     </div>
-  {:else}
+  {/if}
+
+  <PaperHeader ws={sheet.ws} group="A" />
+
+  {#if items.length > 0}
     <div bind:this={list} class="mt-6 flex flex-col gap-7" class:hm-two-col={layout.two_columns} class:block={layout.two_columns}>
       {#each items as item, i (item.id)}
         <div class:opacity-40={draggingId === item.id} class:mb-7={layout.two_columns}>

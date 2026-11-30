@@ -56,3 +56,25 @@ fresh install.
 
 ## Consequences
 - Future schema versions add fields; v1 readers reject unknown *major* versions, ignore unknown optional fields.
+
+## Phase 3 implementation notes (2026-11-29)
+- **Duplicate policy** (`hm_store::pack::DuplicatePolicy`, mirrored by the IPC `DuplicatePolicy`; optional
+  `on_duplicate` on `import_pack` / `import_pack_bytes`, CLI `--on-duplicate skip|update|keep-both`):
+  - `skip` (default) = the guarantees above, unchanged (exact re-import skipped, unchanged problems updated, local
+    edits kept, content duplicates skipped);
+  - `update` = same key + different hash always overwrites, also a locally edited problem (its `origin_hash` is reset);
+  - `keep_both` = same key + different hash inserts the pack's version as a new problem with external id
+    `<id>~2`, `~3` … (a line warning names it); a content-hash match without key match is inserted too. Exact
+    re-imports and already-imported copies (hash match) are still skipped, so repeating an import is idempotent
+    under every policy.
+- **Preview** (`preview_pack_zip`, IPC `preview_pack { path }` → `PackPreview`): the same code path with
+  `ImportOptions { dry_run: true }` — every validation, normalization and dedup decision runs inside the transaction,
+  which is then rolled back; no asset file is written. `duplicate_count` = exact/content duplicates + updates of
+  unchanged problems + kept local edits.
+- **Validation** mirrors `hahnpack-v1.schema.json` with Hungarian reasons: manifest `category`, Addendum A `kind`,
+  `exam_session`, `exam_level`, `exam_year` (1990–2100) and `grade_hint` are checked before deserialization (the pack
+  is rejected as a whole: *"A feladatcsomag adatlapja hibás: …"*); lines check `exam_part` enum, `exam_number` 1–30,
+  `official_points` / `ajanlott_pontszam` non-negative integers and asset `role` (`figure` | `solution_figure`).
+- **Progress:** `hm-app` forwards `ImportProgress` from the blocking import through a channel and emits
+  `import_progress` events (every 50 lines + final). `import_pack_bytes` writes the decoded upload to a temporary file
+  that is removed afterwards. No schema change was needed (no migration `0004`).

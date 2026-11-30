@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use tiny_http::{Header, Method, Request, Response, Server};
 
-const USAGE: &str = "usage: hahn-matek-cli dev-server [--data-dir <dir>] [--port 1430]";
+const USAGE: &str = "usage: hahn-matek-cli dev-server [--data-dir <dir>] [--port 1430] [--telegram]";
 const MAX_BODY: u64 = 64 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -102,10 +102,12 @@ fn handle(mut req: Request, service: &AppService, rt: &tokio::runtime::Handle) {
 pub fn run(args: &[String]) -> anyhow::Result<()> {
     let mut data_dir = PathBuf::from("target/dev-data");
     let mut port: u16 = 1430;
+    let mut telegram = false;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--data-dir" => data_dir = PathBuf::from(it.next().context(USAGE)?),
+            "--telegram" => telegram = true,
             "--port" => port = it.next().context(USAGE)?.parse().context(USAGE)?,
             _ => bail!(USAGE),
         }
@@ -116,6 +118,16 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
         .enable_all()
         .build()
         .context("tokio runtime")?;
+    // Capture events (background photo processing) always reach the log; `--telegram` also starts the Telegram
+    // worker when a bot token is stored (real network access, developer opt-in).
+    {
+        let _guard = rt.enter();
+        if telegram {
+            service.start_capture_worker(Arc::new(LogEvents));
+        } else {
+            service.set_capture_events(Arc::new(LogEvents));
+        }
+    }
     let server = Server::http(("127.0.0.1", port))
         .map_err(|e| anyhow::anyhow!("cannot bind 127.0.0.1:{port}: {e}"))?;
     eprintln!(

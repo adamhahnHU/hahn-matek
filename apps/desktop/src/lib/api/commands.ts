@@ -5,13 +5,23 @@
 import type { AiSettings } from "../bindings/AiSettings";
 import type { AiSettingsView } from "../bindings/AiSettingsView";
 import type { AppStatus } from "../bindings/AppStatus";
+import type { ComposeRequest } from "../bindings/ComposeRequest";
+import type { ComposeResult } from "../bindings/ComposeResult";
 import type { ConnectionResult } from "../bindings/ConnectionResult";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { ExportRequest } from "../bindings/ExportRequest";
 import type { ExportResult } from "../bindings/ExportResult";
+import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { Facets } from "../bindings/Facets";
 import type { GroupBResult } from "../bindings/GroupBResult";
+import type { ImportProgress } from "../bindings/ImportProgress";
+import type { ImportSummary } from "../bindings/ImportSummary";
+import type { InboxCommitResult } from "../bindings/InboxCommitResult";
+import type { InboxJob } from "../bindings/InboxJob";
+import type { InboxReadyEvent } from "../bindings/InboxReadyEvent";
 import type { ModelSolutionResult } from "../bindings/ModelSolutionResult";
+import type { PackPreview } from "../bindings/PackPreview";
+import type { PairingInfo } from "../bindings/PairingInfo";
 import type { Normalized } from "../bindings/Normalized";
 import type { NormalizedDoc } from "../bindings/NormalizedDoc";
 import type { Problem } from "../bindings/Problem";
@@ -20,12 +30,17 @@ import type { Progress } from "../bindings/Progress";
 import type { ProviderKind } from "../bindings/ProviderKind";
 import type { RenderedDiagram } from "../bindings/RenderedDiagram";
 import type { SaveProblemResult } from "../bindings/SaveProblemResult";
+import type { SwapResult } from "../bindings/SwapResult";
 import type { SearchPage } from "../bindings/SearchPage";
 import type { SearchQuery } from "../bindings/SearchQuery";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../bindings/SheetItem";
 import type { Source } from "../bindings/Source";
+import type { TelegramStatus } from "../bindings/TelegramStatus";
 import type { Tier } from "../bindings/Tier";
+import type { VariantMode } from "../bindings/VariantMode";
+import type { VariantResult } from "../bindings/VariantResult";
+import type { WordImportResult } from "../bindings/WordImportResult";
 import type { VennRegion } from "../bindings/VennRegion";
 import type { Worksheet } from "../bindings/Worksheet";
 import type { WorksheetSummary } from "../bindings/WorksheetSummary";
@@ -76,4 +91,43 @@ export const api = {
   generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
   generateModelSolution: (item: SheetItem) => call<ModelSolutionResult>("generate_model_solution", { item }),
   onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
+
+  // Telegram capture bridge (Phase 3)
+  telegramStatus: () => call<TelegramStatus>("telegram_status"),
+  telegramSetToken: (token: string | null) => call<TelegramStatus>("telegram_set_token", { token }),
+  telegramStartPairing: () => call<PairingInfo>("telegram_start_pairing"),
+  telegramUnpair: () => call<TelegramStatus>("telegram_unpair"),
+  onTelegramStatus: (cb: (s: TelegramStatus) => void) => onEvent<TelegramStatus>("telegram_status", cb),
+
+  // Beérkezett fotók (Capture Inbox)
+  listInbox: (includeDone = false) => call<InboxJob[]>("list_inbox", { include_done: includeDone }),
+  inboxDropPhoto: (fileName: string, bytesBase64: string) =>
+    call<InboxJob>("inbox_drop_photo", { file_name: fileName, bytes_base64: bytesBase64 }),
+  inboxRetry: (jobId: string) => call<InboxJob>("inbox_retry", { job_id: jobId }),
+  inboxCommit: (jobId: string, input: ProblemInput, saveToBank: boolean) =>
+    call<InboxCommitResult>("inbox_commit", { job_id: jobId, input, save_to_bank: saveToBank }),
+  inboxDiscard: (jobId: string) => call<null>("inbox_discard", { job_id: jobId }),
+  onInboxChanged: (cb: () => void) => onEvent<unknown>("inbox_changed", () => cb()),
+  onInboxReady: (cb: (e: InboxReadyEvent) => void) => onEvent<InboxReadyEvent>("inbox_ready", cb),
+
+  // Importers
+  importPack: (path: string, onDuplicate: DuplicatePolicy = "skip") => call<ImportSummary>("import_pack", { path, on_duplicate: onDuplicate }),
+  previewPack: (path: string) => call<PackPreview>("preview_pack", { path }),
+  previewPackBytes: (fileName: string, bytesBase64: string) => call<PackPreview>("preview_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
+  importPackBytes: (fileName: string, bytesBase64: string, onDuplicate: DuplicatePolicy = "skip") =>
+    call<ImportSummary>("import_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64, on_duplicate: onDuplicate }),
+  importWord: (path: string) => call<WordImportResult>("import_word", { path }),
+  importWordBytes: (fileName: string, bytesBase64: string) =>
+    call<WordImportResult>("import_word_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
+  onImportProgress: (cb: (p: ImportProgress) => void) => onEvent<ImportProgress>("import_progress", cb),
+
+  // „Másik változat” (per-problem variants)
+  mutateItem: (item: SheetItem, mode: VariantMode) => call<VariantResult>("mutate_item", { item, mode }),
+  saveItemToBank: (item: SheetItem, sourceId?: string | null) =>
+    call<SaveProblemResult>("save_item_to_bank", sourceId ? { item, source_id: sourceId } : { item }),
+
+  // AI Feladatsor Összeállító
+  composeWorksheet: (request: ComposeRequest) => call<ComposeResult>("compose_worksheet", { request }),
+  composerSwap: (usedIds: number[], backupPoolIds: number[]) =>
+    call<SwapResult>("composer_swap", { used_ids: usedIds, backup_pool_ids: backupPoolIds }),
 };

@@ -167,7 +167,6 @@ export const bank = {
     newProblem: "Új feladat",
     newProblemSoon: "Új feladatot a következő frissítéstől vehetsz fel közvetlenül a bankba. Addig írd meg a jobb oldali lapon.",
     import: "Importálás",
-    importSoon: "A feladatcsomag-importálás a következő frissítéssel érkezik.",
   },
 
   states: {

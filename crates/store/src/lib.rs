@@ -10,10 +10,13 @@
 //!   [`Store::facets`]
 //! - worksheets: [`Store::list_worksheets`], [`Store::get_worksheet`], [`Store::latest_draft`],
 //!   [`Store::save_worksheet`], [`Store::delete_worksheet`], [`Store::duplicate_worksheet`]
+//! - capture inbox: [`inbox`] (`ingest_inbox_batch`, `list_inbox_jobs`, …)
 //! - settings: [`Store::get_setting`], [`Store::set_setting`]
 //! - packs: [`pack::import_pack_zip`], [`pack::import_pack`]; starter bank: [`seed::install_starter_bank`]
 
 mod codes;
+pub mod compose;
+pub mod inbox;
 mod migrations;
 pub mod model;
 pub mod pack;

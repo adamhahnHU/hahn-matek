@@ -44,6 +44,19 @@ same invariants), so a new story can never smuggle in a different mathematical m
 generation is just `NumbersOnly` applied to every problem on the sheet; the per-card *„Másik változat”* UI and
 `StoryAndNumbers` are Phase 3 work.
 
+## Phase 3–4 implementation notes (2026-11-29)
+- `StoryAndNumbers` uses its own stage-2 prompt prefix (new everyday Hungarian story and first names, same family,
+  invariants, difficulty and sub-part order); both modes run the identical verifier gate and `MAX_ATTEMPTS` (3).
+- **Family lock:** stage 2's `family` is no longer a schema enum. A variant whose `family` differs from stage 1's is a
+  retryable `Fail` (`family_changed`, English detail fed back, Hungarian reason on the amber badge) — also when the
+  verifier would have said `Unverifiable`. Repeated changes end as `ManualCheck`, never green.
+- Raster figures: the variant is always `ManualCheck` with the Addendum B.2 copy „Az ábra nem frissült automatikusan —
+  ellenőrizze a számokat!” (`VariantResult.static_figure_warning`); parametric figures are replaced in lockstep by
+  id, otherwise kept with the same copy (`diagrams_updated = false`).
+- `mutate_item` returns the same sheet item (id, origin, pair, points, metadata) with new content; the bank record is
+  untouched. `save_item_to_bank` always inserts a new problem (tipus from the origin, else `gyakorlo`; optional
+  source must be of kind `own`).
+
 ## Consequences
 - Gate 3 is plain `cargo test -p hm-math-core`: rejects `a=2,b=3,c=9`, `x=2` in `1/(x-2)`, non-integer root when the
   integer-root invariant is active, negative person counts; accepts valid variants.

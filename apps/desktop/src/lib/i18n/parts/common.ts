@@ -7,7 +7,6 @@ export const common = {
   topBar: {
     previousTests: "Korábbi dolgozatok",
     inbox: "Beérkezett fotók",
-    inboxSoon: "A telefonos fotóküldés a következő frissítéssel érkezik.",
     telegram: "Telegram kapcsolat",
     settings: "Beállítások",
   },
@@ -44,6 +43,15 @@ export const common = {
     ai_model_not_found: "A kiválasztott modellt a szolgáltató nem ismeri. Válassz másikat a Beállításokban.",
     ai_model_lacks_vision: "A kiválasztott modell nem tud képeket olvasni. Válassz másikat a Beállításokban.",
     pack_rejected: "A feladatcsomagot nem sikerült betölteni.",
+    not_implemented: "Ez a funkció ebben a programverzióban még nem érhető el.",
+    telegram_invalid_token: "A Telegram nem fogadta el a megadott kulcsot. Másold be újra a BotFathertől kapott teljes kulcsot.",
+    telegram_offline: "A Telegram most nem érhető el, mert nincs internetkapcsolat. Próbáld újra, ha újra van internet.",
+    telegram_not_configured: "Előbb add meg a Telegram-bot kulcsát a Beállítások / Telegram kapcsolat részben.",
+    image_unreadable: "A képet nem sikerült beolvasni. Próbálj másik fotót, vagy fotózd le élesebben, jobb fényben.",
+    word_unreadable: "A Word-fájlt nem sikerült megnyitni. Ellenőrizd, hogy nem sérült-e, vagy mentsd el .docx formátumban.",
+    word_not_installed: "A régi .doc fájlok beolvasásához Microsoft Word kell. Nyisd meg a fájlt Wordben, mentsd el .docx formátumban, és azt töltsd be.",
+    word_timeout: "A Word túl sokáig nem válaszolt. Zárd be a Wordöt, és próbáld újra.",
+    composer_no_match: "Nem találtunk a kérésnek megfelelő feladatot a Feladatbankban. Fogalmazz általánosabban.",
   },
   actions: {
     close: "Bezárás",

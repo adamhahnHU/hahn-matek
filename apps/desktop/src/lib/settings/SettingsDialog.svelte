@@ -5,6 +5,7 @@
 <script lang="ts">
   import BookOpen from "@lucide/svelte/icons/book-open";
   import Info from "@lucide/svelte/icons/info";
+  import Send from "@lucide/svelte/icons/send";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import X from "@lucide/svelte/icons/x";
   import { Dialog } from "bits-ui";
@@ -14,11 +15,13 @@
   import { ui } from "../state/ui.svelte";
   import AboutSection from "./AboutSection.svelte";
   import AiSection from "./AiSection.svelte";
+  import TelegramSection from "../capture/TelegramSection.svelte";
   import SourcesSection from "./SourcesSection.svelte";
 
   const s = hu.settings;
   const sections = [
     { id: "ai", label: s.nav.ai, icon: Sparkles },
+    { id: "telegram", label: s.nav.telegram, icon: Send },
     { id: "sources", label: s.nav.sources, icon: BookOpen },
     { id: "about", label: s.nav.about, icon: Info },
   ] as const;
@@ -58,6 +61,8 @@
         <div class="min-h-0 overflow-y-auto">
           {#if ui.settingsSection === "ai"}
             <AiSection />
+          {:else if ui.settingsSection === "telegram"}
+            <TelegramSection />
           {:else if ui.settingsSection === "sources"}
             <SourcesSection />
           {:else}

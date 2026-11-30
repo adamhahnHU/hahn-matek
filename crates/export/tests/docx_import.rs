@@ -1,0 +1,586 @@
+//! Legacy Word importer (ADR-012, SPEC §5.5 item 2): fixture `.docx` packages are built programmatically
+//! (OOXML parts written into a zip) and run through `hm_export::docx_import`.
+//!
+//! Covers Word auto-numbering, typed numbering (`1.)`, `2. feladat`, `3/a`, `b)`, `4)`), point hints, solutions,
+//! OMML (fraction, root with index, superscript, cases, vector, Hungarian interval), embedded PNG, an Equation
+//! Editor 3.0 OLE object (compound file with an `Equation Native` stream) and a broken one falling back to its
+//! preview image, plus a round trip through our own `.docx` writer.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+mod common;
+
+use std::io::Write;
+
+use hm_export::docx_import::{
+    EQUATION_FAILED_HU, ImportedProblem, WordImportError, import_docx_bytes, import_word_bytes, mtef, ole,
+};
+use hm_store::model::Figure;
+use serde_json::Value;
+
+const NS: &str = concat!(
+    r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" "#,
+    r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" "#,
+    r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+    r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" "#,
+    r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" "#,
+    r#"xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" "#,
+    r#"xmlns:v="urn:schemas-microsoft-com:vml" "#,
+    r#"xmlns:o="urn:schemas-microsoft-com:office:office""#
+);
+
+/// 1×1 PNG.
+const PNG: &[u8] = &[
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00,
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00,
+    0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x64, 0x60, 0xf8, 0x5f, 0x0f, 0x00, 0x02,
+    0x87, 0x01, 0x80, 0xeb, 0x47, 0xba, 0x92, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42,
+    0x60, 0x82,
+];
+
+#[derive(Default)]
+struct Docx {
+    body: String,
+    numbering: Option<String>,
+    rels: Vec<(String, &'static str, String)>,
+    files: Vec<(String, Vec<u8>)>,
+}
+
+const REL_IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+const REL_OLE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject";
+const REL_NUMBERING: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering";
+
+impl Docx {
+    fn add_part(&mut self, rel_id: &str, rel_type: &'static str, target: &str, bytes: Vec<u8>) {
+        self.rels.push((rel_id.into(), rel_type, target.into()));
+        self.files.push((format!("word/{target}"), bytes));
+    }
+
+    fn bytes(&self) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opts = zip::write::SimpleFileOptions::default();
+        let put = |zip: &mut zip::ZipWriter<_>, name: &str, data: &[u8]| {
+            zip.start_file(name, opts).unwrap();
+            zip.write_all(data).unwrap();
+        };
+        put(
+            &mut zip,
+            "[Content_Types].xml",
+            br#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument.oleObject"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#,
+        );
+        put(
+            &mut zip,
+            "_rels/.rels",
+            br#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#,
+        );
+        let mut rels = self.rels.clone();
+        if let Some(n) = &self.numbering {
+            rels.push(("rIdNum".into(), REL_NUMBERING, "numbering.xml".into()));
+            put(&mut zip, "word/numbering.xml", n.as_bytes());
+        }
+        let rel_xml: String = rels
+            .iter()
+            .map(|(id, t, target)| format!(r#"<Relationship Id="{id}" Type="{t}" Target="{target}"/>"#))
+            .collect();
+        put(
+            &mut zip,
+            "word/_rels/document.xml.rels",
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rel_xml}</Relationships>"#
+            )
+            .as_bytes(),
+        );
+        put(
+            &mut zip,
+            "word/document.xml",
+            format!(
+                r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS}><w:body>{}<w:sectPr/></w:body></w:document>"#,
+                self.body
+            )
+            .as_bytes(),
+        );
+        for (name, data) in &self.files {
+            put(&mut zip, name, data);
+        }
+        zip.finish().unwrap().into_inner()
+    }
+}
+
+fn r(text: &str) -> String {
+    format!(r#"<w:r><w:t xml:space="preserve">{text}</w:t></w:r>"#)
+}
+fn bold(text: &str) -> String {
+    format!(r#"<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">{text}</w:t></w:r>"#)
+}
+fn p(content: &str) -> String {
+    format!("<w:p>{content}</w:p>")
+}
+fn p_num(num_id: u32, ilvl: u8, content: &str) -> String {
+    format!(
+        r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="{num_id}"/></w:numPr></w:pPr>{content}</w:p>"#
+    )
+}
+fn math(inner: &str) -> String {
+    format!("<m:oMath>{inner}</m:oMath>")
+}
+fn mr(t: &str) -> String {
+    format!("<m:r><m:t>{t}</m:t></m:r>")
+}
+
+const NUMBERING: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:abstractNum w:abstractNumId="0">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+    <w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2)"/></w:lvl>
+  </w:abstractNum>
+  <w:abstractNum w:abstractNumId="1">
+    <w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+</w:numbering>"#;
+
+fn import(docx: &Docx) -> (Vec<ImportedProblem>, Vec<String>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let res = import_docx_bytes(&docx.bytes(), dir.path()).expect("import");
+    (res.problems, res.warnings_hu, dir)
+}
+
+/// All `latex` attributes of math nodes, in document order.
+fn maths(doc: &Value) -> Vec<String> {
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        if let Some(l) = v.pointer("/attrs/latex").and_then(Value::as_str) {
+            out.push(l.to_string());
+        }
+        if let Some(Value::Array(c)) = v.get("content") {
+            c.iter().for_each(|x| walk(x, out));
+        }
+    }
+    let mut out = Vec::new();
+    walk(doc, &mut out);
+    out
+}
+
+fn text(doc: &Value) -> String {
+    hm_math_core::doc::plain_text(doc)
+}
+
+fn sub_parts(doc: &Value) -> usize {
+    doc["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["type"] == "orderedList" && b["attrs"]["type"] == "a")
+        .map(|b| b["content"].as_array().unwrap().len())
+        .sum()
+}
+
+fn assert_has_math(doc: &Value, expected: &str) {
+    let all = maths(doc);
+    assert!(
+        all.iter().any(|m| hm_math_core::same_math(m, expected)),
+        "no formula equal to {expected:?} in {all:?}"
+    );
+}
+
+#[test]
+fn word_auto_numbering_splits_problems_and_sub_parts() {
+    let body = [
+        p(&bold("Témazáró dolgozat – 10.B")),
+        p_num(
+            1,
+            0,
+            &format!(
+                "{}{}",
+                r("Oldd meg az egyenletrendszert! (6 pont)"),
+                math(&format!(
+                    "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>",
+                    mr("x"),
+                    mr("2")
+                ))
+            ),
+        ),
+        p_num(1, 1, &r("a valós számok halmazán;")),
+        p_num(1, 1, &r("az egész számok halmazán.")),
+        p_num(1, 0, &r("Mennyi a kocka térfogata, ha az éle 3,5 cm?")),
+        p_num(2, 0, &r("felírás")),
+        p_num(2, 0, &r("számolás")),
+        p_num(1, 0, &r("Harmadik feladat. (4 pont)")),
+    ]
+    .concat();
+    let docx = Docx {
+        body,
+        numbering: Some(NUMBERING.into()),
+        ..Default::default()
+    };
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 3, "{problems:#?}");
+    assert_eq!(problems[0].label, "1.");
+    assert_eq!(problems[1].label, "2.");
+    assert_eq!(problems[2].label, "3.");
+    assert_eq!(problems[0].points, Some(6));
+    assert_eq!(problems[2].points, Some(4));
+    assert_eq!(problems[1].points, None);
+    assert_eq!(sub_parts(&problems[0].content_doc), 2);
+    assert!(text(&problems[0].content_doc).contains("a) a valós számok halmazán"));
+    assert!(!text(&problems[0].content_doc).contains("pont"));
+    assert_has_math(&problems[0].content_doc, "\\frac{x}{2}");
+    // bullets stay inside problem 2
+    let p2 = &problems[1].content_doc;
+    assert!(
+        p2["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["type"] == "bulletList")
+    );
+    assert!(warnings.iter().any(|w| w.contains("címet")), "{warnings:?}");
+}
+
+#[test]
+fn typed_numbering_patterns_points_and_solutions() {
+    let body = [
+        p(&r("1.) Számítsd ki a kifejezés értékét! (3 pont)")),
+        p(&r("2. feladat: Egy derékszögű háromszög befogói 3 cm és 4 cm.")),
+        p(&r("Mekkora az átfogó?")),
+        p(&r("Megoldás: az átfogó 5 cm.")),
+        p(&r("3/a Bontsd szorzattá: (2 pont)")),
+        p(&r("b) Egyszerűsítsd a törtet! (2 pont)")),
+        p(&r("4) Ábrázold a függvényt!")),
+    ]
+    .concat();
+    let docx = Docx {
+        body,
+        ..Default::default()
+    };
+    let (problems, warnings, _dir) = import(&docx);
+    let labels: Vec<&str> = problems.iter().map(|p| p.label.as_str()).collect();
+    assert_eq!(labels, ["1.)", "2. feladat", "3.", "4)"]);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(problems[0].points, Some(3));
+    assert!(text(&problems[0].content_doc).starts_with("Számítsd ki"));
+    assert!(text(&problems[1].content_doc).contains("Mekkora az átfogó?"));
+    let sol = problems[1].solution_doc.as_ref().expect("solution");
+    assert_eq!(text(sol), "az átfogó 5 cm.");
+    assert!(!text(&problems[1].content_doc).contains("Megoldás"));
+    assert_eq!(sub_parts(&problems[2].content_doc), 2);
+    assert_eq!(problems[2].points, Some(4));
+    assert!(text(&problems[2].content_doc).contains("b) Egyszerűsítsd"));
+}
+
+#[test]
+fn omml_fraction_root_sup_cases_vector_interval() {
+    let frac = math(&format!(
+        "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>",
+        mr("a+b"),
+        mr("2")
+    ));
+    let root = math(&format!(
+        "<m:rad><m:deg>{}</m:deg><m:e>{}</m:e></m:rad>{}",
+        mr("3"),
+        mr("x"),
+        mr("=2")
+    ));
+    let sup = math(&format!(
+        "<m:sSup><m:e>{}</m:e><m:sup>{}</m:sup></m:sSup>{}",
+        mr("x"),
+        mr("2"),
+        mr("−5x+6=0")
+    ));
+    let cases = format!(
+        "<m:oMathPara>{}</m:oMathPara>",
+        math(&format!(
+            r#"<m:d><m:dPr><m:begChr m:val="{{"/><m:endChr m:val=""/></m:dPr><m:e><m:eqArr><m:e>{}</m:e><m:e>{}</m:e></m:eqArr></m:e></m:d>"#,
+            mr("2x+y&amp;=7"),
+            mr("x−y&amp;=−1")
+        ))
+    );
+    let vector = math(&format!(
+        r#"<m:acc><m:accPr><m:chr m:val="⃗"/></m:accPr><m:e>{}</m:e></m:acc>"#,
+        mr("AB")
+    ));
+    let small_vec = math(&format!(
+        r#"<m:acc><m:accPr><m:chr m:val="⃗"/></m:accPr><m:e>{}</m:e></m:acc>"#,
+        mr("v")
+    ));
+    let interval = math(&format!(
+        r#"<m:d><m:dPr><m:begChr m:val="]"/><m:endChr m:val="["/></m:dPr><m:e>{}</m:e></m:d>"#,
+        mr("a;b")
+    ));
+    let decimal = math(&format!(
+        "{}<m:func><m:fName><m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t>tg</m:t></m:r></m:fName><m:e>{}</m:e></m:func>",
+        mr("a=3,5;"),
+        mr("x")
+    ));
+    let body = [
+        p(&format!("{}{frac}", r("1. Számítsd ki: "))),
+        p(&format!("{}{root}{}{sup}", r("Oldd meg: "), r(" és "))),
+        p(&cases),
+        p(&format!("{}{vector}{}{small_vec}", r("Vektorok: "), r(", "))),
+        p(&format!("{}{interval}{}{decimal}", r("Intervallum: "), r("; "))),
+    ]
+    .concat();
+    let (problems, _, _dir) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    assert_eq!(problems.len(), 1);
+    let doc = &problems[0].content_doc;
+    assert_has_math(doc, "\\frac{a+b}{2}");
+    assert_has_math(doc, "\\sqrt[3]{x}=2");
+    assert_has_math(doc, "x^{2}-5x+6=0");
+    assert_has_math(doc, "\\begin{cases}2x+y&=7\\\\x-y&=-1\\end{cases}");
+    assert_has_math(doc, "\\overrightarrow{AB}");
+    assert_has_math(doc, "\\vec{v}");
+    assert_has_math(doc, "]a; b[");
+    assert_has_math(doc, "a=3{,}5;\\operatorname{tg} x");
+    // display math became its own block
+    assert!(
+        doc["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["type"] == "mathDisplay")
+    );
+    // canonical (normalized) form is stored: Hungarian decimal comma, upright tg
+    let all = maths(doc);
+    assert!(all.iter().any(|m| m.contains("3{,}5")), "{all:?}");
+    assert!(all.iter().any(|m| m.contains("\\operatorname{tg}")), "{all:?}");
+}
+
+fn drawing(rid: &str, descr: &str) -> String {
+    format!(
+        r#"<w:r><w:drawing><wp:inline><wp:extent cx="1800000" cy="900000"/><wp:docPr id="1" name="Kép 1" descr="{descr}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="{rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+    )
+}
+
+#[test]
+fn embedded_png_becomes_an_asset_figure() {
+    let mut docx = Docx {
+        body: [
+            p(&r("1. Olvasd le az ábráról a háromszög oldalait!")),
+            p(&drawing("rIdImg1", "Derékszögű háromszög")),
+            p(&r("2. Másik feladat.")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, dir) = import(&docx);
+    assert_eq!(problems.len(), 2);
+    let p1 = &problems[0];
+    assert_eq!(p1.diagrams.len(), 1);
+    let Figure::Asset {
+        id,
+        path,
+        mime,
+        alt_hu,
+        width_mm,
+    } = &p1.diagrams[0]
+    else {
+        panic!("asset figure expected")
+    };
+    assert_eq!(mime, "image/png");
+    assert_eq!(alt_hu.as_deref(), Some("Derékszögű háromszög"));
+    assert_eq!(*width_mm, Some(50.0));
+    assert!(path.starts_with("import/") && path.ends_with(".png"), "{path}");
+    assert_eq!(std::fs::read(dir.path().join(path)).unwrap(), PNG);
+    assert_eq!(hm_math_core::doc::figure_refs(&p1.content_doc), vec![id.clone()]);
+    assert!(problems[1].diagrams.is_empty());
+}
+
+fn ole_object(img_rid: &str, ole_rid: &str, prog_id: &str) -> String {
+    format!(
+        r##"<w:r><w:object w:dxaOrig="1200" w:dyaOrig="600"><v:shape id="_x0000_i1025" type="#_x0000_t75" style="width:60pt;height:30pt" o:ole=""><v:imagedata r:id="{img_rid}" o:title=""/></v:shape><o:OLEObject Type="Embed" ProgID="{prog_id}" ShapeID="_x0000_i1025" DrawAspect="Content" ObjectID="_1234" r:id="{ole_rid}"/></w:object></w:r>"##
+    )
+}
+
+/// Equation Editor 3.0 stream for `x^2 + 1/2` (MTEF v3 records built by hand, see `mtef` module docs).
+fn equation3_stream() -> Vec<u8> {
+    use mtef::build::v3;
+    let sup = [
+        v3::tmpl(15, 0),
+        vec![v3::NULL_LINE],
+        v3::line(&v3::num('2')),
+        vec![v3::END],
+    ]
+    .concat();
+    let frac = [
+        v3::tmpl(14, 0),
+        v3::line(&v3::num('1')),
+        v3::line(&v3::num('2')),
+        vec![v3::END],
+    ]
+    .concat();
+    let body = [v3::var('x'), sup, v3::sym('+'), frac].concat();
+    let mtef_data = [v3::HEADER.to_vec(), v3::line(&body), vec![v3::END]].concat();
+    mtef::build::equation_native(&mtef_data)
+}
+
+#[test]
+fn equation_editor_3_object_is_decoded_and_broken_one_falls_back_to_image() {
+    let good = ole::build_compound(&[("/Equation Native", &equation3_stream())]).unwrap();
+    let broken = ole::build_compound(&[("/Equation Native", b"\x1c\x00garbage".as_slice())]).unwrap();
+    let mut docx = Docx {
+        body: [
+            p(&format!(
+                "{}{}",
+                r("1. Számítsd ki: "),
+                ole_object("rIdPrev1", "rIdOle1", "Equation.3")
+            )),
+            p(&format!(
+                "{}{}",
+                r("2. Oldd meg: "),
+                ole_object("rIdPrev2", "rIdOle2", "Equation.3")
+            )),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdOle1", REL_OLE, "embeddings/oleObject1.bin", good);
+    docx.add_part("rIdPrev1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    docx.add_part("rIdOle2", REL_OLE, "embeddings/oleObject2.bin", broken);
+    // a distinct preview (content-addressed names must differ)
+    let mut png2 = PNG.to_vec();
+    png2.extend_from_slice(b"\0preview2");
+    docx.add_part("rIdPrev2", REL_IMAGE, "media/image2.png", png2);
+    let (problems, _, dir) = import(&docx);
+    assert_eq!(problems.len(), 2);
+    // decoded: editable math, no image, no warning
+    assert_has_math(&problems[0].content_doc, "x^{2}+\\frac{1}{2}");
+    assert!(problems[0].diagrams.is_empty());
+    assert!(
+        problems[0].warnings_hu.is_empty(),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+    // broken: preview image + amber note
+    assert!(maths(&problems[1].content_doc).is_empty());
+    assert_eq!(problems[1].diagrams.len(), 1);
+    assert_eq!(problems[1].warnings_hu, vec![EQUATION_FAILED_HU.to_string()]);
+    let Figure::Asset { path, width_mm, .. } = &problems[1].diagrams[0] else {
+        panic!()
+    };
+    assert!(dir.path().join(path).is_file());
+    assert_eq!(*width_mm, Some(21.2));
+}
+
+#[test]
+fn mathtype_v5_object_is_decoded() {
+    use mtef::build::v5;
+    let frac = [
+        v5::tmpl(11, 0),
+        v5::line(&v5::var('a')),
+        v5::line(&v5::var('b')),
+        vec![v5::END],
+    ]
+    .concat();
+    let mtef_data = [v5::header(), v5::defs(), v5::line(&frac), vec![v5::END]].concat();
+    let ole_bin =
+        ole::build_compound(&[("/Equation Native", &mtef::build::equation_native(&mtef_data))]).unwrap();
+    let mut docx = Docx {
+        body: p(&format!(
+            "{}{}",
+            r("1. Egyszerűsítsd: "),
+            ole_object("rIdPrev", "rIdOle", "Equation.DSMT4")
+        )),
+        ..Default::default()
+    };
+    docx.add_part("rIdOle", REL_OLE, "embeddings/oleObject1.bin", ole_bin);
+    docx.add_part("rIdPrev", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, _dir) = import(&docx);
+    assert_has_math(&problems[0].content_doc, "\\frac{a}{b}");
+}
+
+#[test]
+fn unnumbered_file_becomes_one_problem_and_bad_input_is_rejected() {
+    let (problems, warnings, _dir) = import(&Docx {
+        body: p(&r("Írj egy példát egy prímszámra!")),
+        ..Default::default()
+    });
+    assert_eq!(problems.len(), 1);
+    assert!(warnings.iter().any(|w| w.contains("egy feladatként")));
+
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        import_docx_bytes(b"not a zip", dir.path()).unwrap_err(),
+        WordImportError::Unreadable
+    );
+    assert_eq!(
+        import_word_bytes(b"plain text", None, dir.path()).unwrap_err(),
+        WordImportError::Unreadable
+    );
+    // a zip that is not a Word document
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    zip.start_file("hello.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(b"hi").unwrap();
+    let bytes = zip.finish().unwrap().into_inner();
+    assert_eq!(
+        import_docx_bytes(&bytes, dir.path()).unwrap_err(),
+        WordImportError::Unreadable
+    );
+}
+
+/// A legacy binary `.doc` needs Microsoft Word: on Linux the importer reports it cleanly.
+#[cfg(not(windows))]
+#[test]
+fn legacy_doc_without_word_reports_word_not_installed() {
+    let doc = ole::build_compound(&[("/WordDocument", b"\xec\xa5legacy".as_slice())]).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(
+        import_word_bytes(&doc, None, dir.path()).unwrap_err(),
+        WordImportError::WordNotInstalled
+    );
+    // password-protected .docx (OLE container with an EncryptedPackage) is unreadable, not a Word conversion
+    let enc = ole::build_compound(&[("/EncryptedPackage", b"x".as_slice())]).unwrap();
+    assert_eq!(
+        import_word_bytes(&enc, None, dir.path()).unwrap_err(),
+        WordImportError::Unreadable
+    );
+}
+
+/// Our own `.docx` writer (ADR-008) emits OMML; the importer must read every formula of the export fixture back
+/// as the same mathematics (the OMML reader is the inverse of the emitter).
+#[test]
+fn round_trip_through_our_docx_writer_preserves_every_formula() {
+    let ws = common::fixture_exam();
+    let assets = common::FixtureAssets::new();
+    let out = hm_export::export_docx(
+        &ws,
+        hm_export::Variant::Solutions {
+            group: hm_export::Group::A,
+        },
+        &assets,
+    )
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let res = import_docx_bytes(&out.bytes, dir.path()).unwrap();
+    assert!(!res.problems.is_empty());
+    let mut all = Vec::new();
+    for p in &res.problems {
+        all.extend(maths(&p.content_doc));
+        if let Some(s) = &p.solution_doc {
+            all.extend(maths(s));
+        }
+    }
+    let expected: Vec<&str> = common::GROUP_A_FORMULAS
+        .iter()
+        .map(|f| f.latex)
+        .chain([common::S1.latex, common::S3.latex])
+        .collect();
+    let missing: Vec<&&str> = expected
+        .iter()
+        .filter(|e| !all.iter().any(|m| hm_math_core::same_math(m, e)))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "not read back: {missing:#?}\nimported: {all:#?}"
+    );
+    // the raster figure comes back as an asset
+    assert!(
+        res.problems.iter().any(|p| !p.diagrams.is_empty()),
+        "{:#?}",
+        res.problems.iter().map(|p| &p.label).collect::<Vec<_>>()
+    );
+}

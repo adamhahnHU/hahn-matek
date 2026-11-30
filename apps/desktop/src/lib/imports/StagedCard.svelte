@@ -1,0 +1,83 @@
+<!-- One problem split out of a Word file: include checkbox, label, points, editable statement, figures, warnings. -->
+<script lang="ts">
+  import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+
+  import Checkbox from "../components/Checkbox.svelte";
+  import DocEditor from "../capture/DocEditor.svelte";
+  import DocFigure from "../doc/DocFigure.svelte";
+  import { parsePoints } from "../editor/sheet-logic";
+  import { hu } from "../i18n/hu";
+  import type { StagedRow } from "./imports-logic";
+
+  interface Props {
+    row: StagedRow;
+    onupdate: (patch: Partial<StagedRow>) => void;
+  }
+
+  let { row, onupdate }: Props = $props();
+  const t = hu.imports.staged;
+  let pointsText = $state("");
+  let focused = $state(false);
+
+  $effect(() => {
+    if (!focused) pointsText = row.points == null ? "" : String(row.points);
+  });
+</script>
+
+<article class="rounded-card border border-line bg-paper p-3 {row.status === 'saved' ? 'opacity-70' : ''}" data-staged={row.key}>
+  <header class="flex flex-wrap items-center gap-3">
+    <Checkbox checked={row.include && row.status !== "saved"} disabled={row.status === "saved"} label={t.include(t.label(row.label))} hideLabel onchange={(v) => onupdate({ include: v })} />
+    <label class="flex items-baseline gap-2 text-lg font-bold text-ink">
+      <span class="sr-only">{hu.imports.staged.label(row.label)}</span>
+      <input
+        class="w-28 rounded-control border border-transparent bg-transparent px-1 text-lg font-bold text-ink hover:border-line focus:border-line-strong"
+        aria-label={t.label(row.label)}
+        value={row.label}
+        onchange={(e) => onupdate({ label: e.currentTarget.value })}
+      />
+    </label>
+    <label class="ml-auto flex items-center gap-2 text-base text-ink">
+      {t.points}
+      <input
+        class="h-8 w-16 rounded-control border border-line-strong bg-paper px-2 text-center text-base tabular-nums"
+        inputmode="numeric"
+        bind:value={pointsText}
+        onfocus={() => (focused = true)}
+        onblur={() => {
+          focused = false;
+          onupdate({ points: parsePoints(pointsText) });
+        }}
+      />
+      <span class="text-ink-muted">{t.pointsUnit}</span>
+    </label>
+    {#if row.status === "saved"}<span class="text-base font-semibold text-ok">{t.saved}</span>{/if}
+    {#if row.status === "failed"}<span class="text-base text-danger">{t.failedOne}</span>{/if}
+  </header>
+
+  <div class="mt-2">
+    <DocEditor
+      doc={row.content_doc}
+      figures={row.diagrams}
+      label={t.label(row.label)}
+      placeholder={t.emptyStatement}
+      onchange={(d) => onupdate({ content_doc: d })}
+    />
+  </div>
+
+  {#if row.diagrams.length}
+    <div class="mt-2 flex flex-wrap items-center gap-3">
+      <span class="text-sm text-ink-muted">{t.figures(row.diagrams.length)}</span>
+      {#each row.diagrams as f (f.id)}<DocFigure figure={f} variant="card" />{/each}
+    </div>
+  {/if}
+  {#if row.solution_doc}<p class="mt-1 text-sm text-ink-muted">{t.solution}</p>{/if}
+  {#if row.warnings_hu.length}
+    <ul class="mt-2 flex flex-col gap-1">
+      {#each row.warnings_hu as w, i (i)}
+        <li class="flex items-start gap-2 rounded-control border border-warn-line bg-warn-bg px-2.5 py-1 text-base text-warn-ink">
+          <TriangleAlert size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span><strong class="font-semibold">{t.warnings}:</strong> {w}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</article>

@@ -93,9 +93,24 @@ function toCommandError(err: unknown): CommandError {
   return { code: "storage" };
 }
 
-/** Backend progress events (Tauri only; no-op elsewhere). Returns an unsubscribe function. */
+const mockListeners = new Map<string, Set<(payload: unknown) => void>>();
+
+/** Mock back-end → UI events (the in-memory back-end has no Tauri event channel). */
+export function emitMockEvent(name: string, payload: unknown = null): void {
+  for (const cb of mockListeners.get(name) ?? []) cb(payload);
+}
+
+/** Backend events (Tauri `listen`; the mock back-end emits through `emitMockEvent`). Returns an unsubscribe function. */
 export async function onEvent<T>(name: string, cb: (payload: T) => void): Promise<() => void> {
-  if (kind !== "tauri") return () => {};
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<T>(name, (e) => cb(e.payload));
+  if (!backend) await initTransport();
+  if (kind === "tauri") {
+    const { listen } = await import("@tauri-apps/api/event");
+    return listen<T>(name, (e) => cb(e.payload));
+  }
+  if (kind !== "mock") return () => {};
+  const handler = (payload: unknown) => cb(payload as T);
+  const set = mockListeners.get(name) ?? new Set();
+  set.add(handler);
+  mockListeners.set(name, set);
+  return () => set.delete(handler);
 }

@@ -13,6 +13,8 @@ hm-store.workspace = true
 hm-diagrams.workspace = true
 hm-export.workspace = true
 hm-ai.workspace = true
+hm-capture.workspace = true
+async-trait.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -23,7 +25,9 @@ uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+zip.workspace = true
 wiremock.workspace = true
+image.workspace = true
 
 [lints]
 workspace = true

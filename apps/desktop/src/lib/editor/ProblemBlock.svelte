@@ -11,12 +11,20 @@
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
   import Pencil from "@lucide/svelte/icons/pencil";
+  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
+  import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Undo2 from "@lucide/svelte/icons/undo-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import type { Snippet } from "svelte";
 
   import type { DiagramSpec } from "../bindings/DiagramSpec";
+  import type { VariantMode } from "../bindings/VariantMode";
+  import { composer } from "../composer/composer.svelte";
+  import { variants } from "../variants/variants.svelte";
+  import { canRedo, current, isOnVariant } from "../variants/variants-logic";
   import type { SheetItem } from "../bindings/SheetItem";
   import Button from "../components/Button.svelte";
   import { hu } from "../i18n/hu";
@@ -52,6 +60,7 @@
 
   let confirming = $state(false);
   let showReasons = $state(false);
+  let menuOpen = $state(false);
   let pointsText = $state("");
   let pointsFocused = $state(false);
   let article: HTMLElement;
@@ -86,11 +95,39 @@
     });
   }
 
+  const track = $derived(variants.track(item.id));
+  const varBusy = $derived(!!variants.busy[item.id]);
+  const entry = $derived(track ? current(track) : null);
+
+  /** A variant of a hand-edited card needs a yes first: it starts from the original and would drop the edits. */
+  let confirmVariant: VariantMode | null = $state(null);
+
+  function makeVariant(mode: VariantMode, confirmed = false): void {
+    menuOpen = false;
+    if (editingThis) editing.commit();
+    if (group === "group_a" && sheet.edited[item.id] && !confirmed) {
+      confirmVariant = mode;
+      return;
+    }
+    confirmVariant = null;
+    void variants.make(group, item.id, mode);
+  }
+
+  function onMenuKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") menuOpen = false;
+  }
+
   function move(delta: -1 | 1): void {
     sheet.move(group, item.id, delta);
     requestAnimationFrame(() => article?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   }
 </script>
+
+<svelte:window
+  onpointerdown={(e) => {
+    if (menuOpen && !(e.target as Element | null)?.closest?.(`[data-item-id="${item.id}"] .hm-variant`)) menuOpen = false;
+  }}
+/>
 
 <article
   bind:this={article}
@@ -181,6 +218,43 @@
     <div class="hm-lines mt-3" aria-hidden="true"><span></span><span></span><span></span></div>
   {/if}
 
+  {#if varBusy}
+    <p class="mt-2 inline-flex items-center gap-2 text-base text-ink-muted" role="status"><LoaderCircle size={15} class="hm-spin" aria-hidden="true" />{hu.variant.working}</p>
+  {/if}
+  {#if entry?.staticFigureWarning}
+    <p class="mt-2 flex items-center gap-2 rounded-control border border-warn-line bg-warn-bg px-3 py-1.5 text-base text-warn-ink" role="alert">
+      <TriangleAlert size={16} aria-hidden="true" />{hu.variant.staticFigure}
+    </p>
+  {/if}
+  {#if confirmVariant}
+    <div class="mt-2 flex flex-wrap items-center gap-2 rounded-control border border-warn-line bg-warn-bg px-3 py-1.5 text-warn-ink" role="alert">
+      <TriangleAlert size={16} aria-hidden="true" />
+      <span class="flex-1 text-base">{hu.variant.editedConfirm}</span>
+      <Button variant="secondary" label={hu.variant.editedYes} onclick={() => confirmVariant && makeVariant(confirmVariant, true)} />
+      <Button variant="ghost" label={hu.actions.cancel} onclick={() => (confirmVariant = null)} />
+    </div>
+  {/if}
+  {#if track}
+    <div class="mt-2 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-archive px-2.5 py-1.5" role="group" aria-label={hu.variant.barLabel}>
+      <span class="mr-1 text-sm text-ink-muted">{isOnVariant(track) ? hu.variant.barInfo : hu.variant.barOriginal}</span>
+      <span class="ml-auto flex flex-wrap items-center gap-1">
+        {#if isOnVariant(track)}
+          <Button variant="secondary" icon={Undo2} label={hu.variant.revert} disabled={varBusy} onclick={() => variants.revert(item.id)} />
+        {:else if canRedo(track)}
+          <Button variant="secondary" label={hu.variant.redo} disabled={varBusy} onclick={() => variants.redo(item.id)} />
+        {/if}
+        <Button variant="secondary" icon={RefreshCw} label={hu.variant.again} disabled={varBusy} onclick={() => makeVariant(track.mode)} />
+        <Button
+          variant="secondary"
+          icon={Plus}
+          label={variants.savingBank[item.id] ? hu.variant.saving : hu.variant.saveBank}
+          disabled={varBusy || !!variants.savingBank[item.id] || !isOnVariant(track)}
+          onclick={() => void variants.saveToBank(item.id)}
+        />
+      </span>
+    </div>
+  {/if}
+
   <div class="mt-2.5 flex min-h-9 flex-wrap items-center gap-1 border-t border-dashed border-line pt-2">
     {#if confirming}
       <span class="mr-2 text-base text-danger" role="alert">{t.confirmDelete}</span>
@@ -193,6 +267,35 @@
         <Button variant="secondary" icon={Pencil} label={t.edit} title={t.editTitle} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "content_doc" })} />
       {/if}
       <Button variant="secondary" icon={ImagePlus} label={t.addFigure} title={t.addFigureTitle} onclick={addFigure} />
+      <span class="hm-variant relative inline-flex" onkeydown={onMenuKey} role="presentation">
+        <Button
+          variant="secondary"
+          icon={varBusy ? LoaderCircle : RefreshCw}
+          label={hu.variant.button}
+          title={hu.variant.buttonTitle}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          disabled={varBusy}
+          onclick={() => (menuOpen = !menuOpen)}
+        />
+        {#if menuOpen}
+          <div class="absolute top-full left-0 z-20 mt-1 flex w-max flex-col rounded-card border border-line-strong bg-paper p-1 shadow-paper" role="menu" aria-label={hu.variant.menuLabel}>
+            <button type="button" role="menuitem" class="rounded-control px-3 py-1.5 text-left text-base text-ink hover:bg-primary-subtle" onclick={() => makeVariant("numbers_only")}>{hu.variant.numbersOnly}</button>
+            <button type="button" role="menuitem" class="rounded-control px-3 py-1.5 text-left text-base text-ink hover:bg-primary-subtle" onclick={() => makeVariant("story_and_numbers")}>{hu.variant.storyAndNumbers}</button>
+          </div>
+        {/if}
+      </span>
+      {#if group === "group_a" && composer.offersSwap(item.id)}
+        {@const swappable = composer.canSwap(item.id)}
+        <Button
+          variant="secondary"
+          icon={composer.swapBusy[item.id] ? LoaderCircle : ArrowLeftRight}
+          label={hu.composer.swap}
+          title={swappable ? hu.composer.swapTitle : hu.composer.swapEditedTitle}
+          disabled={!swappable || !!composer.swapBusy[item.id]}
+          onclick={() => void composer.swap(item.id)}
+        />
+      {/if}
       {#if onregenerate}
         <Button variant="secondary" icon={RefreshCw} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
       {/if}
@@ -212,6 +315,16 @@
     display: block;
     height: 2em;
     border-bottom: 1.5px dotted var(--color-line-strong);
+  }
+  .hm-variant :global(button) {
+    transition:
+      border-color 120ms,
+      color 120ms;
+  }
+  .hm-block:hover .hm-variant > :global(button:not(:disabled)),
+  .hm-variant:focus-within > :global(button) {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
   }
   .hm-points::placeholder {
     color: var(--color-ink-muted);

@@ -226,6 +226,7 @@ export const editor = {
     parityWarnGeneric: "A B csoport összességében eltér az A csoport nehézségétől. Érdemes átnézni.",
     missingPair: "Ehhez az A csoportos feladathoz még nincs B-változat.",
     makePair: "B-verzió készítése",
+    stalePair: "Az A változat feladata megváltozott – generáld újra a B csoportot ehhez a feladathoz.",
     orphan: "Ennek a B-változatnak az A csoportos párja lekerült a lapról.",
     regenerated: "Elkészült az új B-változat.",
     done: (n: number) => `Elkészült a B csoport (${n} feladat).`,

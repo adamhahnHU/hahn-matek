@@ -23,11 +23,15 @@ Single entry point: `scripts/verify.sh` (bash; works in Git Bash on Windows too)
 | 6 `.docx` OMML | `crates/export/tests/export_gates.rs::docx_omml_gate` (+ Pandoc round-trip oracle; Pandoc is installed in the Linux CI job) |
 | 7 Telegram → Inbox | `crates/capture/tests/telegram_bridge.rs` (fixture `getUpdates` payloads, mock Vision) |
 | 8 Pack round trip | `crates/store/tests/pack_roundtrip.rs` (fixture `.hahnpack.zip`) |
+| 7b Image cleanup | `crates/capture/src/enhance.rs` unit tests (background mean, ink preserved, determinism) |
+| 7c Legacy Word import | `crates/export/tests/docx_import.rs` (numbering, OMML, Equation 3.0 / MathType MTEF, image fallback, `.doc` without Word) |
+| 7d Per-problem variants (Addendum B) | `crates/app/tests/variant.rs`, `crates/ai/tests/pipeline.rs` |
+| 7e Composer (Addendum C) | `crates/ai/tests/composer.rs`, `crates/ai/tests/tools.rs`, `crates/app/tests/composer.rs` |
 | 9 Zero-error build | `verify.sh full` |
 | 10 Visual & spec review | Playwright screenshots of the dev UI (`apps/desktop/e2e/`) + fresh-context reviewer subagent |
 
-Gates for features of later phases exist as `#[ignore]`d placeholders until their phase starts, so the map is visible
-from day one and nobody "forgets" a gate.
+Gates for features of later phases existed as `#[ignore]`d placeholders until their phase started. Since Phase 3
+(2026-11-30) no placeholder remains: every gate above is a real, passing test.
 
 ### Phase 1 fixture requirements (added 2026-11-28)
 - The **30-problem NAT 2020 seed bank** must include, across its problems, every case of the ADR-008 *tricky Hungarian

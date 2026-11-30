@@ -2,6 +2,7 @@
 //! domain logic belongs in the `hm-*` crates and `hm-app`.
 
 mod commands;
+mod events;
 mod paths;
 
 use std::sync::Arc;
@@ -28,6 +29,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dirs = paths::DataDirs::resolve(app.handle())?;
             dirs.ensure()?;
@@ -44,6 +46,10 @@ pub fn run() {
             };
             // Typst fonts/library load off the UI thread so the first export is fast.
             std::thread::spawn(AppService::warm_up_export);
+            // Telegram capture bridge: long polling runs on Tauri's async runtime while the app is open (ADR-010).
+            let sink = Arc::new(events::TauriEvents(app.handle().clone()));
+            let worker_service = service.clone();
+            tauri::async_runtime::block_on(async move { worker_service.start_capture_worker(sink) });
             app.manage(AppState { service });
             Ok(())
         })
