@@ -1,6 +1,6 @@
 //! Suggested export file names (ASCII only, safe on every file system), e.g. `10B_masodfoku_TZ_A.pdf`.
 
-use hm_store::model::{DocType, Worksheet, group_label};
+use hm_store::model::{PrintPrefs, Worksheet, group_label};
 
 use crate::Variant;
 
@@ -63,6 +63,16 @@ const SKIP_WORDS: [&str; 10] = [
 /// e.g. `"10.B - Másodfokú egyenletek és geometria TZ"` → `10B_masodfoku_TZ_A.pdf`. The version letter is only
 /// added when the worksheet has ≥ 2 versions.
 pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> String {
+    suggested_file_name_with(ws, variant, ext, None)
+}
+
+/// Like [`suggested_file_name`], with the document type's file code taken from the print preferences (ADR-018).
+pub fn suggested_file_name_with(
+    ws: &Worksheet,
+    variant: Variant,
+    ext: &str,
+    prefs: Option<&PrintPrefs>,
+) -> String {
     let folded = ascii_fold(&ws.title);
     let tokens: Vec<&str> = folded
         .split(|c: char| !c.is_ascii_alphanumeric())
@@ -110,13 +120,13 @@ pub fn suggested_file_name(ws: &Worksheet, variant: Variant, ext: &str) -> Strin
     if parts.is_empty() {
         parts.push("feladatlap".to_string());
     }
-    parts.push(
-        match ws.doc_type {
-            DocType::Temazaro => "TZ",
-            DocType::Gyakorlo => "GY",
+    let code = match prefs {
+        Some(p) if p.doc_types.iter().any(|d| d.id == ws.doc_type) => {
+            p.doc_type(&ws.doc_type).file_code.clone()
         }
-        .to_string(),
-    );
+        _ => hm_store::model::default_file_code(&ws.doc_type),
+    };
+    parts.push(code);
     if let Some(label) = group_label(variant.group, ws.doc.groups.len()) {
         parts.push(label);
     }

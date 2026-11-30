@@ -2,9 +2,7 @@
 
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
-use crate::model::{
-    DocType, ExamLevel, ExamPart, ExamSession, SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
-};
+use crate::model::{ExamLevel, ExamPart, ExamSession, SourceCategory, SourceKind, Szint, TemakorFo, Tipus};
 
 /// Enum ⇄ database code.
 pub(crate) trait DbCode: Sized + Copy + 'static {
@@ -46,7 +44,6 @@ db_code!(SourceKind { Textbook => "textbook", Erettsegi => "erettsegi", Own => "
 db_code!(ExamSession { Majus => "majus", Oktober => "oktober", Februar => "februar" });
 db_code!(ExamLevel { Kozep => "kozep", Emelt => "emelt" });
 db_code!(ExamPart { I => "I.", II => "II.", IIA => "II/A.", IIB => "II/B." });
-db_code!(DocType { Temazaro => "temazaro", Gyakorlo => "gyakorlo" });
 
 /// Newtype that lets any [`DbCode`] enum be bound to / read from SQLite directly.
 #[derive(Debug, Clone, Copy)]

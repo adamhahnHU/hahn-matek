@@ -327,7 +327,7 @@ pub fn fixture_exam() -> Worksheet {
             path: RASTER_PATH.into(),
             mime: "image/png".into(),
             alt_hu: Some("Oszlopdiagram a jegyekről".into()),
-            width_mm: Some(50.0),
+            width_mm: Some(32.0),
         }],
         meta(TemakorFo::ValoszinusegStatisztika, None),
     );
@@ -379,7 +379,7 @@ pub fn fixture_exam() -> Worksheet {
                     generated_from: Some("g-a".into()),
                 },
             ],
-            header_fields: Vec::new(),
+            header_layout: None,
             // No answer space: the gate fixture must fit on one page (answer spaces have their own tests).
             default_answer: Some(AnswerSpace::None),
             subtitle: "Második témazáró dolgozat".into(),

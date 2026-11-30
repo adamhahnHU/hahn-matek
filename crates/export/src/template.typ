@@ -41,7 +41,7 @@
 #let hm-fill(body) = box(width: 100%, height: 1.2em, stroke: (bottom: (paint: hm-faint, thickness: 0.6pt,
   dash: "dotted")), inset: (bottom: 1.5pt), align(bottom + left, body))
 
-// `Label: ………… suffix` — label, flexible dotted fill, optional suffix (e.g. `/ 40`).
+// `Label: ………… suffix` — used by the answer space of short answers.
 #let hm-field(label, value: none, suffix: none) = grid(
   columns: if suffix == none { (auto, 1fr) } else { (auto, 1fr, auto) },
   column-gutter: 1.5mm,
@@ -50,28 +50,61 @@
   ..if suffix == none { () } else { (suffix,) },
 )
 
-// A field that is plain text (e.g. `Csoport: A`, `Munkaidő: 45 perc`).
-#let hm-field-text(body) = box(height: 1.2em, align(bottom + left, body))
-
-// The header fields in a tidy grid of `cols` equal columns (cells may span 2 columns).
-#let hm-fields(cols, ..cells) = {
-  v(2mm)
-  grid(columns: (1fr,) * cols, column-gutter: 7mm, row-gutter: 3.2mm, align: bottom + left, ..cells)
+// One header cell (ADR-018 §3). `style`: "line" (label + dotted fill line), "box" (label + 8 mm rectangle; a
+// grade is a 10 mm square) or "text" (label + value as running text). `al` only matters for "text".
+#let hm-cell(style, label: none, value: none, suffix: none, bold: false, al: left, square: false) = {
+  let val = if value == none { [] } else if bold { strong[#value] } else { [#value] }
+  let cols = ()
+  let cells = ()
+  if style == "text" {
+    align(al, [#if label != none [#label ]#val#if suffix != none [ #suffix]])
+  } else {
+    if label != none { cols.push(auto); cells.push([#label]) }
+    if style == "line" {
+      cols.push(1fr)
+      cells.push(hm-fill(val))
+      if suffix != none { cols.push(auto); cells.push([#suffix]) }
+      grid(columns: cols, column-gutter: 1.5mm, align: bottom, ..cells)
+    } else if square {
+      cols.push(auto)
+      cells.push(box(width: 8mm, height: 8mm, stroke: hm-rule, align(center + horizon, val)))
+      grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
+    } else {
+      cols.push(1fr)
+      cells.push(box(width: 100%, height: 7mm, stroke: hm-rule, inset: (x: 2mm),
+        align(horizon, grid(columns: (1fr, auto), column-gutter: 1.5mm, val, if suffix == none { [] } else { suffix }))))
+      grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
+    }
+  }
 }
 
-// Small muted line above the title (school / teacher).
-#let hm-top-line(left, right) = {
-  grid(columns: (1fr, auto), align: (left + bottom, right + bottom),
-    text(size: 9.5pt, fill: hm-muted, left), text(size: 9.5pt, fill: hm-muted, right))
-  v(1mm)
+// A row of header cells; `weights` become `fr` columns. `valign`: "horizon" when the row holds a box.
+#let hm-hrow(weights, valign, ..cells) = {
+  v(2.6mm)
+  grid(columns: weights.map(w => w * 1fr), column-gutter: 6mm, align: valign, ..cells.pos())
 }
 
-#let hm-title(title, subtitle) = {
+// The points table: heading row, `Max.` row, empty `Elért` row.
+#let hm-score-table(cw, heads, maxs) = {
+  v(2.6mm)
+  align(center, table(
+    columns: (15mm,) + (cw,) * heads.len(),
+    rows: (auto, auto, 8mm),
+    align: center + horizon,
+    stroke: 0.6pt,
+    inset: (x: 0.8mm, y: 1.4mm),
+    text(size: 0.9em)[], ..heads.map(h => text(size: 0.9em, strong(h))),
+    text(size: 0.9em)[Max.], ..maxs.map(m => text(size: 0.9em, m)),
+    text(size: 0.9em)[Elért], ..heads.map(_ => []),
+  ))
+}
+
+#let hm-title(title, subtitle, size: 16pt, al: center) = {
   v(2mm)
-  align(center, text(size: 16pt, weight: "bold", title))
+  align(al, text(size: size, weight: "bold", title))
   if subtitle != none {
     v(-1.2mm)
-    align(center, text(size: 12pt, style: "italic", subtitle))
+    align(al, text(size: size * 0.75, style: "italic", subtitle))
   }
 }
 
