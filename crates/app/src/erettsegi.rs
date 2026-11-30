@@ -438,6 +438,9 @@ fn branch_of(code: &str) -> TemakorFo {
 }
 
 fn norm_md(md: &str) -> String {
+    // Table rules inside `array` have no meaning for the bank's documents (layout, not notation): drop them before the
+    // shared normalizer sees the math.
+    let md = md.replace("\\hline", " ");
     hm_math_core::normalize_text(md.trim()).0
 }
 
@@ -833,6 +836,7 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
                 "path": file,
                 "role": if f.id.starts_with("ut-") { "solution_figure" } else { "figure" },
                 "alt_hu": f.alt_hu,
+                "width_mm": (f.width_mm * 10.0).round() / 10.0,
             }));
         }
         let tipus = if t.exam_part == ExamPart::I { "beugro" } else { "temazaro" };
@@ -865,6 +869,22 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
     zip.write_all(lines.as_bytes()).map_err(io)?;
     let cursor = zip.finish().map_err(|_| CommandError::Storage)?;
     Ok(cursor.into_inner())
+}
+
+/// A one-version worksheet holding the given bank problems as sheet items (snapshot copies, like "Átmásolás a
+/// lapra") — used by the CLI preview of an imported exam.
+pub fn worksheet_from_problems(title: &str, problems: &[hm_store::model::Problem]) -> hm_store::model::Worksheet {
+    let mut doc = hm_store::model::WorksheetDoc::default();
+    doc.groups[0].items = problems.iter().map(crate::convert::item_from_problem).collect();
+    hm_store::model::Worksheet {
+        id: None,
+        uuid: uuid::Uuid::now_v7().to_string(),
+        title: title.to_string(),
+        doc_type: hm_store::model::DocType::Gyakorlo,
+        doc,
+        is_draft: true,
+        updated_at: None,
+    }
 }
 
 #[cfg(test)]

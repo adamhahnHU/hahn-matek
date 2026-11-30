@@ -12,7 +12,7 @@ use hm_app::erettsegi::{self, ExamImportStep, RawExam};
 
 const USAGE: &str = "usage: hahn-matek-cli import-erettsegi <feladatlap.pdf> [<utmutato.pdf>] --out <file.hahnpack.zip>
        [--provider gemini|deepseek] [--model <id>] [--raw <answers.json>] [--from-raw <answers.json>]
-       [--draft <draft.json>] [--dump <dir>]";
+       [--draft <draft.json>] [--dump <dir>] [--preview <dir>]";
 
 fn router(provider: &str, model: Option<String>) -> anyhow::Result<Router> {
     let secrets = MemoryStore::new();
@@ -56,6 +56,7 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     let mut from_raw: Option<PathBuf> = None;
     let mut draft_out: Option<PathBuf> = None;
     let mut dump: Option<PathBuf> = None;
+    let mut preview: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -66,6 +67,7 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
             "--from-raw" => from_raw = Some(PathBuf::from(it.next().context(USAGE)?)),
             "--draft" => draft_out = Some(PathBuf::from(it.next().context(USAGE)?)),
             "--dump" => dump = Some(PathBuf::from(it.next().context(USAGE)?)),
+            "--preview" => preview = Some(PathBuf::from(it.next().context(USAGE)?)),
             other if other.starts_with("--") => bail!("unknown option {other}\n{USAGE}"),
             other => files.push(PathBuf::from(other)),
         }
@@ -135,6 +137,49 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     for w in &draft.warnings_hu {
         println!("  ! {w}");
     }
+    if let Some(dir) = &preview {
+        render_preview(&out, dir)?;
+    }
+    Ok(())
+}
+
+/// Imports the pack into a fresh bank under `dir` and prints the solution sheet of every task (PDF, PNG pages, docx)
+/// exactly as the app would.
+fn render_preview(pack: &std::path::Path, dir: &std::path::Path) -> anyhow::Result<()> {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir)?;
+    let assets = dir.join("assets");
+    let mut store = hm_store::Store::open(&dir.join("matek.db"))?;
+    let summary =
+        hm_store::pack::import_pack_zip(&mut store, pack, &hm_store::pack::AssetTarget::packs(&assets), &mut |_| {})?;
+    let page = store.search(&hm_store::model::SearchQuery {
+        source_id: Some(summary.source_id.clone()),
+        limit: 100,
+        ..Default::default()
+    })?;
+    let mut problems = page
+        .items
+        .iter()
+        .map(|c| store.get_problem(c.id))
+        .collect::<Result<Vec<_>, _>>()?;
+    problems.sort_by_key(|p| p.exam_number);
+    let ws = hm_app::erettsegi::worksheet_from_problems("Érettségi – előnézet", &problems);
+    let prefs = hm_store::model::PrintPrefs::default();
+    let src = hm_export::DirAssets::new(assets);
+    for (name, variant) in [("feladatlap", hm_export::Variant::student(0)), ("megoldas", hm_export::Variant::solutions(0))] {
+        let pdf = hm_export::export_pdf_with(&ws, variant, &prefs, &src)?;
+        std::fs::write(dir.join(format!("{name}.pdf")), &pdf.bytes)?;
+        for w in &pdf.warnings {
+            println!("  {name}: {:?} {}", w.code, w.detail);
+        }
+        let pages = hm_export::render_pages(&ws, variant, &prefs, &src, 80)?;
+        for (i, png) in pages.pages.iter().enumerate() {
+            std::fs::write(dir.join(format!("{name}-p{:02}.png", i + 1)), png)?;
+        }
+        let docx = hm_export::export_docx_with(&ws, variant, &prefs, &src)?;
+        std::fs::write(dir.join(format!("{name}.docx")), &docx.bytes)?;
+    }
+    println!("preview → {}", dir.display());
     Ok(())
 }
 

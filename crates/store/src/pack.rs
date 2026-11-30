@@ -204,6 +204,9 @@ struct PackAssetRef {
     role: Option<String>,
     #[serde(default)]
     alt_hu: Option<String>,
+    /// Print width in millimetres (e.g. the size on the original exam paper, ADR-020).
+    #[serde(default)]
+    width_mm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -761,29 +764,31 @@ impl LineCtx<'_, '_> {
             .as_ref()
             .map(|g| g.md_strings().into_iter().map(str::to_string).collect())
             .unwrap_or_default();
-        let mut refs: Vec<(String, Option<String>, bool)> = Vec::new(); // path, alt, solution role
+        // path, alt, solution role, print width
+        let mut refs: Vec<(String, Option<String>, bool, Option<f64>)> = Vec::new();
         for a in &p.assets {
-            if !refs.iter().any(|(path, _, _)| *path == a.path) {
+            if !refs.iter().any(|(path, ..)| *path == a.path) {
                 refs.push((
                     a.path.clone(),
                     a.alt_hu.clone(),
                     a.role.as_deref() == Some("solution_figure"),
+                    a.width_mm.filter(|w| w.is_finite() && (10.0..=170.0).contains(w)),
                 ));
             }
         }
         let guide_joined = (!guide_md.is_empty()).then(|| guide_md.join("\n\n"));
         for (md, is_solution) in [(&statement, false), (&solution, true), (&guide_joined, true)] {
             for r in md.as_deref().map(image_refs).unwrap_or_default() {
-                if r.url.starts_with("assets/") && !refs.iter().any(|(path, _, _)| *path == r.url) {
+                if r.url.starts_with("assets/") && !refs.iter().any(|(path, ..)| *path == r.url) {
                     let alt = (!r.alt.trim().is_empty()).then(|| r.alt.clone());
-                    refs.push((r.url.clone(), alt, is_solution));
+                    refs.push((r.url.clone(), alt, is_solution, None));
                 }
             }
         }
 
         let mut pending = Vec::new();
         let mut path_to_id: HashMap<String, String> = HashMap::new();
-        for (path, alt, is_solution) in &refs {
+        for (path, alt, is_solution, width_mm) in &refs {
             let Some(ext) = asset_ext(path) else {
                 return Ok(Err(format!("Nem támogatott ábrafájl: {path}")));
             };
@@ -816,7 +821,7 @@ impl LineCtx<'_, '_> {
                 path: rel_path.clone(),
                 mime: mime.into(),
                 alt_hu: alt.clone(),
-                width_mm: None,
+                width_mm: *width_mm,
             });
             let size = (ext == "png").then(|| png_size(&bytes)).flatten();
             pending.push(PendingAsset {

@@ -187,8 +187,8 @@ Ignore every task that is not listed. For each task:
 - statement_md: the complete statement in Markdown-math. Sub-parts are lines starting with the sub-part label
   (\"a) \", \"b) \" …); context paragraphs that stand between sub-parts stay as separate paragraphs in their place.
   Multiple-choice options go on one line each (\"A) $[1; \\infty[$\"). Display equations as $$...$$ on their own line.
-  A small data table is written as display math: $$\\begin{array}{|l|r|}\\hline \\text{Év} & \\text{Csapatok száma}
-  \\\\ \\hline 2000 & 2272 \\\\ \\hline \\end{array}$$ (text cells in \\text{...}).
+  A small data table is written as display math without rules: $$\\begin{array}{lr} \\text{Év} & \\text{Csapatok
+  száma} \\\\ 2000 & 2272 \\\\ 2005 & 2135 \\end{array}$$ (text cells in \\text{...}; no \\hline, no vertical bars).
   DO NOT transcribe: the task number itself, the grey point boxes/tables (\"2 pont\", \"a) 5 pont … Ö.: 11 pont\"),
   the empty framed answer boxes, the \"Név: … osztály: …\" header, page footers, \"A 16–18. feladatok közül …\"
   instructions, blank grids.
