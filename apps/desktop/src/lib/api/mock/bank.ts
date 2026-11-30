@@ -508,6 +508,7 @@ function defaultAi(): AiSettings {
     reasoning_fallback: tierFrom(pick("reasoning", "fallback")),
     budget_mode: false,
     allow_fallback: true,
+    custom_models: [],
   };
 }
 
@@ -525,13 +526,34 @@ const db = createDb(extraRows());
 export const mockDb = db;
 export const mockAiKeyCount = (): number => keys.size;
 let ai = defaultAi();
-const keys = new Map<ProviderKind, string>();
+const keys = new Map<string, string>();
+const DEEPSEEK_HOST = "api.deepseek.com";
+
+function hostOf(url: string): string {
+  const t = url.trim();
+  const rest = t.includes("://") ? t.slice(t.indexOf("://") + 3) : t;
+  return (rest.split(/[/?#]/)[0] ?? "").toLowerCase();
+}
+
+/** Key slot of an endpoint (mirrors `hm_ai::secrets::key_host`): own host slot only for non-DeepSeek OpenAI-compatible. */
+function slotHost(provider: ProviderKind, baseUrl: string): string | undefined {
+  if (provider !== "open_ai_compatible") return undefined;
+  const h = hostOf(baseUrl);
+  return h && h !== DEEPSEEK_HOST ? h : undefined;
+}
+const slot = (provider: ProviderKind, host?: string): string => `${provider}|${host ?? ""}`;
 
 function aiView(): AiSettingsView {
   const providers: ProviderKind[] = ["gemini", "open_ai_compatible", "anthropic"];
   return {
     settings: ai,
-    keys: providers.map((provider) => ({ provider, configured: keys.has(provider) })),
+    keys: [
+      ...providers.map((provider) => ({ provider, configured: keys.has(slot(provider)) })),
+      ...[...new Set([ai.fast, ai.reasoning, ai.fast_fallback, ai.reasoning_fallback, ...(ai.custom_models ?? [])].flatMap((c) => {
+        const h = c ? slotHost(c.provider, c.base_url) : undefined;
+        return h ? [h] : [];
+      }))].map((host) => ({ provider: "open_ai_compatible" as ProviderKind, configured: keys.has(slot("open_ai_compatible", host)), host })),
+    ],
     models: MODELS,
     keyring_available: true,
   };
@@ -640,14 +662,15 @@ export const bankHandlers: Handlers = {
   set_api_key: (args) => {
     const provider = args["provider"] as ProviderKind;
     const key = args["key"] as string | null;
-    if (key && key.trim()) keys.set(provider, key.trim());
-    else keys.delete(provider);
+    const host = (args["host"] as string | undefined)?.trim().toLowerCase() || undefined;
+    if (key && key.trim()) keys.set(slot(provider, host), key.trim());
+    else keys.delete(slot(provider, host));
     return aiView();
   },
   test_ai_connection: (args): ConnectionResult => {
     const tier = args["tier"] as Tier;
     const cfg = tier === "fast" ? ai.fast : ai.reasoning;
-    if (!keys.has(cfg.provider)) return "key_missing";
+    if (!keys.has(slot(cfg.provider, slotHost(cfg.provider, cfg.base_url)))) return "key_missing";
     if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
     return "ok";
   },

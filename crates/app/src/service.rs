@@ -155,6 +155,9 @@ struct SettingsArgs {
 struct KeyArgs {
     provider: ProviderKind,
     key: Option<String>,
+    /// Per-host key slot (OpenAI-compatible models outside DeepSeek); absent = provider-wide key.
+    #[serde(default)]
+    host: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -479,11 +482,10 @@ impl AppService {
             }
             "set_api_key" => {
                 let a: KeyArgs = parse(args)?;
-                let result = match a.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
-                    Some(key) => self.secrets.set(a.provider, key),
-                    None => self.secrets.delete(a.provider),
-                };
-                result.map_err(|_| CommandError::Storage)?;
+                let host = a.host.as_deref().map(str::trim).filter(|h| !h.is_empty());
+                self.secrets
+                    .set_for(a.provider, host, a.key.as_deref())
+                    .map_err(|_| CommandError::Storage)?;
                 to_json(self.settings_view()?)
             }
             _ => Err(CommandError::UnknownCommand),
