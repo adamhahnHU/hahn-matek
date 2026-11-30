@@ -738,10 +738,10 @@ async fn attempt(
         }
     };
 
-    let (statement_md, _) = hm_math_core::normalize_text(&str_field(&json, "statement_md"));
+    let (statement_md, _) = hm_math_core::normalize_text(&crate::markdown::tidy(&str_field(&json, "statement_md")));
     let solution_md = Some(str_field(&json, "solution_md"))
         .filter(|s| !s.trim().is_empty())
-        .map(|s| hm_math_core::normalize_text(&s).0);
+        .map(|s| hm_math_core::normalize_text(&crate::markdown::tidy(&s)).0);
     let family_data = json.get("family_data").cloned().unwrap_or(Value::Null);
     let returned_family = str_field(&family_data, "family");
     let params = family_data.get("params").cloned().unwrap_or_else(|| json!({}));

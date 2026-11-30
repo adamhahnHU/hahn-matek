@@ -248,9 +248,18 @@ fn answer_value(latex: &str) -> Option<(Value, f64)> {
     if t.is_empty() {
         return None;
     }
-    // Take the right-most side of `x = 3` / `x_1 \approx 2{,}41`.
+    // Take the right-most side of `x = 3` / `x_1 \approx 2{,}41` / `f(-1) = 7` (the left side may hold letters).
     if let Ok((links, _)) = parse_chain(t) {
         return links.last().map(|l| (l.value.clone(), l.tol));
+    }
+    let last_rel = ["=", "\\approx"]
+        .iter()
+        .filter_map(|r| t.rfind(r).map(|i| i + r.len()))
+        .max();
+    if let Some(i) = last_rel
+        && i < t.len()
+    {
+        return answer_value(&t[i..]);
     }
     // A plain expression (`20\,400`, `5\sqrt{3}`, `44\text{ cm}^2`), thousands groups merged first.
     let row = merge_thousands(&crate::parse_normalized(t));
@@ -322,6 +331,32 @@ fn literals(latex: &str) -> Vec<Value> {
     out
 }
 
+/// Splits at `;` outside any bracket/brace (`P(2; 3)` and `[1; 4]` stay whole). Empty input → one empty part.
+fn split_top_level(s: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for c in s.chars() {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        if c == ';' && depth <= 0 {
+            parts.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    parts.push(cur);
+    let parts: Vec<String> = parts
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect();
+    if parts.is_empty() { vec![String::new()] } else { parts }
+}
+
 /// Recomputes every check and decides which final answers are backed by a true computation.
 pub fn evaluate_checks(checks: &[NumericCheck], answers: &[FinalAnswer]) -> CheckReport {
     evaluate_checks_with(checks, answers, &[])
@@ -334,6 +369,32 @@ pub fn evaluate_checks_with(
     answers: &[FinalAnswer],
     recomputed: &[Value],
 ) -> CheckReport {
+    // Models sometimes pack several relations / values into one string: `f(0) = 5; f(1) = 3`.
+    let checks: Vec<NumericCheck> = checks
+        .iter()
+        .flat_map(|c| {
+            split_top_level(&c.relation)
+                .into_iter()
+                .map(|r| NumericCheck {
+                    relation: r,
+                    answer: c.answer.clone(),
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let answers: Vec<FinalAnswer> = answers
+        .iter()
+        .flat_map(|a| {
+            split_top_level(&a.value)
+                .into_iter()
+                .map(|v| FinalAnswer {
+                    label: a.label.clone(),
+                    value: v,
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let (checks, answers) = (checks.as_slice(), answers.as_slice());
     let mut report = CheckReport::default();
     // (normalized answer tag, links, source) of the true checks
     let mut true_checks: Vec<(String, Vec<Link>, String)> = Vec::new();
@@ -527,6 +588,22 @@ mod tests {
             &[ans("e", "20 400")],
         );
         assert!(r.hard.is_empty() && r.coverage.is_empty(), "{r:?}");
+    }
+
+    #[test]
+    fn packed_relations_and_values_are_split_but_points_stay_whole() {
+        // Recorded from deepseek-v4-pro (2026-11-30).
+        let r = evaluate_checks(
+            &[chk(
+                "(-2) \\cdot (-1) + 5 = 7; (-2) \\cdot 0 + 5 = 5; (-2) \\cdot 3 + 5 = -1",
+                "a",
+            )],
+            &[ans("a", "f(-1) = 7; f(0) = 5; f(3) = -1"), ans("b", "(2{,}5; 0)")],
+        );
+        assert!(r.hard.is_empty(), "{r:?}");
+        // `b` is a point (not a number) without a tagged check → uncovered, but not split into pieces.
+        assert_eq!(r.coverage.len(), 1);
+        assert!(r.coverage[0].detail_en.contains("`b` = (2{,}5; 0)"), "{}", r.coverage[0].detail_en);
     }
 
     #[test]

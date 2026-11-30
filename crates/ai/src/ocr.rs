@@ -8,7 +8,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::prompts::{MARKDOWN_MATH_RULES, NOTATION_RULES};
+use crate::prompts::{JSON_ESCAPING_RULE, MARKDOWN_MATH_RULES, NOTATION_RULES};
 use crate::{AiError, AiRequest, Router, Task};
 
 const OCR_ROLE: &str = "\
@@ -102,7 +102,7 @@ pub fn ocr_schema() -> Value {
 }
 
 fn system_prompt() -> String {
-    format!("{OCR_ROLE}\n\n{NOTATION_RULES}\n\n{MARKDOWN_MATH_RULES}")
+    format!("{OCR_ROLE}\n\n{NOTATION_RULES}\n\n{MARKDOWN_MATH_RULES}\n\n{JSON_ESCAPING_RULE}")
 }
 
 fn clean_string(v: &Value, key: &str) -> Option<String> {
@@ -168,7 +168,7 @@ pub fn parse_draft(json: &Value) -> Result<OcrDraft, AiError> {
         .filter(|c| c.is_finite())
         .map_or(0.0, |c| c.clamp(0.0, 1.0)) as f32;
     Ok(OcrDraft {
-        statement_markdown_math: statement,
+        statement_markdown_math: crate::markdown::tidy(&statement),
         detected_diagrams,
         suggested,
         confidence,
