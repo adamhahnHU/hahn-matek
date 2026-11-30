@@ -20,10 +20,12 @@ import type { InboxCommitResult } from "../bindings/InboxCommitResult";
 import type { InboxJob } from "../bindings/InboxJob";
 import type { InboxReadyEvent } from "../bindings/InboxReadyEvent";
 import type { ModelSolutionResult } from "../bindings/ModelSolutionResult";
+import type { PagePreview } from "../bindings/PagePreview";
 import type { PackPreview } from "../bindings/PackPreview";
 import type { PairingInfo } from "../bindings/PairingInfo";
 import type { Normalized } from "../bindings/Normalized";
 import type { NormalizedDoc } from "../bindings/NormalizedDoc";
+import type { PrintPrefs } from "../bindings/PrintPrefs";
 import type { Problem } from "../bindings/Problem";
 import type { ProblemInput } from "../bindings/ProblemInput";
 import type { Progress } from "../bindings/Progress";
@@ -82,13 +84,23 @@ export const api = {
   // Export
   exportPdf: (request: ExportRequest) => call<ExportResult>("export_pdf", { request }),
   exportDocx: (request: ExportRequest) => call<ExportResult>("export_docx", { request }),
+  /** A4 page images of an export (150 dpi for the preview, 300 dpi for printing). */
+  renderPages: (request: ExportRequest, dpi?: number) => call<PagePreview>("render_pages", dpi ? { request, dpi } : { request }),
+
+  // Print preferences (Beállítások → Nyomtatás)
+  getPrintPrefs: () => call<PrintPrefs>("get_print_prefs"),
+  savePrintPrefs: (prefs: PrintPrefs) => call<PrintPrefs>("save_print_prefs", { prefs }),
+
 
   // AI
   getAiSettings: () => call<AiSettingsView>("get_ai_settings"),
   saveAiSettings: (settings: AiSettings) => call<AiSettingsView>("save_ai_settings", { settings }),
-  setApiKey: (provider: ProviderKind, key: string | null) => call<AiSettingsView>("set_api_key", { provider, key }),
+  setApiKey: (provider: ProviderKind, key: string | null, host?: string) =>
+    call<AiSettingsView>("set_api_key", host ? { provider, key, host } : { provider, key }),
   testAiConnection: (tier: Tier) => call<ConnectionResult>("test_ai_connection", { tier }),
   generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
+  /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
+  generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),
   generateModelSolution: (item: SheetItem) => call<ModelSolutionResult>("generate_model_solution", { item }),
   onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
 

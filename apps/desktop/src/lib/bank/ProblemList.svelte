@@ -47,6 +47,7 @@
         lastVersion = version;
         v.measure();
         v.scrollToOffset(0);
+        void tick().then(remeasureMounted);
       }
     });
   });
@@ -59,8 +60,25 @@
     untrack(() => bank.ensureRange(first, last + 30));
   });
 
+  /**
+   * Every row is measured on mount AND whenever its content changes (unfold, Megoldás, skeleton -> card, font load).
+   * Re-measuring is idempotent; the virtualizer's own cache is never trusted after a content change.
+   */
   function measure(node: HTMLDivElement) {
     get(virtualizer).measureElement(node);
+    const ro = new ResizeObserver(() => get(virtualizer).measureElement(node));
+    ro.observe(node);
+    return {
+      destroy() {
+        ro.disconnect();
+      },
+    };
+  }
+
+  /** Re-measures every mounted row (after the cache was cleared the rows may not resize, so no observer fires). */
+  function remeasureMounted() {
+    const v = get(virtualizer);
+    scrollEl?.querySelectorAll<HTMLDivElement>("[data-index]").forEach((n) => v.measureElement(n));
   }
 
   async function focusCard(card: number) {

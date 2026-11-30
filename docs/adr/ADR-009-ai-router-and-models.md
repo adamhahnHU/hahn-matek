@@ -145,3 +145,17 @@ Base URLs: `https://generativelanguage.googleapis.com`, `https://api.deepseek.co
 - Swapping provider/model is a Settings change, no rebuild. Default IDs live in one Rust constant table with a
   unit test so a future update is a one-line diff.
 - Router tests use a mock HTTP server (`wiremock`) with recorded fixtures per adapter; no network in CI.
+
+## Note 2026-11-30: owner-managed model registry and per-host keys
+- The owner (developer), not the teacher, switches models. `AiSettings.custom_models: Vec<CustomModel>` (`#[serde(default)]`,
+  old settings JSON still loads) adds any vendor's model by exact ID: `{ id (uuid), provider, base_url, model, vision, label? }`.
+  The Settings picker lists the built-in `DEFAULT_MODELS` plus custom models, each usable for either tier or as fallback.
+- Routing honours the custom entry's `vision` flag (`AiSettings::vision_for`): a text-only custom model yields
+  `ModelLacksVision` before any network call and failover still reaches a vision model. Provider-specific request rules
+  stay in the adapters, so a custom Gemini model gets explicit `thinkingLevel`, no sampling fields, 65536 output tokens
+  and no cache calls (all Gemini 4 rules unchanged).
+- Keys: still one slot per provider for Gemini, Anthropic and DeepSeek (`api.deepseek.com`). An OpenAI-compatible model
+  on any other host uses its own slot, keyring entry `ai-host-<host>` (never SQLite). `SecretStore` gained slot-based
+  methods (`get_slot/set_slot/delete_slot`, `get_for/has_key_for/set_for`); `KeyStatus.host` (optional) and
+  `set_api_key { host? }` are additive. The router selects the key by (provider, host); DeepSeek stays inactive until
+  its key exists. Known limit: an OpenAI-compatible key stored before this change belongs to DeepSeek only.

@@ -482,6 +482,39 @@ impl Svg {
         self.text_centered(center, label, size)
     }
 
+    /// A fill-in blank placed like [`Svg::label_toward`]: the label's name part (`c =` of `c = 10 cm`, nothing for
+    /// `α`) followed by an empty box the student writes into.
+    pub fn blank_toward(&mut self, at: P, dir: P, gap: f64, label: &str, size: f64) -> Rect {
+        let prefix = blank_prefix(label);
+        let (w, h) = blank_size(prefix, size);
+        let d = dir.norm();
+        let reach = (w / 2.0) * d.x.abs() + (h / 2.0) * d.y.abs();
+        let center = at + d * (gap + reach);
+        self.blank_at(center, prefix, size)
+    }
+
+    /// A fill-in blank (optional `prefix` text + empty box) visually centered on `center`.
+    pub fn blank_at(&mut self, center: P, prefix: &str, size: f64) -> Rect {
+        let (w, h) = blank_size(prefix, size);
+        let x0 = center.x - w / 2.0;
+        if !prefix.is_empty() {
+            self.text(
+                baseline_for_center(p(x0, center.y), size),
+                prefix,
+                size,
+                Anchor::Start,
+            );
+        }
+        let r = Rect {
+            x0: x0 + w - size * BLANK_W,
+            y0: center.y - h / 2.0,
+            x1: x0 + w,
+            y1: center.y + h / 2.0,
+        };
+        self.rect(&r, &THIN, PAPER);
+        Rect { x0, ..r }
+    }
+
     pub fn defs(&mut self, s: &str) {
         self.defs.push_str(s);
     }
@@ -530,6 +563,28 @@ impl Svg {
         o.push_str(&self.body);
         o.push_str("</svg>\n");
         (o, w, h)
+    }
+}
+
+/// Fill-in box size relative to the label font size.
+const BLANK_W: f64 = 2.4;
+const BLANK_H: f64 = 1.35;
+
+/// Total `(width, height)` of a fill-in blank with its name prefix.
+pub fn blank_size(prefix: &str, size: f64) -> (f64, f64) {
+    let pw = if prefix.is_empty() {
+        0.0
+    } else {
+        text_metrics(prefix, size).0 + size * 0.3
+    };
+    (pw + size * BLANK_W, size * BLANK_H)
+}
+
+/// The name part of a label whose value is left blank: `c = 10 cm` → `c =`; `α` → `` (box only).
+pub fn blank_prefix(label: &str) -> &str {
+    match label.find('=') {
+        Some(i) => label[..=i].trim(),
+        None => "",
     }
 }
 

@@ -3,7 +3,7 @@
  * `<math-field>` swaps in; input is normalized over IPC (150 ms debounce) and written back with `setNodeMarkup`,
  * grouped so one formula edit = one undo step. ProseMirror ignores everything inside the node view.
  */
-import { mergeAttributes, Node, type NodeViewRendererProps } from "@tiptap/core";
+import { mergeAttributes, Node, type Editor, type NodeViewRendererProps } from "@tiptap/core";
 import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { closeHistory } from "@tiptap/pm/history";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -21,6 +21,7 @@ const NORMALIZE_MS = 150;
 class MathNodeView implements NodeView, MathViewHandle {
   dom: HTMLElement;
   field: MathfieldElement | null = null;
+  owner: Editor | null;
   #node: PMNode;
   #view: EditorView;
   #getPos: () => number | undefined;
@@ -34,6 +35,7 @@ class MathNodeView implements NodeView, MathViewHandle {
 
   constructor(props: NodeViewRendererProps, display: boolean) {
     this.#node = props.node;
+    this.owner = props.editor;
     this.#view = props.view;
     this.#getPos = props.getPos as () => number | undefined;
     this.#display = display;
@@ -91,6 +93,8 @@ class MathNodeView implements NodeView, MathViewHandle {
       onLeave: (dir) => this.close(true, dir === "backward"),
     });
     mf.addEventListener("input", this.#onInput);
+    mf.addEventListener("focusin", this.#onFocusIn);
+    mf.addEventListener("focusout", this.#onFocusOut);
     requestAnimationFrame(() => {
       mf.focus();
       if (template) mf.executeCommand(["insert", template, { selectionMode: "placeholder", focus: true }]);
@@ -98,6 +102,14 @@ class MathNodeView implements NodeView, MathViewHandle {
       this.dom.scrollIntoView({ block: "nearest" });
     });
   }
+
+  #onFocusIn = () => editing.setMathFocus(this, true);
+
+  #onFocusOut = (e: FocusEvent) => {
+    const next = e.relatedTarget as HTMLElement | null;
+    if (next && this.field?.contains(next)) return;
+    editing.setMathFocus(this, false);
+  };
 
   #onInput = () => {
     if (this.#timer) clearTimeout(this.#timer);
@@ -146,6 +158,8 @@ class MathNodeView implements NodeView, MathViewHandle {
     this.#cleanup?.();
     this.#cleanup = null;
     mf.removeEventListener("input", this.#onInput);
+    mf.removeEventListener("focusin", this.#onFocusIn);
+    mf.removeEventListener("focusout", this.#onFocusOut);
     this.field = null;
     editing.clearActiveMath(this);
     this.dom.classList.remove("hm-mnode-active");

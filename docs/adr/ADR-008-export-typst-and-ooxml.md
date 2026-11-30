@@ -78,3 +78,48 @@ inspects `word/document.xml` directly.
 ## Consequences
 - Gate 5 asserts `Ok`, `%PDF-` header and page count from the in-process compiler (instead of a CLI exit code).
 - No `tauri-plugin-shell`; the app spawns no external processes at all.
+
+## Teacher feedback round (2026-11-30): typography, answer spaces, print preferences, page rendering
+Driven by daily-use feedback from a Hungarian math teacher (body text glued to the heading, uneven spacing, fixed
+3–6 dotted lines, preview "This content is blocked", printing printed the app window).
+
+### 3. Typography (Typst template)
+- Task heading `*1. feladat*` is bold; points sit on the **same line/baseline** (one paragraph with `h(1fr)`), not in
+  a two-cell grid. Heading → statement: a normal line gap plus a fixed 3.2 mm (`hm-head-gap`), so the statement no
+  longer sits on the heading. Between tasks 7 mm (`hm-task-gap`, weak). Paragraphs inside a task 0.75 em apart.
+- Sub-parts `a)` `b)`: one `enum` rule for the whole sheet — 1 mm indent, 2 mm body indent, 1.8 mm between items.
+  Display math 2 mm above/below; figures centred with 3 mm above/below.
+- Header: title (+ subtitle) first, then the header fields in a grid of up to 3 equal columns (dotted fill lines,
+  pre-filled values such as the date or `Munkaidő: 45 perc`); the name field spans two columns when that costs no
+  extra row; a 0.8 pt rule closes the header. Page-number footer `1. oldal / 2` is optional (preference).
+- Body font size comes from the preferences (10–13 pt, default 11 pt); margins stay 20 mm. Warm compile of the gate
+  fixture ≈ 4 ms (repeat) / ≈ 23 ms (fresh) on the 4-core CI box.
+- Points placement: right (`(7 pont)`), after the number, **score box** `____ / 7 p` (érettségi style; the
+  solutions sheet always shows `(7 pont)`), or hidden. Number style: `1. feladat` / `1.` / `1)`.
+
+### 4. Answer spaces (per task, per doc type)
+`SheetItem.answer` → `WorksheetDoc.default_answer` → `PrintPrefs.<doc type>.default_answer` (first set value wins;
+`AnswerSpace::None` is an explicit "nothing"). Values are clamped (≤ 30 lines, heights 5–240 mm, axes ±20 and always
+containing the origin, ≤ 12 table values). Answer spaces are part of the task block, so they never get separated from
+their task unless the task is taller than a page. Solutions sheets never print answer spaces.
+
+| kind | PDF (Typst) | `.docx` (stays editable) |
+| --- | --- | --- |
+| lines | dotted full-width rules 8.5 mm apart | paragraphs with a dotted bottom border, exact 8.5 mm line height |
+| grid | 5 mm light-grey squares, whole cells across the column (generated SVG, vector) | the same SVG as a 300 DPI PNG + `asvg:svgBlip` |
+| blank | empty block of the given height | one exact-height empty paragraph |
+| coordinate | generated SVG: 1 cm grid (smaller only if the column is too narrow), axes with arrows, *x*, *y*, O, unit ticks `1` | PNG + SVG like the grid |
+| value table | `table` with the given first row (math) and an empty 9 mm second row | a **real Word table** (OMML in the cells, `cantSplit`) |
+| short answer | right-aligned `Válasz: ……… unit` | right-aligned paragraph with a dotted tab leader |
+
+The grid / coordinate SVGs (`hm-export::answer`) follow the print-safety rules of the diagrams crate (black on white,
+one grid grey, explicit strokes) and are generated per export, never stored.
+
+### 5. Page rendering for preview and printing
+`render_pages` compiles exactly the same Typst document as the PDF export and rasterizes each page with
+**`typst-render` 0.15.1** (same version as `typst`; pure Rust, no extra fonts or processes) to PNG, returned as
+`data:` URLs (default 150 dpi, capped at 300, minimum 36). The UI shows these images as the preview and prints them
+(an `<img>` per page in a print-only container), which avoids WebView PDF-viewer restrictions ("This content is
+blocked" for blob PDFs in an iframe) and guarantees that the printout is the document, not the app window. The PDF
+remains the file for saving/sharing. Alternative rejected: shipping pdf.js (large, another renderer whose output could
+differ from the PDF we produce).

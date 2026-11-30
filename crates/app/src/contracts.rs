@@ -293,3 +293,16 @@ pub struct SwapResult {
     /// The pool without the consumed id.
     pub backup_pool_ids: Vec<i32>,
 }
+
+// ------------------------------------------------------------------ Print preview & preferences (2026-11-30)
+
+/// Rendered pages of an export, for the in-app preview and for printing the real document (not the UI).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PagePreview {
+    /// One `data:image/png;base64,…` URL per A4 page (rendered by Typst at `dpi`).
+    pub pages: Vec<String>,
+    pub dpi: u32,
+    pub file_name: String,
+    pub elapsed_ms: u32,
+}

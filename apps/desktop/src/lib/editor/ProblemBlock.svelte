@@ -31,15 +31,16 @@
   import { sheet } from "../state/sheet.svelte";
   import { ui } from "../state/ui.svelte";
   import { editing } from "./editing.svelte";
+  import AnswerSpacePicker from "./answer/AnswerSpacePicker.svelte";
+  import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
   import EditableDoc from "./EditableDoc.svelte";
-  import { newId, parsePoints, plain, type GroupKey } from "./sheet-logic";
+  import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
 
   interface Props {
     group: GroupKey;
     item: SheetItem;
     index: number;
     total: number;
-    answerLines: boolean;
     /** Drag handle started (internal reorder). */
     ondragstart?: (e: DragEvent, item: SheetItem) => void;
     ondragend?: () => void;
@@ -52,11 +53,12 @@
     reorderable?: boolean;
   }
 
-  let { group, item, index, total, answerLines, ondragstart, ondragend, onregenerate, regenerating = false, notice, reorderable = true }: Props = $props();
+  let { group, item, index, total, ondragstart, ondragend, onregenerate, regenerating = false, notice, reorderable = true }: Props = $props();
 
   const t = hu.editor.block;
   const p = hu.editor.paper;
-  const g = hu.editor.groupB;
+  const g = hu.editor.versions;
+  const answer = $derived(item.answer ?? sheet.defaultAnswer);
 
   let confirming = $state(false);
   let showReasons = $state(false);
@@ -105,7 +107,7 @@
   function makeVariant(mode: VariantMode, confirmed = false): void {
     menuOpen = false;
     if (editingThis) editing.commit();
-    if (group === "group_a" && sheet.edited[item.id] && !confirmed) {
+    if (!sheet.isGenerated(group) && sheet.edited[item.id] && !confirmed) {
       confirmVariant = mode;
       return;
     }
@@ -154,19 +156,34 @@
     <label class="inline-flex items-baseline font-paper text-lg text-ink" title={p.pointsTitle}>
       <span aria-hidden="true">(</span>
       <input
-        class="hm-points rounded-control border border-transparent bg-transparent px-0 text-center font-paper text-lg text-ink tabular-nums hover:border-line focus:border-line-strong focus:bg-paper focus:px-1"
-        style:width="{Math.max(1, pointsText.length)}ch"
+        class="hm-points mx-0 min-w-[1.4ch] rounded-control border border-transparent bg-transparent px-0.5 py-0 text-center font-paper text-lg font-bold text-ink tabular-nums hover:border-line focus:border-primary focus:bg-paper"
+        type="text"
         inputmode="numeric"
+        maxlength="3"
+        autocomplete="off"
         placeholder="–"
         aria-label={p.pointsAria}
         bind:value={pointsText}
-        onfocus={() => (pointsFocused = true)}
+        onfocus={(e) => {
+          pointsFocused = true;
+          e.currentTarget.select();
+        }}
+        oninput={(e) => {
+          pointsText = e.currentTarget.value.replace(/\D/g, "");
+        }}
         onblur={() => {
           pointsFocused = false;
           commitPoints();
         }}
         onkeydown={(e) => {
           if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const next = stepPoints(parsePoints(pointsText), e.key === "ArrowUp" ? 1 : -1);
+            pointsText = next === null ? "" : String(next);
+            sheet.setPoints(group, item.id, next);
+            e.currentTarget.select();
+          }
         }}
       />
       <span>&nbsp;{p.pointsUnit})</span>
@@ -214,8 +231,8 @@
     <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} />
   </div>
 
-  {#if answerLines && !editingThis}
-    <div class="hm-lines mt-3" aria-hidden="true"><span></span><span></span><span></span></div>
+  {#if !editingThis}
+    <div style="--mm: calc(var(--sheet-w) / 210)"><AnswerSpacePreview space={answer} /></div>
   {/if}
 
   {#if varBusy}
@@ -285,7 +302,7 @@
           </div>
         {/if}
       </span>
-      {#if group === "group_a" && composer.offersSwap(item.id)}
+      {#if !sheet.isGenerated(group) && composer.offersSwap(item.id)}
         {@const swappable = composer.canSwap(item.id)}
         <Button
           variant="secondary"
@@ -299,6 +316,12 @@
       {#if onregenerate}
         <Button variant="secondary" icon={RefreshCw} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
       {/if}
+      <AnswerSpacePicker
+        value={item.answer}
+        fallback={sheet.defaultAnswer}
+        allowDefault
+        onchange={(v) => sheet.setAnswer(group, item.id, v)}
+      />
       <span class="ml-auto"></span>
       <Button variant="ghost" icon={Trash2} label={t.delete} title={t.deleteTitle} onclick={() => (confirming = true)} />
     {/if}
@@ -306,16 +329,6 @@
 </article>
 
 <style>
-  .hm-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-  }
-  .hm-lines span {
-    display: block;
-    height: 2em;
-    border-bottom: 1.5px dotted var(--color-line-strong);
-  }
   .hm-variant :global(button) {
     transition:
       border-color 120ms,
@@ -325,6 +338,10 @@
   .hm-variant:focus-within > :global(button) {
     border-color: var(--color-primary);
     color: var(--color-primary);
+  }
+  /* Grows with the digits, so "(8 pont)" reads as one phrase instead of a wide centred box. */
+  .hm-points {
+    field-sizing: content;
   }
   .hm-points::placeholder {
     color: var(--color-ink-muted);

@@ -11,9 +11,9 @@ use std::io::Read;
 use std::time::Instant;
 
 use common::pdf_text;
-use hm_export::{Group, Variant, export_docx, export_pdf};
+use hm_export::{Variant, export_docx, export_pdf};
 
-const STUDENT_A: Variant = Variant::Student { group: Group::A };
+const STUDENT_A: Variant = Variant::student(0);
 
 fn save(name: &str, bytes: &[u8]) {
     if let Ok(dir) = std::env::var("HM_EXPORT_SAMPLES") {
@@ -47,7 +47,9 @@ fn typst_pdf_gate() {
         "Osztály:",
         "Dátum:",
         "Csoport: A",
-        "Összesen: 40 pont",
+        "Elért pontszám:",
+        "/ 40",
+        "Érdemjegy:",
         "1. feladat",
         "(5 pont)",
         common::HU_SAMPLE,
@@ -84,8 +86,8 @@ fn typst_pdf_gate() {
     // Other variants compile too.
     let gy = common::fixture_gyakorlo();
     for (name, ws, variant) in [
-        ("gate_temazaro_B.pdf", &ws, Variant::Student { group: Group::B }),
-        ("gate_megoldas_A.pdf", &ws, Variant::Solutions { group: Group::A }),
+        ("gate_temazaro_B.pdf", &ws, Variant::student(1)),
+        ("gate_megoldas_A.pdf", &ws, Variant::solutions(0)),
         ("gate_gyakorlo_A.pdf", &gy, STUDENT_A),
     ] {
         let o = export_pdf(ws, variant, &assets).expect(name);
@@ -94,7 +96,7 @@ fn typst_pdf_gate() {
         match name {
             "gate_temazaro_B.pdf" => assert!(t.contains("Csoport: B") && t.contains("4,5"), "{t}"),
             "gate_megoldas_A.pdf" => {
-                assert!(t.contains("Modellmegoldás – (A) csoport"), "{t}");
+                assert!(t.contains("Modellmegoldás – A csoport"), "{t}");
                 assert!(t.contains("Ehhez a feladathoz még nincs megoldás."), "{t}");
                 assert!(t.contains("Érettségi 2011. május"), "{t}");
                 assert!(t.contains("6,5"), "{t}");
@@ -299,19 +301,26 @@ fn docx_omml_gate() {
                 .collect()
         })
         .collect();
-    for label in ["Név:", "Osztály:", "Dátum:"] {
-        assert!(
-            cell_texts.iter().any(|c| c == label),
-            "no header cell {label}: {cell_texts:?}"
-        );
-    }
-    assert!(cell_texts.iter().any(|c| c == "Csoport: A"), "{cell_texts:?}");
-    let bordered_blanks = doc
+    // Default témazáró fields, in the preference order: Név, Osztály, Dátum, Csoport, Elért pontszám, Érdemjegy.
+    let fields: Vec<&String> = cell_texts.iter().filter(|c| !c.is_empty()).take(6).collect();
+    assert_eq!(
+        fields,
+        [
+            "Név: ",
+            "Osztály: ",
+            "Dátum: ",
+            "Csoport: A",
+            "Elért pontszám: / 40",
+            "Érdemjegy: "
+        ],
+        "{cell_texts:?}"
+    );
+    // Blank fields are dotted tab leaders (editable text), one per blank field.
+    let dotted_blanks = doc
         .descendants()
-        .filter(|n| n.has_tag_name((NS_W, "tcBorders")))
-        .filter(|b| b.children().any(|c| c.has_tag_name((NS_W, "bottom"))))
+        .filter(|n| n.has_tag_name((NS_W, "tab")) && n.attribute((NS_W, "leader")) == Some("dot"))
         .count();
-    assert_eq!(bordered_blanks, 3, "blank cells with a bottom border");
+    assert_eq!(dotted_blanks, 5, "blank header fields with a dotted leader");
     assert!(body_text.contains(common::HU_SAMPLE), "{body_text}");
 
     // Language.
@@ -384,8 +393,8 @@ fn docx_omml_gate() {
 
     // Solutions and group B package too.
     for (name, variant) in [
-        ("gate_megoldas_A.docx", Variant::Solutions { group: Group::A }),
-        ("gate_temazaro_B.docx", Variant::Student { group: Group::B }),
+        ("gate_megoldas_A.docx", Variant::solutions(0)),
+        ("gate_temazaro_B.docx", Variant::student(1)),
     ] {
         let o = export_docx(&ws, variant, &assets).expect(name);
         assert!(o.warnings.is_empty(), "{name}: {:#?}", o.warnings);

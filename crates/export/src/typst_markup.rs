@@ -10,8 +10,9 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use hm_math_core::doc::{Block, Inline, ListStyle};
-use hm_store::model::DocType;
+use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement};
 
+use crate::answer;
 use crate::content::{Engines, FigureData, ResolvedFigure, Sheet, Task};
 use crate::page::{A4_WIDTH_MM, MARGIN_MM};
 
@@ -83,7 +84,7 @@ pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> 
         figures: Vec::new(),
         files: Vec::new(),
         precheck_failures: Vec::new(),
-        column_width_mm: if sheet.layout.two_columns {
+        column_width_mm: if sheet.two_columns {
             TWO_COLUMN_WIDTH_MM
         } else {
             ONE_COLUMN_WIDTH_MM
@@ -99,8 +100,8 @@ pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> 
     );
     let _ = writeln!(
         g.out,
-        "#show: hm-setup.with(two-columns: {})",
-        sheet.layout.two_columns
+        "#show: hm-setup.with(two-columns: {}, font-size: {}pt, page-numbers: {})",
+        sheet.two_columns, sheet.style.font_size_pt, sheet.style.page_numbers
     );
     g.header(sheet);
     for task in &sheet.tasks {
@@ -121,126 +122,125 @@ fn document_title(sheet: &Sheet) -> String {
     } else {
         sheet.title.clone()
     };
-    if sheet.solutions {
-        format!("{base} – Modellmegoldás ({}) csoport", sheet.group.letter())
-    } else {
-        format!("{base} – ({}) csoport", sheet.group.letter())
+    match (&sheet.group_label, sheet.solutions) {
+        (Some(l), true) => format!("{base} – Modellmegoldás ({l} csoport)"),
+        (None, true) => format!("{base} – Modellmegoldás"),
+        (Some(l), false) => format!("{base} – {l} csoport"),
+        (None, false) => base,
     }
+}
+
+/// One header field as Typst code (`None` = nothing to print, e.g. a total of 0 points).
+fn field_cell(sheet: &Sheet, f: HeaderField) -> Option<String> {
+    let st = &sheet.style;
+    let text = |s: &str| format!("text(size: 0.95em, {})", typst_str(s));
+    Some(match f {
+        HeaderField::Name => "hm-field([Név:])".to_string(),
+        HeaderField::Class => "hm-field([Osztály:])".to_string(),
+        HeaderField::Date => {
+            if sheet.date.is_empty() {
+                "hm-field([Dátum:])".to_string()
+            } else {
+                format!("hm-field([Dátum:], value: {})", text(&sheet.date))
+            }
+        }
+        HeaderField::Group => {
+            let l = sheet.group_label.as_ref()?;
+            format!("hm-field-text([Csoport: #strong({})])", typst_str(l))
+        }
+        HeaderField::Score => {
+            if sheet.total_points > 0 {
+                format!(
+                    "hm-field([Elért pontszám:], suffix: \"/ {}\")",
+                    sheet.total_points
+                )
+            } else {
+                "hm-field([Elért pontszám:])".to_string()
+            }
+        }
+        HeaderField::Grade => "hm-field([Érdemjegy:])".to_string(),
+        HeaderField::Time => {
+            if st.time_minutes > 0 {
+                format!("hm-field-text([Munkaidő: {} perc])", st.time_minutes)
+            } else {
+                "hm-field([Munkaidő:])".to_string()
+            }
+        }
+        HeaderField::School => {
+            if st.school_name.is_empty() {
+                "hm-field([Iskola:])".to_string()
+            } else {
+                format!("hm-field-text({})", typst_str(&st.school_name))
+            }
+        }
+        HeaderField::Teacher => {
+            if st.teacher_name.is_empty() {
+                "hm-field([Tanár:])".to_string()
+            } else {
+                format!("hm-field-text([Tanár: #{}])", typst_str(&st.teacher_name))
+            }
+        }
+        HeaderField::TotalPoints => {
+            if sheet.total_points == 0 {
+                return None;
+            }
+            format!("hm-field-text(hm-total({}))", sheet.total_points)
+        }
+    })
 }
 
 impl Gen<'_> {
     fn header(&mut self, sheet: &Sheet) {
-        let parent_scope = sheet.layout.two_columns;
+        let parent_scope = sheet.two_columns;
         if parent_scope {
             self.out
                 .push_str("#place(top + center, scope: \"parent\", float: true, clearance: 5mm)[\n");
         }
         if sheet.solutions {
-            let title = format!("Modellmegoldás – ({}) csoport", sheet.group.letter());
             let subtitle = if sheet.title.is_empty() {
                 "none".to_string()
             } else {
                 typst_str(&sheet.title)
             };
-            let _ = writeln!(self.out, "#hm-title({}, {subtitle})", typst_str(&title));
+            let _ = writeln!(
+                self.out,
+                "#hm-title({}, {subtitle})",
+                typst_str(&sheet.solutions_title())
+            );
             if sheet.total_points > 0 {
-                let _ = writeln!(self.out, "#align(right, hm-total({}))", sheet.total_points);
+                let _ = writeln!(
+                    self.out,
+                    "#v(2mm)\n#align(right, hm-total({}))",
+                    sheet.total_points
+                );
             }
         } else {
-            match sheet.doc_type {
-                DocType::Temazaro => self.temazaro_header(sheet),
-                DocType::Gyakorlo => self.gyakorlo_header(sheet),
+            self.title_lines(sheet);
+            let cells: Vec<(HeaderField, String)> = sheet
+                .header_fields
+                .iter()
+                .filter_map(|f| field_cell(sheet, *f).map(|c| (*f, c)))
+                .collect();
+            if !cells.is_empty() {
+                let cols = cells.len().min(3);
+                let wide_name = crate::content::wide_name(cells.len());
+                let rendered: Vec<String> = cells
+                    .into_iter()
+                    .map(|(f, c)| {
+                        if wide_name && f == HeaderField::Name {
+                            format!("grid.cell(colspan: 2, {c})")
+                        } else {
+                            c
+                        }
+                    })
+                    .collect();
+                let _ = writeln!(self.out, "#hm-fields({cols}, {})", rendered.join(", "));
             }
         }
         self.out.push_str("#hm-header-rule()\n");
         if parent_scope {
             self.out.push_str("]\n");
         }
-    }
-
-    fn temazaro_header(&mut self, sheet: &Sheet) {
-        let h = sheet.header;
-        let mut columns: Vec<&str> = Vec::new();
-        let mut gutters: Vec<&str> = Vec::new();
-        let mut cells: Vec<String> = Vec::new();
-        let mut push_pair = |label: &str, width: &'static str, fill: String, cols: &mut Vec<&str>| {
-            if !cols.is_empty() {
-                gutters.push("6mm");
-            }
-            cols.push("auto");
-            gutters.push("1.5mm");
-            cols.push(width);
-            cells.push(format!("[{label}]"));
-            cells.push(format!("hm-blank({fill})"));
-        };
-        let none = || "[]".to_string();
-        if h.name {
-            push_pair("Név:", "1fr", none(), &mut columns);
-        }
-        if h.class {
-            push_pair("Osztály:", "22mm", none(), &mut columns);
-        }
-        if h.date {
-            let fill = if sheet.date.is_empty() {
-                none()
-            } else {
-                format!("text(size: 10.5pt, {})", typst_str(&sheet.date))
-            };
-            push_pair("Dátum:", "34mm", fill, &mut columns);
-        }
-        let has_fr = h.name;
-        if h.group || !has_fr {
-            if !columns.is_empty() {
-                gutters.push("6mm");
-            }
-            if !has_fr {
-                // Push the group label to the right edge when there is no flexible name blank.
-                columns.push("1fr");
-                cells.push("[]".to_string());
-                gutters.push("0mm");
-            }
-            columns.push("auto");
-            if h.group {
-                cells.push(format!("[Csoport: #strong(\"{}\")]", sheet.group.letter()));
-            } else {
-                cells.push("[]".to_string());
-            }
-        }
-        if !cells.is_empty() {
-            let _ = writeln!(
-                self.out,
-                "#grid(columns: ({},), column-gutter: ({},), align: bottom, {})",
-                columns.join(", "),
-                if gutters.is_empty() {
-                    "0mm".to_string()
-                } else {
-                    gutters.join(", ")
-                },
-                cells.join(", ")
-            );
-        }
-        self.title_lines(sheet);
-        if sheet.total_points > 0 {
-            let _ = writeln!(self.out, "#align(right, hm-total({}))", sheet.total_points);
-        }
-    }
-
-    fn gyakorlo_header(&mut self, sheet: &Sheet) {
-        self.title_lines(sheet);
-        let date = if sheet.header.date && !sheet.date.is_empty() {
-            format!("text(size: 10.5pt, {})", typst_str(&sheet.date))
-        } else {
-            "[]".to_string()
-        };
-        let total = if sheet.total_points > 0 {
-            format!("hm-total({})", sheet.total_points)
-        } else {
-            "[]".to_string()
-        };
-        let _ = writeln!(
-            self.out,
-            "#grid(columns: (1fr, auto), align: (left + bottom, right + bottom), {date}, {total})"
-        );
     }
 
     fn title_lines(&mut self, sheet: &Sheet) {
@@ -259,27 +259,109 @@ impl Gen<'_> {
 
     fn task(&mut self, sheet: &Sheet, task: &Task) {
         self.task = task.number;
-        let points = task.points.map_or_else(|| "none".to_string(), |p| p.to_string());
-        let _ = writeln!(self.out, "\n#hm-task({}, {points})[", task.number);
+        let label = typst_str(&sheet.style.task_label(task.number));
+        let mut extra = String::new();
+        if let Some(p) = task.points {
+            match sheet.style.points_placement {
+                PointsPlacement::Right => {
+                    let _ = write!(extra, ", right: hm-points({p})");
+                }
+                PointsPlacement::AfterNumber => {
+                    let _ = write!(extra, ", after: hm-points({p})");
+                }
+                PointsPlacement::ScoreBox if !sheet.solutions => {
+                    let _ = write!(extra, ", right: hm-scorebox({p})");
+                }
+                PointsPlacement::ScoreBox => {
+                    let _ = write!(extra, ", right: hm-points({p})");
+                }
+                PointsPlacement::Hidden => {}
+            }
+        }
+        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
         if sheet.solutions {
             if let Some(label) = &task.source_label {
                 let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
             }
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
-            self.out.push_str("]\n#v(1.5mm)\n#hm-solution-label()\n\n");
+            self.out.push_str("]\n#hm-solution-label()\n\n");
             match &task.solution {
                 Some(sol) => self.blocks(sol, task),
                 None => self.out.push_str("#hm-no-solution()\n"),
             }
         } else {
             self.blocks(&task.body, task);
-            if sheet.layout.answer_lines {
-                let n = task.points.map_or(4, |p| p.clamp(3, 8));
-                let _ = writeln!(self.out, "\n#hm-answer-lines({n})");
+            if sheet.style.show_source_on_student_sheet
+                && let Some(label) = &task.source_label
+            {
+                let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
+            }
+            if let Some(space) = &task.answer {
+                self.answer(space);
             }
         }
         self.out.push_str("]\n");
+    }
+
+    fn answer(&mut self, space: &AnswerSpace) {
+        match space {
+            AnswerSpace::None => {}
+            AnswerSpace::Lines { count } => {
+                let _ = writeln!(self.out, "\n#hm-lines({count})");
+            }
+            AnswerSpace::Blank { height_mm } => {
+                let _ = writeln!(self.out, "\n#hm-blank-space({height_mm}mm)");
+            }
+            AnswerSpace::Grid { height_mm } => {
+                let (svg, w, _) =
+                    answer::grid_svg(answer::grid_width_mm(self.column_width_mm), f64::from(*height_mm));
+                let path = format!("answer/{}-grid.svg", self.task);
+                let _ = writeln!(self.out, "\n#hm-grid-image({}, {w:.2}mm)", typst_str(&path));
+                self.files.push((path, svg.into_bytes()));
+            }
+            AnswerSpace::Coordinate {
+                x_min,
+                x_max,
+                y_min,
+                y_max,
+            } => {
+                let (svg, w, _) =
+                    answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_width_mm);
+                let path = format!("answer/{}-coord.svg", self.task);
+                let _ = writeln!(self.out, "\n#hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                self.files.push((path, svg.into_bytes()));
+            }
+            AnswerSpace::ValueTable {
+                header,
+                values,
+                row_label,
+            } => {
+                let cols = values.len() + 1;
+                // Value cells: at most 18 mm, narrower when many values share the column.
+                let cell = ((self.column_width_mm - 22.0) / values.len().max(1) as f64).clamp(8.0, 18.0);
+                let _ = write!(self.out, "\n#hm-value-table({cell:.2}mm");
+                self.out.push_str(", [");
+                self.formula(header, false);
+                self.out.push(']');
+                for v in values {
+                    self.out.push_str(", [");
+                    self.formula(v, false);
+                    self.out.push(']');
+                }
+                self.out.push_str(", [");
+                self.formula(row_label, false);
+                self.out.push(']');
+                for _ in 1..cols {
+                    self.out.push_str(", []");
+                }
+                self.out.push_str(")\n");
+            }
+            AnswerSpace::ShortAnswer { unit } => {
+                let unit = unit.as_deref().map_or_else(|| "none".to_string(), typst_str);
+                let _ = writeln!(self.out, "\n#hm-short-answer({unit})");
+            }
+        }
     }
 
     fn blocks(&mut self, blocks: &[Block], task: &Task) {

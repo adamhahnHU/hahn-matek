@@ -4,16 +4,22 @@
  */
 import type { ExportRequest } from "../../bindings/ExportRequest";
 import type { ExportResult } from "../../bindings/ExportResult";
+import type { PagePreview } from "../../bindings/PagePreview";
+import type { PrintPrefs } from "../../bindings/PrintPrefs";
 import type { GroupBResult } from "../../bindings/GroupBResult";
 import type { ModelSolutionResult } from "../../bindings/ModelSolutionResult";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../../bindings/SheetItem";
 import type { Worksheet } from "../../bindings/Worksheet";
 import type { WorksheetSummary } from "../../bindings/WorksheetSummary";
-import { exportFileName, newId, totalPoints } from "../../editor/sheet-logic";
+import { fromApiVariant } from "../../editor/contract";
+import { resolveAnswer } from "../../editor/answer-space";
+import { exportFileName, groupLabel, newId, totalPoints } from "../../editor/sheet-logic";
+import { defaultPrintPrefs } from "../../settings/print-logic";
 import type { Handlers } from "./index";
 
 const worksheets = new Map<number, Worksheet>();
+let prefs: PrintPrefs = defaultPrintPrefs();
 let nextId = 1;
 
 const now = () => new Date().toISOString();
@@ -28,9 +34,10 @@ function summary(w: Worksheet): WorksheetSummary {
     id: w.id!,
     title: w.title,
     doc_type: w.doc_type,
-    item_count: w.doc.group_a.length,
-    total_points: totalPoints(w.doc.group_a),
-    has_group_b: w.doc.group_b.length > 0,
+    item_count: w.doc.groups[0]?.items.length ?? 0,
+    total_points: totalPoints(w.doc.groups[0]?.items ?? []),
+    has_group_b: w.doc.groups.length > 1,
+    group_count: w.doc.groups.length,
     is_draft: w.is_draft,
     updated_at: w.updated_at ?? now(),
   };
@@ -91,13 +98,14 @@ function toBase64Bytes(bytes: Uint8Array): string {
 
 function sheetLines(req: ExportRequest): { title: string; lines: string[] } {
   const w = req.worksheet;
-  const group = req.variant === "group_b" || req.variant === "solutions_b" ? "B" : "A";
-  const items = group === "B" ? w.doc.group_b : w.doc.group_a;
-  const solutions = req.variant.startsWith("solutions");
-  const title = (w.title || "Névtelen dolgozat") + (solutions ? ` - Modellmegoldás (${group})` : "");
+  const v = fromApiVariant(req.variant);
+  const label = groupLabel(v.group, w.doc.groups.length);
+  const items = w.doc.groups[v.group]?.items ?? [];
+  const solutions = v.solutions;
+  const title = (w.title || "Névtelen dolgozat") + (solutions ? " - Modellmegoldás" : "") + (label ? ` (${label} változat)` : "");
   const lines: string[] = [];
   if (!solutions && w.doc_type === "temazaro")
-    lines.push(`Név: ____________________   Osztály: ______   Dátum: ____________   Csoport: ${group}`, "");
+    lines.push(`Név: ____________________   Osztály: ______   Dátum: ____________${label ? `   Csoport: ${label}` : ""}`, "");
   items.forEach((it, i) => {
     lines.push(`${i + 1}. feladat${it.points != null ? ` (${it.points} pont)` : ""}`);
     lines.push(...wrap(docText(it.content_doc), 86));
@@ -106,6 +114,125 @@ function sheetLines(req: ExportRequest): { title: string; lines: string[] } {
   });
   lines.push("", "Bemutató mód: ez egy egyszerűsített előnézet, a program a valódi nyomdai lapot készíti el.");
   return { title, lines };
+}
+
+/** Page images for the demo mode: a simplified sheet drawn on a canvas (text, dotted lines, grids). */
+function renderPageImages(req: ExportRequest, dpi: number): string[] {
+  const w = req.worksheet;
+  const v = fromApiVariant(req.variant);
+  const items = w.doc.groups[v.group]?.items ?? [];
+  const k = dpi / 96;
+  const W = 794;
+  const H = 1123;
+  const pages: string[] = [];
+  let canvas: HTMLCanvasElement | null = null;
+  let ctx: CanvasRenderingContext2D | null = null;
+  let y = 0;
+
+  const newPage = () => {
+    if (canvas) pages.push(canvas.toDataURL("image/png"));
+    canvas = document.createElement("canvas");
+    canvas.width = Math.round(W * k);
+    canvas.height = Math.round(H * k);
+    ctx = canvas.getContext("2d");
+    if (!ctx) throw { code: "export_failed" };
+    ctx.scale(k, k);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#111";
+    y = 76;
+  };
+  const text = (t: string, x: number, size = 15, bold = false) => {
+    if (!ctx) return;
+    ctx.font = `${bold ? "bold " : ""}${size}px serif`;
+    ctx.fillStyle = "#111";
+    ctx.fillText(t, x, y);
+  };
+  const ensure = (h: number) => {
+    if (!canvas || y + h > H - 70) newPage();
+  };
+  const mm = (n: number) => (n * 96) / 25.4;
+
+  newPage();
+  const { title } = sheetLines(req);
+  text(title, 76, 20, true);
+  y += 34;
+  if (!v.solutions && w.doc_type === "temazaro") {
+    text("Név: ____________________   Osztály: ______   Dátum: ____________", 76, 15);
+    y += 30;
+  }
+  items.forEach((it, i) => {
+    ensure(80);
+    text(`${i + 1}. feladat${it.points != null ? ` (${it.points} pont)` : ""}`, 76, 16, true);
+    y += 22;
+    for (const l of wrap(docText(it.content_doc), 80)) {
+      ensure(24);
+      text(l, 76, 15);
+      y += 21;
+    }
+    if (v.solutions) {
+      for (const l of wrap("Megoldás: " + (docText(it.solution_doc) || "-"), 80)) {
+        ensure(24);
+        text(l, 76, 15);
+        y += 21;
+      }
+    } else if (ctx) {
+      const a = resolveAnswer(it.answer, w.doc.default_answer, defaultPrintPrefs()[w.doc_type].default_answer);
+      const c = ctx;
+      c.strokeStyle = "#777";
+      c.lineWidth = 1;
+      if (a.kind === "lines") {
+        for (let n = 0; n < a.count; n++) {
+          ensure(mm(8));
+          y += mm(8);
+          c.setLineDash([1, 3]);
+          c.beginPath();
+          c.moveTo(76, y);
+          c.lineTo(W - 76, y);
+          c.stroke();
+        }
+      } else if (a.kind === "grid" || a.kind === "blank") {
+        const h = mm(a.height_mm);
+        ensure(h);
+        if (a.kind === "grid") {
+          c.strokeStyle = "#bbb";
+          c.setLineDash([]);
+          for (let gx = 76; gx <= W - 76; gx += mm(5)) {
+            c.beginPath();
+            c.moveTo(gx, y);
+            c.lineTo(gx, y + h);
+            c.stroke();
+          }
+          for (let gy = y; gy <= y + h; gy += mm(5)) {
+            c.beginPath();
+            c.moveTo(76, gy);
+            c.lineTo(W - 76, gy);
+            c.stroke();
+          }
+        }
+        y += h;
+      } else if (a.kind === "coordinate") {
+        const h = mm(80);
+        ensure(h);
+        c.setLineDash([]);
+        c.strokeRect(76 + 120, y + 4, W - 152 - 240, h - 8);
+        y += h;
+      } else if (a.kind === "value_table") {
+        ensure(60);
+        c.setLineDash([]);
+        c.strokeRect(76, y + 6, 300, 48);
+        y += 60;
+      } else if (a.kind === "short_answer") {
+        ensure(30);
+        y += 24;
+        text("Válasz: ………………………………", 76, 15);
+      }
+      c.setLineDash([]);
+    }
+    y += 20;
+  });
+  if (canvas) pages.push((canvas as HTMLCanvasElement).toDataURL("image/png"));
+  return pages;
 }
 
 /** A minimal one-page PDF (Helvetica, WinAnsi) with correct xref offsets. */
@@ -227,7 +354,7 @@ function exportResult(req: ExportRequest, ext: "pdf" | "docx", base64: string, s
   return {
     saved_path: req.save_path,
     bytes_base64: req.save_path ? null : base64,
-    file_name: exportFileName(w.title, w.doc_type, req.variant, ext),
+    file_name: exportFileName(w.title, w.doc_type, fromApiVariant(req.variant), ext, w.doc.groups.length),
     page_count: ext === "pdf" ? 1 : null,
     elapsed_ms: Math.round(performance.now() - start),
   };
@@ -346,10 +473,31 @@ export const sheetHandlers: Handlers = {
     return exportResult(req, "docx", toBase64Bytes(buildDocx(title, lines)), start);
   },
 
+  render_pages: async (args): Promise<PagePreview> => {
+    const start = performance.now();
+    const req = args["request"] as ExportRequest;
+    const dpi = typeof args["dpi"] === "number" ? (args["dpi"] as number) : 150;
+    await sleep(250);
+    const w = req.worksheet;
+    return {
+      pages: renderPageImages(req, dpi),
+      dpi,
+      file_name: exportFileName(w.title, w.doc_type, fromApiVariant(req.variant), "pdf", w.doc.groups.length),
+      elapsed_ms: Math.round(performance.now() - start),
+    };
+  },
+  generate_group: (args) => sheetHandlers["generate_group_b"]!(args),
+  get_print_prefs: (): PrintPrefs => prefs,
+  save_print_prefs: (args): PrintPrefs => {
+    prefs = structuredClone(args["prefs"] as PrintPrefs);
+    return prefs;
+  },
+
   generate_group_b: async (args): Promise<GroupBResult> => {
     if (offline()) throw { code: "ai_offline" };
     const items = args["items"] as SheetItem[];
     await sleep(500 + 250 * items.length);
+    if (items.length === 0) throw { code: "invalid_args" };
     // Flag the second task of a full sheet (a single-item regeneration always verifies).
     const out = items.map((a, i) => mutate(a, i, items.length > 1 && i === 1));
     const scoreA = items.reduce((s, x) => s + x.meta.nehezseg, 0);

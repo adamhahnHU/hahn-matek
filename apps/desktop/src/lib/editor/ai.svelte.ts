@@ -10,7 +10,7 @@ import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { sheet } from "../state/sheet.svelte";
 import { ui } from "../state/ui.svelte";
-import { plain, type GroupKey } from "./sheet-logic";
+import { plain, sourceIndex, type GroupKey } from "./sheet-logic";
 
 export interface AiError {
   text: string;
@@ -21,15 +21,21 @@ export interface AiError {
 class AiActions {
   /** At least one AI provider key is configured (from `app_status`). */
   configured = $state(true);
-  groupBBusy = $state(false);
+  /** A version is being generated (from `source`, into a new version or, with `target`, over an existing one). */
+  versionRun: { source: number; target: number | null } | null = $state(null);
   progress: { done: number; total: number } | null = $state(null);
-  /** A ids whose B pair is being regenerated. */
+  /** `"<version position>:<source item id>"` of generated partners being regenerated. */
   pairBusy = new SvelteSet<string>();
   /** Item ids whose solution is being generated. */
   solutionBusy = new SvelteSet<string>();
   solutionsRun: { done: number; total: number } | null = $state(null);
   error: AiError | null = $state(null);
-  confirmRegenerate = $state(false);
+  /** Position of the generated version whose "Újragenerálás" awaits a yes. */
+  confirmRegenerate: number | null = $state(null);
+
+  get versionBusy(): boolean {
+    return this.versionRun !== null;
+  }
 
   /** Why AI buttons are disabled right now (null = available). */
   get unavailable(): string | null {
@@ -52,45 +58,60 @@ class AiActions {
     this.error = { text: errorText(err), settings: code === "ai_key_missing" || code === "ai_invalid_key" || code === "ai_quota" };
   }
 
-  async generateGroupB(): Promise<void> {
-    const a = plain<SheetItem[]>(sheet.ws.doc.group_a);
-    if (!a.length || this.groupBBusy) return;
-    this.confirmRegenerate = false;
+  /** Runs the verifier-backed generator over the items of version `source`. */
+  async #generate(source: number, target: number | null): Promise<void> {
+    const items = plain<SheetItem[]>(sheet.items(source));
+    if (!items.length || this.versionRun) return;
+    this.confirmRegenerate = null;
     this.error = null;
-    this.groupBBusy = true;
-    this.progress = { done: 0, total: a.length };
+    this.versionRun = { source, target };
+    this.progress = { done: 0, total: items.length };
     const off = await api.onGroupBProgress((p) => (this.progress = { done: p.done, total: p.total }));
     try {
-      const r = await api.generateGroupB(a);
-      sheet.setGroupB(r.items, r.parity);
+      const r = await api.generateGroup(items);
+      if (target == null) sheet.addGeneratedVersion(source, r.items, r.parity);
+      else sheet.setGeneratedItems(target, r.items, r.parity);
       const warn = r.items.filter((i) => i.verification?.status === "manual_check").length;
-      ui.toast(warn ? "warn" : "ok", warn ? hu.editor.groupB.doneWithWarnings(warn) : hu.editor.groupB.done(r.items.length));
+      ui.toast(warn ? "warn" : "ok", warn ? hu.editor.versions.doneWithWarnings(warn) : hu.editor.versions.done(r.items.length));
     } catch (err) {
       this.#fail(err);
     } finally {
       off();
-      this.groupBBusy = false;
+      this.versionRun = null;
       this.progress = null;
     }
   }
 
-  /** New B version of one A item (generate_group_b with that single item). */
-  async regeneratePair(aId: string): Promise<void> {
-    const a = sheet.find("group_a", aId);
-    if (!a || this.pairBusy.has(aId)) return;
+  /** `[ + Új változat ] → Generálás a(z) … változatból (AI)`: a new version next to the others. */
+  generateVersion(source: number): Promise<void> {
+    return this.#generate(source, null);
+  }
+
+  /** New items for a whole generated version (same source). */
+  regenerateVersion(index: number): Promise<void> {
+    const source = sourceIndex(sheet.groups, index);
+    return source < 0 ? Promise.resolve() : this.#generate(source, index);
+  }
+
+  /** New partner of one source task inside the generated version `index`. */
+  async regeneratePair(index: number, sourceId: string): Promise<void> {
+    const key = `${index}:${sourceId}`;
+    const src = sourceIndex(sheet.groups, index);
+    const a = src >= 0 ? sheet.find(src, sourceId) : undefined;
+    if (!a || this.pairBusy.has(key)) return;
     this.error = null;
-    this.pairBusy.add(aId);
+    this.pairBusy.add(key);
     try {
-      const r = await api.generateGroupB([plain<SheetItem>(a)]);
+      const r = await api.generateGroup([plain<SheetItem>(a)]);
       const b = r.items[0];
       if (b) {
-        sheet.upsertPair({ ...b, pair_id: aId });
-        ui.toast("ok", hu.editor.groupB.regenerated);
+        sheet.upsertPair(index, { ...b, pair_id: sourceId });
+        ui.toast("ok", hu.editor.versions.regenerated);
       }
     } catch (err) {
       this.#fail(err);
     } finally {
-      this.pairBusy.delete(aId);
+      this.pairBusy.delete(key);
     }
   }
 

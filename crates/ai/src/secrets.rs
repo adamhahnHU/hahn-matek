@@ -2,6 +2,9 @@
 //! Secret Service on Linux) or — when no keyring works — in process memory for the current session. They are never
 //! written to SQLite, settings JSON, logs or backups, and never cross the IPC boundary (only `KeyStatus` does).
 //!
+//! Slots: one key per wire protocol (Gemini, Anthropic, OpenAI-compatible = DeepSeek), plus one slot per *host* for
+//! OpenAI-compatible models served elsewhere (OpenRouter, a local server): keyring entry `ai-host-<host>`.
+//!
 //! The store API is synchronous: keyring calls are short local IPC. `hm-app` may wrap writes in `spawn_blocking`.
 
 use std::collections::HashMap;
@@ -12,12 +15,15 @@ use crate::ProviderKind;
 /// Keyring service name shared by every Hahn-Matek secret (the Telegram token uses its own entry in `hm-capture`).
 pub const KEYRING_SERVICE: &str = "HahnMatek";
 
-/// All providers a key can be stored for (one key per wire protocol).
+/// All providers a provider-wide key can be stored for (one key per wire protocol).
 pub const ALL_PROVIDERS: [ProviderKind; 3] = [
     ProviderKind::Gemini,
     ProviderKind::OpenAiCompatible,
     ProviderKind::Anthropic,
 ];
+
+/// Host of the DeepSeek endpoint: its key keeps the provider-wide slot of the OpenAI-compatible protocol.
+pub const DEEPSEEK_HOST: &str = "api.deepseek.com";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SecretError {
@@ -26,21 +32,22 @@ pub enum SecretError {
     Unavailable,
 }
 
-/// Where AI keys are kept.
-pub trait SecretStore: Send + Sync {
-    /// The stored key, `None` if there is none. Empty/whitespace keys count as missing.
-    fn get(&self, provider: ProviderKind) -> Result<Option<String>, SecretError>;
-    /// Stores (replaces) the key. An empty key deletes the entry.
-    fn set(&self, provider: ProviderKind, key: &str) -> Result<(), SecretError>;
-    /// Removes the key; removing a missing key is not an error.
-    fn delete(&self, provider: ProviderKind) -> Result<(), SecretError>;
-    /// True when keys survive an app restart (OS keyring); false for the session-only memory store.
-    fn is_persistent(&self) -> bool;
+/// Lower-cased `host[:port]` of a base URL (`None` for anything without a host).
+pub fn host_of(base_url: &str) -> Option<String> {
+    let trimmed = base_url.trim();
+    let rest = trimmed.split_once("://").map_or(trimmed, |(_, r)| r);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("").to_ascii_lowercase();
+    (!host.is_empty()).then_some(host)
+}
 
-    /// Whether a usable key is stored (errors count as "no").
-    fn has_key(&self, provider: ProviderKind) -> bool {
-        matches!(self.get(provider), Ok(Some(_)))
+/// The per-host key slot of an endpoint: only OpenAI-compatible models on a host other than DeepSeek get their own
+/// slot; every other model uses its provider's slot.
+pub fn key_host(provider: ProviderKind, base_url: &str) -> Option<String> {
+    if provider != ProviderKind::OpenAiCompatible {
+        return None;
     }
+    host_of(base_url).filter(|h| h != DEEPSEEK_HOST)
 }
 
 /// Keyring entry user name for a provider.
@@ -52,6 +59,66 @@ pub fn entry_name(provider: ProviderKind) -> &'static str {
     }
 }
 
+/// Keyring entry user name of a slot (the provider slot when `host` is `None`).
+pub fn slot_name(provider: ProviderKind, host: Option<&str>) -> String {
+    match host {
+        Some(h) => format!("ai-host-{}", h.trim().to_ascii_lowercase()),
+        None => entry_name(provider).to_string(),
+    }
+}
+
+/// Where AI keys are kept. Slots are named strings ([`slot_name`]); the provider/endpoint helpers build on them.
+pub trait SecretStore: Send + Sync {
+    /// The key in a slot, `None` if there is none. Empty/whitespace keys count as missing.
+    fn get_slot(&self, slot: &str) -> Result<Option<String>, SecretError>;
+    /// Stores (replaces) the key. An empty key deletes the entry.
+    fn set_slot(&self, slot: &str, key: &str) -> Result<(), SecretError>;
+    /// Removes the key; removing a missing key is not an error.
+    fn delete_slot(&self, slot: &str) -> Result<(), SecretError>;
+    /// True when keys survive an app restart (OS keyring); false for the session-only memory store.
+    fn is_persistent(&self) -> bool;
+
+    /// The provider-wide key.
+    fn get(&self, provider: ProviderKind) -> Result<Option<String>, SecretError> {
+        self.get_slot(&slot_name(provider, None))
+    }
+    /// Stores (replaces) the provider-wide key. An empty key deletes the entry.
+    fn set(&self, provider: ProviderKind, key: &str) -> Result<(), SecretError> {
+        self.set_slot(&slot_name(provider, None), key)
+    }
+    /// Removes the provider-wide key.
+    fn delete(&self, provider: ProviderKind) -> Result<(), SecretError> {
+        self.delete_slot(&slot_name(provider, None))
+    }
+    /// Whether a usable provider-wide key is stored (errors count as "no").
+    fn has_key(&self, provider: ProviderKind) -> bool {
+        matches!(self.get(provider), Ok(Some(_)))
+    }
+
+    /// The key a model at `base_url` uses: its host slot (OpenAI-compatible, non-DeepSeek) or the provider slot.
+    fn get_for(&self, provider: ProviderKind, base_url: &str) -> Result<Option<String>, SecretError> {
+        let host = key_host(provider, base_url);
+        self.get_slot(&slot_name(provider, host.as_deref()))
+    }
+    /// Whether the key for a model at `base_url` exists.
+    fn has_key_for(&self, provider: ProviderKind, base_url: &str) -> bool {
+        matches!(self.get_for(provider, base_url), Ok(Some(_)))
+    }
+    /// Stores (`Some`, non-empty) or deletes (`None`/empty) the key of `provider` + optional `host`.
+    fn set_for(
+        &self,
+        provider: ProviderKind,
+        host: Option<&str>,
+        key: Option<&str>,
+    ) -> Result<(), SecretError> {
+        let slot = slot_name(provider, host);
+        match key.map(str::trim).filter(|k| !k.is_empty()) {
+            Some(k) => self.set_slot(&slot, k),
+            None => self.delete_slot(&slot),
+        }
+    }
+}
+
 fn clean(key: &str) -> Option<String> {
     let k = key.trim();
     (!k.is_empty()).then(|| k.to_string())
@@ -60,7 +127,7 @@ fn clean(key: &str) -> Option<String> {
 /// Session-only store (tests, and machines without a working OS keyring).
 #[derive(Debug, Default)]
 pub struct MemoryStore {
-    keys: Mutex<HashMap<ProviderKind, String>>,
+    keys: Mutex<HashMap<String, String>>,
 }
 
 impl MemoryStore {
@@ -80,27 +147,27 @@ impl MemoryStore {
 }
 
 impl SecretStore for MemoryStore {
-    fn get(&self, provider: ProviderKind) -> Result<Option<String>, SecretError> {
+    fn get_slot(&self, slot: &str) -> Result<Option<String>, SecretError> {
         let map = self.keys.lock().map_err(|_| SecretError::Unavailable)?;
-        Ok(map.get(&provider).cloned())
+        Ok(map.get(slot).cloned())
     }
 
-    fn set(&self, provider: ProviderKind, key: &str) -> Result<(), SecretError> {
+    fn set_slot(&self, slot: &str, key: &str) -> Result<(), SecretError> {
         let mut map = self.keys.lock().map_err(|_| SecretError::Unavailable)?;
         match clean(key) {
             Some(k) => {
-                map.insert(provider, k);
+                map.insert(slot.to_string(), k);
             }
             None => {
-                map.remove(&provider);
+                map.remove(slot);
             }
         }
         Ok(())
     }
 
-    fn delete(&self, provider: ProviderKind) -> Result<(), SecretError> {
+    fn delete_slot(&self, slot: &str) -> Result<(), SecretError> {
         let mut map = self.keys.lock().map_err(|_| SecretError::Unavailable)?;
-        map.remove(&provider);
+        map.remove(slot);
         Ok(())
     }
 
@@ -114,8 +181,8 @@ impl SecretStore for MemoryStore {
 pub struct KeyringStore;
 
 impl KeyringStore {
-    fn entry(provider: ProviderKind) -> Result<keyring::Entry, SecretError> {
-        keyring::Entry::new(KEYRING_SERVICE, entry_name(provider)).map_err(|_| SecretError::Unavailable)
+    fn entry(slot: &str) -> Result<keyring::Entry, SecretError> {
+        keyring::Entry::new(KEYRING_SERVICE, slot).map_err(|_| SecretError::Unavailable)
     }
 
     /// Probes the platform store once: initialization must succeed and a read of a probe entry must either find it
@@ -132,25 +199,25 @@ impl KeyringStore {
 }
 
 impl SecretStore for KeyringStore {
-    fn get(&self, provider: ProviderKind) -> Result<Option<String>, SecretError> {
-        match Self::entry(provider)?.get_password() {
+    fn get_slot(&self, slot: &str) -> Result<Option<String>, SecretError> {
+        match Self::entry(slot)?.get_password() {
             Ok(k) => Ok(clean(&k)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(SecretError::Unavailable),
         }
     }
 
-    fn set(&self, provider: ProviderKind, key: &str) -> Result<(), SecretError> {
+    fn set_slot(&self, slot: &str, key: &str) -> Result<(), SecretError> {
         match clean(key) {
-            Some(k) => Self::entry(provider)?
+            Some(k) => Self::entry(slot)?
                 .set_password(&k)
                 .map_err(|_| SecretError::Unavailable),
-            None => self.delete(provider),
+            None => self.delete_slot(slot),
         }
     }
 
-    fn delete(&self, provider: ProviderKind) -> Result<(), SecretError> {
-        match Self::entry(provider)?.delete_credential() {
+    fn delete_slot(&self, slot: &str) -> Result<(), SecretError> {
+        match Self::entry(slot)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(_) => Err(SecretError::Unavailable),
         }
@@ -202,5 +269,35 @@ mod tests {
     fn entry_names_are_distinct() {
         let names: std::collections::HashSet<_> = ALL_PROVIDERS.iter().map(|p| entry_name(*p)).collect();
         assert_eq!(names.len(), 3);
+    }
+
+    #[test]
+    fn host_slots_are_separate_from_provider_slots() {
+        let oai = ProviderKind::OpenAiCompatible;
+        assert_eq!(
+            host_of("https://OpenRouter.ai/api/v1"),
+            Some("openrouter.ai".into())
+        );
+        assert_eq!(host_of("http://localhost:8080"), Some("localhost:8080".into()));
+        assert_eq!(key_host(oai, "https://api.deepseek.com"), None);
+        assert_eq!(
+            key_host(oai, "https://openrouter.ai/api/v1"),
+            Some("openrouter.ai".into())
+        );
+        assert_eq!(key_host(ProviderKind::Gemini, "https://proxy.example/x"), None);
+        let s = MemoryStore::with_keys(&[(oai, "deepseek-key")]);
+        s.set_for(oai, Some("openrouter.ai"), Some(" or-key ")).unwrap();
+        assert_eq!(
+            s.get_for(oai, "https://api.deepseek.com").unwrap().as_deref(),
+            Some("deepseek-key")
+        );
+        assert_eq!(
+            s.get_for(oai, "https://openrouter.ai/api/v1").unwrap().as_deref(),
+            Some("or-key")
+        );
+        assert!(!s.has_key_for(oai, "http://localhost:8080"));
+        s.set_for(oai, Some("openrouter.ai"), None).unwrap();
+        assert!(!s.has_key_for(oai, "https://openrouter.ai/api/v1"));
+        assert_eq!(slot_name(oai, Some("OpenRouter.ai")), "ai-host-openrouter.ai");
     }
 }

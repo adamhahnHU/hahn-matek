@@ -57,8 +57,8 @@ class ComposerState {
     this.error = null;
     try {
       const r = await api.composeWorksheet(request);
-      if (placement === "new" && sheet.ws.doc.group_a.length > 0) await sheet.newSheet();
-      const wasEmpty = sheet.ws.doc.group_a.length === 0;
+      if (placement === "new" && sheet.totalItems > 0) await sheet.newSheet();
+      const wasEmpty = sheet.totalItems === 0;
       const { ids } = sheet.addItems(r.items);
       if (wasEmpty) {
         sheet.setTitle(r.suggested_title);
@@ -85,15 +85,15 @@ class ComposerState {
     if (!s || this.swapBusy[itemId] || !this.canSwap(itemId)) return;
     this.swapBusy[itemId] = true;
     try {
-      const used = usedOriginIds(sheet.ws.doc.group_a);
+      const used = usedOriginIds(sheet.items(sheet.locate(itemId)?.group ?? sheet.activeIndex));
       const result = await api.composerSwap(used, s.pool);
       this.session = afterSwap(s, result);
       if (!result.item) {
         ui.toast("info", hu.composer.swapExhausted);
         return;
       }
-      const droppedPair = sheet.replaceItem("group_a", itemId, { ...plain<SheetItem>(result.item), id: itemId });
-      if (droppedPair) ui.toast("warn", hu.editor.groupB.stalePair);
+      const droppedPair = sheet.replaceItem(sheet.locate(itemId)?.group ?? sheet.activeIndex, itemId, { ...plain<SheetItem>(result.item), id: itemId });
+      if (droppedPair) ui.toast("warn", hu.editor.versions.stalePair);
     } catch (err) {
       ui.toast("error", errorText(err));
     } finally {

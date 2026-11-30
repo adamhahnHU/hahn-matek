@@ -41,7 +41,7 @@ modified (`git diff --exit-code apps/desktop/src/lib/bindings`), so Rust and TS 
 - Figures (`problems.diagrams`, `SheetItem.diagrams`) are `Figure::Parametric { id, spec: DiagramSpec, width_mm }` or
   `Figure::Asset { id, path, mime, alt_hu, width_mm }` (path relative to `assets/`); documents reference them by id.
   Parametric specs are re-editable; the SVG is always re-rendered from the spec (never stored stale).
-- Worksheets store a `WorksheetDoc` (header flags, layout toggles, `group_a`, `group_b`, sheet items as snapshots with
+- Worksheets store a `WorksheetDoc` (layout toggles, versions `groups` — see the 2026-11-30 note below —, sheet items as snapshots with
   `origin_problem_id`, B items with `pair_id` and `verification`).
 
 ### 4. Starter bank = built-in packs
@@ -58,3 +58,30 @@ unaffected (native dialogs). Capabilities grant only `dialog:default` + `dialog:
 - Every command is testable with plain `cargo test -p hm-app` (no webview).
 - The Tauri crate cannot accumulate logic: it has nothing to call but `AppService`.
 - Adding a command = one match arm in `hm-app` + one wrapper in `apps/desktop/src/lib/api/commands.ts`.
+
+## 2026-11-30: versions instead of fixed A/B groups; print preferences
+### Versions (csoportok)
+- `WorksheetDoc.groups: Vec<SheetGroup>` is the **only** source of truth for a sheet's tasks; `group_a` / `group_b`
+  were removed from the struct (and the TS bindings). A new sheet has one empty, unlabelled version. Labels are never
+  stored: `group_label(index, count)` gives `None` for a single version and `A`, `B`, `C`, … by position otherwise, so
+  deleting or reordering versions relabels them automatically. A version is blank (teacher adds problems) or generated
+  from another one (`generated_from` = source version id; items carry `pair_id`).
+- **Legacy migration on load** (custom `Deserialize` of `WorksheetDoc`, so it applies to the store, the IPC layer and
+  old drafts alike): `group_a` → version 1 (`legacy-group-a`), non-empty `group_b` → version 2 with
+  `generated_from = legacy-group-a`; a changed `HeaderFlags` set becomes an explicit `header_fields` list; the old
+  `layout.answer_lines` switch becomes `default_answer = Lines { count: 4 }` (or `None` when it was off), so old
+  sheets print as before. Saving writes only the new shape.
+- `ExportVariant` is now `{ group: u32 /* version index */, solutions: bool }`. The `Csoport` header field and the
+  `_A` file-name suffix appear only with ≥ 2 versions. `generate_group_b` keeps its name and result type
+  (`GroupBResult`, items with `pair_id`); `generate_group` is a version-neutral alias. The UI appends the returned items
+  as a new version. `WorksheetSummary` gained `group_count` (additive); `has_group_b` means "≥ 2 versions".
+
+### Print preferences
+- `PrintPrefs` (per doc type: header fields + order, default answer space, two columns; global: task number style,
+  points placement, source label on student sheets, font size, school/teacher name, working time, page numbers) is
+  stored as JSON in `settings` under `print.prefs` (`get_print_prefs` / `save_print_prefs`, defaults =
+  `PrintPrefs::default()`; saving clamps the font size to 10–13 pt, trims names and drops duplicate header fields).
+- Every export (`export_pdf`, `export_docx`, `render_pages`) reads the preferences from the store. A sheet's own
+  `header_fields` (when non-empty) and `default_answer` override the doc type's defaults; `two_columns` is on when the
+  sheet or the doc type's preference asks for it.
+- Commands live in `crates/app/src/cmd_print.rs` (one module per workstream, like `cmd_variant.rs`).

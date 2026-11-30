@@ -34,9 +34,9 @@
 //! | `export_docx` | `{ request: ExportRequest }` | [`ExportResult`] |
 //! | `get_ai_settings` | – | `AiSettingsView` |
 //! | `save_ai_settings` | `{ settings: AiSettings }` | `AiSettingsView` |
-//! | `set_api_key` | `{ provider: ProviderKind, key: string \| null }` | `AiSettingsView` |
+//! | `set_api_key` | `{ provider: ProviderKind, key: string \| null, host?: string }` | `AiSettingsView` |
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
-//! | `generate_group_b` | `{ items: SheetItem[] }` (group A) | [`GroupBResult`] — emits `group_b_progress` events |
+//! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
 //! | **Phase 3 — capture** (`cmd_capture.rs`) | | |
@@ -58,6 +58,10 @@
 //! | **Phase 3 — variants** (`cmd_variant.rs`) | | |
 //! | `mutate_item` | `{ item: SheetItem, mode: VariantMode }` | `VariantResult` |
 //! | `save_item_to_bank` | `{ item: SheetItem, source_id?: string }` (new `own` problem, never overwrites the origin) | `SaveProblemResult` |
+//! | **Print** (`cmd_print.rs`, 2026-11-30) | | |
+//! | `render_pages` | `{ request: ExportRequest, dpi?: number }` (default 150 for preview, 300 for printing) | `PagePreview` |
+//! | `get_print_prefs` | – | `PrintPrefs` |
+//! | `save_print_prefs` | `{ prefs: PrintPrefs }` | `PrintPrefs` |
 //! | **Phase 4 — composer** (`cmd_composer.rs`) | | |
 //! | `compose_worksheet` | `{ request: ComposeRequest }` | `ComposeResult` |
 //! | `composer_swap` | `{ used_ids: number[], backup_pool_ids: number[] }` (zero network) | `SwapResult` |
@@ -68,6 +72,7 @@
 mod cmd_capture;
 mod cmd_composer;
 mod cmd_import;
+mod cmd_print;
 mod cmd_variant;
 pub mod contracts;
 mod convert;
@@ -77,6 +82,7 @@ mod service;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+pub use cmd_print::PRINT_PREFS_KEY;
 pub use service::{AppService, EventSink, NoEvents};
 
 pub use hm_store::model::Counts;
@@ -94,19 +100,17 @@ pub struct AppStatus {
     pub ai_configured: bool,
 }
 
-/// Which sheet to export.
+/// Which sheet to export (2026-11-30): version `group` (index into `WorksheetDoc.groups`) as a student sheet, or its
+/// Modellmegoldás (`solutions: true`). The letter (A, B, …) is derived from the position and printed only when the
+/// worksheet has ≥ 2 versions; file names follow the same rule (`…_TZ_A.pdf` vs `…_TZ.pdf`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 #[ts(export)]
-pub enum ExportVariant {
-    /// (A) Csoport student sheet.
-    GroupA,
-    /// (B) Csoport student sheet.
-    GroupB,
-    /// Modellmegoldás reference sheet for group A (problems + solutions).
-    SolutionsA,
-    /// Modellmegoldás reference sheet for group B.
-    SolutionsB,
+pub struct ExportVariant {
+    /// 0-based version index.
+    pub group: u32,
+    /// Modellmegoldás reference sheet (problems + solutions) instead of the student sheet.
+    pub solutions: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -131,10 +135,11 @@ pub struct ExportResult {
     pub elapsed_ms: u32,
 }
 
+/// Result of generating a new version from an existing one (`generate_group_b` / `generate_group`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct GroupBResult {
-    /// One B item per A item (same order), each with `pair_id` and `verification`.
+    /// One new item per source item (same order), each with `pair_id` (= the source item's id) and `verification`.
     pub items: Vec<hm_store::model::SheetItem>,
     pub parity: hm_ai::pipeline::ParityReport,
 }

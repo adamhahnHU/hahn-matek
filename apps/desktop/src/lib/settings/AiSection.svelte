@@ -1,11 +1,12 @@
 <!--
-  Settings → Mesterséges intelligencia (ADR-009): per-tier model choice with Hungarian descriptions, connection
-  test, Takarékos mód / automatic fallback, and access keys per provider (never echoed back once saved).
+  Settings → Mesterséges intelligencia (ADR-009). Owner-facing: one model select per tier (exact model ids), a
+  fallback select, an inline "Új modell hozzáadása" form for any vendor, and key fields per vendor/host.
   Changes save immediately.
 -->
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
   import KeyRound from "@lucide/svelte/icons/key-round";
+  import Plus from "@lucide/svelte/icons/plus";
   import PlugZap from "@lucide/svelte/icons/plug-zap";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash from "@lucide/svelte/icons/trash";
@@ -16,28 +17,31 @@
   import type { AiSettings } from "../bindings/AiSettings";
   import type { AiSettingsView } from "../bindings/AiSettingsView";
   import type { ConnectionResult } from "../bindings/ConnectionResult";
-  import type { ModelOption } from "../bindings/ModelOption";
-  import type { ProviderKind } from "../bindings/ProviderKind";
+  import type { KeyStatus } from "../bindings/KeyStatus";
   import type { Tier } from "../bindings/Tier";
   import type { TierConfig } from "../bindings/TierConfig";
   import Button from "../components/Button.svelte";
   import Checkbox from "../components/Checkbox.svelte";
+  import Select from "../components/Select.svelte";
+  import TextField from "../components/TextField.svelte";
   import { errorText } from "../errors";
   import { hu } from "../i18n/hu";
   import { ui } from "../state/ui.svelte";
-  import { modelText } from "./ai";
+  import { type DraftErrors, type ModelDraft, type ModelEntry, VENDOR_URL, VENDORS, type Vendor, emptyDraft, entryKey, modelEntries, newId, slotId, toCustomModel, validateDraft } from "./ai";
 
   const t = hu.settings.ai;
-  const PROVIDERS: ProviderKind[] = ["gemini", "open_ai_compatible", "anthropic"];
 
   let view = $state<AiSettingsView | null>(null);
   let loadError = $state<unknown>(null);
   let savedFlash = $state(false);
+  let draft = $state<ModelDraft | null>(null);
+  let submitted = $state(false);
+  let deleteNote = $state<string | null>(null);
   const testing = new SvelteMap<Tier, boolean>();
   const results = new SvelteMap<Tier, ConnectionResult>();
-  const keyDrafts = new SvelteMap<ProviderKind, string>();
-  const replacing = new SvelteMap<ProviderKind, boolean>();
-  const confirmDelete = new SvelteMap<ProviderKind, boolean>();
+  const keyDrafts = new SvelteMap<string, string>();
+  const replacing = new SvelteMap<string, boolean>();
+  const confirmDelete = new SvelteMap<string, boolean>();
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
   onMount(() => {
@@ -47,50 +51,125 @@
     );
   });
 
-  const tiers = $derived<{ tier: Tier; title: string; hint: string; fallback: TierConfig | undefined }[]>(
-    view
-      ? [
-          { tier: "fast", title: t.tierFast, hint: t.tierFastHint, fallback: view.settings.fast_fallback },
-          { tier: "reasoning", title: t.tierReasoning, hint: t.tierReasoningHint, fallback: view.settings.reasoning_fallback },
-        ]
-      : [],
-  );
+  const customModels = $derived(view?.settings.custom_models ?? []);
+  const entries = $derived<ModelEntry[]>(view ? modelEntries(view) : []);
+  const byKey = $derived(new Map(entries.map((e) => [e.key, e])));
+  const errors = $derived<DraftErrors>(draft ? validateDraft(draft, entries) : {});
+  const hasErrors = $derived(Object.keys(errors).length > 0);
+
+  const tiers = $derived<{ tier: Tier; title: string; hint: string }[]>([
+    { tier: "fast", title: t.tierFast, hint: t.tierFastHint },
+    { tier: "reasoning", title: t.tierReasoning, hint: t.tierReasoningHint },
+  ]);
 
   function current(tier: Tier): TierConfig | undefined {
     return view ? (tier === "fast" ? view.settings.fast : view.settings.reasoning) : undefined;
   }
+  function explicitFallback(tier: Tier): TierConfig | undefined {
+    return view ? (tier === "fast" ? view.settings.fast_fallback : view.settings.reasoning_fallback) : undefined;
+  }
+  const keyOf = (c: TierConfig | undefined): string => (c ? entryKey(c.provider, c.base_url, c.model) : "");
 
-  function isCurrent(m: ModelOption): boolean {
-    const c = current(m.tier);
-    return !!c && c.model === m.model && c.provider === m.provider;
+  const vendorName = (e: ModelEntry): string => t.add.vendors[e.vendor];
+  const optionLabel = (e: ModelEntry): string => `${e.model} (${vendorName(e)}${e.vision ? "" : `, ${t.visionNo}`})`;
+  const selectItems = $derived(entries.map((e) => ({ value: e.key, label: optionLabel(e) })));
+  const fallbackItems = $derived([{ value: "", label: t.fallbackAuto }, ...selectItems]);
+
+  function detail(key: string): string {
+    const e = byKey.get(key);
+    return e ? `${vendorName(e)} · ${e.base_url}${e.label ? ` · ${e.label}` : ""}` : "";
   }
 
-  function keyConfigured(p: ProviderKind): boolean {
-    return !!view?.keys.find((k) => k.provider === p)?.configured;
-  }
+  const keyName = (k: KeyStatus): string => (k.host ? t.keyHostLabel(k.host) : t.providers[k.provider]);
 
-  async function save(next: AiSettings) {
-    if (!view) return;
+  async function save(next: AiSettings, flash = true): Promise<boolean> {
+    if (!view) return false;
     const prev = view;
     view = { ...view, settings: next };
     try {
       view = await api.saveAiSettings(next);
       results.clear();
-      savedFlash = true;
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(() => (savedFlash = false), 1800);
+      if (flash) {
+        savedFlash = true;
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => (savedFlash = false), 1800);
+      }
+      return true;
     } catch (e) {
       view = prev;
       ui.toast("error", errorText(e));
+      return false;
     }
   }
 
-  function pick(m: ModelOption) {
-    if (!view || isCurrent(m)) return;
-    const c = current(m.tier)!;
-    const cfg: TierConfig = { provider: m.provider, base_url: m.base_url, model: m.model, timeout_secs: c.timeout_secs };
-    void save(m.tier === "fast" ? { ...view.settings, fast: cfg } : { ...view.settings, reasoning: cfg });
+  function cfgFor(key: string, timeout: number): TierConfig | undefined {
+    const e = byKey.get(key);
+    return e ? { provider: e.provider, base_url: e.base_url, model: e.model, timeout_secs: timeout } : undefined;
   }
+
+  function pick(tier: Tier, key: string) {
+    const c = current(tier);
+    if (!view || !c || key === keyOf(c)) return;
+    const cfg = cfgFor(key, c.timeout_secs);
+    if (!cfg) return;
+    void save(tier === "fast" ? { ...view.settings, fast: cfg } : { ...view.settings, reasoning: cfg });
+  }
+
+  function pickFallback(tier: Tier, key: string) {
+    const c = current(tier);
+    if (!view || !c) return;
+    const field = tier === "fast" ? "fast_fallback" : "reasoning_fallback";
+    const next: AiSettings = { ...view.settings };
+    const cfg = key ? cfgFor(key, c.timeout_secs) : undefined;
+    if (cfg) next[field] = cfg;
+    else delete next[field];
+    void save(next);
+  }
+
+  function inUse(customId: string): boolean {
+    const e = entries.find((m) => m.customId === customId);
+    if (!view || !e) return false;
+    const s = view.settings;
+    return [s.fast, s.reasoning, s.fast_fallback, s.reasoning_fallback].some((c) => keyOf(c) === e.key);
+  }
+
+  async function removeCustom(id: string) {
+    if (!view) return;
+    if (inUse(id)) {
+      deleteNote = id;
+      return;
+    }
+    deleteNote = null;
+    if (await save({ ...view.settings, custom_models: customModels.filter((m) => m.id !== id) }, false)) ui.toast("ok", t.customRemoved);
+  }
+
+  function openForm() {
+    draft = emptyDraft();
+    submitted = false;
+  }
+
+  function setVendor(v: string) {
+    if (!draft) return;
+    const vendor = v as Vendor;
+    draft = { ...draft, vendor, base_url: VENDOR_URL[vendor], vision: vendor !== "other" };
+  }
+
+  async function addModel() {
+    if (!view || !draft) return;
+    submitted = true;
+    if (hasErrors) return;
+    const model = toCustomModel(draft, newId());
+    if (await save({ ...view.settings, custom_models: [...customModels, model] }, false)) {
+      draft = null;
+      ui.toast("ok", t.customAdded);
+    }
+  }
+
+  const errText = (e: string | undefined, kind: "model" | "url"): string | null => {
+    if (!submitted || !e) return null;
+    if (kind === "model") return e === "duplicate" ? t.add.errors.modelDuplicate : t.add.errors.modelRequired;
+    return e === "invalid" ? t.add.errors.urlInvalid : t.add.errors.urlRequired;
+  };
 
   async function test(tier: Tier) {
     testing.set(tier, true);
@@ -104,12 +183,13 @@
     }
   }
 
-  async function setKey(p: ProviderKind, key: string | null) {
+  async function setKey(k: KeyStatus, key: string | null) {
+    const id = slotId(k);
     try {
-      view = await api.setApiKey(p, key);
-      keyDrafts.delete(p);
-      replacing.delete(p);
-      confirmDelete.delete(p);
+      view = await api.setApiKey(k.provider, key, k.host);
+      keyDrafts.delete(id);
+      replacing.delete(id);
+      confirmDelete.delete(id);
       results.clear();
       ui.toast("ok", key ? t.keyStored : t.keyDeleted);
     } catch (e) {
@@ -151,43 +231,24 @@
     <p class="mt-5 text-base text-ink-muted" role="status">{t.loading}</p>
   {:else}
     {#each tiers as tr (tr.tier)}
+      {@const cur = keyOf(current(tr.tier))}
+      {@const fb = keyOf(explicitFallback(tr.tier))}
       <div class="mt-6 border-t border-line pt-5">
         <h4 class="text-lg font-bold text-ink">{tr.title}</h4>
         <p class="mt-0.5 text-base text-ink-muted">{tr.hint}</p>
 
-        <div class="mt-3 flex flex-col gap-1.5" role="radiogroup" aria-label={tr.title}>
-          {#each view.models.filter((m) => m.tier === tr.tier) as m (m.provider + m.model)}
-            {@const on = isCurrent(m)}
-            {@const txt = modelText(m.model)}
-            {@const locked = m.provider === "open_ai_compatible" && !on && !keyConfigured(m.provider)}
-            <button
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-disabled={locked}
-              disabled={locked}
-              class="flex items-start gap-3 rounded-control border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 {on ? 'border-primary bg-primary-subtle' : 'border-line bg-paper hover:border-line-strong'}"
-              onclick={() => pick(m)}
-            >
-              <span style:border-radius="50%" class="mt-1 flex size-4 shrink-0 items-center justify-center border {on ? 'border-primary' : 'border-line-strong'}" aria-hidden="true">
-                {#if on}<span class="size-2 bg-primary" style:border-radius="50%"></span>{/if}
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="flex flex-wrap items-center gap-x-2">
-                  <span class="text-base font-semibold text-ink">{txt.name}</span>
-                  {#if m.role === "primary"}<span class="rounded-control border border-primary px-1.5 text-sm font-semibold text-primary">{t.recommended}</span>{/if}
-                  {#if m.role === "fallback"}<span class="rounded-control border border-line-strong px-1.5 text-sm text-ink-muted">{t.fallbackRole}</span>{/if}
-                  {#if !m.vision && tr.tier === "fast"}<span class="text-sm text-ink-muted">{t.noVision}</span>{/if}
-                </span>
-                <span class="block text-base text-ink-muted">{txt.desc}{!m.vision && tr.tier !== "fast" ? ` (${t.noVision.toLowerCase()})` : ""}{locked ? ` ${t.needsKeyFirst}` : ""}</span>
-              </span>
-            </button>
-          {/each}
+        <div class="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <div>
+            <span class="text-base font-semibold text-ink">{t.modelLabel}</span>
+            <Select class="mt-1" value={cur} items={selectItems} label="{tr.title}: {t.modelLabel}" onchange={(v) => pick(tr.tier, v)} />
+            <p class="mt-1 truncate text-sm text-ink-muted">{detail(cur)}</p>
+          </div>
+          <div>
+            <span class="text-base font-semibold text-ink">{t.fallbackLabel}</span>
+            <Select class="mt-1" value={fb} items={fallbackItems} label="{tr.title}: {t.fallbackLabel}" onchange={(v) => pickFallback(tr.tier, v)} />
+            <p class="mt-1 truncate text-sm text-ink-muted">{fb ? detail(fb) : t.fallbackInfo}</p>
+          </div>
         </div>
-
-        {#if tr.fallback}
-          <p class="mt-2 text-sm text-ink-muted"><span class="font-semibold">{t.fallbackModel}:</span> {modelText(tr.fallback.model).name}. {t.fallbackInfo}</p>
-        {/if}
 
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <Button variant="secondary" icon={PlugZap} label={testing.get(tr.tier) ? t.testing : t.test} disabled={!!testing.get(tr.tier) || !ui.online} onclick={() => test(tr.tier)} />
@@ -213,6 +274,56 @@
       </div>
     </div>
 
+    <details class="mt-6 border-t border-line pt-5" open={customModels.length > 0 || draft !== null}>
+      <summary class="cursor-pointer text-lg font-bold text-ink">{t.advanced}</summary>
+      <h4 class="mt-3 text-base font-bold text-ink">{t.customTitle}</h4>
+      <p class="mt-0.5 text-base text-ink-muted">{t.customIntro}</p>
+
+      {#if customModels.length === 0}
+        <p class="mt-3 text-base text-ink-muted">{t.customEmpty}</p>
+      {:else}
+        <ul class="mt-3 flex flex-col">
+          {#each customModels as m (m.id)}
+            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0">
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-base font-semibold text-ink">{m.model}</span>
+                <span class="block truncate text-sm text-ink-muted">{t.add.vendors[byKey.get(entryKey(m.provider, m.base_url, m.model))?.vendor ?? "other"]} · {m.base_url} · {m.vision ? t.add.vision : t.visionNo}{m.label ? ` · ${m.label}` : ""}</span>
+              </span>
+              <Button variant="secondary" icon={Trash} label={t.customDelete} onclick={() => removeCustom(m.id)} />
+              {#if deleteNote === m.id}<p class="w-full text-sm text-ink" role="status">{t.customInUse}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+
+      {#if draft}
+        <form
+          class="mt-3 flex flex-col gap-3 rounded-card border border-line-strong bg-paper p-4"
+          aria-label={t.add.title}
+          onsubmit={(e) => {
+            e.preventDefault();
+            void addModel();
+          }}
+        >
+          <h5 class="text-base font-bold text-ink">{t.add.title}</h5>
+          <div class="flex flex-col gap-1">
+            <span class="text-base font-semibold text-ink">{t.add.vendor}</span>
+            <Select value={draft.vendor} items={VENDORS.map((v) => ({ value: v, label: t.add.vendors[v] }))} label={t.add.vendor} onchange={setVendor} />
+          </div>
+          <TextField label={t.add.model} bind:value={draft.model} hint={t.add.modelHint} error={errText(errors.model, "model")} autocomplete="off" spellcheck={false} />
+          <TextField label={t.add.baseUrl} bind:value={draft.base_url} hint={draft.vendor === "other" ? t.add.baseUrlHintOther : t.add.baseUrlHint} error={errText(errors.base_url, "url")} autocomplete="off" spellcheck={false} />
+          <Checkbox checked={draft.vision} label={t.add.vision} onchange={(v) => draft && (draft = { ...draft, vision: v })} />
+          <TextField label={t.add.label} bind:value={draft.label} autocomplete="off" />
+          <div class="flex gap-2">
+            <Button type="submit" variant="primary" icon={Check} label={t.add.save} />
+            <Button variant="ghost" label={hu.actions.cancel} onclick={() => (draft = null)} />
+          </div>
+        </form>
+      {:else}
+        <div class="mt-3"><Button variant="secondary" icon={Plus} label={t.customAdd} onclick={openForm} /></div>
+      {/if}
+    </details>
+
     <div class="mt-6 border-t border-line pt-5">
       <h4 class="text-lg font-bold text-ink">{t.keys}</h4>
       <p class="mt-0.5 text-base text-ink-muted">{t.keysIntro}</p>
@@ -221,23 +332,23 @@
       {/if}
 
       <div class="mt-3 flex flex-col">
-        {#each PROVIDERS as p (p)}
-          {@const configured = keyConfigured(p)}
-          {@const name = t.providers[p]}
+        {#each view.keys as k (slotId(k))}
+          {@const id = slotId(k)}
+          {@const name = keyName(k)}
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line py-3 last:border-b-0">
             <span class="w-48 shrink-0 text-base font-semibold text-ink">{name}</span>
-            {#if configured && !replacing.get(p)}
+            {#if k.configured && !replacing.get(id)}
               <span class="inline-flex items-center gap-1.5 text-base text-ok"><Check size={16} aria-hidden="true" />{t.keySaved}</span>
-              {#if confirmDelete.get(p)}
+              {#if confirmDelete.get(id)}
                 <div class="flex w-full flex-wrap items-center gap-3 rounded-control border border-danger bg-danger-bg px-3 py-2">
                   <p class="flex-1 text-base text-danger">{t.keyDeleteConfirm}</p>
-                  <Button variant="danger" icon={Trash} label={t.keyDeleteYes} onclick={() => setKey(p, null)} />
-                  <Button variant="ghost" label={hu.actions.cancel} onclick={() => confirmDelete.delete(p)} />
+                  <Button variant="danger" icon={Trash} label={t.keyDeleteYes} onclick={() => setKey(k, null)} />
+                  <Button variant="ghost" label={hu.actions.cancel} onclick={() => confirmDelete.delete(id)} />
                 </div>
               {:else}
                 <div class="ml-auto flex gap-2">
-                  <Button variant="secondary" icon={RefreshCw} label={t.keyReplace} onclick={() => replacing.set(p, true)} />
-                  <Button variant="danger" icon={Trash} label={t.keyDelete} onclick={() => confirmDelete.set(p, true)} />
+                  <Button variant="secondary" icon={RefreshCw} label={t.keyReplace} onclick={() => replacing.set(id, true)} />
+                  <Button variant="danger" icon={Trash} label={t.keyDelete} onclick={() => confirmDelete.set(id, true)} />
                 </div>
               {/if}
             {:else}
@@ -245,8 +356,8 @@
                 class="flex min-w-[18rem] flex-1 items-center gap-2"
                 onsubmit={(e) => {
                   e.preventDefault();
-                  const k = keyDrafts.get(p)?.trim();
-                  if (k) void setKey(p, k);
+                  const v = keyDrafts.get(id)?.trim();
+                  if (v) void setKey(k, v);
                 }}
               >
                 <input
@@ -254,13 +365,13 @@
                   autocomplete="off"
                   spellcheck="false"
                   aria-label={t.keyLabel(name)}
-                  placeholder={configured ? t.keyPlaceholder : `${t.keyMissing} — ${t.keyPlaceholder.toLowerCase()}`}
+                  placeholder={k.configured ? t.keyPlaceholder : `${t.keyMissing} — ${t.keyPlaceholder.toLowerCase()}`}
                   class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink placeholder:text-ink-muted hover:border-ink-muted"
-                  value={keyDrafts.get(p) ?? ""}
-                  oninput={(e) => keyDrafts.set(p, e.currentTarget.value)}
+                  value={keyDrafts.get(id) ?? ""}
+                  oninput={(e) => keyDrafts.set(id, e.currentTarget.value)}
                 />
-                <Button type="submit" variant="secondary" icon={KeyRound} label={t.keySave} disabled={!keyDrafts.get(p)?.trim()} />
-                {#if replacing.get(p)}<Button variant="ghost" label={hu.actions.cancel} onclick={() => { replacing.delete(p); keyDrafts.delete(p); }} />{/if}
+                <Button type="submit" variant="secondary" icon={KeyRound} label={t.keySave} disabled={!keyDrafts.get(id)?.trim()} />
+                {#if replacing.get(id)}<Button variant="ghost" label={hu.actions.cancel} onclick={() => { replacing.delete(id); keyDrafts.delete(id); }} />{/if}
               </form>
             {/if}
           </div>

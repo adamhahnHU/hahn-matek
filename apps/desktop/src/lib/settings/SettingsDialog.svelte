@@ -5,6 +5,7 @@
 <script lang="ts">
   import BookOpen from "@lucide/svelte/icons/book-open";
   import Info from "@lucide/svelte/icons/info";
+  import Printer from "@lucide/svelte/icons/printer";
   import Send from "@lucide/svelte/icons/send";
   import Sparkles from "@lucide/svelte/icons/sparkles";
   import X from "@lucide/svelte/icons/x";
@@ -15,6 +16,7 @@
   import { ui } from "../state/ui.svelte";
   import AboutSection from "./AboutSection.svelte";
   import AiSection from "./AiSection.svelte";
+  import PrintSection from "./PrintSection.svelte";
   import TelegramSection from "../capture/TelegramSection.svelte";
   import SourcesSection from "./SourcesSection.svelte";
 
@@ -23,6 +25,7 @@
     { id: "ai", label: s.nav.ai, icon: Sparkles },
     { id: "telegram", label: s.nav.telegram, icon: Send },
     { id: "sources", label: s.nav.sources, icon: BookOpen },
+    { id: "print", label: s.nav.print, icon: Printer },
     { id: "about", label: s.nav.about, icon: Info },
   ] as const;
 </script>
@@ -65,6 +68,8 @@
             <TelegramSection />
           {:else if ui.settingsSection === "sources"}
             <SourcesSection />
+          {:else if ui.settingsSection === "print"}
+            <PrintSection />
           {:else}
             <AboutSection />
           {/if}

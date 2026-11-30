@@ -697,6 +697,7 @@ fn single_paper_orders_by_exam_number_and_filters_compose() {
 
 fn item(id: &str, points: Option<u32>) -> SheetItem {
     SheetItem {
+        answer: None,
         id: id.into(),
         origin_problem_id: None,
         points,
@@ -724,7 +725,11 @@ fn worksheet(title: &str) -> Worksheet {
         doc_type: DocType::Temazaro,
         doc: WorksheetDoc {
             subtitle: "Másodfokú egyenletek".into(),
-            group_a: vec![item("a1", Some(5)), item("a2", Some(7)), item("a3", None)],
+            groups: vec![SheetGroup {
+                id: "g1".into(),
+                items: vec![item("a1", Some(5)), item("a2", Some(7)), item("a3", None)],
+                generated_from: None,
+            }],
             ..Default::default()
         },
         is_draft: true,
@@ -741,7 +746,8 @@ fn worksheet_crud_duplicate_and_latest_draft() {
     let id = first.id.unwrap();
     assert!(!first.uuid.is_empty());
     assert!(first.updated_at.is_some());
-    assert_eq!(first.doc.group_a.len(), 3);
+    assert_eq!(first.doc.groups.len(), 1);
+    assert_eq!(first.doc.first_items().len(), 3);
     assert_eq!(store.get_worksheet(id).unwrap(), first);
 
     std::thread::sleep(Duration::from_millis(5));
@@ -754,10 +760,14 @@ fn worksheet_crud_duplicate_and_latest_draft() {
     std::thread::sleep(Duration::from_millis(5));
     let mut edited = first.clone();
     edited.uuid = String::new();
-    edited.doc.group_b = vec![SheetItem {
-        pair_id: Some("a1".into()),
-        ..item("b1", Some(5))
-    }];
+    edited.doc.groups.push(SheetGroup {
+        id: "g2".into(),
+        items: vec![SheetItem {
+            pair_id: Some("a1".into()),
+            ..item("b1", Some(5))
+        }],
+        generated_from: Some("g1".into()),
+    });
     let edited = store.save_worksheet(&edited).unwrap();
     assert_eq!(edited.uuid, first.uuid);
     assert_eq!(store.latest_draft().unwrap().unwrap().id, Some(id));
@@ -769,7 +779,9 @@ fn worksheet_crud_duplicate_and_latest_draft() {
         (list[0].item_count, list[0].total_points, list[0].has_group_b),
         (3, 12, true)
     );
+    assert_eq!(list[0].group_count, 2);
     assert!(!list[1].has_group_b);
+    assert_eq!(list[1].group_count, 1);
 
     // Finalized tests are not drafts.
     let mut final_test = edited.clone();

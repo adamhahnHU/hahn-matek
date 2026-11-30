@@ -1,5 +1,5 @@
 <!--
-  Modellmegoldás (SPEC §5.6 Pipeline B): A/B switch; each task with its number, a compact statement and the
+  Modellmegoldás (SPEC §5.6 Pipeline B): version picker (with ≥ 2 versions); each task with its number, a compact statement and the
   solution on paper (from the bank copy or generated). Missing solutions get "Megoldás készítése (AI)";
   solutions are edited with the same visual editor.
 -->
@@ -18,7 +18,6 @@
   import AiNotice from "./AiNotice.svelte";
   import EditableDoc from "./EditableDoc.svelte";
   import PaperHeader from "./PaperHeader.svelte";
-  import type { GroupKey } from "./sheet-logic";
 
   const s = hu.editor.solutions;
   const group = $derived(sheet.solutionsGroup);
@@ -29,18 +28,17 @@
 
 <div class="hm-sheet-width mb-4 flex flex-col gap-3">
   <div class="flex flex-wrap items-center gap-3">
-    <SegmentedControl
-      label={s.groupSwitch}
-      value={group}
-      options={[
-        { value: "group_a", label: s.groupA },
-        { value: "group_b", label: s.groupB },
-      ]}
-      onchange={(v: GroupKey) => {
-        sheet.stopEditing();
-        sheet.solutionsGroup = v;
-      }}
-    />
+    {#if sheet.groups.length > 1}
+      <SegmentedControl
+        label={s.groupSwitch}
+        value={String(group)}
+        options={sheet.groups.map((_, i) => ({ value: String(i), label: hu.editor.tabs.version(sheet.label(i) ?? "") }))}
+        onchange={(v: string) => {
+          sheet.stopEditing();
+          sheet.solutionsGroup = Number(v);
+        }}
+      />
+    {/if}
     <span class="ml-auto"></span>
     {#if ai.solutionsRun}
       <span class="inline-flex items-center gap-2 text-base text-ink" role="status" aria-live="polite">
@@ -64,10 +62,10 @@
 </div>
 
 <div class="hm-sheet" role="region" aria-label={hu.editor.tabs.solutions}>
-  <PaperHeader ws={sheet.ws} group={group === "group_a" ? "A" : "B"} solutions />
+  <PaperHeader ws={sheet.ws} label={sheet.label(group)} {group} solutions />
 
   {#if items.length === 0}
-    <p class="mt-10 text-center text-body text-ink-muted">{group === "group_a" ? s.emptyA : s.emptyB}</p>
+    <p class="mt-10 text-center text-body text-ink-muted">{s.empty}</p>
   {:else}
     <div class="mt-6 flex flex-col gap-8">
       {#each items as item, i (item.id)}

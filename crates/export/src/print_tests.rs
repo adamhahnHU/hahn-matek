@@ -1,0 +1,328 @@
+//! Versions, answer spaces, print preferences and page rendering (2026-11-30). Uses the real engines.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use crate::tests::common;
+
+use hm_store::model::{
+    AnswerSpace, DocType, HeaderField, PointsPlacement, PrintPrefs, TaskNumberStyle, Worksheet,
+};
+
+use crate::content::{self, Engines};
+use crate::typst_markup::{self, Fallbacks};
+use crate::{Variant, export_docx_with, export_pdf_with, render_pages};
+
+fn assets() -> common::FixtureAssets {
+    common::FixtureAssets::new()
+}
+
+/// The fixture's group A with one answer space of every kind (tasks 1–6 in order; task 6 keeps the sheet default).
+fn answer_sheet() -> Worksheet {
+    let mut ws = common::fixture_exam();
+    ws.doc.default_answer = Some(AnswerSpace::Lines { count: 3 });
+    let spaces = [
+        AnswerSpace::Grid { height_mm: 30 },
+        AnswerSpace::Blank { height_mm: 25 },
+        AnswerSpace::Coordinate {
+            x_min: -4,
+            x_max: 6,
+            y_min: -3,
+            y_max: 5,
+        },
+        AnswerSpace::ValueTable {
+            header: "x".into(),
+            values: vec!["-2".into(), "-1".into(), "0".into(), "1{,}5".into()],
+            row_label: "f(x)".into(),
+        },
+        AnswerSpace::ShortAnswer {
+            unit: Some("cm²".into()),
+        },
+    ];
+    for (item, space) in ws.doc.groups[0].items.iter_mut().zip(spaces) {
+        item.answer = Some(space);
+    }
+    ws
+}
+
+fn typst_source(ws: &Worksheet, variant: Variant, prefs: &PrintPrefs) -> String {
+    let mut warnings = Vec::new();
+    let sheet = content::prepare(ws, variant, prefs, &assets(), &Engines::REAL, &mut warnings).unwrap();
+    let markup = typst_markup::build(&sheet, &Engines::REAL, &Fallbacks::default());
+    let start = markup.source.find("// ---- generated body ----").unwrap();
+    markup.source[start..].to_string()
+}
+
+fn docx_document(ws: &Worksheet, variant: Variant, prefs: &PrintPrefs) -> String {
+    use std::io::Read;
+    let out = export_docx_with(ws, variant, prefs, &assets()).unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(out.bytes)).unwrap();
+    let mut s = String::new();
+    z.by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut s)
+        .unwrap();
+    roxmltree::Document::parse(&s).unwrap();
+    s
+}
+
+fn scratch(name: &str, bytes: &[u8]) {
+    if let Some(dir) = std::env::var_os("HM_EXPORT_SCRATCH") {
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(dir.join(name), bytes);
+    }
+}
+
+#[test]
+fn every_answer_kind_reaches_the_typst_source() {
+    let ws = answer_sheet();
+    let src = typst_source(&ws, Variant::student(0), &PrintPrefs::default());
+    for needle in [
+        "#hm-grid-image(\"answer/1-grid.svg\"",
+        "#hm-blank-space(25mm)",
+        "#hm-answer-image(\"answer/3-coord.svg\"",
+        "#hm-value-table(",
+        "#hm-short-answer(\"cm²\")",
+        "#hm-lines(3)",
+    ] {
+        assert!(src.contains(needle), "missing {needle}:\n{src}");
+    }
+    // The value table's first row is math (decimal comma kept tight), the second row is empty.
+    assert!(src.contains("[$1\",\"5$], [$f ( x )$], [], [], [], [])"), "{src}");
+    // Solutions sheets never print answer spaces.
+    let sol = typst_source(&ws, Variant::solutions(0), &PrintPrefs::default());
+    assert!(
+        !sol.contains("hm-lines") && !sol.contains("hm-value-table"),
+        "{sol}"
+    );
+
+    let out = export_pdf_with(&ws, Variant::student(0), &PrintPrefs::default(), &assets()).unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(text.contains("Válasz:") && text.contains("cm²"), "{text}");
+    scratch("answers_A.pdf", &out.bytes);
+}
+
+#[test]
+fn every_answer_kind_reaches_the_docx() {
+    let ws = answer_sheet();
+    let doc = docx_document(&ws, Variant::student(0), &PrintPrefs::default());
+    // Lines: dotted-bottom paragraphs (3 for task 6).
+    assert_eq!(doc.matches("w:val=\"HMAnswerLine\"").count(), 3);
+    // Grid + coordinate system: two drawings beyond the fixture's two figures, each with its vector original.
+    assert_eq!(doc.matches("<w:drawing>").count(), 4);
+    assert_eq!(doc.matches("svgBlip").count(), 3);
+    // Blank: an exact-height paragraph (25 mm = 1417 twips).
+    assert!(doc.contains("w:line=\"1417\" w:lineRule=\"exact\""), "{doc}");
+    // Value table: a real Word table with OMML in the given row and an empty second row.
+    let parsed = roxmltree::Document::parse(&doc).unwrap();
+    let ns_w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let ns_m = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+    let value_table = parsed
+        .descendants()
+        .filter(|n| n.has_tag_name((ns_w, "tbl")))
+        .find(|t| t.descendants().any(|n| n.has_tag_name((ns_m, "oMath"))))
+        .expect("value table");
+    let rows: Vec<_> = value_table
+        .children()
+        .filter(|n| n.has_tag_name((ns_w, "tr")))
+        .collect();
+    assert_eq!(rows.len(), 2);
+    let maths = |r: &roxmltree::Node| {
+        r.descendants()
+            .filter(|n| n.has_tag_name((ns_m, "oMath")))
+            .count()
+    };
+    assert_eq!(maths(&rows[0]), 5);
+    assert_eq!(maths(&rows[1]), 1, "only the row label is given");
+    // Short answer.
+    assert!(doc.contains("Válasz: ") && doc.contains(" cm²"), "{doc}");
+    assert!(doc.contains("w:val=\"HMShortAnswer\""));
+}
+
+#[test]
+fn answer_space_resolution_order() {
+    let mut ws = common::fixture_exam();
+    ws.doc.groups[0].items.truncate(2);
+    ws.doc.groups[0].items[0].answer = Some(AnswerSpace::Blank { height_mm: 40 });
+    let mut prefs = PrintPrefs::default();
+    prefs.temazaro.default_answer = AnswerSpace::Grid { height_mm: 20 };
+    // Sheet default `None` → the doc type's preference.
+    ws.doc.default_answer = None;
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(
+        src.contains("hm-blank-space(40mm)") && src.contains("2-grid.svg"),
+        "{src}"
+    );
+    // Sheet default beats the preference; the item's own setting beats both.
+    ws.doc.default_answer = Some(AnswerSpace::None);
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(
+        src.contains("hm-blank-space(40mm)") && !src.contains("grid.svg"),
+        "{src}"
+    );
+    // Gyakorló uses its own preference.
+    ws.doc_type = DocType::Gyakorlo;
+    ws.doc.default_answer = None;
+    prefs.gyakorlo.default_answer = AnswerSpace::ShortAnswer { unit: None };
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("#hm-short-answer(none)"), "{src}");
+}
+
+#[test]
+fn header_fields_follow_preference_order_and_sheet_override() {
+    let mut ws = common::fixture_exam();
+    let mut prefs = PrintPrefs::default();
+    prefs.temazaro.header_fields = vec![
+        HeaderField::Grade,
+        HeaderField::Time,
+        HeaderField::Name,
+        HeaderField::Teacher,
+    ];
+    prefs.time_minutes = 40;
+    prefs.teacher_name = "Kovács Éva".into();
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    let pos = |s: &str| src.find(s).unwrap_or_else(|| panic!("missing {s}: {src}"));
+    assert!(pos("Érdemjegy:") < pos("Munkaidő: 40 perc"));
+    assert!(pos("Munkaidő: 40 perc") < pos("Név:"));
+    assert!(pos("Név:") < pos("Kovács Éva"));
+    assert!(!src.contains("Osztály:"));
+
+    // The sheet's own list wins; Group is only printed with ≥ 2 versions.
+    ws.doc.header_fields = vec![HeaderField::Group, HeaderField::Class, HeaderField::Name];
+    let src = typst_source(&ws, Variant::student(1), &prefs);
+    assert!(src.contains("Csoport: #strong(\"B\")"), "{src}");
+    assert!(src.find("Osztály:").unwrap() < src.find("Név:").unwrap());
+    ws.doc.groups.truncate(1);
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(!src.contains("Csoport"), "{src}");
+
+    // .docx keeps the same order.
+    let doc = docx_document(&ws, Variant::student(0), &prefs);
+    assert!(doc.find("Osztály: ").unwrap() < doc.find("Név: ").unwrap());
+}
+
+#[test]
+fn single_version_prints_no_letter_anywhere() {
+    let mut ws = common::fixture_exam();
+    ws.doc.groups.truncate(1);
+    ws.doc.header_fields = vec![HeaderField::Name, HeaderField::Group];
+    let out = export_pdf_with(&ws, Variant::student(0), &PrintPrefs::default(), &assets()).unwrap();
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(!text.contains("Csoport") && !text.contains("csoport"), "{text}");
+    let out = export_pdf_with(&ws, Variant::solutions(0), &PrintPrefs::default(), &assets()).unwrap();
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(
+        text.contains("Modellmegoldás") && !text.contains("csoport"),
+        "{text}"
+    );
+}
+
+#[test]
+fn task_heading_styles_and_score_box() {
+    let ws = common::fixture_exam();
+    let mut prefs = PrintPrefs {
+        points_placement: PointsPlacement::ScoreBox,
+        ..PrintPrefs::default()
+    };
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(
+        src.contains("#hm-task(1, \"1. feladat\", right: hm-scorebox(5))["),
+        "{src}"
+    );
+    let out = export_pdf_with(&ws, Variant::student(0), &prefs, &assets()).unwrap();
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(text.contains("/ 5 p") && !text.contains("(5 pont)"), "{text}");
+    scratch("scorebox_A.pdf", &out.bytes);
+    let doc = docx_document(&ws, Variant::student(0), &prefs);
+    assert!(
+        doc.contains("/ 5 p") && doc.contains("<w:bdr w:val=\"single\""),
+        "{doc}"
+    );
+
+    prefs.points_placement = PointsPlacement::AfterNumber;
+    prefs.number_style = TaskNumberStyle::Paren;
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("#hm-task(1, \"1)\", after: hm-points(5))["), "{src}");
+    prefs.points_placement = PointsPlacement::Hidden;
+    prefs.number_style = TaskNumberStyle::Number;
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("#hm-task(1, \"1.\")["), "{src}");
+    let doc = docx_document(&ws, Variant::student(0), &prefs);
+    assert!(!doc.contains("pont)"), "points hidden");
+}
+
+#[test]
+fn preferences_reach_the_page_setup() {
+    let mut ws = common::fixture_exam();
+    let prefs = PrintPrefs {
+        font_size_pt: 13,
+        page_numbers: false,
+        show_source_on_student_sheet: true,
+        ..PrintPrefs::default()
+    };
+    ws.doc.groups[0].items[1].meta.source_label = Some("Sokszínű 10. • 145/8".into());
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("font-size: 13pt, page-numbers: false"), "{src}");
+    assert!(src.contains("#hm-source(\"Sokszínű 10. • 145/8\")"), "{src}");
+    let out = export_pdf_with(&ws, Variant::student(0), &prefs, &assets()).unwrap();
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(!text.contains("oldal"), "{text}");
+    let doc = docx_document(&ws, Variant::student(0), &prefs);
+    assert!(!doc.contains("footerReference"));
+}
+
+#[test]
+fn render_pages_returns_one_png_per_page() {
+    let mut ws = answer_sheet();
+    // Long enough for two pages.
+    ws.doc.default_answer = Some(AnswerSpace::Lines { count: 12 });
+    let prefs = PrintPrefs::default();
+    let pdf = export_pdf_with(&ws, Variant::student(0), &prefs, &assets()).unwrap();
+    assert!(pdf.page_count >= 2, "{}", pdf.page_count);
+    let pages = render_pages(&ws, Variant::student(0), &prefs, &assets(), 72).unwrap();
+    assert_eq!(pages.pages.len(), pdf.page_count as usize);
+    assert_eq!(pages.dpi, 72);
+    for png in &pages.pages {
+        assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"));
+        // A4 at 72 dpi = 595 × 842 px.
+        let w = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let h = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!((w, h), (595, 842));
+    }
+    // dpi is clamped.
+    assert_eq!(
+        render_pages(&ws, Variant::student(0), &prefs, &assets(), 5000)
+            .unwrap()
+            .dpi,
+        300
+    );
+    if std::env::var_os("HM_EXPORT_SCRATCH").is_some() {
+        let ws = answer_sheet();
+        let pages = render_pages(&ws, Variant::student(0), &prefs, &assets(), 110).unwrap();
+        for (i, p) in pages.pages.iter().enumerate() {
+            scratch(&format!("answers_page{}.png", i + 1), p);
+        }
+        let mut exam = common::fixture_exam();
+        // Visual check of a fill-in figure: the triangle with blanks.
+        for fig in exam
+            .doc
+            .groups
+            .iter_mut()
+            .flat_map(|g| g.items.iter_mut())
+            .flat_map(|i| i.diagrams.iter_mut())
+        {
+            if let hm_store::model::Figure::Parametric {
+                spec: hm_diagrams::DiagramSpec::Triangle(t),
+                ..
+            } = fig
+            {
+                t.blank_labels = Some(vec!["side_c".into(), "angle_b".into(), "vertex_a".into()]);
+            }
+        }
+        let pages = render_pages(&exam, Variant::student(0), &prefs, &assets(), 110).unwrap();
+        for (i, p) in pages.pages.iter().enumerate() {
+            scratch(&format!("exam_page{}.png", i + 1), p);
+        }
+    }
+}

@@ -101,6 +101,7 @@ class BankStore {
       this.phase = "ready";
       this.error = null;
       this.focusIndex = 0;
+      this.collapseAll();
       this.resultVersion++;
       // One exam paper is short: load it whole so the dividers are complete.
       if (page.ordering === "exam_paper" && page.total > PAGE_SIZE) this.ensureRange(0, page.total - 1);
@@ -145,6 +146,13 @@ class BankStore {
     this.details.set(id, p);
     this.detailErrors.delete(id);
     return p;
+  }
+
+  /** New query / filter: no card of the old result set stays unfolded (rows would be measured against stale content). */
+  collapseAll(): void {
+    this.expanded.clear();
+    this.solutionOpen.clear();
+    this.detailErrors.clear();
   }
 
   toggleExpanded(id: number): void {

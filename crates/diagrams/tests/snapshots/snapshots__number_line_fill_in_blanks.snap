@@ -1,0 +1,37 @@
+---
+source: crates/diagrams/tests/snapshots.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="692px" height="70px" viewBox="-25 -35 692 70">
+<rect x="-25" y="-35" width="692" height="70" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-16" y1="0" x2="580" y2="0" fill="none" stroke="#000" stroke-width="1.3"/>
+<polygon points="584,0 574,4 574,-4" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="0" y1="-5" x2="0" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="0" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">−3</text>
+<line x1="46.67" y1="-3.5" x2="46.67" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="93.33" y1="-5" x2="93.33" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<rect x="77.73" y="8.22" width="31.2" height="17.55" fill="#fff" stroke="#000" stroke-width="1"/>
+<line x1="140" y1="-3.5" x2="140" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="186.67" y1="-5" x2="186.67" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="186.67" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">−1</text>
+<line x1="233.33" y1="-3.5" x2="233.33" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="280" y1="-5" x2="280" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="280" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">0</text>
+<line x1="326.67" y1="-3.5" x2="326.67" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="373.33" y1="-5" x2="373.33" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="373.33" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">1</text>
+<line x1="420" y1="-3.5" x2="420" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="466.67" y1="-5" x2="466.67" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="466.67" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">2</text>
+<line x1="513.33" y1="-3.5" x2="513.33" y2="3.5" fill="none" stroke="#000" stroke-width="1"/>
+<rect x="497.73" y="8.22" width="31.2" height="17.55" fill="#fff" stroke="#000" stroke-width="1"/>
+<line x1="560" y1="-5" x2="560" y2="5" fill="none" stroke="#000" stroke-width="1"/>
+<text x="560" y="21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13" text-anchor="middle" fill="#000">3</text>
+<line x1="140" y1="-16" x2="466.67" y2="-16" fill="none" stroke="#000" stroke-width="3.5"/>
+<line x1="140" y1="-11" x2="140" y2="-1" fill="none" stroke="#000" stroke-width="0.8" stroke-dasharray="2 2"/>
+<circle cx="140" cy="-16" r="4.5" fill="#fff" stroke="#000" stroke-width="1.5"/>
+<line x1="466.67" y1="-11" x2="466.67" y2="-1" fill="none" stroke="#000" stroke-width="0.8" stroke-dasharray="2 2"/>
+<circle cx="466.67" cy="-16" r="4.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="596" y="-10.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">x</tspan> =</text>
+<rect x="622.4" y="-26.12" width="36" height="20.25" fill="#fff" stroke="#000" stroke-width="1"/>
+</svg>
