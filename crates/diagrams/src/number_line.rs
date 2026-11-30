@@ -2,10 +2,21 @@
 
 use crate::geom::p;
 use crate::num::hu;
-use crate::svg::{Anchor, LABEL, SMALL, Stroke, Svg, plain};
+use crate::spec::is_blank;
+use crate::svg::{Anchor, LABEL, SMALL, Stroke, Svg, blank_prefix, blank_size, plain};
 use crate::{DiagramError, Endpoint, IntervalSpec, NumberLineSpec, RenderedDiagram};
 
 const MAX_TICKS: f64 = 200.0;
+
+/// The tick at value `v` is a fill-in blank (`tick:<value>` in `blank_labels`).
+fn blank_tick(spec: &NumberLineSpec, v: f64) -> bool {
+    spec.blank_labels.iter().flatten().any(|id| {
+        id.trim()
+            .strip_prefix("tick:")
+            .and_then(|n| n.trim().replace(',', ".").parse::<f64>().ok())
+            .is_some_and(|n| (n - v).abs() < 1e-9 * v.abs().max(1.0))
+    })
+}
 
 fn validate(spec: &NumberLineSpec) -> Result<(), DiagramError> {
     let ok = spec.min.is_finite()
@@ -73,7 +84,9 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
         let labelled = i.rem_euclid(every) == 0;
         let half = if labelled { 5.0 } else { 3.5 };
         svg.line(p(sx, -half), p(sx, half), &Stroke::solid(1.0));
-        if labelled {
+        if blank_tick(spec, v) {
+            svg.blank_at(p(sx, 17.0), "", SMALL + 1.0);
+        } else if labelled {
             svg.text(p(sx, 21.0), &hu(v), SMALL + 1.0, Anchor::Middle);
         }
     }
@@ -126,7 +139,11 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
             }
         }
         let caption = iv.label.trim();
-        if !caption.is_empty() {
+        if is_blank(spec.blank_labels.as_ref(), &format!("interval:{k}")) {
+            let prefix = blank_prefix(caption);
+            let (w, _) = blank_size(prefix, LABEL);
+            svg.blank_at(p(right_tip + 12.0 + w / 2.0, y), prefix, LABEL);
+        } else if !caption.is_empty() {
             svg.text(p(right_tip + 12.0, y + 5.0), caption, LABEL, Anchor::Start);
         }
         captions.push(interval_notation(iv));

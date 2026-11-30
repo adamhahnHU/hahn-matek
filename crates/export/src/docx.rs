@@ -16,13 +16,14 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use hm_math_core::doc::{Block, Inline, ListStyle};
-use hm_store::model::{DocType, Worksheet};
+use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement, Worksheet};
 
+use crate::answer;
 use crate::content::{self, Engines, FigureData, ResolvedFigure, Sheet, Task};
 use crate::images::{self, ImageKind};
 use crate::page::DOCX_RASTER_DPI;
 use crate::xml::escape;
-use crate::{AssetSource, DocxOutput, ExportError, ExportWarning, Variant, WarningCode};
+use crate::{AssetSource, DocxOutput, ExportError, ExportWarning, PrintPrefs, Variant, WarningCode};
 
 /// A4 in twips and 20 mm margins.
 const PAGE_W: u32 = 11906;
@@ -57,11 +58,12 @@ pub(crate) fn mm_to_emu(mm: f64) -> u64 {
 pub(crate) fn export(
     ws: &Worksheet,
     variant: Variant,
+    prefs: &PrintPrefs,
     assets: &dyn AssetSource,
     engines: &Engines,
 ) -> Result<DocxOutput, ExportError> {
     let mut warnings = Vec::new();
-    let sheet = content::prepare(ws, variant, assets, engines, &mut warnings)?;
+    let sheet = content::prepare(ws, variant, prefs, assets, engines, &mut warnings)?;
     let mut w = DocWriter {
         body: String::with_capacity(32 * 1024),
         engines,
@@ -70,7 +72,7 @@ pub(crate) fn export(
         warnings: &mut warnings,
         task: 0,
         drawing_id: 0,
-        column_mm: if sheet.layout.two_columns {
+        column_mm: if sheet.two_columns {
             (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
         } else {
             f64::from(TEXT_W) / 56.692_9
@@ -175,37 +177,24 @@ impl DocWriter<'_> {
 
     fn header(&mut self, sheet: &Sheet) {
         if sheet.solutions {
-            let title = format!("Modellmegoldás – ({}) csoport", sheet.group.letter());
-            self.simple_para("HMTitle", &title);
+            self.simple_para("HMTitle", &sheet.solutions_title());
             if !sheet.title.is_empty() {
                 self.simple_para("HMSubtitle", &sheet.title.clone());
             }
             self.total_line(sheet);
         } else {
-            match sheet.doc_type {
-                DocType::Temazaro => {
-                    self.header_table(sheet);
-                    self.title_lines(sheet);
-                    self.total_line(sheet);
-                }
-                DocType::Gyakorlo => {
-                    self.title_lines(sheet);
-                    if sheet.header.date && !sheet.date.is_empty() {
-                        self.simple_para("HMMeta", &sheet.date.clone());
-                    }
-                    self.total_line(sheet);
-                }
-            }
+            self.title_lines(sheet);
+            self.header_table(sheet);
         }
         // Rule under the header.
         self.body
             .push_str("<w:p><w:pPr><w:pStyle w:val=\"HMRule\"/></w:pPr></w:p>");
-        if sheet.layout.two_columns {
+        if sheet.two_columns {
             // End of the one-column header section; the body section below has two columns.
             let _ = write!(
                 self.body,
                 "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:sectPr>{}</w:sectPr></w:pPr></w:p>",
-                section_props(1, true, false)
+                section_props(1, sheet.style.page_numbers, false)
             );
         }
     }
@@ -243,89 +232,149 @@ impl DocWriter<'_> {
         );
     }
 
-    /// Név / Osztály / Dátum / Csoport as a borderless table whose blank cells carry a crisp bottom border.
+    /// The header fields (print preferences / sheet override, in order) as a borderless table of 1–3 equal columns.
+    /// Blank fields are `Label:` + a right tab with a dotted leader, so they stay editable text in Word.
     fn header_table(&mut self, sheet: &Sheet) {
-        let h = sheet.header;
-        // (label, is_blank, weight, fill)
-        let mut cells: Vec<(String, bool, u32, String)> = Vec::new();
-        if h.name {
-            cells.push(("Név:".into(), false, 0, String::new()));
-            cells.push((String::new(), true, 36, String::new()));
-        }
-        if h.class {
-            cells.push(("Osztály:".into(), false, 0, String::new()));
-            cells.push((String::new(), true, 12, String::new()));
-        }
-        if h.date {
-            cells.push(("Dátum:".into(), false, 0, String::new()));
-            cells.push((String::new(), true, 20, sheet.date.clone()));
-        }
-        if h.group {
-            cells.push(("Csoport:".into(), false, 0, sheet.group.letter().to_string()));
+        let st = &sheet.style;
+        // (field, label, pre-filled value, suffix after the dotted fill; `None` fill = plain text cell)
+        let mut cells: Vec<(HeaderField, String, Option<String>, String)> = Vec::new();
+        let blank = |label: &str| (label.to_string(), Some(String::new()), String::new());
+        for f in &sheet.header_fields {
+            let (label, fill, suffix) = match f {
+                HeaderField::Name => blank("Név: "),
+                HeaderField::Class => blank("Osztály: "),
+                HeaderField::Date => {
+                    if sheet.date.is_empty() {
+                        blank("Dátum: ")
+                    } else {
+                        (format!("Dátum: {}", sheet.date), None, String::new())
+                    }
+                }
+                HeaderField::Group => match &sheet.group_label {
+                    Some(l) => (format!("Csoport: {l}"), None, String::new()),
+                    None => continue,
+                },
+                HeaderField::Score => (
+                    "Elért pontszám: ".to_string(),
+                    Some(String::new()),
+                    if sheet.total_points > 0 {
+                        format!(" / {}", sheet.total_points)
+                    } else {
+                        String::new()
+                    },
+                ),
+                HeaderField::Grade => blank("Érdemjegy: "),
+                HeaderField::Time => {
+                    if st.time_minutes > 0 {
+                        (format!("Munkaidő: {} perc", st.time_minutes), None, String::new())
+                    } else {
+                        blank("Munkaidő: ")
+                    }
+                }
+                HeaderField::School => {
+                    if st.school_name.is_empty() {
+                        blank("Iskola: ")
+                    } else {
+                        (st.school_name.clone(), None, String::new())
+                    }
+                }
+                HeaderField::Teacher => {
+                    if st.teacher_name.is_empty() {
+                        blank("Tanár: ")
+                    } else {
+                        (format!("Tanár: {}", st.teacher_name), None, String::new())
+                    }
+                }
+                HeaderField::TotalPoints => {
+                    if sheet.total_points == 0 {
+                        continue;
+                    }
+                    (
+                        format!("Összesen: {} pont", sheet.total_points),
+                        None,
+                        String::new(),
+                    )
+                }
+            };
+            cells.push((*f, label, fill, suffix));
         }
         if cells.is_empty() {
             return;
         }
-        // Label widths are fixed; blanks share the rest proportionally.
-        let label_w = |s: &str| -> u32 {
-            match s {
-                "Név:" => 620,
-                "Osztály:" => 1000,
-                "Dátum:" => 860,
-                _ => 1250,
-            }
-        };
-        let fixed: u32 = cells.iter().filter(|c| !c.1).map(|c| label_w(&c.0) + 120).sum();
-        let weight: u32 = cells.iter().map(|c| c.2).sum();
-        let free = TEXT_W.saturating_sub(fixed);
-        let widths: Vec<u32> = cells
-            .iter()
-            .map(|c| {
-                if c.1 {
-                    (free * c.2).checked_div(weight).unwrap_or(0)
-                } else {
-                    label_w(&c.0) + 120
-                }
-            })
-            .collect();
-
+        let cols = cells.len().min(3);
+        let wide_name = crate::content::wide_name(cells.len());
+        let col_w = TEXT_W / u32::try_from(cols).unwrap_or(1);
         let mut t = String::from(
             "<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/>\
              <w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/>\
              <w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>\
-             <w:tblCellMar><w:left w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"40\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"340\" w:type=\"dxa\"/></w:tblCellMar>\
              <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
              </w:tblPr><w:tblGrid>",
         );
-        for wdt in &widths {
-            let _ = write!(t, "<w:gridCol w:w=\"{wdt}\"/>");
+        for _ in 0..cols {
+            let _ = write!(t, "<w:gridCol w:w=\"{col_w}\"/>");
         }
-        t.push_str("</w:tblGrid><w:tr><w:trPr><w:trHeight w:val=\"440\"/></w:trPr>");
-        for ((label, blank, _, fill), wdt) in cells.iter().zip(&widths) {
-            let border = if *blank {
-                "<w:tcBorders><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/></w:tcBorders>"
+        t.push_str("</w:tblGrid>");
+        let mut used = 0usize;
+        let mut row_open = false;
+        for (f, label, fill, suffix) in &cells {
+            let span = if wide_name && *f == HeaderField::Name {
+                2
             } else {
-                ""
+                1
             };
-            let content = if *blank {
-                run(fill, "")
-            } else if label == "Csoport:" {
-                format!("{}{}", run("Csoport: ", ""), run(fill, "<w:b/>"))
+            if !row_open || used + span > cols {
+                if row_open {
+                    for _ in used..cols {
+                        let _ = write!(
+                            t,
+                            "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
+                        );
+                    }
+                    t.push_str("</w:tr>");
+                }
+                t.push_str("<w:tr><w:trPr><w:trHeight w:val=\"480\"/></w:trPr>");
+                row_open = true;
+                used = 0;
+            }
+            let w = col_w * u32::try_from(span).unwrap_or(1);
+            let tab_pos = w.saturating_sub(340);
+            let span_xml = if span > 1 {
+                format!("<w:gridSpan w:val=\"{span}\"/>")
             } else {
-                run(label, "")
+                String::new()
+            };
+            let content = match fill {
+                Some(_) => format!(
+                    "{}<w:r><w:tab/></w:r>{}",
+                    run(label, ""),
+                    run(suffix.trim_start(), "")
+                ),
+                None => run(label, ""),
+            };
+            let tabs = if fill.is_some() {
+                format!("<w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{tab_pos}\"/></w:tabs>")
+            } else {
+                String::new()
             };
             let _ = write!(
                 t,
-                "<w:tc><w:tcPr><w:tcW w:w=\"{wdt}\" w:type=\"dxa\"/>{border}<w:vAlign w:val=\"bottom\"/></w:tcPr>\
-                 <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/>{}</w:pPr>{content}</w:p></w:tc>",
-                if !*blank && label == "Csoport:" {
-                    "<w:jc w:val=\"right\"/>"
-                } else {
-                    ""
-                }
+                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span_xml}<w:vAlign w:val=\"bottom\"/></w:tcPr>\
+                 <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/>{tabs}</w:pPr>{content}</w:p></w:tc>"
             );
+            used += span;
         }
-        t.push_str("</w:tr></w:tbl>");
+        if row_open {
+            for _ in used..cols {
+                let _ = write!(
+                    t,
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
+                );
+            }
+            t.push_str("</w:tr>");
+        }
+        t.push_str("</w:tbl>");
         self.body.push_str(&t);
     }
 
@@ -333,18 +382,33 @@ impl DocWriter<'_> {
 
     fn task(&mut self, sheet: &Sheet, task: &Task) {
         self.task = task.number;
-        // Heading: bold "1." + " feladat", points right-aligned on a tab stop.
-        let points = task.points.map(|p| format!("({p} pont)")).unwrap_or_default();
+        // Heading: bold `1. feladat`, points right-aligned on a tab stop (same baseline) or after the number.
+        let mut heading = run(&sheet.style.task_label(task.number), "<w:b/>");
+        if let Some(p) = task.points {
+            match sheet.style.points_placement {
+                PointsPlacement::Right => {
+                    let _ = write!(heading, "<w:r><w:tab/></w:r>{}", run(&format!("({p} pont)"), ""));
+                }
+                PointsPlacement::AfterNumber => heading.push_str(&run(&format!(" ({p} pont)"), "")),
+                PointsPlacement::ScoreBox if !sheet.solutions => {
+                    let _ = write!(
+                        heading,
+                        "<w:r><w:tab/></w:r>{}",
+                        run(
+                            &format!("\u{2003}\u{2003}\u{2003}/ {p} p\u{2002}"),
+                            "<w:bdr w:val=\"single\" w:sz=\"6\" w:space=\"1\" w:color=\"000000\"/>"
+                        )
+                    );
+                }
+                PointsPlacement::ScoreBox => {
+                    let _ = write!(heading, "<w:r><w:tab/></w:r>{}", run(&format!("({p} pont)"), ""));
+                }
+                PointsPlacement::Hidden => {}
+            }
+        }
         let _ = write!(
             self.body,
-            "<w:p><w:pPr><w:pStyle w:val=\"HMTaskHeading\"/></w:pPr>{}{}{}</w:p>",
-            run(&format!("{}.", task.number), "<w:b/>"),
-            run(" feladat", ""),
-            if points.is_empty() {
-                String::new()
-            } else {
-                format!("<w:r><w:tab/></w:r>{}", run(&points, ""))
-            }
+            "<w:p><w:pPr><w:pStyle w:val=\"HMTaskHeading\"/></w:pPr>{heading}</w:p>"
         );
         let mut paras: Vec<String> = Vec::new();
         if sheet.solutions {
@@ -373,11 +437,16 @@ impl DocWriter<'_> {
             }
         } else {
             self.blocks(&task.body, task, "HMBody", 0, &mut paras);
-            if sheet.layout.answer_lines {
-                let n = task.points.map_or(4, |p| p.clamp(3, 8));
-                for _ in 0..n {
-                    paras.push("<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/></w:pPr></w:p>".to_string());
-                }
+            if sheet.style.show_source_on_student_sheet
+                && let Some(label) = &task.source_label
+            {
+                paras.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMSource\"/></w:pPr>{}</w:p>",
+                    run(label, "")
+                ));
+            }
+            if let Some(space) = &task.answer {
+                self.answer(space, &mut paras);
             }
         }
         // Keep the whole task on one page: every paragraph but the last keeps with the next one.
@@ -390,6 +459,131 @@ impl DocWriter<'_> {
             };
             self.body.push_str(&p);
         }
+    }
+
+    /// The student's answer space as editable Word content.
+    fn answer(&mut self, space: &AnswerSpace, out: &mut Vec<String>) {
+        match space {
+            AnswerSpace::None => {}
+            AnswerSpace::Lines { count } => {
+                // Same look as the PDF: the first line has a little room above it.
+                for k in 0..*count {
+                    let before = if k == 0 {
+                        "<w:spacing w:before=\"120\"/>"
+                    } else {
+                        ""
+                    };
+                    out.push(format!(
+                        "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/>{before}</w:pPr></w:p>"
+                    ));
+                }
+            }
+            AnswerSpace::Blank { height_mm } => {
+                let tw = mm_to_twips(f64::from(*height_mm)).min(31_680);
+                out.push(format!(
+                    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"{tw}\" w:lineRule=\"exact\"/></w:pPr></w:p>"
+                ));
+            }
+            AnswerSpace::Grid { height_mm } => {
+                let (svg, w, h) =
+                    answer::grid_svg(answer::grid_width_mm(self.column_mm), f64::from(*height_mm));
+                let drawing = self.answer_image(svg, w, h);
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/><w:jc w:val=\"left\"/></w:pPr>{drawing}</w:p>"
+                ));
+            }
+            AnswerSpace::Coordinate {
+                x_min,
+                x_max,
+                y_min,
+                y_max,
+            } => {
+                let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_mm);
+                let drawing = self.answer_image(svg, w, h);
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/></w:pPr>{drawing}</w:p>"
+                ));
+            }
+            AnswerSpace::ValueTable {
+                header,
+                values,
+                row_label,
+            } => out.push(self.value_table(header, values, row_label)),
+            AnswerSpace::ShortAnswer { unit } => {
+                let mut p = String::from("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/></w:pPr>");
+                p.push_str(&run("Válasz: ", ""));
+                p.push_str("<w:r><w:tab/></w:r>");
+                if let Some(u) = unit {
+                    p.push_str(&run(&format!(" {u}"), ""));
+                }
+                p.push_str("</w:p>");
+                out.push(p);
+            }
+        }
+    }
+
+    /// A generated SVG answer area (grid / coordinate system) as a 300 DPI PNG plus the vector original.
+    fn answer_image(&mut self, svg: String, width_mm: f64, height_mm: f64) -> String {
+        let fig = ResolvedFigure {
+            data: FigureData::Svg {
+                svg,
+                width: width_mm,
+                height: height_mm,
+            },
+            width_mm,
+            alt: String::new(),
+        };
+        self.figure(&fig, Some(width_mm))
+    }
+
+    /// Értéktáblázat as a real Word table: first row given (math), second row empty and tall enough to write in.
+    fn value_table(&mut self, header: &str, values: &[String], row_label: &str) -> String {
+        let n = values.len();
+        let first_w: u32 = 1100;
+        let cell_mm = ((self.column_mm - 22.0) / n.max(1) as f64).clamp(8.0, 18.0);
+        let cell_w = mm_to_twips(cell_mm);
+        let total = first_w + cell_w * u32::try_from(n).unwrap_or(0);
+        let border = "<w:top w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:left w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:right w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:insideH w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:insideV w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>";
+        let mut t = format!(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/><w:jc w:val=\"center\"/>\
+             <w:tblLayout w:type=\"fixed\"/><w:tblBorders>{border}</w:tblBorders>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid><w:gridCol w:w=\"{first_w}\"/>"
+        );
+        for _ in 0..n {
+            let _ = write!(t, "<w:gridCol w:w=\"{cell_w}\"/>");
+        }
+        t.push_str("</w:tblGrid>");
+        let cell = |w: u32, content: &str| {
+            format!(
+                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"center\"/></w:tcPr>\
+                 <w:p><w:pPr><w:pStyle w:val=\"HMTableCell\"/><w:keepNext/></w:pPr>{content}</w:p></w:tc>"
+            )
+        };
+        t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+        let m = self.omml(header, false);
+        t.push_str(&cell(first_w, &m));
+        for v in values {
+            let m = self.omml(v, false);
+            t.push_str(&cell(cell_w, &m));
+        }
+        t.push_str(
+            "</w:tr><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"510\" w:hRule=\"atLeast\"/></w:trPr>",
+        );
+        let m = self.omml(row_label, false);
+        t.push_str(&cell(first_w, &m));
+        for _ in 0..n {
+            t.push_str(&cell(cell_w, ""));
+        }
+        t.push_str("</w:tr></w:tbl>");
+        // Word needs a paragraph after a table that ends a cell/section; it also gives the space below the table.
+        t.push_str("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>");
+        t
     }
 
     fn blocks(&mut self, blocks: &[Block], task: &Task, style: &str, indent: u32, out: &mut Vec<String>) {
@@ -654,17 +848,28 @@ impl DocWriter<'_> {
     }
 
     fn final_section(&mut self, sheet: &Sheet) {
-        let cols = if sheet.layout.two_columns { 2 } else { 1 };
+        let cols = if sheet.two_columns { 2 } else { 1 };
         let _ = write!(
             self.body,
             "<w:sectPr>{}</w:sectPr>",
-            section_props(cols, true, sheet.layout.two_columns)
+            section_props(cols, sheet.style.page_numbers, sheet.two_columns)
         );
     }
 }
 
 fn placeholder_run() -> String {
     run("(ábra helye)", "<w:i/><w:color w:val=\"404040\"/>")
+}
+
+/// Millimetres → twips (1/20 pt), rounded.
+fn mm_to_twips(mm: f64) -> u32 {
+    let v = (mm * 1440.0 / 25.4).round();
+    if v.is_finite() && v >= 0.0 {
+        // Bounded by the page size in practice.
+        v.min(1.0e6) as u32
+    } else {
+        0
+    }
 }
 
 /// `a`, `b`, … `z`, `aa`, …
@@ -723,14 +928,19 @@ fn document_xml(body: &str) -> String {
     )
 }
 
-fn styles_xml() -> String {
+fn styles_xml(font_size_pt: f64) -> String {
+    // Half-points; font size is clamped to 10–13 pt by the print style.
+    let sz = (font_size_pt * 2.0).round().clamp(16.0, 30.0) as u32;
+    // `Válasz: ……… unit` occupies the right 85 mm of the column (tab stop leaves room for the unit).
+    let short_ind = TEXT_W - 4819;
+    let short_tab = TEXT_W - 600;
     let rule_border =
         "<w:pBdr><w:bottom w:val=\"single\" w:sz=\"8\" w:space=\"1\" w:color=\"000000\"/></w:pBdr>";
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n\
 <w:styles xmlns:w=\"{NS_W}\">\
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Cambria\" w:hAnsi=\"Cambria\" w:eastAsia=\"Cambria\" w:cs=\"Cambria\"/>\
-<w:sz w:val=\"23\"/><w:szCs w:val=\"23\"/><w:lang w:val=\"hu-HU\" w:eastAsia=\"hu-HU\" w:bidi=\"ar-SA\"/></w:rPr></w:rPrDefault>\
+<w:sz w:val=\"{sz}\"/><w:szCs w:val=\"{sz}\"/><w:lang w:val=\"hu-HU\" w:eastAsia=\"hu-HU\" w:bidi=\"ar-SA\"/></w:rPr></w:rPrDefault>\
 <w:pPrDefault><w:pPr><w:spacing w:after=\"100\" w:line=\"264\" w:lineRule=\"auto\"/></w:pPr></w:pPrDefault></w:docDefaults>\
 <w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:qFormat/>\
 <w:pPr><w:jc w:val=\"both\"/></w:pPr></w:style>\
@@ -748,12 +958,18 @@ fn styles_xml() -> String {
 <w:style w:type=\"paragraph\" w:styleId=\"HMHeaderCell\"><w:name w:val=\"Fejléc cella\"/><w:basedOn w:val=\"Normal\"/>\
 <w:pPr><w:spacing w:before=\"0\" w:after=\"20\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMTaskHeading\"><w:name w:val=\"Feladat fejléce\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"HMBody\"/><w:qFormat/>\
-<w:pPr><w:keepNext/><w:keepLines/><w:tabs><w:tab w:val=\"right\" w:pos=\"{TEXT_W}\"/></w:tabs><w:spacing w:before=\"220\" w:after=\"60\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
+<w:pPr><w:keepNext/><w:keepLines/><w:tabs><w:tab w:val=\"right\" w:pos=\"{TEXT_W}\"/></w:tabs><w:spacing w:before=\"400\" w:after=\"140\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMFigure\"><w:name w:val=\"Ábra\"/><w:basedOn w:val=\"Normal\"/>\
 <w:pPr><w:keepLines/><w:spacing w:before=\"60\" w:after=\"60\"/><w:jc w:val=\"center\"/></w:pPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMAnswerLine\"><w:name w:val=\"Kidolgozási sor\"/><w:basedOn w:val=\"Normal\"/>\
 <w:pPr><w:pBdr><w:between w:val=\"dotted\" w:sz=\"4\" w:space=\"1\" w:color=\"404040\"/><w:bottom w:val=\"dotted\" w:sz=\"4\" w:space=\"1\" w:color=\"404040\"/></w:pBdr>\
-<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"425\" w:lineRule=\"exact\"/></w:pPr></w:style>\
+<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"482\" w:lineRule=\"exact\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMAnswerImage\"><w:name w:val=\"Kidolgozási hely (ábra)\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepLines/><w:spacing w:before=\"120\" w:after=\"0\"/><w:jc w:val=\"center\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMShortAnswer\"><w:name w:val=\"Rövid válasz\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{short_tab}\"/></w:tabs><w:spacing w:before=\"200\" w:after=\"0\"/><w:ind w:left=\"{short_ind}\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMTableCell\"><w:name w:val=\"Táblázat cella\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"40\" w:after=\"40\"/><w:jc w:val=\"center\"/></w:pPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMSource\"><w:name w:val=\"Forrás\"/><w:basedOn w:val=\"Normal\"/>\
 <w:pPr><w:keepNext/><w:spacing w:after=\"40\"/><w:jc w:val=\"left\"/></w:pPr><w:rPr><w:color w:val=\"404040\"/><w:sz w:val=\"17\"/></w:rPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMStatement\"><w:name w:val=\"Feladat szövege (megoldásban)\"/><w:basedOn w:val=\"Normal\"/>\
@@ -871,10 +1087,11 @@ fn package(
     let stored = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored)
         .last_modified_time(zip::DateTime::default());
-    let title = if sheet.solutions {
-        format!("{} – Modellmegoldás ({})", ws.title, sheet.group.letter())
-    } else {
-        format!("{} – ({}) csoport", ws.title, sheet.group.letter())
+    let title = match (&sheet.group_label, sheet.solutions) {
+        (Some(l), true) => format!("{} – Modellmegoldás ({l} csoport)", ws.title),
+        (None, true) => format!("{} – Modellmegoldás", ws.title),
+        (Some(l), false) => format!("{} – {l} csoport", ws.title),
+        (None, false) => ws.title.clone(),
     };
     let parts: [(&str, String); 9] = [
         ("[Content_Types].xml", content_types_xml()),
@@ -882,7 +1099,7 @@ fn package(
         ("docProps/core.xml", core_xml(&title)),
         ("docProps/app.xml", app_xml()),
         ("word/document.xml", document_xml(body)),
-        ("word/styles.xml", styles_xml()),
+        ("word/styles.xml", styles_xml(sheet.style.font_size_pt)),
         ("word/settings.xml", settings_xml()),
         ("word/footer1.xml", footer_xml()),
         ("word/_rels/document.xml.rels", document_rels_xml(rels)),
@@ -942,7 +1159,7 @@ mod tests {
     #[test]
     fn styles_and_parts_are_well_formed() {
         for xml in [
-            styles_xml(),
+            styles_xml(11.0),
             settings_xml(),
             footer_xml(),
             content_types_xml(),
@@ -953,6 +1170,6 @@ mod tests {
         ] {
             roxmltree::Document::parse(&xml).expect(&xml);
         }
-        assert!(styles_xml().contains("w:val=\"hu-HU\""));
+        assert!(styles_xml(11.0).contains("w:val=\"hu-HU\""));
     }
 }

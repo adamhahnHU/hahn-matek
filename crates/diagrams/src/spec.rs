@@ -148,6 +148,12 @@ pub struct TriangleSpec {
     pub bisector: Option<Vertex>,
     pub circumcircle: bool,
     pub incircle: bool,
+    /// Fill-in figure (2026-11-30): labels printed as empty boxes for students to fill in. Ids: `side_a`, `side_b`,
+    /// `side_c`, `angle_a`, `angle_b`, `angle_c`, `vertex_a`, `vertex_b`, `vertex_c`. A label `c = 10 cm` keeps its
+    /// name (`c =` ☐); a blank whose label is empty prints just the box.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blank_labels: Option<Vec<String>>,
 }
 
 // ---------------------------------------------------------------- C. quadrilaterals & solids
@@ -229,6 +235,11 @@ pub struct NumberLineSpec {
     pub label_every: u32,
     /// 1–2 intervals.
     pub intervals: Vec<IntervalSpec>,
+    /// Fill-in figure (2026-11-30): ids `tick:<value>` (e.g. `tick:-2`, `tick:2.5`) print that tick's number as an
+    /// empty box; `interval:<k>` (0-based) does the same for an interval caption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blank_labels: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -248,6 +259,11 @@ pub struct Endpoint {
     pub value: f64,
     /// Closed (filled dot, `≤ ≥`) vs open (hollow circle, `< >`).
     pub closed: bool,
+}
+
+/// True when `id` is listed in an optional blank-label list.
+pub(crate) fn is_blank(list: Option<&Vec<String>>, id: &str) -> bool {
+    list.is_some_and(|l| l.iter().any(|x| x.trim() == id))
 }
 
 // ---------------------------------------------------------------- outputs

@@ -93,6 +93,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             bisector: None,
             circumcircle: false,
             incircle: false,
+            blank_labels: None,
         }),
         "shape" => DiagramSpec::Shape(ShapeSpec {
             shape: ShapeKind::Cuboid,
@@ -132,6 +133,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
                 to: None,
                 label: "x ≥ −2".into(),
             }],
+            blank_labels: None,
         }),
         _ => return None,
     })

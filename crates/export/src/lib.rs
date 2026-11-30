@@ -10,6 +10,7 @@
 //! bad content: an unreadable document, a formula that does not typeset or a figure that cannot be rendered becomes a
 //! neutral fallback in the output plus an [`ExportWarning`] with a stable code.
 
+mod answer;
 mod content;
 mod docx;
 pub mod docx_import;
@@ -25,6 +26,8 @@ mod xml;
 #[cfg(test)]
 extern crate self as hm_export;
 #[cfg(test)]
+mod print_tests;
+#[cfg(test)]
 mod probe;
 #[cfg(test)]
 mod tests;
@@ -35,6 +38,9 @@ use hm_store::model::Worksheet;
 
 pub use names::suggested_file_name;
 pub use pdf::warm_up;
+
+/// The teacher's print preferences (re-exported for callers of the `*_with` functions).
+pub use hm_store::model::PrintPrefs;
 
 /// Page geometry shared by every export target (SPEC §5.7, INV-10).
 pub mod page {
@@ -50,41 +56,34 @@ pub mod page {
     pub const DOCX_RASTER_DPI: f64 = 300.0;
 }
 
-/// Worksheet group.
+/// Which sheet to produce: version `group` (index into `WorksheetDoc::groups`) as a student sheet, or its
+/// Modellmegoldás (`solutions`). The printed label (`A`, `B`, …) is derived from the position and only shown when the
+/// worksheet has ≥ 2 versions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Group {
-    A,
-    B,
-}
-
-impl Group {
-    /// `"A"` / `"B"` as printed in the header.
-    pub fn letter(self) -> &'static str {
-        match self {
-            Group::A => "A",
-            Group::B => "B",
-        }
-    }
-}
-
-/// Which sheet to produce.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Variant {
-    /// Student sheet of one group.
-    Student { group: Group },
-    /// Modellmegoldás: each task's statement followed by its model solution.
-    Solutions { group: Group },
+pub struct Variant {
+    pub group: usize,
+    pub solutions: bool,
 }
 
 impl Variant {
-    pub fn group(self) -> Group {
-        match self {
-            Variant::Student { group } | Variant::Solutions { group } => group,
+    /// Student sheet of version `group`.
+    pub const fn student(group: usize) -> Self {
+        Self {
+            group,
+            solutions: false,
+        }
+    }
+
+    /// Modellmegoldás of version `group`: each task's statement followed by its model solution.
+    pub const fn solutions(group: usize) -> Self {
+        Self {
+            group,
+            solutions: true,
         }
     }
 
     pub fn is_solutions(self) -> bool {
-        matches!(self, Variant::Solutions { .. })
+        self.solutions
     }
 }
 
@@ -168,7 +167,7 @@ impl WarningCode {
 /// (it may contain raw compiler diagnostics) and must never be shown to the teacher.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ExportError {
-    /// The selected group has no tasks (e.g. group B was not generated yet).
+    /// The selected version has no tasks or does not exist.
     #[error("the selected group has no tasks")]
     EmptyGroup,
     /// The generated Typst document did not compile (template bug or unexpected content).
@@ -217,20 +216,62 @@ pub struct DocxOutput {
     pub warnings: Vec<ExportWarning>,
 }
 
-/// Compiles the sheet to an A4 PDF with the embedded Typst compiler (ADR-008 §1).
+/// PNG renderings of the pages of a sheet (print preview / printing the real document).
+#[derive(Debug, Clone)]
+pub struct PageImages {
+    /// One PNG per A4 page.
+    pub pages: Vec<Vec<u8>>,
+    pub dpi: u32,
+    pub warnings: Vec<ExportWarning>,
+}
+
+/// Compiles the sheet to an A4 PDF with the embedded Typst compiler (ADR-008 §1), using the default print
+/// preferences.
 pub fn export_pdf(
     ws: &Worksheet,
     variant: Variant,
     assets: &dyn AssetSource,
 ) -> Result<PdfOutput, ExportError> {
-    pdf::export(ws, variant, assets, &content::Engines::REAL)
+    export_pdf_with(ws, variant, &PrintPrefs::default(), assets)
 }
 
-/// Writes the sheet as a native `.docx` with editable OMML equations (ADR-008 §2, INV-05).
+/// [`export_pdf`] with the teacher's print preferences.
+pub fn export_pdf_with(
+    ws: &Worksheet,
+    variant: Variant,
+    prefs: &PrintPrefs,
+    assets: &dyn AssetSource,
+) -> Result<PdfOutput, ExportError> {
+    pdf::export(ws, variant, prefs, assets, &content::Engines::REAL)
+}
+
+/// Renders every page of the sheet's PDF layout to PNG at `dpi` (clamped to 36–300).
+pub fn render_pages(
+    ws: &Worksheet,
+    variant: Variant,
+    prefs: &PrintPrefs,
+    assets: &dyn AssetSource,
+    dpi: u32,
+) -> Result<PageImages, ExportError> {
+    pdf::render_pages(ws, variant, prefs, assets, dpi, &content::Engines::REAL)
+}
+
+/// Writes the sheet as a native `.docx` with editable OMML equations (ADR-008 §2, INV-05), using the default print
+/// preferences.
 pub fn export_docx(
     ws: &Worksheet,
     variant: Variant,
     assets: &dyn AssetSource,
 ) -> Result<DocxOutput, ExportError> {
-    docx::export(ws, variant, assets, &content::Engines::REAL)
+    export_docx_with(ws, variant, &PrintPrefs::default(), assets)
+}
+
+/// [`export_docx`] with the teacher's print preferences.
+pub fn export_docx_with(
+    ws: &Worksheet,
+    variant: Variant,
+    prefs: &PrintPrefs,
+    assets: &dyn AssetSource,
+) -> Result<DocxOutput, ExportError> {
+    docx::export(ws, variant, prefs, assets, &content::Engines::REAL)
 }

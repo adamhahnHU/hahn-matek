@@ -2,8 +2,11 @@
 import type { ParityReport } from "./ParityReport";
 import type { SheetItem } from "./SheetItem";
 
+/**
+ * Result of generating a new version from an existing one (`generate_group_b` / `generate_group`).
+ */
 export type GroupBResult = { 
 /**
- * One B item per A item (same order), each with `pair_id` and `verification`.
+ * One new item per source item (same order), each with `pair_id` (= the source item's id) and `verification`.
  */
 items: Array<SheetItem>, parity: ParityReport, };

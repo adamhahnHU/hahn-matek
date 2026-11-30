@@ -546,14 +546,7 @@ fn legacy_doc_without_word_reports_word_not_installed() {
 fn round_trip_through_our_docx_writer_preserves_every_formula() {
     let ws = common::fixture_exam();
     let assets = common::FixtureAssets::new();
-    let out = hm_export::export_docx(
-        &ws,
-        hm_export::Variant::Solutions {
-            group: hm_export::Group::A,
-        },
-        &assets,
-    )
-    .unwrap();
+    let out = hm_export::export_docx(&ws, hm_export::Variant::solutions(0), &assets).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let res = import_docx_bytes(&out.bytes, dir.path()).unwrap();
     assert!(!res.problems.is_empty());

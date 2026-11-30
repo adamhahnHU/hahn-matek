@@ -13,4 +13,9 @@ label_every: number,
 /**
  * 1–2 intervals.
  */
-intervals: Array<IntervalSpec>, };
+intervals: Array<IntervalSpec>, 
+/**
+ * Fill-in figure (2026-11-30): ids `tick:<value>` (e.g. `tick:-2`, `tick:2.5`) print that tick's number as an
+ * empty box; `interval:<k>` (0-based) does the same for an interval caption.
+ */
+blank_labels?: Array<string>, };

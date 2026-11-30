@@ -6,11 +6,13 @@ import type { ExportRequest } from "../../bindings/ExportRequest";
 import type { ExportResult } from "../../bindings/ExportResult";
 import type { GroupBResult } from "../../bindings/GroupBResult";
 import type { ModelSolutionResult } from "../../bindings/ModelSolutionResult";
+import type { PagePreview } from "../../bindings/PagePreview";
+import type { PrintPrefs } from "../../bindings/PrintPrefs";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../../bindings/SheetItem";
 import type { Worksheet } from "../../bindings/Worksheet";
 import type { WorksheetSummary } from "../../bindings/WorksheetSummary";
-import { exportFileName, newId, totalPoints } from "../../editor/sheet-logic";
+import { newId, totalPoints } from "../../editor/sheet-logic";
 import type { Handlers } from "./index";
 
 const worksheets = new Map<number, Worksheet>();
@@ -23,14 +25,21 @@ const notFound = (): never => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const offline = () => typeof navigator !== "undefined" && navigator.onLine === false;
 
+/** Version label A, B, … — only when the sheet has ≥ 2 versions (mirrors `group_label` in Rust). */
+function groupLabel(index: number, count: number): string | null {
+  return count <= 1 ? null : String.fromCharCode(65 + (index % 26));
+}
+
 function summary(w: Worksheet): WorksheetSummary {
+  const first = w.doc.groups[0]?.items ?? [];
   return {
     id: w.id!,
     title: w.title,
     doc_type: w.doc_type,
-    item_count: w.doc.group_a.length,
-    total_points: totalPoints(w.doc.group_a),
-    has_group_b: w.doc.group_b.length > 0,
+    item_count: first.length,
+    total_points: totalPoints(first),
+    has_group_b: w.doc.groups.length >= 2,
+    group_count: w.doc.groups.length,
     is_draft: w.is_draft,
     updated_at: w.updated_at ?? now(),
   };
@@ -91,13 +100,17 @@ function toBase64Bytes(bytes: Uint8Array): string {
 
 function sheetLines(req: ExportRequest): { title: string; lines: string[] } {
   const w = req.worksheet;
-  const group = req.variant === "group_b" || req.variant === "solutions_b" ? "B" : "A";
-  const items = group === "B" ? w.doc.group_b : w.doc.group_a;
-  const solutions = req.variant.startsWith("solutions");
-  const title = (w.title || "Névtelen dolgozat") + (solutions ? ` - Modellmegoldás (${group})` : "");
+  const group = groupLabel(req.variant.group, w.doc.groups.length);
+  const items = w.doc.groups[req.variant.group]?.items ?? [];
+  const solutions = req.variant.solutions;
+  const title =
+    (w.title || "Névtelen dolgozat") + (solutions ? ` - Modellmegoldás${group ? ` (${group})` : ""}` : "");
   const lines: string[] = [];
   if (!solutions && w.doc_type === "temazaro")
-    lines.push(`Név: ____________________   Osztály: ______   Dátum: ____________   Csoport: ${group}`, "");
+    lines.push(
+      `Név: ____________________   Osztály: ______   Dátum: ____________${group ? `   Csoport: ${group}` : ""}`,
+      "",
+    );
   items.forEach((it, i) => {
     lines.push(`${i + 1}. feladat${it.points != null ? ` (${it.points} pont)` : ""}`);
     lines.push(...wrap(docText(it.content_doc), 86));
@@ -222,12 +235,60 @@ function buildDocx(title: string, lines: string[]): Uint8Array {
   ]);
 }
 
-function exportResult(req: ExportRequest, ext: "pdf" | "docx", base64: string, start: number): ExportResult {
+/** Suggested file name (simplified mirror of `hm_export::suggested_file_name`). */
+function mockFileName(req: ExportRequest, ext: "pdf" | "docx"): string {
   const w = req.worksheet;
+  const base =
+    w.title
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Za-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 60) || "feladatlap";
+  const parts = [base, w.doc_type === "temazaro" ? "TZ" : "GY"];
+  const label = groupLabel(req.variant.group, w.doc.groups.length);
+  if (label) parts.push(label);
+  if (req.variant.solutions) parts.push("megoldas");
+  return `${parts.join("_")}.${ext}`;
+}
+
+/** One A4 "page" as an SVG data URL (the mock has no typesetter; the real backend returns PNG pages). */
+function mockPage(title: string, lines: string[]): string {
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const text = lines
+    .slice(0, 48)
+    .map((l, i) => `<text x="56" y="${110 + i * 14}" font-size="10">${esc(l)}</text>`)
+    .join("");
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="595" height="842" viewBox="0 0 595 842">` +
+    `<rect width="595" height="842" fill="#fff"/><text x="56" y="80" font-size="15" font-weight="bold">${esc(title)}</text>` +
+    `${text}</svg>`;
+  return `data:image/svg+xml;base64,${toBase64Bytes(new TextEncoder().encode(svg))}`;
+}
+
+const DEFAULT_PRINT_PREFS: PrintPrefs = {
+  temazaro: {
+    header_fields: ["name", "class", "date", "group", "score", "grade"],
+    default_answer: { kind: "lines", count: 6 },
+    two_columns: false,
+  },
+  gyakorlo: { header_fields: ["date", "total_points"], default_answer: { kind: "none" }, two_columns: false },
+  number_style: "feladat",
+  points_placement: "right",
+  show_source_on_student_sheet: false,
+  font_size_pt: 11,
+  school_name: "",
+  teacher_name: "",
+  time_minutes: 45,
+  page_numbers: true,
+};
+let printPrefs: PrintPrefs = structuredClone(DEFAULT_PRINT_PREFS);
+
+function exportResult(req: ExportRequest, ext: "pdf" | "docx", base64: string, start: number): ExportResult {
   return {
     saved_path: req.save_path,
     bytes_base64: req.save_path ? null : base64,
-    file_name: exportFileName(w.title, w.doc_type, req.variant, ext),
+    file_name: mockFileName(req, ext),
     page_count: ext === "pdf" ? 1 : null,
     elapsed_ms: Math.round(performance.now() - start),
   };
@@ -346,6 +407,27 @@ export const sheetHandlers: Handlers = {
     return exportResult(req, "docx", toBase64Bytes(buildDocx(title, lines)), start);
   },
 
+  render_pages: (args): PagePreview => {
+    const start = performance.now();
+    const req = args["request"] as ExportRequest;
+    const { title, lines } = sheetLines(req);
+    const dpi = Math.min(300, Math.max(36, (args["dpi"] as number | undefined) ?? 150));
+    return {
+      pages: [mockPage(title, lines)],
+      dpi,
+      file_name: mockFileName(req, "pdf"),
+      elapsed_ms: Math.round(performance.now() - start),
+    };
+  },
+  get_print_prefs: (): PrintPrefs => printPrefs,
+  save_print_prefs: (args): PrintPrefs => {
+    const p = structuredClone(args["prefs"] as PrintPrefs);
+    p.font_size_pt = Math.min(13, Math.max(10, p.font_size_pt));
+    printPrefs = p;
+    return printPrefs;
+  },
+
+  generate_group: (args) => sheetHandlers["generate_group_b"]!(args),
   generate_group_b: async (args): Promise<GroupBResult> => {
     if (offline()) throw { code: "ai_offline" };
     const items = args["items"] as SheetItem[];

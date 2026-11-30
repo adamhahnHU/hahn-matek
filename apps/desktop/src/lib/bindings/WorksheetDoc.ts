@@ -4,8 +4,13 @@ import type { HeaderField } from "./HeaderField";
 import type { HeaderFlags } from "./HeaderFlags";
 import type { LayoutOptions } from "./LayoutOptions";
 import type { SheetGroup } from "./SheetGroup";
-import type { SheetItem } from "./SheetItem";
 
+/**
+ * The editable content of a worksheet.
+ *
+ * Deserialization migrates legacy documents (before 2026-11-30: `group_a` / `group_b`) into [`Self::groups`] and
+ * guarantees at least one (possibly empty) version.
+ */
 export type WorksheetDoc = { 
 /**
  * Topic subtitle (Gyakorló feladatsor) / optional line under the title.
@@ -14,20 +19,15 @@ subtitle: string,
 /**
  * Free date text, e.g. `2026. december 3.` (empty = blank line on témazáró).
  */
-date: string, header: HeaderFlags, layout: LayoutOptions, 
+date: string, 
 /**
- * Group A items in order; numbering is derived from position.
+ * Legacy header switches; superseded by [`Self::header_fields`] (kept for older documents, not used by export).
  */
-group_a: Array<SheetItem>, 
+header: HeaderFlags, layout: LayoutOptions, 
 /**
- * Group B items (each `pair_id` = the A item it mirrors).
- */
-group_b: Array<SheetItem>, 
-/**
- * **Versions (csoportok), replacing `group_a`/`group_b` (2026-11-30).** One version at first, shown without a
- * letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]). Each version is
- * either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
- * Legacy documents (`group_a`/`group_b`) are migrated on load by the store.
+ * **Versions (csoportok)** — the only source of truth for the sheet's tasks (2026-11-30). One version at first,
+ * shown without a letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]).
+ * Each version is either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
  */
 groups: Array<SheetGroup>, 
 /**

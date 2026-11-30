@@ -60,6 +60,7 @@ fn tri(template: TriangleTemplate, sides: [f64; 3]) -> TriangleSpec {
         bisector: None,
         circumcircle: false,
         incircle: false,
+        blank_labels: None,
     }
 }
 
@@ -101,6 +102,7 @@ fn nl(min: f64, max: f64, step: f64, every: u32, intervals: Vec<IntervalSpec>) -
         step,
         label_every: every,
         intervals,
+        blank_labels: None,
     })
 }
 
@@ -328,6 +330,14 @@ fn cases() -> Vec<(&'static str, DiagramSpec)> {
             t.altitude = Some(Vertex::C);
             DiagramSpec::Triangle(t)
         }),
+        // Fill-in figure: the student writes the hypotenuse, the angle β and the vertex name.
+        ("tri_fill_in_blanks", {
+            let mut t = tri(TriangleTemplate::Right, [6.0, 8.0, 0.0]);
+            t.side_labels = [s("a = 6 cm"), s("b = 8 cm"), s("c = 10 cm")];
+            t.angle_labels = [s("α = 37°"), s("β"), s("")];
+            t.blank_labels = Some(vec![s("side_c"), s("angle_b"), s("vertex_a")]);
+            DiagramSpec::Triangle(t)
+        }),
         ("tri_general_circles", {
             let mut t = tri(TriangleTemplate::General, [7.0, 5.0, 6.0]);
             t.circumcircle = true;
@@ -491,6 +501,19 @@ fn cases() -> Vec<(&'static str, DiagramSpec)> {
                 ],
             ),
         ),
+        ("number_line_fill_in_blanks", {
+            let mut spec = nl(
+                -3.0,
+                3.0,
+                0.5,
+                2,
+                vec![iv(ep(-1.5, false), ep(2.0, true), "x = ?")],
+            );
+            if let DiagramSpec::NumberLine(n) = &mut spec {
+                n.blank_labels = Some(vec![s("tick:-2"), s("tick:2,5"), s("interval:0")]);
+            }
+            spec
+        }),
         (
             "number_line_bounded_decimal",
             nl(

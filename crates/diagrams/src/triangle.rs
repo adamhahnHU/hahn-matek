@@ -4,12 +4,15 @@ use std::f64::consts::FRAC_PI_2;
 
 use crate::draw::{altitude, angle_arc, equal_ticks, right_angle_mark};
 use crate::geom::{P, Rect, p};
+use crate::spec::is_blank;
 use crate::svg::{LABEL, MAIN, Stroke, Svg, plain};
 use crate::{DiagramError, RenderedDiagram, TriangleSpec, TriangleTemplate, Vertex};
 
 const FIT_W: f64 = 340.0;
 const FIT_H: f64 = 240.0;
 const VERTEX_SIZE: f64 = 16.0;
+/// Blank-label id suffixes per vertex / opposite side.
+const LETTERS: [&str; 3] = ["a", "b", "c"];
 
 /// Side lengths after enforcing the template (right: `c = √(a² + b²)`; isosceles: `b = a`; equilateral: all `a`).
 pub fn effective_sides(t: TriangleTemplate, s: [f64; 3]) -> Result<[f64; 3], DiagramError> {
@@ -162,13 +165,18 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
             angle_arc(&mut svg, v[i], u, w, r);
         }
         let label = spec.angle_labels[i].trim();
-        if !label.is_empty() {
+        let blank = is_blank(spec.blank_labels.as_ref(), &format!("angle_{}", LETTERS[i]));
+        if !label.is_empty() || blank {
             let mut d = if is_right_mark { 24.0 } else { r + 4.0 };
             if theta < FRAC_PI_2 {
                 d = d.max(9.0 / (theta / 2.0).sin().max(0.05));
             }
             d = d.min(0.5 * v[i].dist(u).min(v[i].dist(w))).max(10.0);
-            svg.label_toward(v[i], bis, d - 6.0, label, LABEL);
+            if blank {
+                svg.blank_toward(v[i], bis, d + 2.0, label, LABEL);
+            } else {
+                svg.label_toward(v[i], bis, d - 6.0, label, LABEL);
+            }
         }
     }
 
@@ -213,27 +221,38 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
     }
 
     // Side labels at midpoints, pushed outward.
+    let blanks = spec.blank_labels.as_ref();
     for i in 0..3 {
         let label = spec.side_labels[i].trim();
-        if label.is_empty() {
+        let blank = is_blank(blanks, &format!("side_{}", LETTERS[i]));
+        if label.is_empty() && !blank {
             continue;
         }
         let (u, w) = (v[(i + 1) % 3], v[(i + 2) % 3]);
         let m = u.mid(w);
         let n = (w - u).perp().norm();
         let n = if n.dot(v[i] - m) > 0.0 { -n } else { n };
-        svg.label_toward(m, n, 5.0, label, LABEL);
+        if blank {
+            svg.blank_toward(m, n, 5.0, label, LABEL);
+        } else {
+            svg.label_toward(m, n, 5.0, label, LABEL);
+        }
     }
 
     // Vertex labels outside, along the external bisector direction.
     for (i, vi) in v.iter().enumerate() {
         let label = spec.vertex_labels[i].trim();
-        if label.is_empty() {
+        let blank = is_blank(blanks, &format!("vertex_{}", LETTERS[i]));
+        if label.is_empty() && !blank {
             continue;
         }
         let dir = (*vi - inc).norm();
         let gap = if spec.circumcircle { 6.0 } else { 4.0 };
-        svg.label_toward(*vi, dir, gap, label, VERTEX_SIZE);
+        if blank {
+            svg.blank_toward(*vi, dir, gap, "", VERTEX_SIZE);
+        } else {
+            svg.label_toward(*vi, dir, gap, label, VERTEX_SIZE);
+        }
     }
 
     let mut alt = format!("{} háromszög", template_name(spec.template));
@@ -259,6 +278,23 @@ pub fn render(spec: &TriangleSpec) -> Result<RenderedDiagram, DiagramError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blank_labels_hide_values_and_draw_boxes() {
+        let Some(crate::DiagramSpec::Triangle(mut spec)) = crate::default_spec("triangle") else {
+            panic!("default triangle");
+        };
+        spec.side_labels[2] = "c = 10 cm".into();
+        let plain = render(&spec).unwrap().svg;
+        assert!(plain.contains("10 cm"));
+        let boxes = |svg: &str| svg.matches("<rect").count();
+        spec.blank_labels = Some(vec!["side_c".into(), "vertex_a".into()]);
+        let filled = render(&spec).unwrap().svg;
+        assert!(!filled.contains("10 cm"), "{filled}");
+        assert!(filled.contains("</tspan> =</text>"), "keeps the name `c =`");
+        assert_eq!(boxes(&filled), boxes(&plain) + 2);
+        assert!(!filled.contains(">A</text>"), "vertex A replaced by a box");
+    }
 
     #[test]
     fn invalid_triangles_rejected() {

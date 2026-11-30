@@ -16,7 +16,9 @@ use typst_pdf::PdfOptions;
 use crate::content::{self, Engines};
 use crate::typst_markup::{self, Fallbacks, Located};
 use crate::world::ExamWorld;
-use crate::{AssetSource, ExportError, ExportWarning, PdfOutput, Variant, WarningCode};
+use crate::{
+    AssetSource, ExportError, ExportWarning, PageImages, PdfOutput, PrintPrefs, Variant, WarningCode,
+};
 
 /// The fixed "today" of the compiler world. The template never prints it; it only keeps `datetime.today()`
 /// deterministic.
@@ -30,7 +32,7 @@ fn fixed_today() -> Option<Datetime> {
 pub fn warm_up() {
     let _ = crate::fonts::font_set();
     let mut src = typst_markup::TEMPLATE.to_string();
-    src.push_str("\n#show: hm-setup\n#hm-task(1, 2)[Győző $x^2 + 1/2 = sqrt(3)$]\n");
+    src.push_str("\n#show: hm-setup\n#hm-task(1, [1. feladat])[Győző $x^2 + 1/2 = sqrt(3)$]\n");
     if let Some(today) = fixed_today()
         && let Some(world) = ExamWorld::new(src, Vec::new(), today)
     {
@@ -41,11 +43,76 @@ pub fn warm_up() {
 pub(crate) fn export(
     ws: &Worksheet,
     variant: Variant,
+    prefs: &PrintPrefs,
     assets: &dyn AssetSource,
     engines: &Engines,
 ) -> Result<PdfOutput, ExportError> {
+    let (doc, warnings) = compile(ws, variant, prefs, assets, engines)?;
+    let options = PdfOptions {
+        ident: Smart::Custom(format!("hahn-matek-{}", ws.uuid)),
+        timestamp: None,
+        ..PdfOptions::default()
+    };
+    let bytes = typst_pdf::pdf(&doc, &options).map_err(|diags| ExportError::PdfWrite {
+        detail: diags
+            .iter()
+            .map(|d| d.message.to_string())
+            .collect::<Vec<_>>()
+            .join("; "),
+    })?;
+    let page_count = u32::try_from(doc.pages().len()).unwrap_or(u32::MAX);
+    drop(doc);
+    // Keep the memoization cache warm for the next export but bounded in size.
+    typst::comemo::evict(20);
+    Ok(PdfOutput {
+        bytes,
+        page_count,
+        warnings,
+    })
+}
+
+/// Lowest / highest resolution [`render_pages`] accepts.
+const MIN_DPI: u32 = 36;
+const MAX_DPI: u32 = 300;
+
+/// Renders every page to PNG (white background) at `dpi`, clamped to 36–300.
+pub(crate) fn render_pages(
+    ws: &Worksheet,
+    variant: Variant,
+    prefs: &PrintPrefs,
+    assets: &dyn AssetSource,
+    dpi: u32,
+    engines: &Engines,
+) -> Result<PageImages, ExportError> {
+    let dpi = dpi.clamp(MIN_DPI, MAX_DPI);
+    let (doc, warnings) = compile(ws, variant, prefs, assets, engines)?;
+    let options = typst_render::RenderOptions {
+        pixel_per_pt: typst::utils::Scalar::new(f64::from(dpi) / 72.0),
+        render_bleed: false,
+    };
+    let mut pages = Vec::with_capacity(doc.pages().len());
+    for page in doc.pages() {
+        let pixmap = typst_render::render(page, &options);
+        let png = pixmap.encode_png().map_err(|e| ExportError::PdfWrite {
+            detail: format!("png encoding failed: {e}"),
+        })?;
+        pages.push(png);
+    }
+    drop(doc);
+    typst::comemo::evict(20);
+    Ok(PageImages { pages, dpi, warnings })
+}
+
+/// Typesets the sheet, retrying with per-element fallbacks for formulas/figures that do not compile.
+fn compile(
+    ws: &Worksheet,
+    variant: Variant,
+    prefs: &PrintPrefs,
+    assets: &dyn AssetSource,
+    engines: &Engines,
+) -> Result<(PagedDocument, Vec<ExportWarning>), ExportError> {
     let mut warnings = Vec::new();
-    let sheet = content::prepare(ws, variant, assets, engines, &mut warnings)?;
+    let sheet = content::prepare(ws, variant, prefs, assets, engines, &mut warnings)?;
     let today = fixed_today().ok_or_else(|| ExportError::Typeset {
         detail: "invalid fixed date".into(),
     })?;
@@ -74,23 +141,7 @@ pub(crate) fn export(
         match result.output {
             Ok(doc) => {
                 record_tall_tasks(&doc, &mut warnings);
-                let options = PdfOptions {
-                    ident: Smart::Custom(format!("hahn-matek-{}", ws.uuid)),
-                    timestamp: None,
-                    ..PdfOptions::default()
-                };
-                let bytes = typst_pdf::pdf(&doc, &options).map_err(|diags| ExportError::PdfWrite {
-                    detail: describe(&world, &diags),
-                })?;
-                let page_count = u32::try_from(doc.pages().len()).unwrap_or(u32::MAX);
-                drop(doc);
-                // Keep the memoization cache warm for the next export but bounded in size.
-                typst::comemo::evict(20);
-                return Ok(PdfOutput {
-                    bytes,
-                    page_count,
-                    warnings,
-                });
+                return Ok((doc, warnings));
             }
             Err(diags) => {
                 let mut progressed = false;
