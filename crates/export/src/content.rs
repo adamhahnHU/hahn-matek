@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
 use hm_math_core::doc::{Block, DocError};
 use hm_store::model::{
-    AnswerSpace, DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
+    AnswerSpace, Figure, HeaderLayout, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
     Worksheet, group_label,
 };
 use serde_json::Value;
@@ -47,8 +47,8 @@ pub(crate) struct Sheet {
     pub total_points: u32,
     pub tasks: Vec<Task>,
     pub two_columns: bool,
-    /// Header fields in print order (sheet override or the doc type's preference); `Group` only when labelled.
-    pub header_fields: Vec<HeaderField>,
+    /// The student-sheet header (sheet override or the document type's layout, ADR-018).
+    pub header: HeaderLayout,
     pub style: PrintStyle,
 }
 
@@ -79,6 +79,18 @@ impl PrintStyle {
         }
     }
 
+    /// The preferences with the document type's number style / points placement overrides applied.
+    pub fn from_prefs_for(p: &PrintPrefs, def: &hm_store::model::DocTypeDef) -> Self {
+        let mut s = Self::from_prefs(p);
+        if let Some(n) = def.number_style {
+            s.number_style = n;
+        }
+        if let Some(pp) = def.points_placement {
+            s.points_placement = pp;
+        }
+        s
+    }
+
     /// `1. feladat` / `1.` / `1)`.
     pub fn task_label(&self, number: u32) -> String {
         match self.number_style {
@@ -87,12 +99,6 @@ impl PrintStyle {
             TaskNumberStyle::Paren => format!("{number})"),
         }
     }
-}
-
-/// Header fields are laid out in up to 3 equal columns. The name field spans two columns when that costs no extra
-/// row (4 or 5 fields, …), so the grid stays balanced and compact.
-pub(crate) fn wide_name(field_count: usize) -> bool {
-    field_count > 3 && (field_count + 1).div_ceil(3) == field_count.div_ceil(3)
 }
 
 impl Sheet {
@@ -181,22 +187,9 @@ pub(crate) fn prepare(
         tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
-    let doc_prefs = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro,
-        DocType::Gyakorlo => &prefs.gyakorlo,
-    };
-    let fields = if ws.doc.header_fields.is_empty() {
-        &doc_prefs.header_fields
-    } else {
-        &ws.doc.header_fields
-    };
-    let mut header_fields: Vec<HeaderField> = Vec::with_capacity(fields.len());
-    for f in fields {
-        if header_fields.contains(f) || (*f == HeaderField::Group && label.is_none()) {
-            continue;
-        }
-        header_fields.push(*f);
-    }
+    let def = prefs.doc_type(&ws.doc_type);
+    let mut header = ws.doc.header_layout.clone().unwrap_or_else(|| def.header.clone());
+    header.sanitize();
     Ok(Sheet {
         title: clean_text(&ws.title),
         subtitle: clean_text(&ws.doc.subtitle),
@@ -205,9 +198,9 @@ pub(crate) fn prepare(
         solutions: variant.solutions,
         total_points,
         tasks,
-        two_columns: ws.doc.layout.two_columns || doc_prefs.two_columns,
-        header_fields,
-        style: PrintStyle::from_prefs(prefs),
+        two_columns: ws.doc.layout.two_columns || def.two_columns,
+        header,
+        style: PrintStyle::from_prefs_for(prefs, &def),
     })
 }
 

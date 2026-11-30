@@ -379,7 +379,7 @@ pub fn fixture_exam() -> Worksheet {
                     generated_from: Some("g-a".into()),
                 },
             ],
-            header_fields: Vec::new(),
+            header_layout: None,
             // No answer space: the gate fixture must fit on one page (answer spaces have their own tests).
             default_answer: Some(AnswerSpace::None),
             subtitle: "Második témazáró dolgozat".into(),

@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use hm_store::model::{AnswerSpace, DocType, PrintPrefs, SheetItem, Worksheet};
+use hm_store::model::{AnswerSpace, PrintPrefs, SheetItem, Worksheet};
 
 use crate::fonts::TEXT_FAMILY;
 
@@ -24,10 +24,8 @@ const MAX_TABLE_VALUES: usize = 12;
 /// Answer space of `item`: its own setting → the sheet default → the doc type's default from the print preferences.
 /// The result is clamped to printable values; `None` when nothing should be printed.
 pub(crate) fn resolve(item: &SheetItem, ws: &Worksheet, prefs: &PrintPrefs) -> Option<AnswerSpace> {
-    let doc_default = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro.default_answer,
-        DocType::Gyakorlo => &prefs.gyakorlo.default_answer,
-    };
+    let def = prefs.doc_type(&ws.doc_type);
+    let doc_default = &def.default_answer;
     let space = item
         .answer
         .as_ref()
