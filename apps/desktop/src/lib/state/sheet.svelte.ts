@@ -12,8 +12,8 @@ import { api } from "../api/commands";
 import type { AnswerSpace } from "../bindings/AnswerSpace";
 import type { DocType } from "../bindings/DocType";
 import type { Figure } from "../bindings/Figure";
-import type { HeaderField } from "../bindings/HeaderField";
 import type { HeaderFlags } from "../bindings/HeaderFlags";
+import type { HeaderLayout } from "../bindings/HeaderLayout";
 import type { LayoutOptions } from "../bindings/LayoutOptions";
 import type { ParityReport } from "../bindings/ParityReport";
 import type { Problem } from "../bindings/Problem";
@@ -40,7 +40,7 @@ import {
   totalPoints,
   type GroupKey,
 } from "../editor/sheet-logic";
-import { effectiveHeaderFields, toggleField } from "../settings/print-logic";
+import { effectiveLayout, resolveDocType } from "../settings/header-logic";
 import { printPrefs } from "./print-prefs.svelte";
 
 /** A version's position, or the Modellmegoldás tab. */
@@ -424,16 +424,15 @@ class SheetState {
     this.touch();
   }
 
-  /** Header fields printed on this sheet: its own list, else the document type's preference. */
-  headerFields = $derived(effectiveHeaderFields(this.ws.doc.header_fields, this.ws.doc_type, printPrefs.prefs));
+  /** The header printed on this sheet: its own layout, else the document type's (ADR-018). */
+  headerLayout: HeaderLayout = $derived(effectiveLayout(this.ws.doc.header_layout, printPrefs.prefs, this.ws.doc_type));
 
-  /** Per-sheet override of one header field (the first change copies the effective list, so the order is kept). */
-  setHeaderField(field: HeaderField, on: boolean): void {
-    const next = toggleField(this.headerFields, field, on);
-    if (next.length === 0) return;
-    this.ws.doc.header_fields = next;
-    const flag = ({ name: "name", class: "class", date: "date", group: "group" } as Record<string, keyof HeaderFlags | undefined>)[field];
-    if (flag) this.ws.doc.header[flag] = on;
+  /** Whether this sheet has its own header ("csak ennél a lapnál"). */
+  hasOwnHeader: boolean = $derived(this.ws.doc.header_layout != null);
+
+  /** Sets this sheet's own header (`null` = back to the document type's). */
+  setHeaderLayout(layout: HeaderLayout | null): void {
+    this.ws.doc.header_layout = layout ? JSON.parse(JSON.stringify(layout)) : null;
     this.touch();
   }
 
@@ -450,7 +449,7 @@ class SheetState {
   }
 
   /** The default answer space in effect for tasks without their own setting. */
-  defaultAnswer: AnswerSpace = $derived(this.ws.doc.default_answer ?? printPrefs.prefs[this.ws.doc_type].default_answer);
+  defaultAnswer: AnswerSpace = $derived(this.ws.doc.default_answer ?? resolveDocType(printPrefs.prefs, this.ws.doc_type).default_answer);
 
   setSubtitle(s: string): void {
     this.ws.doc.subtitle = s;

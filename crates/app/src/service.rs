@@ -524,7 +524,7 @@ impl AppService {
                     (out.bytes, None, "docx")
                 }
             };
-            let file_name = hm_export::suggested_file_name(&request.worksheet, variant, ext);
+            let file_name = hm_export::suggested_file_name_with(&request.worksheet, variant, ext, Some(&prefs));
             let (saved_path, bytes_base64) = match request.save_path {
                 Some(path) => {
                     std::fs::write(&path, &bytes).map_err(|_| CommandError::FileWrite)?;

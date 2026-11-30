@@ -280,6 +280,11 @@ impl DocWriter<'_> {
         let avail = TEXT_W - GUTTER * (n - 1);
         let est = |s: &str| u32::try_from(s.chars().count()).unwrap_or(0) * 112;
 
+        let has_box = row
+            .cells
+            .iter()
+            .any(|(_, c)| matches!(c, CellContent::Field(f) if f.style == CellStyle::Box));
+        let va = if has_box { "center" } else { "bottom" };
         let mut grid = String::new();
         let mut tcs = String::new();
         let mut min_h = 400u32;
@@ -313,7 +318,7 @@ impl DocWriter<'_> {
                     let suf = if suffix.is_empty() { String::new() } else { run(&format!(" {suffix}"), "") };
                     grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
                     tcs.push_str(&format!(
-                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"bottom\"/></w:tcPr>\
+                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
                          <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:jc w:val=\"{jc}\"/></w:pPr>{lab}{val_run}{suf}</w:p></w:tc>"
                     ));
                 }
@@ -323,7 +328,7 @@ impl DocWriter<'_> {
                     let suf = if suffix.is_empty() { String::new() } else { run(&suffix, "") };
                     grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
                     tcs.push_str(&format!(
-                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"bottom\"/></w:tcPr>\
+                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
                          <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{tab_pos}\"/></w:tabs></w:pPr>\
                          {lab}{val_run}<w:r><w:tab/></w:r>{suf}</w:p></w:tc>"
                     ));

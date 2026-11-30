@@ -295,7 +295,7 @@ export function newWorksheet(title = ""): Worksheet {
     layout: { two_columns: false },
     groups: [newGroup()],
     // Empty / null = follow the teacher's print preferences (Beállítások → Nyomtatás).
-    header_fields: [],
+    header_layout: null,
     default_answer: null,
     grading_footer: false,
   });
@@ -344,7 +344,7 @@ export function exportFileName(title: string, docType: DocType, variant: Variant
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^A-Za-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")
-      .slice(0, 60) || (docType === "temazaro" ? "dolgozat" : "feladatsor");
+      .slice(0, 60) || (docType === "gyakorlo" ? "feladatsor" : "dolgozat");
   const parts = [base];
   if (variant.solutions) parts.push("megoldas");
   const label = groupLabel(variant.group, groupCount);

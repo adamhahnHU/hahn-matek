@@ -513,7 +513,7 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     assert_eq!(defaults["font_size_pt"], 11);
     assert_eq!(defaults["points_placement"], "right");
     assert_eq!(
-        defaults["temazaro"]["default_answer"],
+        defaults["doc_types"][0]["default_answer"],
         json!({"kind": "lines", "count": 6})
     );
 
@@ -521,15 +521,23 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     prefs["font_size_pt"] = json!(40);
     prefs["teacher_name"] = json!("  Kovács Éva  ");
     prefs["points_placement"] = json!("score_box");
-    prefs["temazaro"]["header_fields"] = json!(["grade", "name", "name", "teacher"]);
-    prefs["temazaro"]["default_answer"] = json!({"kind": "none"});
+    prefs["doc_types"][0]["header"]["rows"] = json!([{"cells": [
+        {"id": "x", "kind": "grade", "label": "Jegy:", "width": 3},
+        {"id": "x", "kind": "name", "label": "Név:", "width": 6},
+        {"id": "", "kind": "teacher", "label": "Tanár:", "style": "text", "width": 4}
+    ]}]);
+    prefs["doc_types"][0]["default_answer"] = json!({"kind": "none"});
     let saved = ok(&s, "save_print_prefs", json!({"prefs": prefs})).await;
     assert_eq!(saved["font_size_pt"], 13, "clamped");
     assert_eq!(saved["teacher_name"], "Kovács Éva");
-    assert_eq!(
-        saved["temazaro"]["header_fields"],
-        json!(["grade", "name", "teacher"])
-    );
+    let ids: Vec<&str> = saved["doc_types"][0]["header"]["rows"][0]["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 3);
+    assert!(ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] && ids.iter().all(|i| !i.is_empty()), "{ids:?}");
     assert_eq!(ok(&s, "get_print_prefs", Value::Null).await, saved);
     assert_eq!(
         call(&s, "save_print_prefs", json!({"prefs": {"font_size_pt": "x"}})).await,
@@ -551,7 +559,7 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     let mut doc = String::new();
     std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
     let pos = |n: &str| doc.find(n).unwrap_or_else(|| panic!("missing {n}"));
-    assert!(pos("Érdemjegy: ") < pos("Név: ") && pos("Név: ") < pos("Tanár: Kovács Éva"));
+    assert!(pos("Jegy:") < pos("Név:") && pos("Név:") < pos("Kovács Éva"));
     assert!(doc.contains("/ 4 p"), "score box");
     // An empty second version is still a version: the first one is labelled A.
     assert_eq!(pdf["file_name"], "feladatlap_TZ_A.docx");
