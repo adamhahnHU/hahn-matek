@@ -89,29 +89,26 @@
     <div class="min-w-0 flex-1" bind:clientWidth={width}>
       <button
         type="button"
-        class="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-control text-left text-base text-ink"
+        class="hm-meta flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-control text-left text-base text-ink"
         aria-expanded={expanded}
         onclick={() => bank.toggleExpanded(card.id)}
       >
         {#if examPaper && card.exam_number != null}
-          <span class="text-lg font-bold text-ink">{hu.bank.exam.taskNumber(card.exam_number)}</span>
+          <span class="mr-1 text-lg font-bold text-ink">{hu.bank.exam.taskNumber(card.exam_number)}</span>
         {/if}
-        <span class="font-semibold text-ink-muted tabular-nums">{hu.bank.card.id(card.id)}</span>
-        <span>{hu.bank.card.grade(card.evfolyam)}</span>
-        <span class="text-line-strong" aria-hidden="true">|</span>
-        <span title={hu.bank.branches[card.temakor_fo]}>{hu.bank.branchShort[card.temakor_fo]}</span>
-        <span class="text-line-strong" aria-hidden="true">|</span>
-        <span class="inline-flex items-center gap-1.5" title={difficultyHint(card.nehezseg)}>
+        <span class="min-w-[3.5ch] text-sm text-ink-muted tabular-nums">{hu.bank.card.id(card.id)}</span>
+        <span class="rounded-control border border-line bg-archive px-2 py-0.5 font-semibold text-ink">{hu.bank.card.grade(card.evfolyam)}</span>
+        <span class="rounded-control border border-line bg-archive px-2 py-0.5 font-semibold text-ink" title={hu.bank.branches[card.temakor_fo]}>{hu.bank.branchShort[card.temakor_fo]}</span>
+        <span class="hm-sep inline-flex items-center gap-1.5 text-sm text-ink-muted" title={difficultyHint(card.nehezseg)}>
           <Stars value={card.nehezseg} />
           <span class="sr-only">{hu.bank.difficultyStars(card.nehezseg)}</span>
-          <span class="text-ink-muted">{difficultyLabel(card.nehezseg)}</span>
+          <span>{difficultyLabel(card.nehezseg)}</span>
         </span>
         {#if card.points != null}
-          <span class="text-line-strong" aria-hidden="true">|</span>
-          <span class="font-semibold">{hu.bank.card.points(card.points)}</span>
+          <span class="hm-sep text-sm text-ink-muted tabular-nums">{hu.bank.card.points(card.points)}</span>
         {/if}
         {#if card.figure_count > 0}
-          <span class="inline-flex items-center gap-1 text-sm text-ink-muted"><ImageIcon size={14} aria-hidden="true" />{hu.bank.card.figures(card.figure_count)}</span>
+          <span class="hm-sep inline-flex items-center gap-1 text-sm text-ink-muted"><ImageIcon size={14} aria-hidden="true" />{hu.bank.card.figures(card.figure_count)}</span>
         {/if}
         {#if badge}
           <span class="rounded-control bg-ink px-2 py-0.5 text-sm font-semibold tracking-caps text-paper">{badge}</span>
@@ -159,3 +156,12 @@
     </div>
   </div>
 </article>
+
+<style>
+  /* Secondary facts share one separator, so the row reads the same on every card. */
+  .hm-sep::before {
+    content: "·";
+    margin-right: 0.5rem;
+    color: var(--color-line-strong);
+  }
+</style>

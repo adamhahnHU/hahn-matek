@@ -16,6 +16,7 @@ import {
   moveToGap,
   parsePoints,
   sourceLabel,
+  stepPoints,
   taskNumber,
   toStoredDoc,
   totalPoints,
@@ -73,6 +74,11 @@ describe("numbering and points", () => {
     expect(parsePoints("")).toBeNull();
     expect(parsePoints("-3")).toBeNull();
     expect(parsePoints("abc")).toBeNull();
+    expect(parsePoints("150")).toBe(99);
+    expect(stepPoints(null, 1)).toBe(1);
+    expect(stepPoints(99, 1)).toBe(99);
+    expect(stepPoints(0, -1)).toBe(0);
+    expect(stepPoints(5, -1)).toBe(4);
   });
 });
 

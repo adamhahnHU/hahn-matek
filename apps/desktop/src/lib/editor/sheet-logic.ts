@@ -116,7 +116,15 @@ export function parsePoints(input: string): number | null {
   const m = input.trim().match(/^(\d{1,3})/);
   if (!m) return null;
   const n = Number(m[1]);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, MAX_POINTS) : null;
+}
+
+export const MAX_POINTS = 99;
+
+/** Arrow up/down on the points field: empty starts at 1 (up) / stays empty (down); clamped to 0–99. */
+export function stepPoints(current: number | null, delta: 1 | -1): number | null {
+  if (current === null) return delta === 1 ? 1 : null;
+  return Math.max(0, Math.min(MAX_POINTS, current + delta));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

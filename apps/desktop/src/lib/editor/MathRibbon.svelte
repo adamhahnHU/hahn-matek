@@ -23,7 +23,10 @@
 
   const t = hu.editor.editing;
   const group = $derived(RIBBON.find((g) => g.id === editing.ribbonGroup) ?? RIBBON[0]!);
-  const formulaOpen = $derived(editing.activeMath !== null);
+  const formulaOpen = $derived(editing.target === "math");
+  /** Formula tiles stay hidden until a formula is focused or the teacher chooses the Képlet tools. */
+  const toolsVisible = $derived(formulaOpen || editing.toolsOpen);
+  const noTarget = $derived(editing.target === "none");
 
   /** True while more tiles are hidden behind the right edge: the strip then fades out there ("scroll for more"). */
   let moreRight = $state(false);
@@ -57,6 +60,7 @@
       <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
       <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
+      <ToolButton icon={Sigma} label={t.formulaTools} title={t.formulaToolsTitle} pressed={toolsVisible} onclick={() => (editing.toolsOpen = !editing.toolsOpen)} />
       <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
       <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
@@ -67,6 +71,7 @@
     <ToolButton icon={Check} label={t.done} title={t.doneTitle} variant="primary" onclick={() => editing.commit()} />
   </div>
 
+  {#if toolsVisible}
   <div class="flex flex-wrap items-end gap-1 border-t border-line px-3 pt-1" role="tablist" aria-label={t.ribbonLabel}>
     {#each RIBBON as g (g.id)}
       {@const on = g.id === group.id}
@@ -83,7 +88,7 @@
         {g.label}
       </button>
     {/each}
-    <p class="ml-auto hidden shrink-0 pb-1.5 text-sm text-ink-muted wide:block" aria-live="polite">{formulaOpen ? t.formulaActiveHint : t.formulaHint}</p>
+    <p class="ml-auto hidden shrink-0 pb-1.5 text-sm text-ink-muted wide:block" aria-live="polite">{noTarget ? t.noTargetHint : formulaOpen ? t.formulaActiveHint : t.formulaHint}</p>
   </div>
 
   {#key group.id}
@@ -92,10 +97,11 @@
       {@const markup = mathMarkup(it.glyph)}
       <button
         type="button"
-        class="hm-rbtn flex min-h-[50px] min-w-[52px] shrink-0 flex-col items-center justify-between gap-0.5 rounded-control border border-line bg-paper px-1.5 pt-1 pb-0.5 text-ink transition-colors hover:border-primary hover:bg-primary-subtle"
+        class="hm-rbtn flex min-h-[50px] min-w-[52px] shrink-0 flex-col items-center justify-between gap-0.5 rounded-control border border-line bg-paper px-1.5 pt-1 pb-0.5 text-ink transition-colors hover:border-primary hover:bg-primary-subtle disabled:opacity-45"
         class:min-w-[76px]={it.big}
-        title={it.tip}
+        title={noTarget ? t.noTargetHint : it.tip}
         aria-label={it.tip}
+        disabled={noTarget}
         onmousedown={(e) => e.preventDefault()}
         onclick={() => editing.insertMath(it.template)}
       >
@@ -106,6 +112,7 @@
     {/each}
   </div>
   {/key}
+  {/if}
 </div>
 
 <style>

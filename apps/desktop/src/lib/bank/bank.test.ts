@@ -119,3 +119,15 @@ describe("mock search", () => {
     expect(doc.content[1]!.attrs!.type).toBe("a");
   });
 });
+
+describe("result set change", () => {
+  it("collapses every unfolded card and its solution", async () => {
+    const { bank } = await import("./store.svelte");
+    bank.expanded.add(1);
+    bank.expanded.add(2);
+    bank.solutionOpen.add(1);
+    bank.collapseAll();
+    expect(bank.expanded.size).toBe(0);
+    expect(bank.solutionOpen.size).toBe(0);
+  });
+});

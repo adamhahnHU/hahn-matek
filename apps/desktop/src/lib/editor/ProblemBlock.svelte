@@ -32,7 +32,7 @@
   import { ui } from "../state/ui.svelte";
   import { editing } from "./editing.svelte";
   import EditableDoc from "./EditableDoc.svelte";
-  import { newId, parsePoints, plain, type GroupKey } from "./sheet-logic";
+  import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
 
   interface Props {
     group: GroupKey;
@@ -154,19 +154,34 @@
     <label class="inline-flex items-baseline font-paper text-lg text-ink" title={p.pointsTitle}>
       <span aria-hidden="true">(</span>
       <input
-        class="hm-points rounded-control border border-transparent bg-transparent px-0 text-center font-paper text-lg text-ink tabular-nums hover:border-line focus:border-line-strong focus:bg-paper focus:px-1"
-        style:width="{Math.max(1, pointsText.length)}ch"
+        class="hm-points mx-0.5 w-[3.25ch] min-w-[3.25ch] rounded-control border border-transparent bg-transparent px-0.5 py-0 text-center font-paper text-lg font-bold text-ink tabular-nums hover:border-line focus:border-primary focus:bg-paper"
+        type="text"
         inputmode="numeric"
+        maxlength="3"
+        autocomplete="off"
         placeholder="–"
         aria-label={p.pointsAria}
         bind:value={pointsText}
-        onfocus={() => (pointsFocused = true)}
+        onfocus={(e) => {
+          pointsFocused = true;
+          e.currentTarget.select();
+        }}
+        oninput={(e) => {
+          pointsText = e.currentTarget.value.replace(/\D/g, "");
+        }}
         onblur={() => {
           pointsFocused = false;
           commitPoints();
         }}
         onkeydown={(e) => {
           if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur();
+          else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const next = stepPoints(parsePoints(pointsText), e.key === "ArrowUp" ? 1 : -1);
+            pointsText = next === null ? "" : String(next);
+            sheet.setPoints(group, item.id, next);
+            e.currentTarget.select();
+          }
         }}
       />
       <span>&nbsp;{p.pointsUnit})</span>
