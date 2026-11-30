@@ -10,6 +10,7 @@
 
 pub mod adapters;
 pub mod error;
+pub mod ocr;
 pub mod pipeline;
 pub mod prompts;
 pub mod router;

@@ -52,3 +52,17 @@ Bot token in the OS keyring (ADR-009). File URLs containing the token are never 
 
 ## Consequences
 The JSON contract from SPEC §4.1 maps 1:1 onto `inbox_jobs` columns (`ocr_result` as JSON).
+
+## Phase 3 implementation notes (2026-11-30)
+- Crates: `reqwest` 0.13 (rustls) behind `TelegramApi`; `qrcode` 0.15 (`std`, `svg`, no `image` feature) for the pairing QR;
+  `image` 0.25.10. Bot token: own keyring entry `HahnMatek / telegram-bot-token` (`hm_capture::token`), `ProviderKind` untouched.
+- Exactly-once: `Store::ingest_inbox_batch` writes jobs and `telegram.last_update_id` (monotonic MAX) in one transaction;
+  the idempotency key is checked before a redelivered photo is downloaded again. A transient download failure stops the batch
+  and leaves that update unacknowledged. Cleared bindings are stored as empty settings values.
+- Albums: the poll is shortened to 1 s while a batch is open; it closes after 3 s without a new member. Single photos
+  are confirmed at once after processing. Pairing codes lock after 5 wrong attempts.
+- Offline/missing key: job stays `preprocessed` with a Hungarian note; automatic retry every 60 s (not for a rejected key).
+- OCR: `hm_ai::ocr::run_ocr` (Task::Ocr); result stored as the same JSON shape as the IPC `InboxOcr`.
+  Sub-topics are accepted only when they match the seeded NAT vocabulary (unique containment allowed).
+- Deviation: the native notification text is „Új feladat feldolgozva a telefonról!” (per the Phase 3 brief) instead of the
+  wording above. `tauri-plugin-notification` 2.8.1 in the shell; main window has `dragDropEnabled: false`.

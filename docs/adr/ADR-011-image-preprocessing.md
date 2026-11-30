@@ -25,3 +25,10 @@ Performance target: < 400 ms for a 12 MP phone photo on an old laptop CPU (runs 
 ## Consequences
 - Snapshot tests with fixture photos (checksums of outputs + simple metrics: background mean > 245, ink pixels preserved).
 - No OpenCV / native DLLs on Windows.
+
+## Phase 3 implementation notes (2026-11-30)
+- `image` 0.25.10 + `imageproc` 0.27 (default features off). `imageproc::morphology::dilate/erode` are *binary*; the
+  background estimate uses `grayscale_dilate/grayscale_erode` with `Mask::square(5)` on the ×8 downsample.
+- Added a paper white point: the 99 % level is clamped to ≤ 230, so faint ruled lines and grain become white.
+- Sauvola (k 0.2, R 128, integral images) and speck removal (`connected_components`, < 4–60 px) are implemented locally.
+- Tests: background mean > 245 on a shadowed synthetic photo, ink retained ≥ 80 %, deterministic output, EXIF rotation.

@@ -1,31 +1,50 @@
 //! `hm-capture` — Software Part 2 runtime inside the desktop process (Phase 3).
 //!
-//! * Telegram Bot long-polling with durable offsets and strict user whitelist (ADR-010).
-//! * Capture Inbox ingestion shared by Telegram and desktop photo drops (SPEC §4.1).
-//! * Deterministic handwriting image enhancement (ADR-011).
+//! * [`telegram`]: thin Bot API client behind the [`telegram::TelegramApi`] trait (ADR-010).
+//! * [`worker`]: long-polling worker, exactly-once ingestion, strict allowlist, album batches, pairing.
+//! * [`pairing`]: one-time code, deep link, QR code SVG.
+//! * [`ingest`]: Capture Inbox ingestion shared by Telegram and the desktop photo drop (SPEC §4.1): preprocessing,
+//!   Vision OCR through [`ingest::OcrEngine`], offline retry.
+//! * [`enhance`]: deterministic handwriting image enhancement (ADR-011).
+//! * [`token`]: bot token in the OS keyring.
+//!
+//! This crate and `hm-ai` are the only places that touch the network.
 
-use serde::{Deserialize, Serialize};
+pub mod enhance;
+pub mod ingest;
+pub mod pairing;
+pub mod telegram;
+pub mod token;
+pub mod util;
+pub mod worker;
 
-/// Lifecycle of a capture job (SPEC §4.1 `status`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum JobStatus {
-    Received,
-    Preprocessed,
-    OcrRunning,
-    AwaitingReview,
-    Committed,
-    Discarded,
-    Failed,
+use std::sync::Arc;
+
+pub use hm_store::inbox::{JobSource, JobStatus};
+
+/// State of the background long-polling worker (mirrors the IPC `PollingState`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PollingState {
+    Stopped,
+    Running,
+    Offline,
+    Conflict,
+    InvalidToken,
 }
 
-/// Where a capture job came from (SPEC §4.1 `source`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum JobSource {
-    TelegramBot,
-    DesktopFileDrop,
+/// Something the UI should learn about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CaptureEvent {
+    /// Any `inbox_jobs` change.
+    InboxChanged,
+    /// Telegram work finished and awaits review (`count` jobs / one album).
+    Ready { count: u32, source: JobSource },
+    /// Polling state or pairing changed.
+    Status(PollingState),
 }
+
+/// Event callback shared by the worker and the ingestion service.
+pub type EventFn = Arc<dyn Fn(CaptureEvent) + Send + Sync>;
 
 /// Idempotency key for a Telegram message (`telegram:<chat_id>:<message_id>`).
 pub fn telegram_idempotency_key(chat_id: i64, message_id: i64) -> String {
