@@ -357,10 +357,10 @@ impl DocWriter<'_> {
                 }
                 CellStyle::Box => {
                     let square = f.square();
-                    let box_min = if square { 567 } else { 454 };
+                    let box_min = if square { 454 } else { 397 };
                     min_h = min_h.max(box_min);
                     let box_w = if square {
-                        567.min(w)
+                        454.min(w)
                     } else if label.is_empty() {
                         w
                     } else {

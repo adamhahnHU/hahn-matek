@@ -67,11 +67,11 @@
       grid(columns: cols, column-gutter: 1.5mm, align: bottom, ..cells)
     } else if square {
       cols.push(auto)
-      cells.push(box(width: 10mm, height: 10mm, stroke: hm-rule, align(center + horizon, val)))
+      cells.push(box(width: 8mm, height: 8mm, stroke: hm-rule, align(center + horizon, val)))
       grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
     } else {
       cols.push(1fr)
-      cells.push(box(width: 100%, height: 8mm, stroke: hm-rule, inset: (x: 2mm),
+      cells.push(box(width: 100%, height: 7mm, stroke: hm-rule, inset: (x: 2mm),
         align(horizon, grid(columns: (1fr, auto), column-gutter: 1.5mm, val, if suffix == none { [] } else { suffix }))))
       grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
     }

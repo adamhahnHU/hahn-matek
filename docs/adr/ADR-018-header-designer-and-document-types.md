@@ -64,8 +64,8 @@ kind = name | class | date | group | score | grade | time | school | teacher | t
 - A row is a grid whose column widths are the cells' weights as `fr`, 6 mm gutter, cells vertically centred
   (`horizon`), 3 mm between rows.
 - Styles: **line** = label + dotted fill line over the remaining width (value printed on the line, suffix after it);
-  **box** = label + 0.6 pt rectangle 8 mm high over the remaining width, value left inside, suffix (`/ 30 pont`)
-  right inside — for `grade` the box is a 10 × 10 mm square; **text** = label and value as running text (version
+  **box** = label + 0.6 pt rectangle 7 mm high over the remaining width, value left inside, suffix (`/ 30 pont`)
+  right inside — for `grade` the box is a 8 × 8 mm square; **text** = label and value as running text (version
   letter and point total in bold), honouring `align`.
 - `score_table`: centred bordered table, columns `1.` `2.` … `Össz.`, rows `Max.` (task points, `–` when unset) and
   `Elért` (empty, 8 mm). Ignores label / style. With more than 15 tasks it wraps into two tables.

@@ -313,7 +313,7 @@
   .hv-box {
     flex: 1;
     min-width: 0;
-    height: calc(var(--mm) * 8);
+    height: calc(var(--mm) * 7);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -324,8 +324,8 @@
   }
   .hv-square {
     flex: none;
-    width: calc(var(--mm) * 10);
-    height: calc(var(--mm) * 10);
+    width: calc(var(--mm) * 8);
+    height: calc(var(--mm) * 8);
     justify-content: center;
     padding: 0;
   }
