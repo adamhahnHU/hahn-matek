@@ -111,3 +111,12 @@ kind = name | class | date | group | score | grade | time | school | teacher | t
 - Code that pattern-matched on `DocType` now looks the type up in `PrintPrefs` (`PrintPrefs::doc_type(id)`).
 - Export file names use the type's `file_code`; `suggested_file_name` without prefs uses the built-in codes
   (`TZ`, `GY`, `RD`) or the first letters of an unknown id.
+
+## Implementation notes (2026-11-30)
+- Shared print-side view: `crates/export/src/header.rs` resolves every cell to what it prints; `typst_markup.rs`
+  (`hm-cell`, `hm-hrow`, `hm-score-table` in `template.typ`) and `docx.rs` (`header_row`, `score_tables`) only draw it.
+  TypeScript twin for the screen: `settings/header-view.ts`, drawn by `settings/HeaderView.svelte`.
+- A row that mixes a score table with other cells prints only the table (the designer offers the table as its own row).
+- Dotted line cells in a row that also holds a box are centred with the box (Typst: `horizon`; DOCX: `vAlign center`).
+- The file code is suggested from the name when a type is created or copied and is edited separately afterwards.
+- Not done (nice-to-have in the brief): a "Nyomtatási kép" toggle in the designer showing the real PDF render.
