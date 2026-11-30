@@ -49,6 +49,9 @@ tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "time", "sy
 async-trait = "0.1.92"
 jsonschema = { version = "0.63", default-features = false }
 keyring = "4.2"
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+imageproc = { version = "0.27", default-features = false }
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 tiny_http = "0.12"
 # dev/test
 proptest = "1.12"

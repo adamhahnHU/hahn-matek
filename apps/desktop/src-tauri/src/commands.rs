@@ -1,19 +1,11 @@
 //! The single IPC command: forwards `{cmd, args}` to the application service (ADR-015).
 
-use hm_app::{CommandError, EventSink};
+use hm_app::CommandError;
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use crate::AppState;
-
-/// Emits backend events (e.g. `group_b_progress`) as Tauri events.
-struct TauriEvents(AppHandle);
-
-impl EventSink for TauriEvents {
-    fn emit(&self, name: &str, payload: Value) {
-        let _ = self.0.emit(name, payload);
-    }
-}
+use crate::events::TauriEvents;
 
 #[tauri::command]
 pub async fn call(
