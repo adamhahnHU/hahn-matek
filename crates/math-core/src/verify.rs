@@ -97,8 +97,11 @@ pub struct DifficultyProfile {
     pub magnitude: f64,
 }
 
+pub mod checks;
 mod families;
 mod util;
+
+pub use checks::{COVERAGE_CODES, CheckReport, FinalAnswer, NumericCheck, evaluate_checks};
 
 use families::EqKind;
 use util::{nullable_num_schema, num_schema, obj_schema, reason};
@@ -436,6 +439,40 @@ pub fn lint_statement(segments: &[String]) -> Vec<FailReason> {
         }
     }
     out
+}
+
+/// ADR-017 contract: the family verifier (when the family is known) **plus** the general recomputation channel.
+///
+/// * any family failure, false or unreadable check → `Fail` (retryable; the English details go back to the model);
+/// * every check true and every final answer covered (see [`checks`]) → `Pass` — also for `generic`, because each
+///   final answer was recomputed from concrete numbers;
+/// * otherwise (missing evidence only) → `Fail` with the coverage codes of [`COVERAGE_CODES`]; the pipeline retries a
+///   bounded number of times and then ships the draft amber („Kézi ellenőrzés javasolt”), never green.
+pub fn verify_variant(
+    candidate: &MutationCandidate,
+    invariants: &Invariants,
+    checks: &[NumericCheck],
+    answers: &[FinalAnswer],
+) -> Verdict {
+    let base = verify_family(candidate, invariants);
+    let report = evaluate_checks(checks, answers);
+    let mut reasons = base;
+    reasons.extend(report.hard);
+    reasons.extend(report.coverage);
+    if reasons.is_empty() {
+        Verdict::Pass
+    } else {
+        Verdict::Fail { reasons }
+    }
+}
+
+/// Family checks + notation lint as hard reasons; `generic` / unknown families contribute only their substitution
+/// failures (their correctness evidence comes from the checks).
+fn verify_family(candidate: &MutationCandidate, invariants: &Invariants) -> Vec<FailReason> {
+    match verify(candidate, invariants) {
+        Verdict::Pass | Verdict::Unverifiable { .. } => Vec::new(),
+        Verdict::Fail { reasons } => reasons,
+    }
 }
 
 /// Verifies a Group B candidate against the A invariants (and the candidate's own internal consistency).
