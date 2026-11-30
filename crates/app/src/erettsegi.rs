@@ -615,6 +615,8 @@ pub async fn build_draft(
         pdf,
         pages: HashMap::new(),
     });
+    let index_parts: HashMap<u32, String> =
+        raw.fl_index.tasks.iter().map(|t| (t.number, t.part.clone())).collect();
     let guides: BTreeMap<u32, &RawGuideTask> = raw.guides.iter().map(|g| (g.number, g)).collect();
     let mut warnings_hu = Vec::new();
     let mut seen = BTreeSet::new();
@@ -681,7 +683,8 @@ pub async fn build_draft(
         let doc = hm_math_core::doc::from_markdown_math(&statement_md).doc;
         tasks.push(DraftTask {
             number: t.number,
-            exam_part: part_of(&t.part, t.number),
+            // The index call sees the whole booklet (A/B headings), so its part wins over the batch's guess.
+            exam_part: part_of(index_parts.get(&t.number).map_or(t.part.as_str(), String::as_str), t.number),
             statement_md,
             content_doc: doc,
             points,

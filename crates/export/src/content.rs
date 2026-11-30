@@ -194,7 +194,8 @@ fn guide_view(g: &ScoringGuide, number: u32, engines: &Engines, warnings: &mut V
                             .iter()
                             .map(|r| GuideRowView {
                                 content: md(&r.content_md),
-                                points_text: clean_text(&r.points_text),
+                                // Never wrapped: `1-1 pont` stays on one line in the narrow column.
+                                points_text: clean_text(&r.points_text).replace(' ', "\u{a0}").replace('-', "\u{2011}"),
                                 note: md(r.note_md.as_deref().unwrap_or_default()),
                                 unit_break: r.unit_break,
                             })

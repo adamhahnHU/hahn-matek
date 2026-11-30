@@ -462,6 +462,9 @@ pub fn repair_strings(v: &mut Value) {
             if s.chars().any(|c| matches!(c, '\u{8}' | '\u{c}' | '\t' | '\r' | '\n')) {
                 *s = repair_latex_controls(s);
             }
+            if s.contains("\\n") {
+                *s = unescape_literal_newlines(s);
+            }
         }
         Value::Array(a) => a.iter_mut().for_each(repair_strings),
         Value::Object(o) => o.values_mut().for_each(repair_strings),
@@ -487,6 +490,30 @@ fn repair_latex_controls(s: &str) -> String {
             '\n' if followed_by(AFTER_N) && in_math(&out) => out.push_str("\\n"),
             _ => out.push(c),
         }
+    }
+    out
+}
+
+/// Some answers double-escape line breaks (a literal backslash + `n` in the decoded string). Outside math that is
+/// always a line break; inside math only when no letter follows (`\\neq` stays a command).
+fn unescape_literal_newlines(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    let mut prev = ' ';
+    while let Some(c) = chars.next() {
+        if c == '\\' && prev != '\\' && chars.peek() == Some(&'n') {
+            let mut ahead = chars.clone();
+            ahead.next();
+            let letter_follows = ahead.peek().is_some_and(char::is_ascii_alphabetic);
+            if !in_math(&out) || !letter_follows {
+                chars.next();
+                out.push('\n');
+                prev = '\n';
+                continue;
+            }
+        }
+        out.push(c);
+        prev = if c == '\\' && prev == '\\' { ' ' } else { c };
     }
     out
 }
@@ -530,6 +557,13 @@ mod tests {
         let mut w = json!("$x\neq y$");
         repair_strings(&mut w);
         assert_eq!(w, "$x\\neq y$");
+    }
+
+    #[test]
+    fn double_escaped_line_breaks_are_restored() {
+        let mut v = json!("Szöveg!\\n\\n![ábra](asset:fig1) és $x \\neq 1$\\nújra");
+        repair_strings(&mut v);
+        assert_eq!(v, "Szöveg!\n\n![ábra](asset:fig1) és $x \\neq 1$\nújra");
     }
 
     #[test]

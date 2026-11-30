@@ -479,7 +479,7 @@ impl DocWriter<'_> {
                     out.push(p);
                 }
                 let notes = sol.rows.iter().any(|r| !r.note.is_empty());
-                let points_w: u32 = 850;
+                let points_w: u32 = 964;
                 let note_w: u32 = if notes { 2155 } else { 0 };
                 let content_w = TEXT_W - points_w - note_w;
                 let line = "w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"C7C7C7\"";

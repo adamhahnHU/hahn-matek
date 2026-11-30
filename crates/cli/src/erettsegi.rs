@@ -85,7 +85,12 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
         eprintln!("[{:>5.1}s] {step:?} {done}/{total}", started.elapsed().as_secs_f32());
     };
     let raw: RawExam = match &from_raw {
-        Some(p) => serde_json::from_slice(&std::fs::read(p)?)?,
+        Some(p) => {
+            // Recorded answers get the same string repair as live ones.
+            let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(p)?)?;
+            hm_ai::exam_import::repair_strings(&mut v);
+            serde_json::from_value(v)?
+        }
         None => {
             let router = router(&provider, model)?;
             rt.block_on(erettsegi::read_exam(&router, fl.clone(), ut.clone(), &progress))

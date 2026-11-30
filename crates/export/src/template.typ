@@ -202,7 +202,7 @@
     if notes { cells.push([]) }
   }
   block(above: 1mm, below: 1.6mm, width: 100%, table(
-    columns: if notes { (1fr, 15mm, 38mm) } else { (1fr, 15mm) },
+    columns: if notes { (1fr, 17mm, 38mm) } else { (1fr, 17mm) },
     stroke: none,
     inset: (x: 1.8mm, y: 1.3mm),
     align: (x, y) => if x == 1 { right + top } else { left + top },
