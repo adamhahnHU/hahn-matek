@@ -50,6 +50,116 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         points: item.points,
         diagrams,
         has_static_figure,
+        answer_space: data_answer_space(item),
+    }
+}
+
+// ------------------------------------------------------------------ answer space adapter (ADR-017)
+//
+// The AI pipeline works on the answer space as JSON. These functions are the only place that knows where it sits on a
+// sheet item: today `SheetItem.answer: Option<AnswerSpace>`. Any nesting under `answer` / `answers` (a list, or an
+// object of lists such as per-sub-part spaces) is searched too, so a change of that field's shape needs no pipeline
+// change.
+
+/// Answer-space kinds whose content depends on the problem's numbers.
+fn has_problem_data(a: &Value) -> bool {
+    match a.get("kind").and_then(Value::as_str) {
+        Some("value_table" | "coordinate") => true,
+        Some("short_answer") => a.get("unit").is_some_and(Value::is_string),
+        _ => false,
+    }
+}
+
+/// Every answer-space object (an object with a `kind`) under `answer` / `answers`, depth first.
+fn answer_slots(item: &Value) -> Vec<Value> {
+    fn walk(v: &Value, out: &mut Vec<Value>) {
+        match v {
+            Value::Object(m) if m.get("kind").is_some_and(Value::is_string) => out.push(v.clone()),
+            Value::Object(m) => m.values().for_each(|c| walk(c, out)),
+            Value::Array(a) => a.iter().for_each(|c| walk(c, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for k in ["answer", "answers"] {
+        if let Some(v) = item.get(k) {
+            walk(v, &mut out);
+        }
+    }
+    out
+}
+
+/// The first answer space of the item that carries problem data (what the variant must update).
+pub(crate) fn data_answer_space(item: &SheetItem) -> Option<Value> {
+    let v = serde_json::to_value(item).ok()?;
+    answer_slots(&v).into_iter().find(has_problem_data)
+}
+
+/// `item` with the answer space equal to `old` replaced by `new` (wherever it sits); unchanged when the result would
+/// not deserialize (e.g. an out-of-range coordinate) — the original answer space is then kept.
+pub(crate) fn with_answer_space(item: SheetItem, old: &Value, new: &Value) -> SheetItem {
+    fn replace(v: &mut Value, old: &Value, new: &Value) {
+        if v == old {
+            *v = new.clone();
+            return;
+        }
+        match v {
+            Value::Object(m) => m.values_mut().for_each(|c| replace(c, old, new)),
+            Value::Array(a) => a.iter_mut().for_each(|c| replace(c, old, new)),
+            _ => {}
+        }
+    }
+    let Ok(mut v) = serde_json::to_value(&item) else {
+        return item;
+    };
+    for k in ["answer", "answers"] {
+        if let Some(slot) = v.get_mut(k) {
+            replace(slot, old, new);
+        }
+    }
+    serde_json::from_value(v).unwrap_or(item)
+}
+
+/// Copies `widthMm` of every figure node in `original` onto the figure nodes with the same `ref` in `doc` (the
+/// Markdown-math round trip does not carry print widths).
+pub(crate) fn keep_figure_widths(doc: &mut Value, original: &Value) {
+    fn widths(v: &Value, out: &mut Vec<(String, Value)>) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figure")
+                    && let Some(attrs) = m.get("attrs")
+                    && let (Some(r), Some(w)) =
+                        (attrs.get("ref").and_then(Value::as_str), attrs.get("widthMm"))
+                    && !w.is_null()
+                {
+                    out.push((r.to_string(), w.clone()));
+                }
+                m.values().for_each(|c| widths(c, out));
+            }
+            Value::Array(a) => a.iter().for_each(|c| widths(c, out)),
+            _ => {}
+        }
+    }
+    fn apply(v: &mut Value, w: &[(String, Value)]) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figure")
+                    && let Some(Value::Object(attrs)) = m.get_mut("attrs")
+                    && let Some(r) = attrs.get("ref").and_then(Value::as_str).map(str::to_string)
+                    && let Some((_, width)) = w.iter().find(|(id, _)| *id == r)
+                {
+                    attrs.insert("widthMm".into(), width.clone());
+                }
+                m.values_mut().for_each(|c| apply(c, w));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, w)),
+            _ => {}
+        }
+    }
+    let mut w = Vec::new();
+    widths(original, &mut w);
+    if !w.is_empty() {
+        apply(doc, &w);
     }
 }
 
@@ -88,6 +198,7 @@ pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> Vari
 /// parametric figure could not be updated (kept as is, with the amber reason).
 fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool) {
     let a = base;
+    let old_answer = data_answer_space(a);
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
     let diagrams =
@@ -122,12 +233,15 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
     } else {
         VerificationStatus::ManualCheck
     };
+    let mut content_doc = doc::from_markdown_math(&outcome.statement_md).doc;
+    keep_figure_widths(&mut content_doc, &a.content_doc);
     let item = SheetItem {
-        answer: None,
+        // The task keeps its answer space; one with problem data follows the new numbers below.
+        answer: a.answer.clone(),
         id: a.id.clone(),
         origin_problem_id: a.origin_problem_id,
         points: a.points,
-        content_doc: doc::from_markdown_math(&outcome.statement_md).doc,
+        content_doc,
         solution_doc: outcome
             .solution_md
             .as_deref()
@@ -141,6 +255,10 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
             attempts: outcome.attempts,
             family: outcome.family,
         }),
+    };
+    let item = match (&old_answer, &outcome.answer_space) {
+        (Some(old), Some(new)) => with_answer_space(item, old, new),
+        _ => item,
     };
     (item, diagram_stale)
 }

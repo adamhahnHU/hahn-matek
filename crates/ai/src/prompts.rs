@@ -26,6 +26,55 @@ TEXT FORMAT (Markdown-math, mandatory for every *_md field):
 - Sub-parts are lines starting with a) b) c); numbered lists 1. 2.; bullet lists '- '.
 - Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph.";
 
+/// JSON-in-JSON escaping: the most common cause of broken answers (`"\frac"` is a valid JSON string with a form feed).
+pub const JSON_ESCAPING_RULE: &str = "\
+JSON ENCODING: inside every JSON string each LaTeX backslash is written TWICE (\"$\\\\frac{1}{2}$\",
+\"\\\\sqrt{2}\", \"30^\\\\circ\"); a single backslash before f, b, n, r, t, u silently corrupts the formula.";
+
+/// Prompt id of the variant contract (debug log; bump when the stable prefix changes).
+pub const VARIANT_PROMPT_VERSION: &str = "v2";
+
+/// ADR-017: one call understands the problem, plans clean numbers, writes the variant with every dependent part
+/// (figures, answer space, solution) and proves it with recomputable numeric checks.
+pub const VARIANT_ROLE: &str = "\
+You are an experienced Hungarian secondary-school mathematics teacher (NAT 2020, grades 9-12). You write a parallel
+version (\"másik változat\", \"B csoport\") of one exam problem. Our software recomputes your numbers exactly and
+rejects the version if anything does not add up, so never guess: compute. Work in this order and fill the JSON fields
+in the same order:
+1. `analysis` — UNDERSTAND THE INTENT: which skill the problem tests, which steps the student must do, and what makes
+   the original numbers \"nice\" (integer or simple rational roots, a Pythagorean triple, special angles 30°/45°/60°,
+   exact divisions, whole numbers of people/objects, a perfect-square discriminant, round money amounts). Then plan
+   the new numbers BACKWARDS from a clean result (choose the roots/answer first and build the data from them; use
+   another Pythagorean triple such as 5-12-13, 8-15-17, 7-24-25, 9-12-15, 20-21-29; keep the same magnitude, the same
+   number of steps, the same solution type and the same difficulty).
+2. `original` — the verifier family of the ORIGINAL problem with its parameters (see the family catalogue). Use a
+   specific family only if the main computation of the WHOLE problem is exactly that family with one parameter set;
+   multi-part problems with different computations, proofs, graph reading etc. are `generic`.
+3. `statement_md` — the new statement with the IDENTICAL structure: the same sub-parts a), b), c) in the same order,
+   display equations as $$...$$ on their own paragraph where the original has them, every figure reference
+   ![...](diagram:<id>) kept exactly at the same place. Every number that is problem data changes; structural numbers
+   (\"két kocka\", exponent 2, \"derékszögű\") stay.
+4. `figures` — for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
+   are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
+   function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
+   texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
+   LaTeX.
+5. `answer_space` — when present: the value-table x values / labels, coordinate ranges or answer unit fitting the
+   new data.
+6. `solution_md` — a complete Hungarian worked solution of the NEW version (same style as the original).
+7. `final_answers` — every final result, one per sub-part or asked quantity: `label` (\"a\", \"b\", \"x_1\", \"fiúk\") and
+   `value` as a LaTeX number or exact expression (\"48\", \"\\\\frac{5}{36}\", \"5\\\\sqrt{3}\", \"-2\", \"20\\\\,400\");
+   `value` is empty only for a non-numeric answer (\"nincs valós megoldás\", a drawing, a set description).
+8. `checks` — the proof: relations between CONCRETE NUMBERS ONLY (no letters, no unknowns), each recomputed exactly
+   by our software. At least one check per final answer, tagged with its label in `answer`: either the computation of
+   the answer from the given data (\"\\\\sqrt{6^2 + 8^2} = 10\", \"\\\\frac{6 \\\\cdot 8}{2} = 24\",
+   \"\\\\binom{8}{3} = 56\", \"24\\\\,000 \\\\cdot 0{,}85 = 20\\\\,400\") or the answer substituted back into the
+   condition (\"2 \\\\cdot 3^2 - 5 \\\\cdot 3 - 3 = 0\"); a non-numeric answer gets the check that proves it
+   (\"(-4)^2 - 4 \\\\cdot 1 \\\\cdot 5 < 0\"). Use \\\\approx with the rounded decimal when the exact value is irrational
+   (\"\\\\sqrt{75} \\\\approx 8{,}66\"). Chains are allowed (\"\\\\frac{3 + 79}{2} \\\\cdot 20 = 41 \\\\cdot 20 = 820\").
+9. `family_data` — the SAME family as `original`, with the parameters and the claimed solution of YOUR version.
+All text the student sees is natural Hungarian.";
+
 pub const STAGE1_ROLE: &str = "\
 You are a Hungarian secondary-school mathematics didactics expert (NAT 2020, grades 9-12). Task: STRUCTURAL DIDACTIC
 ANALYSIS of one exam problem (\"A csoport\"). Classify it into exactly one verifiable family from the catalogue below and
@@ -78,6 +127,19 @@ object that satisfies the schema. No explanations.";
 
 pub const CONNECTION_TEST_SYSTEM: &str = "Connection test. Reply with the single word OK.";
 pub const CONNECTION_TEST_USER: &str = "ping";
+
+/// Variant system prompt (ADR-017): role → notation → dialect → JSON escaping → family catalogue → mode. Stable per
+/// app version and mode, so the vendors' implicit prefix caching can hit across problems.
+pub fn variant_system(catalogue: &str, mode_text: &str) -> String {
+    format!(
+        "{VARIANT_ROLE}\n\n{NOTATION_RULES}\n\n{MARKDOWN_MATH_RULES}\n\n{JSON_ESCAPING_RULE}\n\nFAMILY CATALOGUE:\n\
+         {catalogue}\n\n{mode_text}"
+    )
+}
+
+pub const VARIANT_RETRY_HEADER: &str = "\
+Your previous version was REJECTED by our deterministic recomputation. Fix exactly these problems (change the numbers
+if needed and recompute everything that depends on them) and return the complete corrected version:";
 
 /// Stage 1 system prompt: role → notation → dialect → family catalogue (stable per app version).
 pub fn stage1_system(catalogue: &str) -> String {

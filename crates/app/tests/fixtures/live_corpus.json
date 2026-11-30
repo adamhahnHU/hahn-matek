@@ -1,0 +1,126 @@
+[
+  {
+    "name": "linear_eq",
+    "evfolyam": 9, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Elsőfokú egyenletek", "nehezseg": 1, "points": 3,
+    "statement_md": "Oldd meg a valós számok halmazán a következő egyenletet!\n\n$$3(x - 2) + 5 = 2x + 7$$",
+    "solution_md": "A zárójelet felbontva $3x - 6 + 5 = 2x + 7$, azaz $3x - 1 = 2x + 7$, ahonnan $x = 8$.\n\n**Ellenőrzés:** $3 \\cdot 6 + 5 = 23$ és $2 \\cdot 8 + 7 = 23$. ✓",
+    "answer": {"kind": "short_answer", "unit": null}
+  },
+  {
+    "name": "quadratic_eq",
+    "evfolyam": 10, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Másodfokú egyenletek és egyenlőtlenségek", "nehezseg": 2, "points": 4,
+    "statement_md": "Oldd meg a valós számok halmazán az $x^2 - 7x + 10 = 0$ egyenletet!",
+    "solution_md": "$D = 49 - 40 = 9$, így $x_{1,2} = \\frac{7 \\pm 3}{2}$, azaz $x_1 = 5$, $x_2 = 2$."
+  },
+  {
+    "name": "linear_system",
+    "evfolyam": 9, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Egyenletrendszerek", "nehezseg": 2, "points": 5,
+    "statement_md": "Oldd meg az alábbi egyenletrendszert a valós számpárok halmazán!\n\n$$2x + 3y = 12$$\n\n$$x - y = 1$$",
+    "solution_md": "A második egyenletből $x = y + 1$. Behelyettesítve: $2(y + 1) + 3y = 12$, így $5y = 10$, $y = 2$ és $x = 3$.\n\n**Ellenőrzés:** $2 \\cdot 3 + 3 \\cdot 2 = 12$ és $3 - 2 = 1$. ✓"
+  },
+  {
+    "name": "inequality",
+    "evfolyam": 9, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Egyenlőtlenségek", "nehezseg": 2, "points": 3,
+    "statement_md": "Oldd meg a valós számok halmazán: $5x - 3 \\le 2x + 9$. A megoldáshalmazt ábrázold számegyenesen!",
+    "solution_md": "Rendezve $3x \\le 12$, azaz $x \\le 4$. A megoldáshalmaz $]-\\infty; 4]$.",
+    "diagrams": [{"kind": "parametric", "id": "szamegyenes", "width_mm": 90.0, "spec": {
+      "kind": "number_line", "min": -2.0, "max": 7.0, "step": 1.0, "label_every": 1,
+      "intervals": [{"from": null, "to": {"value": 4.0, "closed": true}, "label": "x ≤ 4"}]}}]
+  },
+  {
+    "name": "word_story",
+    "evfolyam": 9, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Szöveges feladatok", "nehezseg": 2, "points": 4,
+    "statement_md": "Egy 28 fős osztály kirándulni megy. A fiúk száma 4-gyel több, mint a lányoké. Hány fiú és hány lány jár az osztályba?",
+    "solution_md": "Legyen a lányok száma $x$, ekkor a fiúké $x + 4$. Az egyenlet: $x + (x + 4) = 28$, ahonnan $x = 12$.\n\n**Válasz:** 12 lány és 16 fiú jár az osztályba.",
+    "answer": {"kind": "lines", "count": 3}
+  },
+  {
+    "name": "percent",
+    "evfolyam": 9, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Százalékszámítás", "nehezseg": 1, "points": 3,
+    "statement_md": "Egy kabát ára 24 000 Ft volt. Az árát 15%-kal csökkentették. Mennyibe kerül most a kabát?",
+    "solution_md": "Az árcsökkenés $24\\,000 \\cdot 0{,}15 = 3600$ Ft, így az új ár $24\\,000 - 3600 = 20\\,400$ Ft.",
+    "answer": {"kind": "short_answer", "unit": "Ft"}
+  },
+  {
+    "name": "right_triangle",
+    "evfolyam": 9, "temakor_fo": "geometria", "temakor_al": "Pitagorasz-tétel", "nehezseg": 2, "points": 5,
+    "statement_md": "Egy derékszögű háromszög befogói $a = 6\\text{ cm}$ és $b = 8\\text{ cm}$ hosszúak.\n\n![Derékszögű háromszög](diagram:haromszog)\n\na) Mekkora az átfogó?\nb) Mekkora a háromszög területe?",
+    "solution_md": "**a)** Pitagorasz-tétellel $c = \\sqrt{6^2 + 8^2} = \\sqrt{100} = 10\\text{ cm}$.\n\n**b)** $T = \\frac{6 \\cdot 8}{2} = 24\\text{ cm}^2$.",
+    "diagrams": [{"kind": "parametric", "id": "haromszog", "width_mm": 70.0, "spec": {
+      "kind": "triangle", "template": "right", "sides": [6.0, 8.0, 10.0],
+      "vertex_labels": ["A", "B", "C"], "side_labels": ["a = 6 cm", "b = 8 cm", "c"], "angle_labels": ["", "", ""],
+      "angle_arcs": [false, false, false], "right_angle_mark": true, "altitude": null, "median": null, "bisector": null,
+      "circumcircle": false, "incircle": false}}],
+    "answer": {"kind": "short_answer", "unit": "cm"}
+  },
+  {
+    "name": "trig_right_triangle",
+    "evfolyam": 10, "temakor_fo": "geometria", "temakor_al": "Szögfüggvények derékszögű háromszögben", "nehezseg": 2, "points": 6,
+    "statement_md": "Az $ABC$ derékszögű háromszög átfogója $c = 10\\text{ cm}$, az $A$ csúcsnál lévő hegyesszöge $\\alpha = 30^\\circ$.\n\n![Derékszögű háromszög](diagram:derekszogu)\n\na) Számítsd ki a befogók hosszát!\nb) Add meg $\\operatorname{tg} \\alpha$ pontos értékét!",
+    "solution_md": "**a)** $a = c \\cdot \\sin 30^\\circ = 5\\text{ cm}$, $b = c \\cdot \\cos 30^\\circ = 5\\sqrt{3} \\approx 8{,}66\\text{ cm}$.\n\n**b)** $\\operatorname{tg} 30^\\circ = \\frac{\\sqrt{3}}{3}$.",
+    "diagrams": [{"kind": "parametric", "id": "derekszogu", "width_mm": 70.0, "spec": {
+      "kind": "triangle", "template": "right", "sides": [5.0, 8.66, 10.0],
+      "vertex_labels": ["A", "B", "C"], "side_labels": ["a", "b", "c = 10 cm"], "angle_labels": ["α = 30°", "", ""],
+      "angle_arcs": [true, false, false], "right_angle_mark": true, "altitude": null, "median": null, "bisector": null,
+      "circumcircle": false, "incircle": false}}]
+  },
+  {
+    "name": "linear_function_table",
+    "evfolyam": 9, "temakor_fo": "fuggvenyek_analizis", "temakor_al": "Lineáris függvények", "nehezseg": 2, "points": 5,
+    "statement_md": "Adott az $f(x) = 2x - 3$ függvény.\n\na) Töltsd ki az értéktáblázatot!\nb) Hol metszi a függvény grafikonja az $x$ tengelyt?\n\n![A függvény grafikonja](diagram:grafikon)",
+    "solution_md": "**a)** $f(-1) = -5$, $f(0) = -3$, $f(1) = -1$, $f(2) = 1$, $f(3) = 3$.\n\n**b)** $2x - 3 = 0$, így $x = 1{,}5$; a metszéspont $(1{,}5; 0)$.",
+    "diagrams": [{"kind": "parametric", "id": "grafikon", "width_mm": 80.0, "spec": {
+      "kind": "coordinate", "x_min": -3.0, "x_max": 5.0, "y_min": -6.0, "y_max": 5.0, "grid": true, "tick_labels": true,
+      "functions": [{"name": "f", "family": {"type": "linear", "m": 2.0, "b": -3.0}, "dashed": false, "show_label": true}],
+      "points": [{"x": 1.5, "y": 0.0, "label": "M", "show_coords": false}], "auto_key_points": false}}],
+    "answer": {"kind": "value_table", "header": "x", "values": ["-1", "0", "1", "2", "3"], "row_label": "f(x)"}
+  },
+  {
+    "name": "quadratic_function_multipart",
+    "evfolyam": 10, "temakor_fo": "fuggvenyek_analizis", "temakor_al": "Másodfokú függvények", "nehezseg": 3, "points": 7,
+    "statement_md": "Adott a valós számok halmazán értelmezett $f(x) = x^2 - 4x + 3$ függvény.\n\na) Határozd meg a függvény zérushelyeit!\nb) Add meg a parabola tengelypontjának koordinátáit!\nc) Ábrázold a függvényt a $[-1; 5]$ intervallumon!",
+    "solution_md": "**a)** $x^2 - 4x + 3 = 0$, $D = 16 - 12 = 4$, $x_1 = 1$, $x_2 = 3$.\n\n**b)** $f(x) = (x - 2)^2 - 1$, a tengelypont $T(2; -1)$.\n\n**c)** A grafikon egy felfelé nyíló parabola.",
+    "answer": {"kind": "coordinate", "x_min": -2, "x_max": 6, "y_min": -2, "y_max": 8}
+  },
+  {
+    "name": "arithmetic_seq",
+    "evfolyam": 11, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Számtani sorozatok", "nehezseg": 2, "points": 4,
+    "statement_md": "Egy számtani sorozat első tagja $a_1 = 3$, különbsége $d = 4$.\n\na) Mennyi a sorozat 20. tagja?\nb) Mennyi az első 20 tag összege?",
+    "solution_md": "**a)** $a_{20} = 3 + 19 \\cdot 4 = 79$.\n\n**b)** $S_{20} = \\frac{(3 + 79) \\cdot 20}{2} = 820$."
+  },
+  {
+    "name": "venn_sets",
+    "evfolyam": 9, "temakor_fo": "gondolkodasi_modszerek", "temakor_al": "Halmazműveletek", "nehezseg": 2, "points": 4,
+    "statement_md": "Egy 30 fős osztályban 18 tanuló tanul angolul, 15 tanuló németül, és 7 tanuló mindkét nyelvet tanulja.\n\n![Halmazábra](diagram:venn)\n\nHány tanuló nem tanulja egyik nyelvet sem?",
+    "solution_md": "Csak angolul $18 - 7 = 11$, csak németül $15 - 7 = 8$ tanuló tanul. Legalább az egyik nyelvet $11 + 7 + 8 = 26$ tanuló tanulja, így egyiket sem $30 - 26 = 4$ tanuló.",
+    "diagrams": [{"kind": "parametric", "id": "venn", "width_mm": 70.0, "spec": {
+      "kind": "venn", "set_count": 2, "set_labels": ["A", "N"], "universe": true, "universe_label": "H",
+      "shaded": [], "region_texts": {"a": "11", "ab": "7", "b": "8", "out": "?"}}}],
+    "answer": {"kind": "short_answer", "unit": "fő"}
+  },
+  {
+    "name": "combinatorics",
+    "evfolyam": 11, "temakor_fo": "gondolkodasi_modszerek", "temakor_al": "Kombinatorika", "nehezseg": 2, "points": 4,
+    "statement_md": "a) Hányféleképpen lehet 5 különböző könyvet egy polcon sorba rakni?\nb) Hányféleképpen választhatunk ki egy 8 fős csoportból 3 fős küldöttséget?",
+    "solution_md": "**a)** $5! = 120$.\n\n**b)** $\\binom{8}{3} = \\frac{8 \\cdot 7 \\cdot 6}{3 \\cdot 2 \\cdot 1} = 56$."
+  },
+  {
+    "name": "probability",
+    "evfolyam": 10, "temakor_fo": "valoszinuseg_statisztika", "temakor_al": "Klasszikus valószínűségi modell", "nehezseg": 2, "points": 3,
+    "statement_md": "Két szabályos dobókockával egyszerre dobunk. Mennyi a valószínűsége annak, hogy a dobott számok összege 8?",
+    "solution_md": "Az összes eset száma $6 \\cdot 6 = 36$. A kedvező esetek: $(2; 6)$, $(3; 5)$, $(4; 4)$, $(5; 3)$, $(6; 2)$, ez 5 eset. A valószínűség $P = \\frac{5}{36}$."
+  },
+  {
+    "name": "statistics",
+    "evfolyam": 10, "temakor_fo": "valoszinuseg_statisztika", "temakor_al": "Statisztikai mutatók", "nehezseg": 2, "points": 4,
+    "statement_md": "Egy dolgozat pontszámai a következők: 12, 15, 9, 15, 18, 13, 16.\n\na) Számítsd ki a pontszámok átlagát!\nb) Add meg a mediánt és a móduszt!",
+    "solution_md": "**a)** Az összeg $12 + 15 + 9 + 15 + 18 + 13 + 16 = 98$, az átlag $\\frac{98}{7} = 14$.\n\n**b)** Nagyság szerint rendezve: 9, 12, 13, 15, 15, 16, 18; a medián 15, a módusz 15."
+  },
+  {
+    "name": "rational_eq_display",
+    "evfolyam": 10, "temakor_fo": "szamelmelet_algebra", "temakor_al": "Törtes egyenletek", "nehezseg": 3, "points": 5,
+    "statement_md": "Oldd meg a valós számok halmazán a következő egyenletet!\n\n$$\\frac{x + 3}{x - 1} = 3$$",
+    "solution_md": "Kikötés: $x \\neq 1$. Szorozva $(x - 1)$-gyel: $x + 3 = 3x - 3$, így $x = 3$, ami megfelel a kikötésnek.",
+    "answer": {"kind": "short_answer", "unit": null}
+  }
+]

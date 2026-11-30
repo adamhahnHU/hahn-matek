@@ -1,15 +1,23 @@
-//! Pipeline inputs/outputs (SPEC §5.6, ADR-007, ADR-009). Content travels as Markdown-math (see
+//! Pipeline inputs/outputs (SPEC §5.6, ADR-007, ADR-009, ADR-017). Content travels as Markdown-math (see
 //! `hm_math_core::doc`); `hm-app` converts sheet items to and from these types.
+//!
+//! **Variant contract (ADR-017).** One structured call per attempt: the model states the intent of the problem and its
+//! plan for clean numbers, classifies the original into a verifier family, writes the new statement, updates every
+//! dependent part (parametric figures and the answer space as *exact per-object leaf schemas*, the worked solution),
+//! lists its final answers and proves them with numeric `checks`. `hm_math_core::verify::verify_variant` recomputes
+//! the family and every check exactly; failures go back to the model (max [`MAX_ATTEMPTS`]); missing evidence ends
+//! amber, never green.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use hm_math_core::verify::{
-    DifficultyProfile, FailReason, FamilyInfo, Invariants, MutationCandidate, Verdict,
+    COVERAGE_CODES, DifficultyProfile, FailReason, FamilyInfo, FinalAnswer, Invariants, MutationCandidate,
+    NumericCheck, Verdict, evaluate_checks,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::prompts;
 use crate::{AiError, AiRequest, Router, Task};
@@ -22,6 +30,15 @@ pub enum MutationMode {
     NumbersOnly,
     /// „Új szöveges keret” — new everyday story + numbers, identical mathematical model; same family code enforced.
     StoryAndNumbers,
+}
+
+impl MutationMode {
+    fn code(self) -> &'static str {
+        match self {
+            MutationMode::NumbersOnly => "numbers_only",
+            MutationMode::StoryAndNumbers => "story_and_numbers",
+        }
+    }
 }
 
 /// One Group A problem handed to the mutation pipeline.
@@ -39,6 +56,10 @@ pub struct ProblemForAi {
     pub diagrams: Vec<DiagramParams>,
     /// True if the problem has a raster figure that cannot be updated automatically.
     pub has_static_figure: bool,
+    /// The task's answer space when it carries problem data (value table, coordinate ranges, short-answer unit), as
+    /// the store's `AnswerSpace` JSON. `None` = no answer space or one without data (lines, grid, blank).
+    #[serde(default)]
+    pub answer_space: Option<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -52,8 +73,11 @@ pub struct DiagramParams {
 pub struct MutationOutcome {
     pub statement_md: String,
     pub solution_md: Option<String>,
-    /// Updated parametric diagram specs (same ids as the input).
+    /// Updated parametric diagram specs (same ids as the input; a figure whose update failed is left out).
     pub diagrams: Vec<DiagramParams>,
+    /// Updated answer space (same kind as the input), when the input had one with data.
+    #[serde(default)]
+    pub answer_space: Option<Value>,
     /// Deterministic verifier verdict for the returned draft.
     pub verified: bool,
     /// Hungarian reasons for the amber badge (empty if verified).
@@ -86,29 +110,74 @@ pub struct ModelSolution {
     pub answer_md: String,
 }
 
-/// Max stage-2 attempts per problem (SPEC §5.6 step 4).
+/// Max variant attempts per problem (SPEC §5.6 step 4).
 pub const MAX_ATTEMPTS: u8 = 3;
+/// Attempts after which a draft whose only problem is missing evidence (no wrong number) is shipped amber.
+pub const MAX_COVERAGE_ATTEMPTS: u8 = 2;
 /// Group B concurrency (bounded to stay inside free-tier rate limits).
 pub const GROUP_B_CONCURRENCY: usize = 3;
 /// Parity tolerance per pair: relative to A's score, with an absolute floor.
 pub const PARITY_REL_TOLERANCE: f64 = 0.15;
 pub const PARITY_ABS_TOLERANCE: f64 = 0.5;
 
-const HU_UNVERIFIABLE: &str =
-    "Ehhez a feladattípushoz nincs automatikus matematikai ellenőrzés – kézi ellenőrzés javasolt.";
 const HU_REJECTED: &str = "Az automatikus ellenőrzés nem fogadta el a változatot – kézi ellenőrzés javasolt.";
 /// Addendum B.2 copy for a raster figure that cannot follow the new numbers.
 pub const HU_STATIC_FIGURE: &str = "Az ábra nem frissült automatikusan — ellenőrizze a számokat!";
 const HU_FAMILY_CHANGED: &str = "Az új változat más feladattípusba került, mint az eredeti feladat.";
 const HU_DIAGRAM_MISMATCH: &str = "Az ábra adatai nem frissültek megfelelően az új számokhoz.";
+const HU_FIGURE_INVALID: &str =
+    "Az ábra az új számokkal nem rajzolható meg (például nem teljesül a háromszög-egyenlőtlenség).";
+const HU_FIGURE_REF: &str = "Az új feladatszövegből kimaradt az ábra helye.";
+const HU_IDENTICAL: &str = "A változat szövege megegyezik az eredetivel.";
+const HU_ANSWER_SPACE: &str = "A válaszhely adatai (például az értéktáblázat) nem frissültek megfelelően.";
 
 /// The deterministic gate used by the pipelines. [`MathCoreVerifier`] delegates to `hm_math_core::verify`; tests
 /// substitute stubs.
 pub trait Verifier: Send + Sync {
     fn families(&self) -> Vec<FamilyInfo>;
     fn derive_invariants(&self, family: &str, params: &Value) -> Invariants;
+    /// Family verifier (+ notation lint) only.
     fn verify(&self, candidate: &MutationCandidate, invariants: &Invariants) -> Verdict;
     fn difficulty_profile(&self, family: &str, params: &Value, nehezseg: u8) -> DifficultyProfile;
+
+    /// ADR-017: family verdict (an `Unverifiable` family contributes nothing) + the recomputed numeric checks and the
+    /// coverage of the final answers. Same rule as `hm_math_core::verify::verify_variant`.
+    fn verify_variant(
+        &self,
+        candidate: &MutationCandidate,
+        invariants: &Invariants,
+        checks: &[NumericCheck],
+        answers: &[FinalAnswer],
+    ) -> Verdict {
+        let mut reasons = match self.verify(candidate, invariants) {
+            Verdict::Pass | Verdict::Unverifiable { .. } => Vec::new(),
+            Verdict::Fail { reasons } => reasons,
+        };
+        let report = evaluate_checks(checks, answers);
+        reasons.extend(report.hard);
+        reasons.extend(report.coverage);
+        if reasons.is_empty() {
+            Verdict::Pass
+        } else {
+            Verdict::Fail { reasons }
+        }
+    }
+
+    /// Whether an updated parametric figure can be drawn (`hm_diagrams::render`); `Some` reason otherwise.
+    fn check_figure(&self, id: &str, spec: &Value) -> Option<FailReason> {
+        let err = match serde_json::from_value::<hm_diagrams::DiagramSpec>(spec.clone()) {
+            Ok(s) => match hm_diagrams::render(&s) {
+                Ok(_) => return None,
+                Err(e) => e.to_string(),
+            },
+            Err(e) => format!("the values do not form a valid figure ({e})"),
+        };
+        Some(FailReason {
+            code: "figure_invalid".into(),
+            detail_en: format!("figure `{id}` cannot be drawn with the new values: {err}"),
+            detail_hu: HU_FIGURE_INVALID.into(),
+        })
+    }
 }
 
 /// Production verifier (ADR-007).
@@ -130,41 +199,302 @@ impl Verifier for MathCoreVerifier {
     }
 }
 
-/// Stage 1 result after local cross-checking.
-#[derive(Debug, Clone)]
-struct Analysis {
-    family: String,
-    params: Value,
-    skill: String,
-    solution_type: String,
-    invariants: Invariants,
-    /// Human-readable notes where the model's claimed invariants disagree with the local recomputation.
-    claim_mismatches: Vec<String>,
+// ------------------------------------------------------------------ editable objects (figures, answer space)
+
+/// Keys of figure/answer-space JSON that define the *structure* and are never handed to the model.
+const FIXED_KEYS: &[&str] = &[
+    "kind",
+    "template",
+    "type",
+    "shape",
+    "altitude",
+    "median",
+    "bisector",
+    "blank_labels",
+    "set_count",
+    "label_every",
+    "shaded",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeafKind {
+    Number,
+    Integer,
+    Text,
 }
 
+/// One value the model may change: JSON pointer into the original object + flat property name.
 #[derive(Debug, Clone)]
-struct Draft {
-    statement_md: String,
-    solution_md: Option<String>,
-    diagrams: Vec<DiagramParams>,
-    family: String,
-    params: Value,
-    claimed_solution: Value,
-    reasons: Vec<FailReason>,
+struct Leaf {
+    pointer: String,
+    name: String,
+    kind: LeafKind,
 }
 
-/// Internal result carrying what the parity check needs.
+/// A figure or the answer space, flattened into its changeable leaves (exact schema per object, ADR-017 §3).
 #[derive(Debug, Clone)]
-struct MutationRun {
-    outcome: MutationOutcome,
-    family_a: String,
-    params_a: Value,
-    params_b: Value,
+struct Editable {
+    /// Property name in the answer: `figure_1`, `figure_2`, …, or `answer_space`.
+    key: String,
+    /// The figure id (`None` for the answer space).
+    figure_id: Option<String>,
+    original: Value,
+    leaves: Vec<Leaf>,
+}
+
+fn collect_leaves(v: &Value, pointer: &str, name: &str, out: &mut Vec<Leaf>) {
+    match v {
+        Value::Object(map) => {
+            for (k, child) in map {
+                if FIXED_KEYS.contains(&k.as_str()) {
+                    continue;
+                }
+                let p = format!("{pointer}/{}", k.replace('~', "~0").replace('/', "~1"));
+                let n = if name.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{name}.{k}")
+                };
+                collect_leaves(child, &p, &n, out);
+            }
+        }
+        Value::Array(arr) => {
+            for (i, child) in arr.iter().enumerate() {
+                collect_leaves(child, &format!("{pointer}/{i}"), &format!("{name}.{i}"), out);
+            }
+        }
+        Value::Number(n) => out.push(Leaf {
+            pointer: pointer.to_string(),
+            name: name.to_string(),
+            kind: if n.is_f64() {
+                LeafKind::Number
+            } else {
+                LeafKind::Integer
+            },
+        }),
+        Value::String(_) => out.push(Leaf {
+            pointer: pointer.to_string(),
+            name: name.to_string(),
+            kind: LeafKind::Text,
+        }),
+        Value::Bool(_) | Value::Null => {}
+    }
+}
+
+fn editables(problem: &ProblemForAi) -> Vec<Editable> {
+    let mut out = Vec::new();
+    for (i, d) in problem.diagrams.iter().enumerate() {
+        let mut leaves = Vec::new();
+        collect_leaves(&d.spec, "", "", &mut leaves);
+        out.push(Editable {
+            key: format!("figure_{}", i + 1),
+            figure_id: Some(d.id.clone()),
+            original: d.spec.clone(),
+            leaves,
+        });
+    }
+    if let Some(a) = &problem.answer_space {
+        let mut leaves = Vec::new();
+        collect_leaves(a, "", "", &mut leaves);
+        if !leaves.is_empty() {
+            out.push(Editable {
+                key: "answer_space".into(),
+                figure_id: None,
+                original: a.clone(),
+                leaves,
+            });
+        }
+    }
+    out
+}
+
+fn editable_schema(e: &Editable) -> Value {
+    let mut props = Map::new();
+    for l in &e.leaves {
+        let t = match l.kind {
+            LeafKind::Number => "number",
+            LeafKind::Integer => "integer",
+            LeafKind::Text => "string",
+        };
+        props.insert(l.name.clone(), json!({"type": t}));
+    }
+    let required: Vec<&str> = e.leaves.iter().map(|l| l.name.as_str()).collect();
+    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
+}
+
+/// Current leaf values of an editable, for the prompt.
+fn editable_values(e: &Editable) -> Value {
+    let mut m = Map::new();
+    for l in &e.leaves {
+        if let Some(v) = e.original.pointer(&l.pointer) {
+            m.insert(l.name.clone(), v.clone());
+        }
+    }
+    Value::Object(m)
+}
+
+/// Writes `x.y` decimals of a plain-text figure label with the Hungarian decimal comma.
+fn hungarian_label(s: &str) -> String {
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    for (i, c) in chars.iter().enumerate() {
+        let between_digits =
+            i > 0 && i + 1 < chars.len() && chars[i - 1].is_ascii_digit() && chars[i + 1].is_ascii_digit();
+        if *c == '.' && between_digits {
+            out.push(',');
+        } else {
+            out.push(*c);
+        }
+    }
+    out
+}
+
+/// Applies the model's leaf values onto a copy of the original. `Err` = English reason for the model.
+fn apply_editable(e: &Editable, answer: Option<&Value>) -> Result<Value, String> {
+    let answer = answer
+        .and_then(Value::as_object)
+        .ok_or_else(|| format!("`{}` is missing", e.key))?;
+    let mut out = e.original.clone();
+    for l in &e.leaves {
+        let v = answer
+            .get(&l.name)
+            .ok_or_else(|| format!("`{}.{}` is missing", e.key, l.name))?;
+        let new = match l.kind {
+            LeafKind::Number => {
+                let f = v
+                    .as_f64()
+                    .filter(|f| f.is_finite())
+                    .ok_or_else(|| format!("`{}.{}` must be a number", e.key, l.name))?;
+                json!(f)
+            }
+            LeafKind::Integer => {
+                let n = v
+                    .as_i64()
+                    .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))
+                    .filter(|n| n.abs() <= 120)
+                    .ok_or_else(|| {
+                        format!("`{}.{}` must be an integer between -120 and 120", e.key, l.name)
+                    })?;
+                json!(n)
+            }
+            LeafKind::Text => {
+                let s = v
+                    .as_str()
+                    .ok_or_else(|| format!("`{}.{}` must be a string", e.key, l.name))?;
+                if e.figure_id.is_some() {
+                    if s.contains('\\') || s.contains('$') {
+                        return Err(format!(
+                            "figure labels are plain Unicode text: `{}.{}` = \"{s}\" contains LaTeX; write e.g. \
+                             \"c = 13 cm\", \"α = 30°\", \"x²\"",
+                            e.key, l.name
+                        ));
+                    }
+                    json!(hungarian_label(s))
+                } else {
+                    // Answer-space texts are math (canonical LaTeX) except the short-answer unit.
+                    if l.name == "unit" {
+                        json!(s.trim())
+                    } else {
+                        json!(hm_math_core::normalize(s.trim().trim_matches('$')).latex)
+                    }
+                }
+            }
+        };
+        if let Some(slot) = out.pointer_mut(&l.pointer) {
+            *slot = new;
+        }
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------ schema and prompt
+
+fn family_branch(f: &FamilyInfo, with_solution: bool) -> Value {
+    let mut props = Map::new();
+    props.insert("family".into(), json!({"type": "string", "enum": [f.code]}));
+    if f.code != "generic" {
+        props.insert("params".into(), f.params_schema.clone());
+        if with_solution {
+            props.insert("claimed_solution".into(), f.solution_schema.clone());
+        }
+    }
+    let required: Vec<String> = props.keys().cloned().collect();
+    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
+}
+
+fn family_union(families: &[&FamilyInfo], with_solution: bool) -> Value {
+    match families {
+        [one] => family_branch(one, with_solution),
+        many => json!({"anyOf": many.iter().map(|f| family_branch(f, with_solution)).collect::<Vec<_>>()}),
+    }
+}
+
+fn str_schema() -> Value {
+    json!({"type": "string"})
+}
+
+/// The whole answer schema. `lock` restricts `original`/`family_data` to the family chosen in attempt 1.
+fn variant_schema(families: &[FamilyInfo], lock: Option<&str>, eds: &[Editable]) -> Value {
+    let allowed: Vec<&FamilyInfo> = match lock {
+        Some(code) => families.iter().filter(|f| f.code == code).collect(),
+        None => families.iter().collect(),
+    };
+    let generic = FamilyInfo {
+        code: "generic",
+        description_en: "",
+        params_schema: json!({}),
+        solution_schema: json!({}),
+    };
+    let allowed = if allowed.is_empty() {
+        vec![&generic]
+    } else {
+        allowed
+    };
+    let mut props = Map::new();
+    props.insert(
+        "analysis".into(),
+        json!({"type": "object", "properties": {
+            "skill": str_schema(), "nice_numbers": str_schema(), "plan": str_schema()},
+            "required": ["skill", "nice_numbers", "plan"], "additionalProperties": false}),
+    );
+    props.insert("original".into(), family_union(&allowed, false));
+    props.insert("statement_md".into(), str_schema());
+    let figures: Vec<&Editable> = eds.iter().filter(|e| e.figure_id.is_some()).collect();
+    if !figures.is_empty() {
+        let mut fp = Map::new();
+        for e in &figures {
+            fp.insert(e.key.clone(), editable_schema(e));
+        }
+        let req: Vec<&str> = figures.iter().map(|e| e.key.as_str()).collect();
+        props.insert(
+            "figures".into(),
+            json!({"type": "object", "properties": fp, "required": req, "additionalProperties": false}),
+        );
+    }
+    if let Some(a) = eds.iter().find(|e| e.figure_id.is_none()) {
+        props.insert("answer_space".into(), editable_schema(a));
+    }
+    props.insert("solution_md".into(), str_schema());
+    props.insert(
+        "final_answers".into(),
+        json!({"type": "array", "items": {"type": "object", "properties": {
+            "label": str_schema(), "value": str_schema()},
+            "required": ["label", "value"], "additionalProperties": false}}),
+    );
+    props.insert(
+        "checks".into(),
+        json!({"type": "array", "items": {"type": "object", "properties": {
+            "relation": str_schema(), "answer": str_schema()},
+            "required": ["relation", "answer"], "additionalProperties": false}}),
+    );
+    props.insert("family_data".into(), family_union(&allowed, true));
+    let required: Vec<String> = props.keys().cloned().collect();
+    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
 }
 
 fn problem_text(p: &ProblemForAi) -> String {
     let mut t = format!(
-        "PROBLEM (A csoport)\nÉvfolyam: {}\nTémakör: {}{}\nNehézség (1–5): {}\n",
+        "PROBLEM (original)\nÉvfolyam: {}\nTémakör: {}{}\nNehézség (1–5): {}\n",
         p.evfolyam,
         p.temakor_fo,
         p.temakor_al
@@ -197,152 +527,100 @@ fn catalogue(families: &[FamilyInfo]) -> String {
         .join("\n")
 }
 
-fn invariants_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "integer_roots": {"type": "boolean"},
-            "rational_roots": {"type": "boolean"},
-            "real_solution_count": {"type": ["integer", "null"]},
-            "positive_integer_quantities": {"type": "boolean"},
-            "special_angles": {"type": "boolean"}
-        },
-        "required": ["integer_roots", "rational_roots", "real_solution_count", "positive_integer_quantities", "special_angles"]
-    })
-}
-
-fn stage1_schema(families: &[FamilyInfo]) -> Value {
-    let mut family = json!({"type": "string"});
-    if !families.is_empty() {
-        family["enum"] = json!(families.iter().map(|f| f.code).collect::<Vec<_>>());
-    }
-    let mut schema = json!({
-        "type": "object",
-        "properties": {
-            "family": family,
-            "params": {"type": "object"},
-            "skill": {"type": "string"},
-            "solution_type": {"type": "string"},
-            "geometric_constraints": {"type": "array", "items": {"type": "string"}},
-            "claimed_invariants": invariants_schema()
-        },
-        "required": ["family", "params", "skill", "solution_type", "geometric_constraints", "claimed_invariants"]
-    });
-    if !families.is_empty() {
-        // Family-specific params shape, validated locally (repair retry on mismatch).
-        schema["anyOf"] = Value::Array(
-            families
-                .iter()
-                .map(|f| json!({"properties": {"family": {"const": f.code}, "params": f.params_schema}}))
-                .collect(),
-        );
-    }
-    schema
-}
-
-fn stage2_schema(family: Option<&FamilyInfo>, family_code: &str, diagram_ids: &[String]) -> Value {
-    let params = family.map_or_else(|| json!({"type": "object"}), |f| f.params_schema.clone());
-    let solution = family.map_or_else(|| json!({}), |f| f.solution_schema.clone());
-    let mut item_id = json!({"type": "string"});
-    if !diagram_ids.is_empty() {
-        item_id["enum"] = json!(diagram_ids);
-    }
-    let mut diagrams = json!({
-        "type": "array",
-        "items": {
-            "type": "object",
-            "properties": {"id": item_id, "spec": {"type": "object"}},
-            "required": ["id", "spec"]
-        }
-    });
-    if diagram_ids.is_empty() {
-        diagrams["maxItems"] = json!(0);
-    }
-    json!({
-        "type": "object",
-        "properties": {
-            "statement_md": {"type": "string"},
-            "solution_md": {"type": "string"},
-            // Not an enum: a different family is a verifier-style failure (fed back, retried), not a schema error.
-            "family": {"type": "string", "description": format!("must be exactly `{family_code}`")},
-            "params": params,
-            "claimed_solution": solution,
-            "diagram_params": diagrams
-        },
-        "required": ["statement_md", "solution_md", "family", "params", "claimed_solution", "diagram_params"]
-    })
-}
-
-fn json_bool(v: &Value, k: &str) -> Option<bool> {
-    v.get(k).and_then(Value::as_bool)
-}
-
-fn compare_claims(claimed: &Value, local: &Invariants) -> Vec<String> {
-    let mut out = Vec::new();
-    let flags = [
-        ("integer_roots", local.integer_roots),
-        ("rational_roots", local.rational_roots),
-        ("positive_integer_quantities", local.positive_integer_quantities),
-        ("special_angles", local.special_angles),
-    ];
-    for (k, l) in flags {
-        if let Some(c) = json_bool(claimed, k)
-            && c != l
-        {
-            out.push(format!("{k}: you claimed {c}, local recomputation gives {l}"));
+fn variant_user(
+    problem: &ProblemForAi,
+    eds: &[Editable],
+    lock: Option<&Analysis>,
+    previous: Option<&Draft>,
+) -> String {
+    let mut t = problem_text(problem);
+    for e in eds {
+        match &e.figure_id {
+            Some(id) => {
+                let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("figure");
+                t.push_str(&format!(
+                    "\nFIGURE `{}` = diagram `{id}` ({kind}, shown where the statement has ![...](diagram:{id})). \
+                     Return under figures.{} every value below, updated to your version:\n{}\n",
+                    e.key,
+                    e.key,
+                    editable_values(e)
+                ));
+            }
+            None => {
+                let kind = e
+                    .original
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .unwrap_or("answer_space");
+                t.push_str(&format!(
+                    "\nANSWER SPACE ({kind}) under the task. Return under answer_space every value below, fitting \
+                     your version (value-table and labels are LaTeX, the unit is plain text):\n{}\n",
+                    editable_values(e)
+                ));
+            }
         }
     }
-    let claimed_count = claimed
-        .get("real_solution_count")
-        .and_then(Value::as_u64)
-        .and_then(|n| u8::try_from(n).ok());
-    if local.real_solution_count.is_some() && claimed_count != local.real_solution_count {
-        out.push(format!(
-            "real_solution_count: you claimed {claimed_count:?}, local recomputation gives {:?}",
-            local.real_solution_count
+    if let Some(a) = lock {
+        t.push_str(&format!(
+            "\nThe original was classified as family `{}` with params {} — keep exactly this family.\n",
+            a.family, a.params
         ));
     }
-    out
+    if let Some(d) = previous {
+        let reasons: Vec<String> = d
+            .reasons
+            .iter()
+            .map(|r| format!("- [{}] {}", r.code, r.detail_en))
+            .collect();
+        t.push_str(&format!(
+            "\n{}\n{}\n\nRejected version:\n{}\n",
+            prompts::VARIANT_RETRY_HEADER,
+            reasons.join("\n"),
+            d.raw
+        ));
+    }
+    t
 }
 
-async fn analyze(
-    router: &Router,
-    verifier: &dyn Verifier,
-    families: &[FamilyInfo],
-    problem: &ProblemForAi,
-) -> Result<Analysis, AiError> {
-    let req = AiRequest::new(Task::GroupBMutation, prompts::stage1_system(&catalogue(families)))
-        .schema(stage1_schema(families))
-        .text(problem_text(problem));
-    let json = router.complete(req).await?.json.ok_or(AiError::BadResponse)?;
-    let mut family = json
-        .get("family")
-        .and_then(Value::as_str)
-        .unwrap_or("generic")
-        .to_string();
-    if !families.is_empty() && !families.iter().any(|f| f.code == family) {
-        family = "generic".to_string();
+// ------------------------------------------------------------------ one attempt
+
+/// The original's classification (from attempt 1, locked afterwards).
+#[derive(Debug, Clone)]
+struct Analysis {
+    family: String,
+    params: Value,
+    invariants: Invariants,
+}
+
+#[derive(Debug, Clone)]
+struct Draft {
+    statement_md: String,
+    solution_md: Option<String>,
+    diagrams: Vec<DiagramParams>,
+    answer_space: Option<Value>,
+    family: String,
+    params: Value,
+    reasons: Vec<FailReason>,
+    /// The model's answer (fed back verbatim, compactly, on retry).
+    raw: Value,
+}
+
+impl Draft {
+    /// Reasons that say a number is wrong (as opposed to missing evidence).
+    fn hard_count(&self) -> usize {
+        self.reasons
+            .iter()
+            .filter(|r| !COVERAGE_CODES.contains(&r.code.as_str()))
+            .count()
     }
-    let params = json.get("params").cloned().unwrap_or_else(|| json!({}));
-    let invariants = verifier.derive_invariants(&family, &params);
-    let claim_mismatches = compare_claims(
-        json.get("claimed_invariants").unwrap_or(&Value::Null),
-        &invariants,
-    );
-    let s = |k: &str| {
-        json.get(k)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
-    Ok(Analysis {
-        family,
-        params,
-        skill: s("skill"),
-        solution_type: s("solution_type"),
-        invariants,
-        claim_mismatches,
-    })
+}
+
+fn reason(code: &str, en: String, hu: &str) -> FailReason {
+    FailReason {
+        code: code.into(),
+        detail_en: en,
+        detail_hu: hu.into(),
+    }
 }
 
 /// Collects canonical LaTeX of every math node (inline and display) in a Tiptap document.
@@ -368,91 +646,106 @@ fn collect_math(node: &Value, out: &mut Vec<String>) {
     }
 }
 
-fn stage2_user(problem: &ProblemForAi, a: &Analysis, previous: Option<&Draft>) -> String {
-    let mut t = problem_text(problem);
-    t.push_str(&format!(
-        "\nANALYSIS\nFamily: `{}`\nGroup A params: {}\nSkill: {}\nSolution type: {}\nInvariants to preserve \
-         (recomputed locally, authoritative): {}\n",
-        a.family,
-        a.params,
-        a.skill,
-        a.solution_type,
-        serde_json::to_string(&a.invariants).unwrap_or_default()
-    ));
-    if !a.claim_mismatches.is_empty() {
-        t.push_str(&format!(
-            "Note — the classification's claimed invariants disagree with the local recomputation (local wins):\n- {}\n",
-            a.claim_mismatches.join("\n- ")
-        ));
-    }
-    if let Some(d) = previous {
-        let prev = json!({
-            "statement_md": d.statement_md,
-            "params": d.params,
-            "claimed_solution": d.claimed_solution,
-            "diagram_params": d.diagrams.iter().map(|x| json!({"id": x.id, "spec": x.spec})).collect::<Vec<_>>()
-        });
-        let reasons: Vec<String> = d
-            .reasons
-            .iter()
-            .map(|r| format!("- [{}] {}", r.code, r.detail_en))
-            .collect();
-        t.push_str(&format!(
-            "\n{}\n{}\n\nRejected variant:\n{}\n",
-            prompts::RETRY_FEEDBACK_HEADER,
-            reasons.join("\n"),
-            prev
-        ));
-    }
-    t
+fn str_field(v: &Value, k: &str) -> String {
+    v.get(k).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// Stage 2 + 3: one mutation attempt, normalized and verified. `Err` only for router errors.
+fn list_of<T, F: Fn(&Value) -> Option<T>>(v: &Value, k: &str, f: F) -> Vec<T> {
+    v.get(k)
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(&f).collect())
+        .unwrap_or_default()
+}
+
+fn normalized_statement(md: &str) -> String {
+    hm_math_core::normalize_text(md)
+        .0
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One variant attempt: request → parse → apply figures/answer space → verify. `Err` only for router errors.
+#[allow(clippy::too_many_arguments)]
 async fn attempt(
     router: &Router,
     verifier: &dyn Verifier,
-    family: Option<&FamilyInfo>,
+    families: &[FamilyInfo],
     problem: &ProblemForAi,
     mode: MutationMode,
-    a: &Analysis,
+    lock: Option<&Analysis>,
     previous: Option<&Draft>,
-) -> Result<(Draft, Verdict), AiError> {
+    attempt_no: u8,
+) -> Result<(Draft, Analysis), AiError> {
     let mode_text = match mode {
         MutationMode::NumbersOnly => prompts::MODE_NUMBERS_ONLY,
         MutationMode::StoryAndNumbers => prompts::MODE_STORY_AND_NUMBERS,
     };
-    let ids: Vec<String> = problem.diagrams.iter().map(|d| d.id.clone()).collect();
-    let req = AiRequest::new(Task::GroupBMutation, prompts::stage2_system(mode_text))
-        .schema(stage2_schema(family, &a.family, &ids))
-        .text(stage2_user(problem, a, previous));
+    let eds = editables(problem);
+    let req = AiRequest::new(
+        Task::GroupBMutation,
+        prompts::variant_system(&catalogue(families), mode_text),
+    )
+    .prompt_id(format!(
+        "variant.{}.{}",
+        mode.code(),
+        prompts::VARIANT_PROMPT_VERSION
+    ))
+    .attempt(attempt_no)
+    .schema(variant_schema(families, lock.map(|a| a.family.as_str()), &eds))
+    .text(variant_user(problem, &eds, lock, previous));
     let json = router.complete(req).await?.json.ok_or(AiError::BadResponse)?;
 
-    let (statement_md, _) = hm_math_core::normalize_text(
-        json.get("statement_md")
-            .and_then(Value::as_str)
-            .unwrap_or_default(),
-    );
-    let solution_md = json
-        .get("solution_md")
-        .and_then(Value::as_str)
+    // The original's classification: from this answer on attempt 1, locked afterwards.
+    let analysis = match lock {
+        Some(a) => a.clone(),
+        None => {
+            let original = json.get("original").cloned().unwrap_or(Value::Null);
+            let mut family = str_field(&original, "family");
+            if !families.iter().any(|f| f.code == family) {
+                family = "generic".into();
+            }
+            let params = original.get("params").cloned().unwrap_or_else(|| json!({}));
+            let invariants = verifier.derive_invariants(&family, &params);
+            Analysis {
+                family,
+                params,
+                invariants,
+            }
+        }
+    };
+
+    let (statement_md, _) = hm_math_core::normalize_text(&str_field(&json, "statement_md"));
+    let solution_md = Some(str_field(&json, "solution_md"))
         .filter(|s| !s.trim().is_empty())
-        .map(|s| hm_math_core::normalize_text(s).0);
-    let diagrams: Vec<DiagramParams> = json
-        .get("diagram_params")
-        .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|d| {
-                    Some(DiagramParams {
-                        id: d.get("id")?.as_str()?.to_string(),
-                        spec: d.get("spec")?.clone(),
-                    })
-                })
-                .collect()
+        .map(|s| hm_math_core::normalize_text(&s).0);
+    let family_data = json.get("family_data").cloned().unwrap_or(Value::Null);
+    let returned_family = str_field(&family_data, "family");
+    let params = family_data.get("params").cloned().unwrap_or_else(|| json!({}));
+    let claimed_solution = family_data
+        .get("claimed_solution")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let checks: Vec<NumericCheck> = list_of(&json, "checks", |c| {
+        Some(NumericCheck {
+            relation: c.get("relation")?.as_str()?.to_string(),
+            answer: c
+                .get("answer")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
         })
-        .unwrap_or_default();
-    let params = json.get("params").cloned().unwrap_or(Value::Null);
-    let claimed_solution = json.get("claimed_solution").cloned().unwrap_or(Value::Null);
+    });
+    let answers: Vec<FinalAnswer> = list_of(&json, "final_answers", |a| {
+        Some(FinalAnswer {
+            label: a.get("label")?.as_str()?.to_string(),
+            value: a
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string(),
+        })
+    });
 
     let mut statement_latex = Vec::new();
     collect_math(
@@ -460,73 +753,82 @@ async fn attempt(
         &mut statement_latex,
     );
     let candidate = MutationCandidate {
-        family: a.family.clone(),
+        family: analysis.family.clone(),
         params: params.clone(),
-        claimed_solution: claimed_solution.clone(),
+        claimed_solution,
         statement_latex,
     };
-    let mut verdict = verifier.verify(&candidate, &a.invariants);
+    let mut reasons = verifier
+        .verify_variant(&candidate, &analysis.invariants, &checks, &answers)
+        .reasons()
+        .to_vec();
 
-    // ADR-007 forward note: the variant must keep the original's family (a new story may not smuggle in a different
-    // mathematical model). Always a retryable failure, even when the verifier could not judge the draft.
-    let returned_family = json.get("family").and_then(Value::as_str).unwrap_or_default();
-    if returned_family != a.family {
-        let mut reasons = verdict.reasons().to_vec();
-        reasons.push(FailReason {
-            code: "family_changed".into(),
-            detail_en: format!(
-                "the variant must stay in family `{}` with the same structure and invariants; you returned family \
-                 `{returned_family}`",
-                a.family
+    // ADR-007: the variant keeps the original's family (a new story may not smuggle in another model).
+    if returned_family != analysis.family {
+        reasons.push(reason(
+            "family_changed",
+            format!(
+                "family_data must stay in family `{}` (the original's family) with the same structure and \
+                 invariants; you returned family `{returned_family}`",
+                analysis.family
             ),
-            detail_hu: HU_FAMILY_CHANGED.into(),
-        });
-        verdict = Verdict::Fail { reasons };
+            HU_FAMILY_CHANGED,
+        ));
+    }
+    if statement_md.trim().is_empty()
+        || normalized_statement(&statement_md) == normalized_statement(&problem.statement_md)
+    {
+        reasons.push(reason(
+            "variant_identical",
+            "statement_md is empty or identical to the original: write the new version with new numbers"
+                .into(),
+            HU_IDENTICAL,
+        ));
     }
 
-    // Local lockstep check: every parametric diagram must come back exactly once.
-    let want: BTreeSet<&str> = ids.iter().map(String::as_str).collect();
-    let got: BTreeSet<&str> = diagrams.iter().map(|d| d.id.as_str()).collect();
-    if want != got || diagrams.len() != ids.len() {
-        let reason = FailReason {
-            code: "diagram_mismatch".into(),
-            detail_en: format!(
-                "diagram_params must contain each of these diagram ids exactly once, with values updated to the new \
-                 numbers: {ids:?}"
-            ),
-            detail_hu: HU_DIAGRAM_MISMATCH.into(),
-        };
-        verdict = match verdict {
-            Verdict::Pass => Verdict::Fail {
-                reasons: vec![reason],
+    // Figures: exact leaf objects → full specs, each drawable, each still referenced by the statement.
+    let figures = json.get("figures");
+    let mut diagrams = Vec::new();
+    let mut answer_space = None;
+    for e in &eds {
+        match &e.figure_id {
+            Some(id) => {
+                match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
+                    Ok(spec) => match verifier.check_figure(id, &spec) {
+                        None => diagrams.push(DiagramParams { id: id.clone(), spec }),
+                        Some(r) => reasons.push(r),
+                    },
+                    Err(why) => reasons.push(reason("diagram_mismatch", why, HU_DIAGRAM_MISMATCH)),
+                }
+                let target = format!("diagram:{id}");
+                if problem.statement_md.contains(&target) && !statement_md.contains(&target) {
+                    reasons.push(reason(
+                        "figure_reference_missing",
+                        format!(
+                            "statement_md must keep the figure reference ![...]({target}) at the same place"
+                        ),
+                        HU_FIGURE_REF,
+                    ));
+                }
+            }
+            None => match apply_editable(e, json.get("answer_space")) {
+                Ok(a) => answer_space = Some(a),
+                Err(why) => reasons.push(reason("answer_space_invalid", why, HU_ANSWER_SPACE)),
             },
-            Verdict::Fail { mut reasons } => {
-                reasons.push(reason);
-                Verdict::Fail { reasons }
-            }
-            Verdict::Unverifiable { mut reasons } => {
-                reasons.push(reason);
-                Verdict::Unverifiable { reasons }
-            }
-        };
-    }
-    // Keep diagrams in input order.
-    let mut ordered = Vec::with_capacity(ids.len());
-    for id in &ids {
-        if let Some(d) = diagrams.iter().find(|d| &d.id == id) {
-            ordered.push(d.clone());
         }
     }
+
     let draft = Draft {
         statement_md,
         solution_md,
-        diagrams: ordered,
-        family: a.family.clone(),
+        diagrams,
+        answer_space,
+        family: analysis.family.clone(),
         params,
-        claimed_solution,
-        reasons: verdict.reasons().to_vec(),
+        reasons,
+        raw: json,
     };
-    Ok((draft, verdict))
+    Ok((draft, analysis))
 }
 
 fn hungarian_reasons(reasons: &[FailReason], fallback: &str) -> Vec<String> {
@@ -542,6 +844,15 @@ fn hungarian_reasons(reasons: &[FailReason], fallback: &str) -> Vec<String> {
     out
 }
 
+/// Internal result carrying what the parity check needs.
+#[derive(Debug, Clone)]
+struct MutationRun {
+    outcome: MutationOutcome,
+    family_a: String,
+    params_a: Value,
+    params_b: Value,
+}
+
 async fn mutate_inner(
     router: &Router,
     verifier: &dyn Verifier,
@@ -549,66 +860,67 @@ async fn mutate_inner(
     mode: MutationMode,
 ) -> Result<MutationRun, AiError> {
     let families = verifier.families();
-    let analysis = analyze(router, verifier, &families, problem).await?;
-    let family_info = families.iter().find(|f| f.code == analysis.family);
-
+    let mut lock: Option<Analysis> = None;
     let mut best: Option<Draft> = None;
     let mut last: Option<Draft> = None;
     let mut attempts: u8 = 0;
-    let mut final_state: Option<(bool, Vec<String>)> = None;
+    let mut verified = false;
     while attempts < MAX_ATTEMPTS {
         attempts += 1;
         let result = attempt(
             router,
             verifier,
-            family_info,
+            &families,
             problem,
             mode,
-            &analysis,
+            lock.as_ref(),
             last.as_ref(),
+            attempts,
         )
         .await;
-        let (draft, verdict) = match result {
-            Ok(x) => x,
+        let draft = match result {
+            Ok((draft, analysis)) => {
+                lock.get_or_insert(analysis);
+                draft
+            }
             // A later attempt failed at the network/format level: ship the best draft so far, amber.
-            Err(e) => match best.take() {
-                Some(b) => {
-                    let reasons = hungarian_reasons(&b.reasons, HU_REJECTED);
-                    best = Some(b);
-                    final_state = Some((false, reasons));
-                    break;
-                }
-                None => return Err(e),
-            },
+            Err(e) if best.is_none() => return Err(e),
+            Err(_) => break,
         };
+        if draft.reasons.is_empty() {
+            best = Some(draft);
+            verified = true;
+            break;
+        }
         let better = best
             .as_ref()
-            .is_none_or(|b| draft.reasons.len() <= b.reasons.len());
-        match verdict {
-            Verdict::Pass => {
-                best = Some(draft);
-                final_state = Some((true, Vec::new()));
-                break;
-            }
-            Verdict::Unverifiable { reasons } => {
-                best = Some(draft);
-                final_state = Some((false, hungarian_reasons(&reasons, HU_UNVERIFIABLE)));
-                break;
-            }
-            Verdict::Fail { .. } => {
-                if better {
-                    best = Some(draft.clone());
-                }
-                last = Some(draft);
-            }
+            .is_none_or(|b| (draft.hard_count(), draft.reasons.len()) <= (b.hard_count(), b.reasons.len()));
+        let evidence_only = draft.hard_count() == 0;
+        if better {
+            best = Some(draft.clone());
+        }
+        last = Some(draft);
+        // Missing evidence (nothing recomputed wrong) gets one more chance, then ships amber.
+        if evidence_only && attempts >= MAX_COVERAGE_ATTEMPTS {
+            break;
         }
     }
     let best = best.ok_or(AiError::BadResponse)?;
-    let (mut verified, mut reasons_hu) =
-        final_state.unwrap_or_else(|| (false, hungarian_reasons(&best.reasons, HU_REJECTED)));
+    let mut reasons_hu = if verified {
+        Vec::new()
+    } else {
+        hungarian_reasons(&best.reasons, HU_REJECTED)
+    };
     if problem.has_static_figure {
         verified = false;
         reasons_hu.push(HU_STATIC_FIGURE.to_string());
+    }
+    let analysis = lock.ok_or(AiError::BadResponse)?;
+    // Figures that failed to update are left out; the caller keeps the original and adds the amber copy.
+    let ids: BTreeSet<&str> = best.diagrams.iter().map(|d| d.id.as_str()).collect();
+    let all_figures_updated = problem.diagrams.iter().all(|d| ids.contains(d.id.as_str()));
+    if !all_figures_updated {
+        verified = false;
     }
     Ok(MutationRun {
         family_a: analysis.family.clone(),
@@ -618,6 +930,7 @@ async fn mutate_inner(
             statement_md: best.statement_md,
             solution_md: best.solution_md,
             diagrams: best.diagrams,
+            answer_space: best.answer_space,
             verified,
             reasons_hu,
             attempts,
@@ -626,10 +939,11 @@ async fn mutate_inner(
     })
 }
 
-/// Addendum B core (ADR-007 forward note): structural analysis → parameter mutation → deterministic verification →
-/// bounded retry (max [`MAX_ATTEMPTS`]). Never returns a failing draft as verified: on repeated `Fail` or on
-/// `Unverifiable` the best draft comes back with `verified = false` and Hungarian `reasons_hu` for the amber
-/// „Kézi ellenőrzés javasolt” badge. `Err` only when no draft could be produced at all.
+/// Addendum B core (ADR-007, ADR-017): one structured call per attempt (intent → clean numbers → statement, figures,
+/// answer space, solution → final answers + numeric checks), deterministic recomputation, bounded retry (max
+/// [`MAX_ATTEMPTS`]). Never returns a failing draft as verified: on repeated failure or missing evidence the best
+/// draft comes back with `verified = false` and Hungarian `reasons_hu` for the amber „Kézi ellenőrzés javasolt”
+/// badge. `Err` only when no draft could be produced at all.
 pub async fn mutate_single_problem(
     router: &Router,
     verifier: &dyn Verifier,
