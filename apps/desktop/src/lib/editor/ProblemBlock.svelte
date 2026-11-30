@@ -25,14 +25,16 @@
   import { composer } from "../composer/composer.svelte";
   import { variants } from "../variants/variants.svelte";
   import { canRedo, current, isOnVariant } from "../variants/variants-logic";
+  import type { AnswerSpace } from "../bindings/AnswerSpace";
   import type { SheetItem } from "../bindings/SheetItem";
   import Button from "../components/Button.svelte";
   import { hu } from "../i18n/hu";
   import { sheet } from "../state/sheet.svelte";
   import { ui } from "../state/ui.svelte";
   import { editing } from "./editing.svelte";
-  import AnswerSpacePicker from "./answer/AnswerSpacePicker.svelte";
+  import AnswerBar from "./answer/AnswerBar.svelte";
   import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
+  import { partCount } from "./answer-parts";
   import EditableDoc from "./EditableDoc.svelte";
   import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
 
@@ -58,7 +60,17 @@
   const t = hu.editor.block;
   const p = hu.editor.paper;
   const g = hu.editor.versions;
-  const answer = $derived(item.answer ?? sheet.defaultAnswer);
+  /** What the paper shows: the task's own layout, else the sheet's default as one space at the end. */
+  const answerBlocks = $derived(item.answers ?? [{ part: null, space: sheet.defaultAnswer }]);
+  const parts = $derived(partCount(item.content_doc));
+  const endBlocks = $derived(answerBlocks.filter((b) => (b.part === null || b.part >= parts) && b.space.kind !== "none"));
+  const slotOf = (j: number) => answerBlocks.find((b) => b.part === j && b.space.kind !== "none");
+
+  /** Clicking a space on the paper opens the same panel as its button in the Válaszhely bar. */
+  function openSlot(part: number | null): void {
+    const id = part === null ? "end" : String(part);
+    article?.querySelector<HTMLElement>(`[data-answer-slot="${id}"] [data-answer-trigger]`)?.click();
+  }
 
   let confirming = $state(false);
   let showReasons = $state(false);
@@ -130,6 +142,35 @@
     if (menuOpen && !(e.target as Element | null)?.closest?.(`[data-item-id="${item.id}"] .hm-variant`)) menuOpen = false;
   }}
 />
+
+{#snippet previewOf(space: AnswerSpace, part: number | null)}
+  <div
+    class="hm-answer-hit group/answer relative cursor-pointer rounded-control outline-offset-2 hover:outline hover:outline-1 hover:outline-primary"
+    style="--mm: calc(var(--sheet-w) / 210)"
+    role="button"
+    tabindex="0"
+    title={hu.editor.answer.previewTitle}
+    aria-label={hu.editor.answer.previewTitle}
+    onclick={(e) => {
+      e.stopPropagation();
+      openSlot(part);
+    }}
+    onkeydown={(e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openSlot(part);
+      }
+    }}
+  >
+    <AnswerSpacePreview {space} />
+  </div>
+{/snippet}
+
+{#snippet partAnswer(j: number)}
+  {@const b = slotOf(j)}
+  {#if b}{@render previewOf(b.space, j)}{/if}
+{/snippet}
 
 <article
   bind:this={article}
@@ -228,11 +269,13 @@
   {@render notice?.()}
 
   <div class="mt-1">
-    <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} />
+    <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} partSlot={editingThis ? undefined : partAnswer} />
   </div>
 
   {#if !editingThis}
-    <div style="--mm: calc(var(--sheet-w) / 210)"><AnswerSpacePreview space={answer} /></div>
+    {#each endBlocks as b, i (i)}
+      {@render previewOf(b.space, null)}
+    {/each}
   {/if}
 
   {#if varBusy}
@@ -271,6 +314,8 @@
       </span>
     </div>
   {/if}
+
+  {#if !confirming}<AnswerBar {group} {item} {parts} />{/if}
 
   <div class="mt-2.5 flex min-h-9 flex-wrap items-center gap-1 border-t border-dashed border-line pt-2">
     {#if confirming}
@@ -316,12 +361,6 @@
       {#if onregenerate}
         <Button variant="secondary" icon={RefreshCw} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
       {/if}
-      <AnswerSpacePicker
-        value={item.answer}
-        fallback={sheet.defaultAnswer}
-        allowDefault
-        onchange={(v) => sheet.setAnswer(group, item.id, v)}
-      />
       <span class="ml-auto"></span>
       <Button variant="ghost" icon={Trash2} label={t.delete} title={t.deleteTitle} onclick={() => (confirming = true)} />
     {/if}

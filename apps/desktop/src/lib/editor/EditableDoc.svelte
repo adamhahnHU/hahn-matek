@@ -3,6 +3,8 @@
   it or presses "Szerkesztés", then the single live editor. Handles figure clicks and the commit/normalize step.
 -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import type { SheetItem } from "../bindings/SheetItem";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
   import DocView from "../doc/DocView.svelte";
@@ -20,9 +22,11 @@
     /** Shown instead of an empty document. */
     placeholder: string;
     label: string;
+    /** Rendered inside sub-part `i` of the static view (answer spaces under their `a)`, `b)` …). */
+    partSlot?: Snippet<[number]> | undefined;
   }
 
-  let { group, item, field, placeholder, label }: Props = $props();
+  let { group, item, field, placeholder, label, partSlot }: Props = $props();
 
   const doc = $derived(item[field]);
   const active = $derived(sheet.isEditing(group, item.id, field));
@@ -95,7 +99,7 @@
     {#if empty}
       <p class="font-paper text-body text-ink-muted italic">{placeholder}</p>
     {:else}
-      <DocView {doc} figures={item.diagrams} variant="paper" />
+      <DocView {doc} figures={item.diagrams} variant="paper" {partSlot} />
     {/if}
   </div>
 {/if}

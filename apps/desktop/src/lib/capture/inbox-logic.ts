@@ -155,7 +155,7 @@ export function itemFromInput(input: ProblemInput, problemId: number | null, sou
     },
     pair_id: null,
     verification: null,
-    answer: null,
+    answers: null,
   };
 }
 

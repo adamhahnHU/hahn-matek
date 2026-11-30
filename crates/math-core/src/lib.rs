@@ -10,6 +10,7 @@
 pub mod ast;
 pub mod doc;
 pub mod eval;
+pub mod from_plain;
 pub mod latex;
 pub mod normalize;
 pub mod notation;
@@ -24,6 +25,7 @@ pub mod typst;
 pub mod verify;
 
 pub use notation::{Normalized, NotationWarning, WarningCode};
+pub use from_plain::from_plain_text;
 pub use typst::typst_decimal;
 
 /// Parses and normalizes a formula into the canonical AST (warnings discarded).

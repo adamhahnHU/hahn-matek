@@ -14,6 +14,7 @@ import type { Worksheet } from "../../bindings/Worksheet";
 import type { WorksheetSummary } from "../../bindings/WorksheetSummary";
 import { fromApiVariant } from "../../editor/contract";
 import { resolveAnswer } from "../../editor/answer-space";
+import { singleSpace } from "../../editor/answer-parts";
 import { exportFileName, groupLabel, newId, totalPoints } from "../../editor/sheet-logic";
 import { defaultPrintPrefs } from "../../settings/print-logic";
 import type { Handlers } from "./index";
@@ -177,7 +178,7 @@ function renderPageImages(req: ExportRequest, dpi: number): string[] {
         y += 21;
       }
     } else if (ctx) {
-      const a = resolveAnswer(it.answer, w.doc.default_answer, defaultPrintPrefs()[w.doc_type].default_answer);
+      const a = resolveAnswer(singleSpace(it.answers), w.doc.default_answer, defaultPrintPrefs()[w.doc_type].default_answer);
       const c = ctx;
       c.strokeStyle = "#777";
       c.lineWidth = 1;
