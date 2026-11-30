@@ -36,6 +36,21 @@ pub enum AiError {
 }
 
 impl AiError {
+    /// The stable code (same string as the serialized `code` tag).
+    pub fn code(&self) -> &'static str {
+        match self {
+            AiError::Offline => "offline",
+            AiError::KeyMissing => "key_missing",
+            AiError::InvalidKey => "invalid_key",
+            AiError::Quota { .. } => "quota",
+            AiError::Timeout => "timeout",
+            AiError::ModelNotFound => "model_not_found",
+            AiError::ModelLacksVision => "model_lacks_vision",
+            AiError::BadResponse => "bad_response",
+            AiError::Server => "server",
+        }
+    }
+
     /// Errors after which the router may try the tier's other vendor (ADR-009: outages, quota, unreachable host).
     pub fn allows_failover(&self) -> bool {
         matches!(

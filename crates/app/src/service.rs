@@ -489,6 +489,16 @@ impl AppService {
                     .map_err(|_| CommandError::Storage)?;
                 to_json(self.settings_view()?)
             }
+            // Developer debug view (ADR-017 §6): the router's in-memory ring buffer, oldest first.
+            "ai_debug_log" => {
+                parse::<NoArgs>(args)?;
+                to_json(self.router()?.debug_log())
+            }
+            "ai_debug_clear" => {
+                parse::<NoArgs>(args)?;
+                self.router()?.clear_debug_log();
+                Ok(Value::Null)
+            }
             _ => Err(CommandError::UnknownCommand),
         }
     }

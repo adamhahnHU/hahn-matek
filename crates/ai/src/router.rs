@@ -14,17 +14,20 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use crate::adapters::{self, Call, RawAnswer, ToolCtx};
+use crate::debug::{
+    AiCallRecord, CallKind, DebugLog, RESPONSE_BYTES, USER_TEXT_CHARS, now_ms, truncate_bytes, truncate_chars,
+};
 use crate::prompts::REPAIR_INSTRUCTION;
-use crate::schema::{extract_json, validate};
+use crate::schema::{parse_model_json, validate};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, ConnectionResult, TierConfig};
 use crate::tools::{Route, ToolRequest, ToolResponse};
-use crate::{AiError, AiRequest, AiResponse, Part, ProviderKind, Thinking, Tier, Usage};
+use crate::{AiError, AiRequest, AiResponse, Part, ProviderKind, Thinking, Tier};
 
 /// Max characters of the invalid answer echoed back in the repair request.
 const REPAIR_ECHO_CHARS: usize = 6_000;
@@ -36,6 +39,8 @@ struct Inner {
     http: Option<reqwest::Client>,
     /// OpenAI-compatible base URLs that answered 400 to `response_format: json_schema`.
     json_schema_rejected: Mutex<HashSet<String>>,
+    /// Call records for the debug view; shared with routers rebuilt by [`Router::with_settings`].
+    debug: Arc<DebugLog>,
 }
 
 /// Cheap to clone (shared state behind an `Arc`); `Send + Sync`.
@@ -60,13 +65,19 @@ struct Candidate {
 
 impl Router {
     pub fn new(settings: AiSettings, secrets: Arc<dyn SecretStore>) -> Self {
-        Self::with_client(settings, secrets, reqwest::Client::builder().build().ok())
+        Self::with_client(
+            settings,
+            secrets,
+            reqwest::Client::builder().build().ok(),
+            Arc::new(DebugLog::new()),
+        )
     }
 
     fn with_client(
         settings: AiSettings,
         secrets: Arc<dyn SecretStore>,
         http: Option<reqwest::Client>,
+        debug: Arc<DebugLog>,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -74,14 +85,64 @@ impl Router {
                 secrets,
                 http,
                 json_schema_rejected: Mutex::new(HashSet::new()),
+                debug,
             }),
         }
     }
 
-    /// A router with new settings that shares the secret store and HTTP connection pool (call after
+    /// A router with new settings that shares the secret store, HTTP connection pool and debug log (call after
     /// `save_ai_settings`).
     pub fn with_settings(&self, settings: AiSettings) -> Self {
-        Self::with_client(settings, self.inner.secrets.clone(), self.inner.http.clone())
+        Self::with_client(
+            settings,
+            self.inner.secrets.clone(),
+            self.inner.http.clone(),
+            self.inner.debug.clone(),
+        )
+    }
+
+    /// The last [`crate::debug::CAPACITY`] AI calls, oldest first (no keys, no headers, no image bytes).
+    pub fn debug_log(&self) -> Vec<AiCallRecord> {
+        self.inner.debug.snapshot()
+    }
+
+    pub fn clear_debug_log(&self) {
+        self.inner.debug.clear();
+    }
+
+    /// A record pre-filled with the request side; the caller fills the outcome and pushes it.
+    fn record(
+        &self,
+        cfg: &TierConfig,
+        task: &str,
+        kind: CallKind,
+        thinking: Thinking,
+        parts: &[Part],
+    ) -> AiCallRecord {
+        AiCallRecord {
+            id: self.inner.debug.next_id(),
+            started_at_ms: now_ms(),
+            duration_ms: 0,
+            task: task.to_string(),
+            kind,
+            provider: cfg.provider,
+            model: cfg.model.clone(),
+            thinking,
+            fallback: false,
+            prompt_id: task.to_string(),
+            attempt: None,
+            error: None,
+            http_status: None,
+            finish_reason: None,
+            input_tokens: 0,
+            output_tokens: 0,
+            thinking_tokens: 0,
+            cached_input_tokens: 0,
+            user_text: truncate_chars(&parts_text(parts), USER_TEXT_CHARS),
+            response_text: String::new(),
+            parsed_json: None,
+            validation_errors: Vec::new(),
+        }
     }
 
     pub fn settings(&self) -> &AiSettings {
@@ -131,7 +192,10 @@ impl Router {
                     continue;
                 }
             };
-            match self.call_validated(cfg, &key, &req, thinking).await {
+            match self
+                .call_validated(cfg, &key, &req, thinking, cand.is_fallback)
+                .await
+            {
                 Ok((json, raw)) => {
                     return Ok(AiResponse {
                         json,
@@ -221,11 +285,44 @@ impl Router {
                 choice: req.choice,
                 thinking,
             };
+            let last_user: Vec<Part> = req
+                .messages
+                .iter()
+                .rev()
+                .find_map(|m| match m {
+                    crate::tools::Message::User(p) => Some(p.clone()),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            let mut rec = self.record(cfg, req.task.code(), CallKind::Tools, thinking, &last_user);
+            rec.fallback = cand.is_fallback;
+            let started = Instant::now();
             let result = match cfg.provider {
                 ProviderKind::Gemini => adapters::gemini::complete_tools(http, &ctx).await,
                 ProviderKind::OpenAiCompatible => adapters::openai::complete_tools(http, &ctx).await,
                 ProviderKind::Anthropic => adapters::anthropic::complete_tools(http, &ctx).await,
             };
+            rec.duration_ms = elapsed_ms(started);
+            match &result {
+                Ok(raw) => {
+                    rec.http_status = Some(200);
+                    rec.set_usage(&raw.usage);
+                    let calls: Vec<String> = raw
+                        .turn
+                        .calls
+                        .iter()
+                        .map(|c| format!("{}({})", c.name, c.args))
+                        .collect();
+                    let text = if calls.is_empty() {
+                        raw.turn.text.clone()
+                    } else {
+                        format!("{}\n[tool calls] {}", raw.turn.text, calls.join("; "))
+                    };
+                    rec.response_text = truncate_bytes(&text, RESPONSE_BYTES);
+                }
+                Err(e) => rec.error = Some(e.code().to_string()),
+            }
+            self.inner.debug.push(rec);
             match result {
                 Ok(raw) => {
                     return Ok(ToolResponse {
@@ -255,43 +352,100 @@ impl Router {
         }))
     }
 
-    /// One candidate: adapter call + local schema validation with a single repair retry.
+    /// One candidate: adapter call + local parsing/validation ([`check`]) with a single repair retry. Every round
+    /// trip is recorded in the debug log.
     async fn call_validated(
         &self,
         cfg: &TierConfig,
         key: &str,
         req: &AiRequest,
         thinking: Thinking,
+        is_fallback: bool,
     ) -> Result<(Option<Value>, RawAnswer), AiError> {
-        let raw = self
-            .dispatch(cfg, key, &req.system, &req.parts, req.schema.as_ref(), thinking)
+        let (raw, first_check) = self
+            .logged_dispatch(
+                cfg,
+                key,
+                req,
+                &req.parts,
+                CallKind::Complete,
+                thinking,
+                is_fallback,
+            )
             .await?;
-        let Some(schema) = req.schema.as_ref() else {
-            return Ok((None, raw));
-        };
-        let errors = match check(schema, &raw.text) {
-            Ok(v) => return Ok((Some(v), raw)),
-            Err(errors) => errors,
+        let errors = match first_check {
+            // No schema: plain text answer.
+            None => return Ok((None, raw)),
+            Some(Ok(v)) => return Ok((Some(v), raw)),
+            Some(Err(errors)) => errors,
         };
         let mut parts = req.parts.clone();
         parts.push(Part::Text(repair_text(&raw.text, &errors)));
-        let second = self
-            .dispatch(cfg, key, &req.system, &parts, Some(schema), thinking)
+        let (second, second_check) = self
+            .logged_dispatch(cfg, key, req, &parts, CallKind::Repair, thinking, is_fallback)
             .await?;
-        let usage = Usage {
-            input_tokens: raw.usage.input_tokens + second.usage.input_tokens,
-            output_tokens: raw.usage.output_tokens + second.usage.output_tokens,
-        };
-        match check(schema, &second.text) {
-            Ok(v) => Ok((
+        let usage = raw.usage.add(&second.usage);
+        match second_check {
+            Some(Ok(v)) => Ok((
                 Some(v),
                 RawAnswer {
                     text: second.text,
                     usage,
+                    finish_reason: second.finish_reason,
                 },
             )),
-            Err(_) => Err(AiError::BadResponse),
+            _ => Err(AiError::BadResponse),
         }
+    }
+
+    /// Adapter call + (with a schema) parse/validate, recorded as one [`AiCallRecord`].
+    #[allow(clippy::too_many_arguments)]
+    async fn logged_dispatch(
+        &self,
+        cfg: &TierConfig,
+        key: &str,
+        req: &AiRequest,
+        parts: &[Part],
+        kind: CallKind,
+        thinking: Thinking,
+        is_fallback: bool,
+    ) -> Result<(RawAnswer, Option<Result<Value, Vec<String>>>), AiError> {
+        let mut rec = self.record(cfg, req.task.code(), kind, thinking, parts);
+        rec.fallback = is_fallback;
+        rec.attempt = req.attempt;
+        if let Some(id) = &req.prompt_id {
+            rec.prompt_id = id.clone();
+        }
+        let started = Instant::now();
+        let result = self
+            .dispatch(cfg, key, &req.system, parts, req.schema.as_ref(), thinking)
+            .await;
+        rec.duration_ms = elapsed_ms(started);
+        let out = match result {
+            Ok(raw) => {
+                rec.http_status = Some(200);
+                rec.set_usage(&raw.usage);
+                rec.finish_reason = raw.finish_reason.clone();
+                rec.response_text = truncate_bytes(&raw.text, RESPONSE_BYTES);
+                let checked = req.schema.as_ref().map(|schema| check(schema, &raw.text));
+                match &checked {
+                    Some(Ok(v)) => rec.parsed_json = Some(v.clone()),
+                    Some(Err(CheckError { code, errors, parsed })) => {
+                        rec.error = Some((*code).to_string());
+                        rec.validation_errors = errors.clone();
+                        rec.parsed_json = parsed.clone();
+                    }
+                    None => {}
+                }
+                Ok((raw, checked.map(|c| c.map_err(|e| e.errors))))
+            }
+            Err(e) => {
+                rec.error = Some(e.code().to_string());
+                Err(e)
+            }
+        };
+        self.inner.debug.push(rec);
+        out
     }
 
     async fn dispatch(
@@ -331,7 +485,15 @@ impl Router {
             _ => return ConnectionResult::KeyMissing,
         };
         let parts = [Part::Text(crate::prompts::CONNECTION_TEST_USER.to_string())];
-        match self
+        let mut rec = self.record(
+            &cfg,
+            "connection_test",
+            CallKind::ConnectionTest,
+            Thinking::Low,
+            &parts,
+        );
+        let started = Instant::now();
+        let result = self
             .dispatch(
                 &cfg,
                 &key,
@@ -340,17 +502,64 @@ impl Router {
                 None,
                 Thinking::Low,
             )
-            .await
-        {
-            Ok(_) => ConnectionResult::Ok,
-            Err(e) => ConnectionResult::from(&e),
-        }
+            .await;
+        rec.duration_ms = elapsed_ms(started);
+        let out = match result {
+            Ok(raw) => {
+                rec.http_status = Some(200);
+                rec.set_usage(&raw.usage);
+                rec.finish_reason = raw.finish_reason;
+                rec.response_text = truncate_bytes(&raw.text, RESPONSE_BYTES);
+                ConnectionResult::Ok
+            }
+            Err(e) => {
+                rec.error = Some(e.code().to_string());
+                ConnectionResult::from(&e)
+            }
+        };
+        self.inner.debug.push(rec);
+        out
     }
 }
 
-fn check(schema: &Value, text: &str) -> Result<Value, Vec<String>> {
-    let v = extract_json(text).ok_or_else(|| vec!["the answer is not valid JSON".to_string()])?;
-    validate(schema, &v)?;
+fn elapsed_ms(t: Instant) -> u64 {
+    u64::try_from(t.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Request text for the debug log: text parts joined, images as a marker (bytes are never logged).
+fn parts_text(parts: &[Part]) -> String {
+    parts
+        .iter()
+        .map(|p| match p {
+            Part::Text(t) => t.clone(),
+            Part::Image { mime, bytes } => format!("[kép: {mime}, {} bájt]", bytes.len()),
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+/// Why an answer failed the local check.
+struct CheckError {
+    /// `no_json`, `invalid_json` or `schema_invalid`.
+    code: &'static str,
+    /// English lines fed back in the repair request.
+    errors: Vec<String>,
+    /// The parsed value when only the schema validation failed.
+    parsed: Option<Value>,
+}
+
+/// The single parse → repair → validate path for every structured answer (ADR-017).
+fn check(schema: &Value, text: &str) -> Result<Value, CheckError> {
+    let v = parse_model_json(text).map_err(|f| CheckError {
+        code: f.code(),
+        errors: vec![f.detail_en()],
+        parsed: None,
+    })?;
+    validate(schema, &v).map_err(|errors| CheckError {
+        code: "schema_invalid",
+        errors,
+        parsed: Some(v.clone()),
+    })?;
     Ok(v)
 }
 

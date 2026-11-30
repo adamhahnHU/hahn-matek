@@ -14,28 +14,483 @@
 
 use serde_json::{Map, Value, json};
 
-/// Extracts the JSON value from a model answer: the whole text, or the content of a ```json fence, or the outermost
-/// `{…}` span. Returns `None` if nothing parses.
-pub fn extract_json(text: &str) -> Option<Value> {
-    let t = text.trim();
-    if let Ok(v) = serde_json::from_str::<Value>(t) {
-        return Some(v);
+// ------------------------------------------------------------------ robust parsing of model answers (ADR-017)
+
+/// LaTeX commands whose first letter collides with a JSON escape (`\b \f \n \r \t`). A model that writes `"\frac"`
+/// inside a JSON string produces a *valid* string with a form feed + `rac`; these lists let us recognize and undo
+/// exactly those cases (the whole letter run after the escape must be a known command).
+const LATEX_B: &[&str] = &[
+    "b",
+    "backslash",
+    "bar",
+    "because",
+    "begin",
+    "beta",
+    "bf",
+    "big",
+    "bigcap",
+    "bigcup",
+    "bigg",
+    "biggl",
+    "biggr",
+    "bigl",
+    "bigr",
+    "binom",
+    "blacksquare",
+    "bmod",
+    "bot",
+    "boxed",
+    "breve",
+    "bullet",
+];
+const LATEX_F: &[&str] = &["fbox", "flat", "forall", "frac", "frown", "footnotesize"];
+const LATEX_N: &[&str] = &[
+    "nabla",
+    "natural",
+    "ne",
+    "nearrow",
+    "neg",
+    "neq",
+    "newline",
+    "nexists",
+    "ngeq",
+    "ni",
+    "nleq",
+    "nmid",
+    "nolimits",
+    "not",
+    "notin",
+    "nparallel",
+    "nsubseteq",
+    "nu",
+];
+const LATEX_R: &[&str] = &[
+    "rangle",
+    "rbrace",
+    "rbrack",
+    "rceil",
+    "rfloor",
+    "rho",
+    "right",
+    "rightarrow",
+    "rightleftharpoons",
+    "rm",
+    "rvert",
+    "rVert",
+];
+const LATEX_T: &[&str] = &[
+    "tan",
+    "tanh",
+    "tau",
+    "tbinom",
+    "text",
+    "textbf",
+    "textit",
+    "textnormal",
+    "textrm",
+    "textstyle",
+    "texttt",
+    "textup",
+    "tfrac",
+    "tg",
+    "therefore",
+    "theta",
+    "thinspace",
+    "tilde",
+    "times",
+    "to",
+    "top",
+    "triangle",
+    "triangleleft",
+    "triangleright",
+];
+
+/// Whether `\<letter><rest>` (where `<letter>` is one of the JSON escape letters) is a LaTeX command we know.
+fn is_latex_command(letter: char, rest: &str) -> bool {
+    let list = match letter {
+        'b' => LATEX_B,
+        'f' => LATEX_F,
+        'n' => LATEX_N,
+        'r' => LATEX_R,
+        't' => LATEX_T,
+        _ => return false,
+    };
+    let name = format!("{letter}{rest}");
+    list.contains(&name.as_str())
+}
+
+/// Every LaTeX command name the doubled-backslash repair may restore (`\\frac` → `\frac`).
+fn is_any_latex_command(name: &str) -> bool {
+    let Some(first) = name.chars().next() else {
+        return false;
+    };
+    if is_latex_command(first, &name[first.len_utf8()..]) {
+        return true;
     }
-    if let Some(start) = t.find("```") {
-        let after = &t[start + 3..];
-        let after = after.strip_prefix("json").unwrap_or(after);
-        if let Some(end) = after.find("```")
-            && let Ok(v) = serde_json::from_str::<Value>(after[..end].trim())
-        {
-            return Some(v);
+    hm_math_core::symbols::lookup(name).is_some()
+        || hm_math_core::symbols::is_function(name)
+        || matches!(
+            name,
+            "sqrt"
+                | "operatorname"
+                | "cdot"
+                | "le"
+                | "ge"
+                | "leq"
+                | "geq"
+                | "pm"
+                | "mp"
+                | "circ"
+                | "infty"
+                | "left"
+                | "mathbb"
+                | "vec"
+                | "overrightarrow"
+                | "overline"
+                | "dfrac"
+                | "approx"
+                | "in"
+                | "cup"
+                | "cap"
+                | "emptyset"
+                | "angle"
+                | "degree"
+                | "ldots"
+                | "dots"
+                | "cdots"
+                | "quad"
+                | "qquad"
+                | "sin"
+                | "cos"
+                | "log"
+                | "lg"
+                | "ln"
+                | "ctg"
+                | "cot"
+                | "lim"
+                | "sum"
+                | "prod"
+                | "int"
+                | "mid"
+                | "parallel"
+                | "perp"
+                | "sim"
+                | "equiv"
+                | "subset"
+                | "subseteq"
+                | "setminus"
+                | "lvert"
+                | "lfloor"
+                | "lceil"
+                | "langle"
+                | "hat"
+                | "dot"
+                | "widehat"
+                | "displaystyle"
+                | "mathrm"
+                | "mathbf"
+                | "Rightarrow"
+                | "Leftrightarrow"
+                | "Leftarrow"
+                | "leftarrow"
+                | "leftrightarrow"
+                | "uparrow"
+                | "downarrow"
+                | "underline"
+                | "underbrace"
+                | "overbrace"
+                | "colon"
+                | "div"
+                | "%"
+        )
+}
+
+fn escape_letter(c: char) -> Option<char> {
+    Some(match c {
+        '\u{8}' => 'b',
+        '\u{c}' => 'f',
+        '\n' => 'n',
+        '\r' => 'r',
+        '\t' => 't',
+        _ => return None,
+    })
+}
+
+/// Pre-parse repair of the raw answer text. Inside JSON string literals:
+/// * invalid escapes (`\c`, `\s`, `\l`, `\{`, `\,` …, and `\u` without four hex digits) become `\\x` — otherwise the
+///   whole answer is unparsable;
+/// * `\b \f \n \r \t` directly followed by letters that complete a known LaTeX command (`\frac`, `\text`, `\beta`,
+///   `\neq`, `\right`) become `\\…` (a literal backslash). A `\n` is only repaired inside `$…$` math or in a string
+///   without any `$` (pure formula fields), because a real line break followed by prose is legitimate.
+///
+/// Text outside string literals is copied unchanged. Idempotent on already valid LaTeX-in-JSON.
+pub fn repair_json_text(raw: &str) -> String {
+    let chars: Vec<char> = raw.chars().collect();
+    let mut out = String::with_capacity(raw.len() + 16);
+    let mut i = 0;
+    let mut in_str = false;
+    let mut in_math = false;
+    let mut string_has_dollar = false;
+    while i < chars.len() {
+        let c = chars[i];
+        if !in_str {
+            out.push(c);
+            if c == '"' {
+                in_str = true;
+                in_math = false;
+                // Look ahead to the closing quote to know whether the string contains math delimiters.
+                let mut j = i + 1;
+                string_has_dollar = false;
+                while j < chars.len() {
+                    match chars[j] {
+                        '\\' => j += 1,
+                        '"' => break,
+                        '$' => string_has_dollar = true,
+                        _ => {}
+                    }
+                    j += 1;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = false;
+                out.push(c);
+                i += 1;
+            }
+            '$' => {
+                in_math = !in_math;
+                out.push(c);
+                i += 1;
+            }
+            '\\' => {
+                let Some(&next) = chars.get(i + 1) else {
+                    out.push_str("\\\\");
+                    i += 1;
+                    continue;
+                };
+                let run: String = chars[i + 2..]
+                    .iter()
+                    .take_while(|c| c.is_ascii_alphabetic())
+                    .collect();
+                match next {
+                    '"' | '\\' | '/' => {
+                        out.push(c);
+                        out.push(next);
+                        i += 2;
+                    }
+                    'b' | 'f' | 'r' | 't' => {
+                        if is_latex_command(next, &run) {
+                            out.push_str("\\\\");
+                        } else {
+                            out.push('\\');
+                        }
+                        out.push(next);
+                        i += 2;
+                    }
+                    'n' => {
+                        if is_latex_command('n', &run) && (in_math || !string_has_dollar) {
+                            out.push_str("\\\\");
+                        } else {
+                            out.push('\\');
+                        }
+                        out.push(next);
+                        i += 2;
+                    }
+                    'u' => {
+                        let hex = chars
+                            .get(i + 2..i + 6)
+                            .is_some_and(|h| h.iter().all(char::is_ascii_hexdigit));
+                        out.push_str(if hex { "\\" } else { "\\\\" });
+                        out.push('u');
+                        i += 2;
+                    }
+                    _ => {
+                        // Invalid JSON escape: a LaTeX command (`\cdot`, `\sqrt`, `\{`, `\,`).
+                        out.push_str("\\\\");
+                        i += 1;
+                    }
+                }
+            }
+            // Raw control characters inside strings are invalid JSON; keep them as escapes.
+            '\n' => {
+                out.push_str("\\n");
+                i += 1;
+            }
+            '\r' => {
+                out.push_str("\\r");
+                i += 1;
+            }
+            '\t' => {
+                out.push_str("\\t");
+                i += 1;
+            }
+            _ => {
+                out.push(c);
+                i += 1;
+            }
         }
     }
-    let (s, e) = (t.find('{')?, t.rfind('}')?);
-    if e > s {
-        serde_json::from_str::<Value>(&t[s..=e]).ok()
-    } else {
-        None
+    out
+}
+
+/// Post-parse repair of every string in `v` (also for answers a vendor parsed for us, e.g. Gemini `functionCall`
+/// arguments): a control character (`\u{8} \u{c} \n \r \t`) directly followed by letters that complete a known LaTeX
+/// command becomes a backslash (`\u{c}rac` → `\frac`; `\n` only in math or `$`-free strings), and an over-escaped
+/// `\\frac` (two backslashes before a known command) becomes `\frac`. Returns the number of repairs.
+pub fn repair_latex_controls(v: &mut Value) -> usize {
+    match v {
+        Value::String(s) => {
+            let (fixed, n) = repair_string(s);
+            if n > 0 {
+                *s = fixed;
+            }
+            n
+        }
+        Value::Array(a) => a.iter_mut().map(repair_latex_controls).sum(),
+        Value::Object(o) => o.values_mut().map(repair_latex_controls).sum(),
+        _ => 0,
     }
+}
+
+fn repair_string(s: &str) -> (String, usize) {
+    let has_dollar = s.contains('$');
+    let chars: Vec<char> = s.chars().collect();
+    let mut out = String::with_capacity(s.len());
+    let mut n = 0;
+    let mut in_math = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '$' {
+            in_math = !in_math;
+        }
+        let run: String = chars[i + 1..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphabetic())
+            .collect();
+        if let Some(letter) = escape_letter(c)
+            && is_latex_command(letter, &run)
+            && (letter != 'n' || in_math || !has_dollar)
+        {
+            out.push('\\');
+            out.push(letter);
+            n += 1;
+            i += 1;
+            continue;
+        }
+        if c == '\\' && chars.get(i + 1) == Some(&'\\') && (in_math || !has_dollar) {
+            let name: String = chars[i + 2..]
+                .iter()
+                .take_while(|c| c.is_ascii_alphabetic())
+                .collect();
+            if !name.is_empty() && is_any_latex_command(&name) {
+                out.push('\\');
+                n += 1;
+                i += 2;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    (out, n)
+}
+
+/// Why a model answer could not be turned into JSON. Stable codes (debug log, repair prompt), never shown raw.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ParseFailure {
+    /// No `{…}` / `[…]` value found at all (prose, refusal, empty).
+    NoJson,
+    /// A JSON-looking span was found but stays unparsable after the repairs; `detail` is serde's message.
+    Invalid { detail: String },
+}
+
+impl ParseFailure {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ParseFailure::NoJson => "no_json",
+            ParseFailure::Invalid { .. } => "invalid_json",
+        }
+    }
+
+    /// English sentence for the repair request.
+    pub fn detail_en(&self) -> String {
+        match self {
+            ParseFailure::NoJson => "the answer contains no JSON object".into(),
+            ParseFailure::Invalid { detail } => format!(
+                "the answer is not valid JSON ({detail}); inside JSON strings every LaTeX backslash must be written \
+                 twice, e.g. \"$\\\\frac{{1}}{{2}}$\""
+            ),
+        }
+    }
+}
+
+/// Candidate JSON spans of an answer, best first: the whole text, every ``` fence, the outermost `{…}` span.
+fn json_candidates(text: &str) -> Vec<&str> {
+    let t = text.trim().trim_start_matches('\u{feff}');
+    let mut out = vec![t];
+    let mut rest = t;
+    while let Some(start) = rest.find("```") {
+        let after = &rest[start + 3..];
+        let body_start = after.find('\n').map_or(0, |n| n + 1);
+        let lang = after[..body_start].trim();
+        let body = if lang.chars().all(|c| c.is_ascii_alphanumeric()) {
+            &after[body_start..]
+        } else {
+            after
+        };
+        match body.find("```") {
+            Some(end) => {
+                out.push(body[..end].trim());
+                rest = &body[end + 3..];
+            }
+            None => {
+                out.push(body.trim());
+                break;
+            }
+        }
+    }
+    if let (Some(s), Some(e)) = (t.find('{'), t.rfind('}'))
+        && e > s
+    {
+        out.push(&t[s..=e]);
+    }
+    out
+}
+
+/// The one place where a model answer becomes JSON (ADR-017): strips code fences and surrounding prose, repairs
+/// LaTeX-in-JSON escapes before parsing ([`repair_json_text`]) and control characters after parsing
+/// ([`repair_latex_controls`]). Never panics.
+pub fn parse_model_json(text: &str) -> Result<Value, ParseFailure> {
+    let mut first_err: Option<String> = None;
+    for cand in json_candidates(text) {
+        if !(cand.starts_with('{') || cand.starts_with('[')) {
+            continue;
+        }
+        let parsed = serde_json::from_str::<Value>(&repair_json_text(cand))
+            .or_else(|_| serde_json::from_str::<Value>(cand));
+        match parsed {
+            Ok(mut v) => {
+                repair_latex_controls(&mut v);
+                return Ok(v);
+            }
+            Err(e) => {
+                first_err.get_or_insert_with(|| e.to_string());
+            }
+        }
+    }
+    Err(match first_err {
+        Some(detail) => ParseFailure::Invalid { detail },
+        None => ParseFailure::NoJson,
+    })
+}
+
+/// Extracts the JSON value from a model answer (see [`parse_model_json`]). Returns `None` if nothing parses.
+pub fn extract_json(text: &str) -> Option<Value> {
+    parse_model_json(text).ok()
 }
 
 /// Validates `instance` against `schema`. `Err` carries up to 8 human-readable error lines (English, fed back to the
@@ -311,6 +766,73 @@ mod tests {
             },
             "required": ["a", "b", "c", "d"]
         })
+    }
+
+    #[test]
+    fn latex_escapes_that_are_valid_json_are_restored() {
+        // What a model writes when it forgets to double the backslashes: valid JSON, wrong content.
+        let raw = r#"{"s": "Oldd meg: $\frac{1}{2}x \neq \beta$, ahol $\text{cm}$ és $a \times b \right)$"}"#;
+        let v = parse_model_json(raw).unwrap();
+        assert_eq!(
+            v["s"],
+            r"Oldd meg: $\frac{1}{2}x \neq \beta$, ahol $\text{cm}$ és $a \times b \right)$"
+        );
+    }
+
+    #[test]
+    fn invalid_latex_escapes_become_parsable() {
+        let raw = r#"{"e": "x \cdot \sqrt{2} \le 3 \{1; 2\} \, \lg \underline{u}", "ok": "\u00e9"}"#;
+        assert!(serde_json::from_str::<Value>(raw).is_err());
+        let v = parse_model_json(raw).unwrap();
+        assert_eq!(v["e"], r"x \cdot \sqrt{2} \le 3 \{1; 2\} \, \lg \underline{u}");
+        assert_eq!(v["ok"], "é");
+    }
+
+    #[test]
+    fn real_line_breaks_in_prose_survive() {
+        // `\n` + "a)" is a genuine sub-part line break; `\n` + "egyenlet" is not a command; `\n` + "e" in prose too.
+        let raw = r#"{"s": "Oldd meg!\na) $x = 1$\negyenlet\ne\nnábla", "f": "x \neq 2"}"#;
+        let v = parse_model_json(raw).unwrap();
+        assert_eq!(v["s"], "Oldd meg!\na) $x = 1$\negyenlet\ne\nnábla");
+        // A pure formula field (no `$`): `\neq` is the command.
+        assert_eq!(v["f"], r"x \neq 2");
+    }
+
+    #[test]
+    fn correctly_escaped_answers_are_unchanged() {
+        let good = json!({"s": "Legyen $\\frac{3}{4}$ és $\\text{ cm}$.\n\nb) $\\sqrt{2}$", "n": 3});
+        let text = good.to_string();
+        assert_eq!(repair_json_text(&text), text);
+        assert_eq!(parse_model_json(&text).unwrap(), good);
+    }
+
+    #[test]
+    fn post_parse_control_characters_and_double_backslashes() {
+        let mut v =
+            json!({"a": "\u{c}rac{1}{2}", "b": ["$\u{9}ext{ cm}$"], "c": "$\\\\sqrt{2}$", "d": "sor\nalatt"});
+        assert_eq!(repair_latex_controls(&mut v), 3);
+        assert_eq!(v["a"], r"\frac{1}{2}");
+        assert_eq!(v["b"][0], r"$\text{ cm}$");
+        assert_eq!(v["c"], r"$\sqrt{2}$");
+        assert_eq!(v["d"], "sor\nalatt");
+    }
+
+    #[test]
+    fn fences_prose_and_failures() {
+        assert_eq!(
+            parse_model_json("Íme:\n```json\n{\"x\": \"\\frac{1}{2}\"}\n```\nKész.").unwrap(),
+            json!({"x": r"\frac{1}{2}"})
+        );
+        assert_eq!(parse_model_json("Sajnos nem tudom."), Err(ParseFailure::NoJson));
+        assert!(matches!(
+            parse_model_json("{\"x\": [1, 2"),
+            Err(ParseFailure::Invalid { .. })
+        ));
+        // Raw newlines inside strings (invalid JSON) are tolerated.
+        assert_eq!(
+            parse_model_json("{\"x\": \"a\nb\"}").unwrap(),
+            json!({"x": "a\nb"})
+        );
     }
 
     #[test]

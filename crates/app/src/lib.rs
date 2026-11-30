@@ -36,6 +36,8 @@
 //! | `save_ai_settings` | `{ settings: AiSettings }` | `AiSettingsView` |
 //! | `set_api_key` | `{ provider: ProviderKind, key: string \| null, host?: string }` | `AiSettingsView` |
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
+//! | `ai_debug_log` | – | `AiCallRecord[]` (last 200 AI calls, oldest first; no keys/headers/images — developer debug view) |
+//! | `ai_debug_clear` | – | `null` |
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |

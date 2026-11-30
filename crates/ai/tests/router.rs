@@ -271,7 +271,7 @@ async fn server_error_fails_over_to_deepseek_when_key_present() {
     assert!(resp.used_fallback);
     let b = &bodies(&d).await[0];
     assert_eq!(b["response_format"]["type"], "json_schema");
-    assert_eq!(b["reasoning_effort"], "medium");
+    assert_eq!(b["reasoning_effort"], "high");
     assert!(!contains_key_anywhere(b, "temperature"));
 }
 

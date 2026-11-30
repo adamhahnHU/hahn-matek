@@ -6,9 +6,10 @@
 //!   URL for the router's lifetime) — `response_format: {type: "json_object"}` with the schema in the system prompt.
 //! * Images: `image_url` parts with `data:` URLs. Text-only requests send `content` as a plain string, which every
 //!   compatible host accepts.
-//! * Reasoning depth: `reasoning_effort` (`low`/`medium`/`high`) only for model IDs known to accept it
-//!   (`deepseek-v4*`, `deepseek-reasoner`, `gpt-5*`, `o<digit>*`); other hosts get no such field (unknown fields are
-//!   rejected by some hosts). DeepSeek V4's exact parameter name is unverified offline — revisit with a live key.
+//! * Reasoning depth: `reasoning_effort` only for model IDs known to accept it. DeepSeek (`deepseek-*`, verified live
+//!   2026-11-30: `/models` lists `low`/`high`/`max`) gets Low → `low`, Medium/High → `high`; `gpt-5*` / `o<digit>*`
+//!   get `low`/`medium`/`high`; other hosts get no such field (unknown fields are rejected by some hosts). DeepSeek's
+//!   `reasoning_content` is never read as the answer.
 //! * No `temperature`/`top_p`: provider defaults (ADR-009 keeps sampling out of the router entirely).
 
 use std::collections::HashSet;
@@ -21,7 +22,7 @@ use super::{
 };
 use crate::schema::{schema_instruction, to_openai_strict};
 use crate::tools::{Message, ModelTurn, ToolCall, ToolChoice};
-use crate::{AiError, Part, Thinking, Usage};
+use crate::{AiError, Part, Thinking};
 
 /// How the response format is requested.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,9 +34,15 @@ pub enum Format {
 
 pub fn reasoning_effort(model: &str, thinking: Thinking) -> Option<&'static str> {
     let m = model.to_ascii_lowercase();
+    if m.starts_with("deepseek") {
+        // DeepSeek V4 (`/models` → `effort.supported_levels`: low, high, max; server default high).
+        return Some(match thinking {
+            Thinking::Low => "low",
+            Thinking::Medium | Thinking::High => "high",
+        });
+    }
     let o_series = m.len() > 1 && m.starts_with('o') && m.as_bytes()[1].is_ascii_digit();
-    (m.starts_with("deepseek-v4") || m.starts_with("deepseek-reasoner") || m.starts_with("gpt-5") || o_series)
-        .then(|| effort_word(thinking))
+    (m.starts_with("gpt-5") || o_series).then(|| effort_word(thinking))
 }
 
 pub fn build_body(call: &Call<'_>, format: &Format) -> Value {
@@ -140,13 +147,13 @@ fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
     if text.trim().is_empty() {
         return Err(AiError::BadResponse);
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     Ok(RawAnswer {
         text,
-        usage: Usage {
-            input_tokens: n("/usage/prompt_tokens"),
-            output_tokens: n("/usage/completion_tokens"),
-        },
+        usage: super::openai_usage(v),
+        finish_reason: choice
+            .get("finish_reason")
+            .and_then(Value::as_str)
+            .map(str::to_string),
     })
 }
 
@@ -274,7 +281,7 @@ fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
             .ok_or(AiError::BadResponse)?;
         let args = match c.pointer("/function/arguments") {
             Some(Value::String(s)) if s.trim().is_empty() => json!({}),
-            Some(Value::String(s)) => serde_json::from_str::<Value>(s).map_err(|_| AiError::BadResponse)?,
+            Some(Value::String(s)) => crate::schema::parse_model_json(s).map_err(|_| AiError::BadResponse)?,
             Some(o @ Value::Object(_)) => o.clone(),
             _ => json!({}),
         };
@@ -288,17 +295,13 @@ fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
             thought_signature: None,
         });
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     non_empty(
         ModelTurn {
             text,
             calls,
             provider_content: Some(message),
         },
-        Usage {
-            input_tokens: n("/usage/prompt_tokens"),
-            output_tokens: n("/usage/completion_tokens"),
-        },
+        super::openai_usage(v),
     )
 }
 
@@ -311,7 +314,11 @@ mod tests {
     fn effort_only_for_known_models() {
         assert_eq!(reasoning_effort("deepseek-v4-pro", Thinking::High), Some("high"));
         assert_eq!(reasoning_effort("o4-mini", Thinking::Low), Some("low"));
-        assert_eq!(reasoning_effort("deepseek-flash", Thinking::Low), None);
+        assert_eq!(reasoning_effort("deepseek-flash", Thinking::Low), Some("low"));
+        assert_eq!(
+            reasoning_effort("deepseek-v4-pro", Thinking::Medium),
+            Some("high")
+        );
         assert_eq!(reasoning_effort("openrouter/foo", Thinking::Low), None);
     }
 
@@ -332,7 +339,7 @@ mod tests {
         let b = build_body(&call, &Format::JsonSchema(to_openai_strict(&schema).unwrap()));
         assert_eq!(b["messages"][1]["content"], "a\n\nb");
         assert_eq!(b["response_format"]["json_schema"]["strict"], true);
-        assert_eq!(b["reasoning_effort"], "medium");
+        assert_eq!(b["reasoning_effort"], "high");
         let b = build_body(&call, &Format::JsonObject);
         assert_eq!(b["response_format"]["type"], "json_object");
         assert!(
