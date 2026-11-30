@@ -58,6 +58,10 @@
 //! | **Phase 3 — variants** (`cmd_variant.rs`) | | |
 //! | `mutate_item` | `{ item: SheetItem, mode: VariantMode }` | `VariantResult` |
 //! | `save_item_to_bank` | `{ item: SheetItem, source_id?: string }` (new `own` problem, never overwrites the origin) | `SaveProblemResult` |
+//! | **Print** (`cmd_print.rs`, 2026-11-30) | | |
+//! | `render_pages` | `{ request: ExportRequest, dpi?: number }` (default 150 for preview, 300 for printing) | `PagePreview` |
+//! | `get_print_prefs` | – | `PrintPrefs` |
+//! | `save_print_prefs` | `{ prefs: PrintPrefs }` | `PrintPrefs` |
 //! | **Phase 4 — composer** (`cmd_composer.rs`) | | |
 //! | `compose_worksheet` | `{ request: ComposeRequest }` | `ComposeResult` |
 //! | `composer_swap` | `{ used_ids: number[], backup_pool_ids: number[] }` (zero network) | `SwapResult` |

@@ -416,6 +416,16 @@ pub struct WorksheetDoc {
     pub group_a: Vec<SheetItem>,
     /// Group B items (each `pair_id` = the A item it mirrors).
     pub group_b: Vec<SheetItem>,
+    /// **Versions (csoportok), replacing `group_a`/`group_b` (2026-11-30).** One version at first, shown without a
+    /// letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]). Each version is
+    /// either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
+    /// Legacy documents (`group_a`/`group_b`) are migrated on load by the store.
+    pub groups: Vec<SheetGroup>,
+    /// Ordered header fields actually printed on this sheet (initialized from [`PrintPrefs`] for the doc type).
+    /// Empty = use the doc type's defaults from the print preferences.
+    pub header_fields: Vec<HeaderField>,
+    /// Answer space for items without their own setting (`None` = the doc type's default from the print preferences).
+    pub default_answer: Option<AnswerSpace>,
     /// Optional grading table under the solution sheet (Phase 4 fills thresholds).
     pub grading_footer: bool,
 }
@@ -467,6 +477,9 @@ pub struct SheetItem {
     pub pair_id: Option<String>,
     /// B items: outcome of the deterministic sanity gate.
     pub verification: Option<ItemVerification>,
+    /// Student answer space under this task (`None` = sheet default).
+    #[serde(default)]
+    pub answer: Option<AnswerSpace>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -527,4 +540,213 @@ pub struct Counts {
     pub sources: u32,
     pub inbox_pending: u32,
     pub worksheets: u32,
+}
+
+// ------------------------------------------------------------------ versions, answer spaces, print preferences
+
+/// One version (csoport) of a worksheet.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct SheetGroup {
+    /// Stable id (uuid) — never shown.
+    pub id: String,
+    /// Items in order; numbering is derived from position.
+    pub items: Vec<SheetItem>,
+    /// Set when the version was generated from another one (items' `pair_id` reference that version's items).
+    pub generated_from: Option<String>,
+}
+
+/// Teacher-facing label of version `index` among `count` versions: `None` for a single version, else `A`, `B`, …
+/// (`Z` is followed by `AA`, `AB`, … — never reached in practice).
+pub fn group_label(index: usize, count: usize) -> Option<String> {
+    if count <= 1 {
+        return None;
+    }
+    let mut n = index;
+    let mut out = Vec::new();
+    loop {
+        out.push(b'A' + u8::try_from(n % 26).unwrap_or(0));
+        if n < 26 {
+            break;
+        }
+        n = n / 26 - 1;
+    }
+    out.reverse();
+    Some(String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Space left for the student's work under a task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[ts(export)]
+pub enum AnswerSpace {
+    /// Nothing (typical for a gyakorló feladatsor).
+    None,
+    /// Pontozott kidolgozási sorok — `count` dotted lines (≈ 8 mm apart).
+    Lines { count: u8 },
+    /// Négyzetrácsos hely (5 mm squares, like a Hungarian math notebook) of the given height.
+    Grid { height_mm: u16 },
+    /// Üres hely of the given height.
+    Blank { height_mm: u16 },
+    /// Üres koordináta-rendszer to draw into (1 unit = 1 cm grid, axes labelled x, y, origin O).
+    Coordinate {
+        x_min: i8,
+        x_max: i8,
+        y_min: i8,
+        y_max: i8,
+    },
+    /// Értéktáblázat kitöltésre: first row given (`header` e.g. `x`, `values` e.g. -2..2), second row empty
+    /// (`row_label` e.g. `f(x)`). Labels/values are math (canonical LaTeX).
+    ValueTable {
+        header: String,
+        values: Vec<String>,
+        row_label: String,
+    },
+    /// Rövid válasz: one line `Válasz: …………` with an optional unit after it (e.g. `cm²`).
+    ShortAnswer { unit: Option<String> },
+}
+
+/// A field of the sheet header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum HeaderField {
+    /// Név: ……
+    Name,
+    /// Osztály: ……
+    Class,
+    /// Dátum (prints the sheet's date or a blank line).
+    Date,
+    /// Csoport (only printed when there are ≥ 2 versions).
+    Group,
+    /// Elért pontszám: …… / összes
+    Score,
+    /// Érdemjegy: ……
+    Grade,
+    /// Munkaidő: N perc (from `PrintPrefs::time_minutes`).
+    Time,
+    /// Iskola neve (from `PrintPrefs::school_name`).
+    School,
+    /// Tanár neve (from `PrintPrefs::teacher_name`).
+    Teacher,
+    /// Összesen: N pont (total of the sheet).
+    TotalPoints,
+}
+
+/// How a task's heading looks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TaskNumberStyle {
+    /// `1. feladat`
+    #[default]
+    Feladat,
+    /// `1.`
+    Number,
+    /// `1)`
+    Paren,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PointsPlacement {
+    /// Right-aligned on the heading line: `(7 pont)`.
+    #[default]
+    Right,
+    /// Right after the task number: `1. feladat (7 pont)`.
+    AfterNumber,
+    /// Empty score box at the right margin `__ / 7 p` (érettségi style).
+    ScoreBox,
+    /// Not printed.
+    Hidden,
+}
+
+/// Per document type defaults (Beállítások → Nyomtatás).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct DocTypePrefs {
+    /// Header fields in print order.
+    pub header_fields: Vec<HeaderField>,
+    pub default_answer: AnswerSpace,
+    pub two_columns: bool,
+}
+
+/// Teacher's "set once, keep forever" print preferences (stored in `settings` under `print.prefs`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct PrintPrefs {
+    pub temazaro: DocTypePrefs,
+    pub gyakorlo: DocTypePrefs,
+    pub number_style: TaskNumberStyle,
+    pub points_placement: PointsPlacement,
+    /// Print the source label (e.g. `Sokszínű 10. • 145/8`) under the task on student sheets.
+    pub show_source_on_student_sheet: bool,
+    /// Body font size in points (10–13).
+    pub font_size_pt: u8,
+    pub school_name: String,
+    pub teacher_name: String,
+    /// For `HeaderField::Time`; 0 = blank line.
+    pub time_minutes: u16,
+    /// Page footer `1. oldal / 2`.
+    pub page_numbers: bool,
+}
+
+impl Default for DocTypePrefs {
+    fn default() -> Self {
+        Self {
+            header_fields: vec![HeaderField::Name, HeaderField::Class, HeaderField::Date],
+            default_answer: AnswerSpace::None,
+            two_columns: false,
+        }
+    }
+}
+
+impl Default for PrintPrefs {
+    fn default() -> Self {
+        Self {
+            temazaro: DocTypePrefs {
+                header_fields: vec![
+                    HeaderField::Name,
+                    HeaderField::Class,
+                    HeaderField::Date,
+                    HeaderField::Group,
+                    HeaderField::Score,
+                    HeaderField::Grade,
+                ],
+                default_answer: AnswerSpace::Lines { count: 6 },
+                two_columns: false,
+            },
+            gyakorlo: DocTypePrefs {
+                header_fields: vec![HeaderField::Date, HeaderField::TotalPoints],
+                default_answer: AnswerSpace::None,
+                two_columns: false,
+            },
+            number_style: TaskNumberStyle::Feladat,
+            points_placement: PointsPlacement::Right,
+            show_source_on_student_sheet: false,
+            font_size_pt: 11,
+            school_name: String::new(),
+            teacher_name: String::new(),
+            time_minutes: 45,
+            page_numbers: true,
+        }
+    }
+}
+
+#[cfg(test)]
+mod group_label_tests {
+    use super::group_label;
+
+    #[test]
+    fn labels() {
+        assert_eq!(group_label(0, 1), None);
+        assert_eq!(group_label(0, 2).as_deref(), Some("A"));
+        assert_eq!(group_label(4, 5).as_deref(), Some("E"));
+        assert_eq!(group_label(25, 30).as_deref(), Some("Z"));
+        assert_eq!(group_label(26, 30).as_deref(), Some("AA"));
+    }
 }

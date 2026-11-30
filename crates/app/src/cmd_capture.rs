@@ -524,6 +524,7 @@ impl AppService {
     ) -> SheetItem {
         let norm = |d: &Value| doc::normalize_doc(d).doc;
         SheetItem {
+            answer: None,
             id: uuid::Uuid::now_v7().to_string(),
             origin_problem_id: origin,
             points: input.official_points.or(input.ajanlott_pontszam),

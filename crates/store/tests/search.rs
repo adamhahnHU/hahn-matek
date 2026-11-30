@@ -697,6 +697,7 @@ fn single_paper_orders_by_exam_number_and_filters_compose() {
 
 fn item(id: &str, points: Option<u32>) -> SheetItem {
     SheetItem {
+        answer: None,
         id: id.into(),
         origin_problem_id: None,
         points,

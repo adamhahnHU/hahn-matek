@@ -173,6 +173,7 @@ fn item(
     meta: ItemMeta,
 ) -> SheetItem {
     SheetItem {
+        answer: None,
         id: id.to_string(),
         origin_problem_id: None,
         points: Some(points),
@@ -365,6 +366,9 @@ pub fn fixture_exam() -> Worksheet {
         title: "10.B – Másodfokú egyenletek és geometria TZ".into(),
         doc_type: DocType::Temazaro,
         doc: WorksheetDoc {
+            groups: Vec::new(),
+            header_fields: Vec::new(),
+            default_answer: None,
             subtitle: "Második témazáró dolgozat".into(),
             date: String::new(),
             header: HeaderFlags::default(),
