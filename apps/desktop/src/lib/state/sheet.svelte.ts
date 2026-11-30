@@ -367,6 +367,15 @@ class SheetState {
     this.touch();
   }
 
+  /** The teacher replaced the official solution by an AI one on this sheet (ADR-020); the bank keeps the original. */
+  dropOfficialGuide(group: GroupKey, id: string): void {
+    const it = this.find(group, id);
+    if (!it) return;
+    delete it.scoring_guide;
+    it.solution_origin = "ai";
+    this.touch();
+  }
+
   /** Adds a parametric figure to an item and references it at the end of its statement. */
   addFigure(group: GroupKey, id: string, figure: Figure, field: "content_doc" | "solution_doc" = "content_doc"): void {
     const it = this.find(group, id);

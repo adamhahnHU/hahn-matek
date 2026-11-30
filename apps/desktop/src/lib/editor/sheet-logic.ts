@@ -6,6 +6,7 @@ import type { DocType } from "../bindings/DocType";
 import type { ExamSession } from "../bindings/ExamSession";
 import type { Figure } from "../bindings/Figure";
 import type { Problem } from "../bindings/Problem";
+import type { ScoringGuide } from "../bindings/ScoringGuide";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import type { SheetGroup } from "../bindings/SheetGroup";
 import type { SheetItem } from "../bindings/SheetItem";
@@ -260,6 +261,9 @@ export function itemFromProblem(p: Problem): SheetItem {
     pair_id: null,
     verification: null,
     answer: null,
+    // The official scoring guide travels with the copy (ADR-020).
+    ...(p.scoring_guide == null ? {} : { scoring_guide: plain<ScoringGuide>(p.scoring_guide) }),
+    ...(p.solution_origin == null ? {} : { solution_origin: p.solution_origin }),
   };
 }
 

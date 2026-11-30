@@ -17,4 +17,4 @@ warnings_hu: Array<string>,
 /**
  * Model that read the pages (informational).
  */
-model: string, input_tokens: bigint, output_tokens: bigint, };
+model: string, input_tokens: number, output_tokens: number, };

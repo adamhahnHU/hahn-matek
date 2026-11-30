@@ -24,8 +24,8 @@ content_doc: JsonValue, solution_doc: JsonValue | null, diagrams: Array<Figure>,
 /**
  * Official scoring guide (javítási-értékelési útmutató, ADR-020); authoritative for rendering when present.
  */
-scoring_guide: ScoringGuide | null, 
+scoring_guide?: ScoringGuide, 
 /**
  * Where the solution comes from (`None` = unknown / legacy).
  */
-solution_origin: SolutionOrigin | null, plain_text: string, created_at: string, updated_at: string, };
+solution_origin?: SolutionOrigin, plain_text: string, created_at: string, updated_at: string, };

@@ -22,6 +22,7 @@ export const erettsegi = {
   steps: {
     pages: "Az oldalak előkészítése",
     index: "Az oldalak és a feladatok felismerése",
+    readIdle: "A feladatok és a megoldások olvasása",
     read: (done: number, total: number) => `A feladatok és a megoldások olvasása (${done} / ${total})`,
     check: "Ábrák kivágása, pontszámok ellenőrzése",
   },

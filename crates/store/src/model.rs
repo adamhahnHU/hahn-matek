@@ -239,9 +239,11 @@ pub struct Problem {
     pub diagrams: Vec<Figure>,
     /// Official scoring guide (javítási-értékelési útmutató, ADR-020); authoritative for rendering when present.
     #[serde(default)]
+    #[ts(optional)]
     pub scoring_guide: Option<ScoringGuide>,
     /// Where the solution comes from (`None` = unknown / legacy).
     #[serde(default)]
+    #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
     pub plain_text: String,
     pub created_at: String,

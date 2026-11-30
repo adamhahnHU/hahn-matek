@@ -115,13 +115,15 @@ class AiActions {
     }
   }
 
-  async generateSolution(group: GroupKey, id: string): Promise<boolean> {
+  /** `force`: the teacher confirmed replacing the official solution (ADR-020). */
+  async generateSolution(group: GroupKey, id: string, force = false): Promise<boolean> {
     const it = sheet.find(group, id);
     if (!it || this.solutionBusy.has(id)) return false;
     this.error = null;
     this.solutionBusy.add(id);
     try {
-      const r = await api.generateModelSolution(plain<SheetItem>(it));
+      const r = await api.generateModelSolution(plain<SheetItem>(it), force);
+      if (force) sheet.dropOfficialGuide(group, id);
       sheet.setDoc(group, id, "solution_doc", r.solution_doc);
       return true;
     } catch (err) {
@@ -135,7 +137,8 @@ class AiActions {
   /** Solutions for every item of a group that has none yet (one after the other, with progress). */
   async generateAllSolutions(group: GroupKey): Promise<void> {
     if (this.solutionsRun) return;
-    const ids = sheet.items(group).filter((i) => i.solution_doc == null).map((i) => i.id);
+    // Tasks with the official solution are never sent (ADR-020).
+    const ids = sheet.items(group).filter((i) => i.solution_doc == null && i.scoring_guide == null).map((i) => i.id);
     if (!ids.length) return;
     this.solutionsRun = { done: 0, total: ids.length };
     try {

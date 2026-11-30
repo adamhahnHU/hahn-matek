@@ -112,7 +112,9 @@ pub struct ExamDraft {
     pub warnings_hu: Vec<String>,
     /// Model that read the pages (informational).
     pub model: String,
+    #[ts(type = "number")]
     pub input_tokens: u64,
+    #[ts(type = "number")]
     pub output_tokens: u64,
 }
 

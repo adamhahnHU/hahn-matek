@@ -10,6 +10,8 @@ import type { ComposeResult } from "../bindings/ComposeResult";
 import type { ConnectionResult } from "../bindings/ConnectionResult";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { ExportRequest } from "../bindings/ExportRequest";
+import type { ExamDraft } from "../bindings/ExamDraft";
+import type { ExamImportProgress } from "../bindings/ExamImportProgress";
 import type { ExportResult } from "../bindings/ExportResult";
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { Facets } from "../bindings/Facets";
@@ -101,7 +103,9 @@ export const api = {
   generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
   /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
   generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),
-  generateModelSolution: (item: SheetItem) => call<ModelSolutionResult>("generate_model_solution", { item }),
+  /** `force`: replace an official solution (the teacher confirmed, ADR-020). */
+  generateModelSolution: (item: SheetItem, force = false) =>
+    call<ModelSolutionResult>("generate_model_solution", force ? { item, force } : { item }),
   onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
 
   // Telegram capture bridge (Phase 3)
@@ -132,6 +136,14 @@ export const api = {
   importWordBytes: (fileName: string, bytesBase64: string) =>
     call<WordImportResult>("import_word_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
   onImportProgress: (cb: (p: ImportProgress) => void) => onEvent<ImportProgress>("import_progress", cb),
+
+  // Érettségi PDF import with the official scoring guide (ADR-020)
+  erettsegiAnalyze: (feladatlapBase64: string, utmutatoBase64: string | null) =>
+    call<ExamDraft>("erettsegi_analyze", { feladatlap_base64: feladatlapBase64, utmutato_base64: utmutatoBase64 }),
+  erettsegiSave: (draft: ExamDraft, onDuplicate: DuplicatePolicy = "skip") =>
+    call<ImportSummary>("erettsegi_save", { draft, on_duplicate: onDuplicate }),
+  onErettsegiProgress: (cb: (p: ExamImportProgress) => void) => onEvent<ExamImportProgress>("erettsegi_progress", cb),
+  sourceGradingNotes: (id: string) => call<string | null>("source_grading_notes", { id }),
 
   // „Másik változat” (per-problem variants)
   mutateItem: (item: SheetItem, mode: VariantMode) => call<VariantResult>("mutate_item", { item, mode }),

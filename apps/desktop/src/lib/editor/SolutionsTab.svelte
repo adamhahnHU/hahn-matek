@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import BookCheck from "@lucide/svelte/icons/book-check";
   import Pencil from "@lucide/svelte/icons/pencil";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Sparkles from "@lucide/svelte/icons/sparkles";
@@ -12,6 +13,7 @@
   import Button from "../components/Button.svelte";
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import DocView from "../doc/DocView.svelte";
+  import GuideTable from "../erettsegi/GuideTable.svelte";
   import { hu } from "../i18n/hu";
   import { sheet } from "../state/sheet.svelte";
   import { ai } from "./ai.svelte";
@@ -22,7 +24,7 @@
   const s = hu.editor.solutions;
   const group = $derived(sheet.solutionsGroup);
   const items = $derived(sheet.items(group));
-  const missing = $derived(items.filter((i) => i.solution_doc == null).length);
+  const missing = $derived(items.filter((i) => i.solution_doc == null && i.scoring_guide == null).length);
   const reason = $derived(ai.unavailable);
 </script>
 
@@ -81,7 +83,26 @@
             <DocView doc={item.content_doc} figures={item.diagrams} variant="card" clamp={3} hideFigures />
           </div>
 
-          {#if item.solution_doc == null && !editingIt}
+          {#if item.scoring_guide}
+            <div>
+              <p class="mb-1 inline-flex items-center gap-1.5 text-sm font-semibold tracking-caps text-ink uppercase" title={hu.erettsegi.officialExistsHint}>
+                <BookCheck size={15} aria-hidden="true" />{hu.erettsegi.officialExists}
+              </p>
+              <GuideTable guide={item.scoring_guide} figures={item.diagrams} />
+            </div>
+            <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">
+              <Button
+                variant="ghost"
+                icon={busy ? LoaderCircle : RefreshCw}
+                label={hu.erettsegi.override}
+                title={reason ?? hu.erettsegi.officialExistsHint}
+                disabled={!!reason || busy}
+                onclick={() => {
+                  if (window.confirm(hu.erettsegi.overrideConfirm)) void ai.generateSolution(group, item.id, true);
+                }}
+              />
+            </div>
+          {:else if item.solution_doc == null && !editingIt}
             <div class="flex flex-wrap items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5">
               {#if busy}
                 <span class="inline-flex items-center gap-2 text-base text-ink" role="status">

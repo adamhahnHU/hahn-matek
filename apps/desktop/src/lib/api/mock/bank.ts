@@ -410,6 +410,7 @@ export function toCard(db: Db, p: Problem): ProblemCard {
     content_doc: p.content_doc,
     has_solution: p.solution_doc != null,
     figure_count: p.diagrams.length,
+    has_official_solution: p.scoring_guide != null,
   };
 }
 
