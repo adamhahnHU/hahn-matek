@@ -156,7 +156,7 @@
     <label class="inline-flex items-baseline font-paper text-lg text-ink" title={p.pointsTitle}>
       <span aria-hidden="true">(</span>
       <input
-        class="hm-points mx-0.5 w-[3.25ch] min-w-[3.25ch] rounded-control border border-transparent bg-transparent px-0.5 py-0 text-center font-paper text-lg font-bold text-ink tabular-nums hover:border-line focus:border-primary focus:bg-paper"
+        class="hm-points mx-0 min-w-[1.4ch] rounded-control border border-transparent bg-transparent px-0.5 py-0 text-center font-paper text-lg font-bold text-ink tabular-nums hover:border-line focus:border-primary focus:bg-paper"
         type="text"
         inputmode="numeric"
         maxlength="3"
@@ -338,6 +338,10 @@
   .hm-variant:focus-within > :global(button) {
     border-color: var(--color-primary);
     color: var(--color-primary);
+  }
+  /* Grows with the digits, so "(8 pont)" reads as one phrase instead of a wide centred box. */
+  .hm-points {
+    field-sizing: content;
   }
   .hm-points::placeholder {
     color: var(--color-ink-muted);

@@ -30,11 +30,9 @@
 
   /** True while more tiles are hidden behind the right edge: the strip then fades out there ("scroll for more"). */
   let moreRight = $state(false);
-  function measure(el: HTMLElement): void {
-    moreRight = el.scrollWidth - el.clientWidth - el.scrollLeft > 4;
-  }
-  function tileStrip(el: HTMLElement): { destroy(): void } {
-    const update = () => measure(el);
+  let moreTextRight = $state(false);
+  function tileStrip(el: HTMLElement, set: (more: boolean) => void = (v) => (moreRight = v)): { destroy(): void } {
+    const update = () => set(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
     update();
     el.addEventListener("scroll", update, { passive: true });
     const ro = new ResizeObserver(update);
@@ -51,8 +49,8 @@
 
 <div class="hm-ribbon border-b border-line bg-paper" data-hm-keep-editing role="toolbar" aria-label={t.ribbonLabel}>
   <div class="flex items-center gap-2 px-3 pt-1.5 pb-1">
-    <div class="hm-scroll flex min-w-0 flex-1 items-center gap-x-1 overflow-x-auto pb-0.5 [&>*]:shrink-0">
-      <span class="mr-2 shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase">{t.ribbonLabel}</span>
+    <div class="hm-scroll hm-fade-right flex min-w-0 flex-1 items-center gap-x-1 overflow-x-auto pb-0.5 [&>*]:shrink-0" class:hm-more={moreTextRight} use:tileStrip={(v) => (moreTextRight = v)}>
+      <span class="mr-2 hidden shrink-0 text-sm font-semibold tracking-caps text-ink-muted uppercase wide:inline">{t.ribbonLabel}</span>
       <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
       <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
       <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
@@ -60,15 +58,17 @@
       <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
       <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
-      <ToolButton icon={Sigma} label={t.formulaTools} title={t.formulaToolsTitle} pressed={toolsVisible} onclick={() => (editing.toolsOpen = !editing.toolsOpen)} />
       <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
       <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
       <span class="mx-1 h-6 w-px bg-line" aria-hidden="true"></span>
       <ToolButton icon={Undo2} label={t.undo} title="Ctrl+Z" disabled={!editing.marks.canUndo || formulaOpen} onclick={() => editing.command("undo")} />
       <ToolButton icon={Redo2} label={t.redo} title="Ctrl+Y" disabled={!editing.marks.canRedo || formulaOpen} onclick={() => editing.command("redo")} />
     </div>
-    <!-- Kész stays pinned: the tool row scrolls sideways in a narrow pane, the main action never leaves the screen. -->
+    <!-- Képlet-eszközök and Kész stay pinned: the text tools scroll sideways in a narrow pane (fading out at the edge), these two never leave the screen. -->
+    <div class="flex shrink-0 items-center gap-1">
+    <ToolButton icon={Sigma} label={t.formulaTools} title={t.formulaToolsTitle} pressed={toolsVisible} onclick={() => (editing.toolsOpen = !editing.toolsOpen)} />
     <ToolButton icon={Check} label={t.done} title={t.doneTitle} variant="primary" onclick={() => editing.commit()} />
+    </div>
   </div>
 
   {#if toolsVisible}
@@ -131,6 +131,9 @@
   .hm-scroll::-webkit-scrollbar-thumb {
     background: var(--color-line-strong);
     border-radius: 4px;
+  }
+  .hm-scroll > :global(*) {
+    flex-shrink: 0;
   }
   .hm-rglyph {
     font-size: 18px;

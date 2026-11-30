@@ -81,6 +81,11 @@
 
   const shown = $derived(value ?? fallback);
   const summary = $derived(answerSummary(shown));
+  // Switching the kind changes the panel's height (axis, columns…): keep the whole panel on screen.
+  $effect(() => {
+    void shown.kind;
+    if (open) void tick().then(() => panel?.scrollIntoView({ block: "nearest" }));
+  });
   const kindNow = $derived(value ? value.kind : null);
 
   function pickKind(kind: (typeof ANSWER_KINDS)[number]): void {
@@ -140,7 +145,7 @@
       id="answer-{uid}"
       role="dialog"
       aria-label={a.popoverLabel}
-      class="absolute z-30 flex w-[24rem] max-w-[calc(100vw-2rem)] {up ? 'bottom-full mb-1' : 'top-full mt-1'} flex-col gap-3 rounded-card border border-line-strong bg-paper p-3 text-ink shadow-paper {alignRight ? 'right-0' : 'left-0'}"
+      class="absolute z-30 flex max-h-[min(26rem,calc(100vh-14rem))] w-[24rem] max-w-[calc(100vw-2rem)] overflow-y-auto {up ? 'bottom-full mb-1' : 'top-full mt-1'} flex-col gap-3 rounded-card border border-line-strong bg-paper p-3 text-ink shadow-paper {alignRight ? 'right-0' : 'left-0'}"
     >
       {#if allowDefault}
         <label
