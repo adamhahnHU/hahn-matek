@@ -13,7 +13,7 @@ use hm_math_core::doc::{Block, Inline, ListStyle};
 use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement};
 
 use crate::answer;
-use crate::content::{Engines, FigureData, ResolvedFigure, Sheet, Task};
+use crate::content::{Engines, FigureData, GuideView, ResolvedFigure, Sheet, Task};
 use crate::page::{A4_WIDTH_MM, MARGIN_MM};
 
 pub(crate) const TEMPLATE: &str = include_str!("template.typ");
@@ -291,9 +291,10 @@ impl Gen<'_> {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
             self.out.push_str("]\n#hm-solution-label()\n\n");
-            match &task.solution {
-                Some(sol) => self.blocks(sol, task),
-                None => self.out.push_str("#hm-no-solution()\n"),
+            match (&task.guide, &task.solution) {
+                (Some(guide), _) => self.guide(guide, task),
+                (None, Some(sol)) => self.blocks(sol, task),
+                (None, None) => self.out.push_str("#hm-no-solution()\n"),
             }
         } else {
             self.blocks(&task.body, task);
@@ -307,6 +308,53 @@ impl Gen<'_> {
             }
         }
         self.out.push_str("]\n");
+    }
+
+    /// The official scoring guide (ADR-020): per part / alternative a heading and a point table, then remarks.
+    fn guide(&mut self, guide: &GuideView, task: &Task) {
+        for part in &guide.parts {
+            let several = part.solutions.len() > 1;
+            for (i, sol) in part.solutions.iter().enumerate() {
+                // The part label heads its first table; alternatives repeat it with their title.
+                let label = (i == 0 || several).then_some(part.label.as_deref()).flatten();
+                let title = sol.title.as_deref();
+                if label.is_some() || title.is_some() {
+                    let opt = |v: Option<&str>| v.map_or_else(|| "none".to_string(), typst_str);
+                    let _ = writeln!(self.out, "#hm-guide-head({}, {})", opt(label), opt(title));
+                }
+                let notes = sol.rows.iter().any(|r| !r.note.is_empty());
+                let total = if part.total_points > 0 {
+                    part.total_points.to_string()
+                } else {
+                    "none".to_string()
+                };
+                let _ = write!(self.out, "#hm-guide-table(total: {total}, notes: {notes}");
+                for row in &sol.rows {
+                    self.out.push_str(",\n  (content: [");
+                    self.blocks(&row.content, task);
+                    let _ = write!(self.out, "], points: {}, note: ", typst_str(&row.points_text));
+                    if row.note.is_empty() {
+                        self.out.push_str("none");
+                    } else {
+                        self.out.push('[');
+                        self.blocks(&row.note, task);
+                        self.out.push(']');
+                    }
+                    let _ = write!(self.out, ", unit: {})", row.unit_break);
+                }
+                self.out.push_str(")\n\n");
+                for remark in &sol.remarks {
+                    self.out.push_str("#hm-guide-remark[");
+                    self.blocks(remark, task);
+                    self.out.push_str("]\n");
+                }
+            }
+        }
+        for note in &guide.notes {
+            self.out.push_str("#hm-guide-remark[");
+            self.blocks(note, task);
+            self.out.push_str("]\n");
+        }
     }
 
     fn answer(&mut self, space: &AnswerSpace) {

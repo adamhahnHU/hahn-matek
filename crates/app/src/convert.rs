@@ -7,7 +7,8 @@ use hm_ai::pipeline::{
 use hm_math_core::doc;
 use hm_store::compose::CandidateFilter;
 use hm_store::model::{
-    ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SourceKind, Tipus,
+    ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SolutionOrigin, SourceKind,
+    Tipus,
     VerificationStatus,
 };
 use serde::Serialize;
@@ -90,9 +91,11 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
     let a = base;
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
+    let solution_present = outcome.solution_md.as_deref().is_some_and(|s| !s.trim().is_empty());
     let diagrams =
         a.diagrams
             .iter()
+            .filter(|fig| !is_guide_figure(fig.id()))
             .map(|fig| match fig {
                 Figure::Parametric { id, spec, width_mm } => {
                     let updated = outcome.diagrams.iter().find(|d| &d.id == id).and_then(|d| {
@@ -141,6 +144,9 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
             attempts: outcome.attempts,
             family: outcome.family,
         }),
+        // A variant never inherits the official guide (its numbers changed, ADR-020).
+        scoring_guide: None,
+        solution_origin: solution_present.then_some(SolutionOrigin::Ai),
     };
     (item, diagram_stale)
 }
@@ -231,7 +237,14 @@ pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
         },
         pair_id: None,
         verification: None,
+        scoring_guide: p.scoring_guide.clone(),
+        solution_origin: p.solution_origin,
     }
+}
+
+/// Figures that belong to the official scoring guide only (ADR-020: ids start with `ut-`).
+pub(crate) fn is_guide_figure(id: &str) -> bool {
+    id.starts_with("ut-")
 }
 
 /// Compact `search_bank` candidate (model-facing only).

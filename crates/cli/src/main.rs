@@ -7,11 +7,17 @@
 //!       imports a Problem Pack (ADR-006); defaults: --db ./matek.db, --assets <db dir>/assets, skip
 //!   hahn-matek-cli import-word <file.docx|file.doc> [--assets <dir>] [--json]
 //!       splits a legacy Word worksheet into staged problems (ADR-012) and prints them; nothing is saved
+//!   hahn-matek-cli import-erettsegi <feladatlap.pdf> [<utmutato.pdf>] --out <file.hahnpack.zip>
+//!                  [--provider gemini|deepseek] [--model <id>] [--raw <answers.json>] [--from-raw <answers.json>]
+//!                  [--draft <draft.json>] [--dump <dir>]
+//!       reads an official Érettségi paper + scoring guide with the vision model into a Problem Pack (ADR-020);
+//!       keys from HM_GEMINI_KEY / HM_DEEPSEEK_KEY
 //!   hahn-matek-cli dev-server [--data-dir <dir>] [--port 1430]
 //!       loopback-only HTTP bridge (`POST /call {cmd,args}`) to the app service for browser UI work (ADR-015);
 //!       defaults: --data-dir ./target/dev-data, --port 1430
 
 mod dev_server;
+mod erettsegi;
 
 use std::path::PathBuf;
 
@@ -176,8 +182,9 @@ fn main() -> anyhow::Result<()> {
         Some("import-pack") => import_pack(&args[1..]),
         Some("import-word") => import_word(&args[1..]),
         Some("dev-server") => dev_server::run(&args[1..]),
+        Some("import-erettsegi") => erettsegi::run(&args[1..]),
         _ => {
-            eprintln!("usage: hahn-matek-cli <db-info|import-pack|import-word|dev-server> ...");
+            eprintln!("usage: hahn-matek-cli <db-info|import-pack|import-word|import-erettsegi|dev-server> ...");
             std::process::exit(2);
         }
     }

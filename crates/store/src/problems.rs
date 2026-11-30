@@ -91,6 +91,8 @@ pub(crate) struct Prepared {
     pub content_json: String,
     pub solution_json: Option<String>,
     pub diagrams_json: String,
+    /// Normalized official scoring guide (JSON), ADR-020.
+    pub guide_json: Option<String>,
     pub plain_text: String,
     pub content_hash: String,
     pub tags: Vec<String>,
@@ -163,8 +165,28 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
     }
 
     let content = hm_math_core::doc::normalize_doc(&input.content_doc);
-    let solution = input.solution_doc.as_ref().map(hm_math_core::doc::normalize_doc);
+    // Official scoring guide (ADR-020): every Markdown-math string goes through the shared normalizer; an empty guide
+    // is dropped; the flattened guide stands in as `solution_doc` when none was given.
+    let mut guide_warnings = Vec::new();
+    let guide = input.scoring_guide.clone().filter(|g| !g.is_empty()).map(|mut g| {
+        g.for_each_md_mut(|md| {
+            let (n, w) = hm_math_core::normalize_text(md.trim());
+            guide_warnings.extend(w.into_iter().map(|w| w.message_hu));
+            *md = n;
+        });
+        g
+    });
+    let flattened = match (&input.solution_doc, &guide) {
+        (None, Some(g)) => Some(hm_math_core::doc::from_markdown_math(&g.to_markdown_math()).doc),
+        _ => None,
+    };
+    let solution = input
+        .solution_doc
+        .as_ref()
+        .or(flattened.as_ref())
+        .map(hm_math_core::doc::normalize_doc);
     let mut warnings_hu: Vec<String> = content.warnings.iter().map(|w| w.message_hu.clone()).collect();
+    warnings_hu.extend(guide_warnings);
     if let Some(s) = &solution {
         warnings_hu.extend(s.warnings.iter().map(|w| w.message_hu.clone()));
     }
@@ -172,6 +194,15 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
     let hash = content_hash(&plain_text, &content.doc);
     let diagrams_json =
         serde_json::to_string(&input.diagrams).map_err(|_| StoreError::invalid("diagrams"))?;
+    let guide_json = guide
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| StoreError::invalid("scoring_guide"))?;
+    let solution_origin = match (&guide, input.solution_origin) {
+        (Some(_), None) => Some(crate::model::SolutionOrigin::Official),
+        (_, o) => o,
+    };
 
     let mut normalized_input = input.clone();
     normalized_input.source_id = source_id;
@@ -181,12 +212,15 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
     normalized_input.cimkek = tags.clone();
     normalized_input.content_doc = content.doc.clone();
     normalized_input.solution_doc = solution.as_ref().map(|s| s.doc.clone());
+    normalized_input.scoring_guide = guide;
+    normalized_input.solution_origin = solution_origin;
 
     Ok(Prepared {
         content_json: content.doc.to_string(),
         solution_json: solution.map(|s| s.doc.to_string()),
         input: normalized_input,
         diagrams_json,
+        guide_json,
         plain_text,
         content_hash: hash,
         tags,
@@ -206,8 +240,9 @@ pub(crate) fn insert_prepared(
         "INSERT INTO problems (uuid, evfolyam, szint, temakor_fo, temakor_al, nehezseg, tipus, source_id,
                                source_ref, chapter_hint, external_id, ajanlott_pontszam, content_doc,
                                solution_doc, plain_text, diagrams, content_hash, origin_hash,
-                               exam_part, exam_number, official_points)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+                               exam_part, exam_number, official_points, scoring_guide, solution_origin)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
+                 ?22, ?23)",
         params![
             uuid::Uuid::now_v7().to_string(),
             i.evfolyam,
@@ -230,6 +265,8 @@ pub(crate) fn insert_prepared(
             opt(i.exam_part),
             i.exam_number,
             i.official_points,
+            p.guide_json,
+            opt(i.solution_origin),
         ],
     )?;
     let id = i32::try_from(conn.last_insert_rowid()).map_err(|_| StoreError::Corrupt {
@@ -253,7 +290,8 @@ pub(crate) fn update_prepared(
                 tipus = ?7, source_id = ?8, source_ref = ?9, chapter_hint = ?10, ajanlott_pontszam = ?11,
                 content_doc = ?12, solution_doc = ?13, plain_text = ?14, diagrams = ?15, content_hash = ?16,
                 origin_hash = coalesce(?17, origin_hash), exam_part = ?18, exam_number = ?19,
-                official_points = ?20, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                official_points = ?20, scoring_guide = ?21, solution_origin = ?22,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?1",
         params![
             id,
@@ -276,6 +314,8 @@ pub(crate) fn update_prepared(
             opt(i.exam_part),
             i.exam_number,
             i.official_points,
+            p.guide_json,
+            opt(i.solution_origin),
         ],
     )?;
     if n == 0 {
@@ -371,12 +411,25 @@ pub(crate) fn figures_col(r: &rusqlite::Row<'_>, idx: usize) -> rusqlite::Result
         .map_err(|e| rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e)))
 }
 
+/// Reads the `scoring_guide` JSON column (NULL → `None`).
+pub(crate) fn guide_col(
+    r: &rusqlite::Row<'_>,
+    idx: usize,
+) -> rusqlite::Result<Option<crate::model::ScoringGuide>> {
+    match r.get::<_, Option<String>>(idx)? {
+        None => Ok(None),
+        Some(text) => serde_json::from_str(&text).map(Some).map_err(|e| {
+            rusqlite::Error::FromSqlConversionFailure(idx, rusqlite::types::Type::Text, Box::new(e))
+        }),
+    }
+}
+
 fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
     let sql = format!(
         "SELECT p.id, p.uuid, p.evfolyam, p.szint, p.temakor_fo, p.temakor_al, p.nehezseg, p.tipus,
                 p.source_id, p.source_ref, p.chapter_hint, p.ajanlott_pontszam, p.exam_part, p.exam_number,
                 p.official_points, p.content_doc, p.solution_doc, p.diagrams, p.plain_text, p.created_at,
-                p.updated_at, {BADGE_COLS}
+                p.updated_at, p.scoring_guide, p.solution_origin, {BADGE_COLS}
          FROM problems p LEFT JOIN sources s ON s.id = p.source_id WHERE p.id = ?1"
     );
     let mut problem = conn
@@ -403,7 +456,9 @@ fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
                 plain_text: r.get(18)?,
                 created_at: r.get(19)?,
                 updated_at: r.get(20)?,
-                source: badge_at(r, 21)?,
+                scoring_guide: guide_col(r, 21)?,
+                solution_origin: opt_code(r, 22)?,
+                source: badge_at(r, 23)?,
                 cimkek: Vec::new(),
             })
         })

@@ -18,6 +18,7 @@ pub mod fonts;
 mod images;
 mod names;
 mod pdf;
+pub mod pdf_raster;
 mod typst_fixups;
 mod typst_markup;
 mod world;

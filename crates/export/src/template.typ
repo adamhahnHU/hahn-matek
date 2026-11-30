@@ -171,3 +171,48 @@
   stroke: (left: 0.8pt + hm-faint), text(size: 0.92em, body))
 #let hm-solution-label() = block(above: 3.4mm, below: 2mm, text(weight: "bold")[Megoldás])
 #let hm-no-solution() = text(fill: hm-muted, style: "italic")[Ehhez a feladathoz még nincs megoldás.]
+
+// ---------------------------------------------------------------- official scoring guide (ADR-020)
+// The javítási-értékelési útmutató in the solution sheet's language: thin rules, points right-aligned, italic muted
+// notes, a heavier rule where a new "gondolati egység" starts, a closing `Összesen` row.
+
+// `a) második megoldás` above a table (kept with it).
+#let hm-guide-head(label, title) = block(above: 3mm, below: 1.4mm, sticky: true, text(size: 0.95em)[
+  #if label != none { strong(label) }#if label != none and title != none [ ]#if title != none { emph(title) }])
+
+#let hm-guide-line = 0.4pt + hm-divider
+
+// rows: dictionaries `(content: [..], points: "2 pont", note: [..] | none, unit: bool)`.
+#let hm-guide-table(total: none, notes: true, ..rows) = {
+  let cells = ()
+  for (i, r) in rows.pos().enumerate() {
+    if i > 0 {
+      cells.push(table.hline(stroke: if r.unit { 1.1pt + hm-muted } else { hm-guide-line }))
+    }
+    cells.push(r.content)
+    cells.push(align(right, box(text(size: 0.95em, r.points))))
+    if notes {
+      cells.push(if r.note == none { [] } else { text(size: 0.85em, style: "italic", fill: hm-muted, r.note) })
+    }
+  }
+  if total != none {
+    cells.push(table.hline(stroke: 0.6pt))
+    cells.push(align(right, text(size: 0.95em)[Összesen:]))
+    cells.push(align(right, box(text(size: 0.95em, strong(str(total) + " pont")))))
+    if notes { cells.push([]) }
+  }
+  block(above: 1mm, below: 1.6mm, width: 100%, table(
+    columns: if notes { (1fr, 15mm, 38mm) } else { (1fr, 15mm) },
+    stroke: none,
+    inset: (x: 1.8mm, y: 1.3mm),
+    align: (x, y) => if x == 1 { right + top } else { left + top },
+    table.hline(stroke: 0.6pt),
+    table.vline(x: 1, stroke: hm-guide-line),
+    ..if notes { (table.vline(x: 2, stroke: hm-guide-line),) } else { () },
+    ..cells,
+    table.hline(stroke: 0.6pt),
+  ))
+}
+
+// `Megjegyzés: …` after a table.
+#let hm-guide-remark(body) = block(above: 1.2mm, below: 1.6mm, text(size: 0.9em)[#emph[Megjegyzés:] #body])

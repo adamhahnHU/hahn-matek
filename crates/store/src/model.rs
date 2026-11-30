@@ -237,6 +237,12 @@ pub struct Problem {
     pub content_doc: Value,
     pub solution_doc: Option<Value>,
     pub diagrams: Vec<Figure>,
+    /// Official scoring guide (javítási-értékelési útmutató, ADR-020); authoritative for rendering when present.
+    #[serde(default)]
+    pub scoring_guide: Option<ScoringGuide>,
+    /// Where the solution comes from (`None` = unknown / legacy).
+    #[serde(default)]
+    pub solution_origin: Option<SolutionOrigin>,
     pub plain_text: String,
     pub created_at: String,
     pub updated_at: String,
@@ -265,6 +271,13 @@ pub struct ProblemInput {
     pub content_doc: Value,
     pub solution_doc: Option<Value>,
     pub diagrams: Vec<Figure>,
+    /// Official scoring guide (ADR-020).
+    #[serde(default)]
+    #[ts(optional)]
+    pub scoring_guide: Option<ScoringGuide>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub solution_origin: Option<SolutionOrigin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -297,6 +310,9 @@ pub struct ProblemCard {
     pub content_doc: Value,
     pub has_solution: bool,
     pub figure_count: u32,
+    /// The problem carries the official scoring guide (badge "Hivatalos megoldás").
+    #[serde(default)]
+    pub has_official_solution: bool,
 }
 
 /// Feladatbank scope switcher (Addendum A.2).
@@ -609,6 +625,13 @@ pub struct SheetItem {
     /// Student answer space under this task (`None` = sheet default).
     #[serde(default)]
     pub answer: Option<AnswerSpace>,
+    /// Snapshot of the problem's official scoring guide (ADR-020); never copied into generated variants.
+    #[serde(default)]
+    #[ts(optional)]
+    pub scoring_guide: Option<ScoringGuide>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub solution_origin: Option<SolutionOrigin>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -878,6 +901,175 @@ impl Default for PrintPrefs {
             time_minutes: 45,
             page_numbers: true,
         }
+    }
+}
+
+// ------------------------------------------------------------------ official scoring guide (ADR-020)
+
+/// Where a problem's / item's solution comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SolutionOrigin {
+    /// Imported from the Oktatási Hivatal's javítási-értékelési útmutató.
+    Official,
+    /// Written by the AI (Modellmegoldás, variants).
+    Ai,
+    /// Written or edited by the teacher.
+    Teacher,
+}
+
+impl SolutionOrigin {
+    pub fn code(self) -> &'static str {
+        match self {
+            SolutionOrigin::Official => "official",
+            SolutionOrigin::Ai => "ai",
+            SolutionOrigin::Teacher => "teacher",
+        }
+    }
+}
+
+/// The official scoring guide of one task (javítási-értékelési útmutató).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct ScoringGuide {
+    /// One entry per sub-part (`a)`, `b)` …) or a single unlabelled part.
+    pub parts: Vec<GuidePart>,
+    /// Task-level remarks (Markdown-math) printed after all parts.
+    pub notes_md: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct GuidePart {
+    /// `a)`, `b)` … (`None` for a task without sub-parts).
+    pub label: Option<String>,
+    /// The official solution, or several alternatives (`első megoldás`, `második megoldás` …).
+    pub solutions: Vec<GuideSolution>,
+    /// `Összesen: N pont`.
+    pub total_points: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct GuideSolution {
+    /// `első megoldás` … (`None` when the part has a single solution).
+    pub title: Option<String>,
+    pub rows: Vec<GuideRow>,
+    /// `Megjegyzés: …` paragraphs after the table (Markdown-math, without the `Megjegyzés:` prefix).
+    pub remarks_md: Vec<String>,
+}
+
+/// One row of the official point table.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[serde(default)]
+#[ts(export)]
+pub struct GuideRow {
+    /// The step (Markdown-math; may contain `![…](asset:<figure id>)`).
+    pub content_md: String,
+    /// Points this row is worth (sum of `1-1 pont` items); `None` when the row carries no points.
+    pub points: Option<u32>,
+    /// Verbatim points cell: `2 pont`, `1-1 pont`, `1 pont*`.
+    pub points_text: String,
+    /// The italic note column (Markdown-math).
+    pub note_md: Option<String>,
+    /// A double rule above this row: a new *gondolati egység* starts here.
+    pub unit_break: bool,
+}
+
+impl ScoringGuide {
+    /// Sum of the parts' totals.
+    pub fn total_points(&self) -> u32 {
+        self.parts.iter().map(|p| p.total_points).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.parts.iter().all(|p| p.solutions.iter().all(|s| s.rows.is_empty()))
+    }
+
+    /// Every Markdown-math string of the guide, mutably (normalization, asset rewriting).
+    pub fn for_each_md_mut(&mut self, mut f: impl FnMut(&mut String)) {
+        for n in &mut self.notes_md {
+            f(n);
+        }
+        for p in &mut self.parts {
+            for s in &mut p.solutions {
+                for r in &mut s.rows {
+                    f(&mut r.content_md);
+                    if let Some(n) = r.note_md.as_mut() {
+                        f(n);
+                    }
+                }
+                for m in &mut s.remarks_md {
+                    f(m);
+                }
+            }
+        }
+    }
+
+    /// Every Markdown-math string of the guide.
+    pub fn md_strings(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self.notes_md.iter().map(String::as_str).collect();
+        for p in &self.parts {
+            for s in &p.solutions {
+                for r in &s.rows {
+                    out.push(&r.content_md);
+                    if let Some(n) = &r.note_md {
+                        out.push(n);
+                    }
+                }
+                out.extend(s.remarks_md.iter().map(String::as_str));
+            }
+        }
+        out
+    }
+
+    /// A readable flattened Markdown-math version (stored as `solution_doc` for search and older views).
+    pub fn to_markdown_math(&self) -> String {
+        let mut out: Vec<String> = Vec::new();
+        for p in &self.parts {
+            let mut head = String::new();
+            if let Some(l) = &p.label {
+                head.push_str(&format!("**{l}**"));
+            }
+            for (i, s) in p.solutions.iter().enumerate() {
+                let mut h = head.clone();
+                if let Some(t) = &s.title {
+                    if !h.is_empty() {
+                        h.push(' ');
+                    }
+                    h.push_str(&format!("*{t}*"));
+                }
+                if !h.is_empty() && (i == 0 || s.title.is_some()) {
+                    out.push(h);
+                }
+                for r in &s.rows {
+                    let mut line = r.content_md.trim().to_string();
+                    if !r.points_text.trim().is_empty() {
+                        line.push_str(&format!(" ({})", r.points_text.trim()));
+                    }
+                    if let Some(n) = r.note_md.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+                        line.push_str(&format!(" – *{n}*"));
+                    }
+                    if !line.trim().is_empty() {
+                        out.push(line);
+                    }
+                }
+                for m in &s.remarks_md {
+                    out.push(format!("*Megjegyzés:* {}", m.trim()));
+                }
+            }
+            if p.total_points > 0 {
+                out.push(format!("Összesen: {} pont", p.total_points));
+            }
+        }
+        for n in &self.notes_md {
+            out.push(format!("*Megjegyzés:* {}", n.trim()));
+        }
+        out.join("\n\n")
     }
 }
 

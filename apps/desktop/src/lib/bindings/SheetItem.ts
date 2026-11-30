@@ -3,6 +3,8 @@ import type { AnswerSpace } from "./AnswerSpace";
 import type { Figure } from "./Figure";
 import type { ItemMeta } from "./ItemMeta";
 import type { ItemVerification } from "./ItemVerification";
+import type { ScoringGuide } from "./ScoringGuide";
+import type { SolutionOrigin } from "./SolutionOrigin";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
@@ -24,4 +26,8 @@ verification: ItemVerification | null,
 /**
  * Student answer space under this task (`None` = sheet default).
  */
-answer: AnswerSpace | null, };
+answer: AnswerSpace | null, 
+/**
+ * Snapshot of the problem's official scoring guide (ADR-020); never copied into generated variants.
+ */
+scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, };

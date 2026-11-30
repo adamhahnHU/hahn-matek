@@ -331,6 +331,8 @@ fn dedup_rules_update_keep_local_and_hash_duplicates() {
         content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Saját átírás"}]}]}),
         solution_doc: p.solution_doc.clone(),
         diagrams: p.diagrams.clone(),
+        scoring_guide: None,
+        solution_origin: None,
     };
     store.save_problem(&input).unwrap();
 
@@ -481,6 +483,8 @@ fn edited_bank_and_v2(dir: &Path, store: &mut Store) -> (PathBuf, i32) {
         content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Saját átírás"}]}]}),
         solution_doc: p.solution_doc.clone(),
         diagrams: p.diagrams.clone(),
+        scoring_guide: None,
+        solution_origin: None,
     };
     store.save_problem(&input).unwrap();
     let mut v2 = ten_problems();

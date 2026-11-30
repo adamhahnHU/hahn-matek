@@ -19,7 +19,7 @@ use hm_math_core::doc::{Block, Inline, ListStyle};
 use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement, Worksheet};
 
 use crate::answer;
-use crate::content::{self, Engines, FigureData, ResolvedFigure, Sheet, Task};
+use crate::content::{self, Engines, FigureData, GuideView, ResolvedFigure, Sheet, Task};
 use crate::images::{self, ImageKind};
 use crate::page::DOCX_RASTER_DPI;
 use crate::xml::escape;
@@ -426,9 +426,10 @@ impl DocWriter<'_> {
                 "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
                 run("Megoldás", "")
             ));
-            match &task.solution {
-                Some(sol) => self.blocks(sol, task, "HMBody", 0, &mut paras),
-                None => paras.push(format!(
+            match (&task.guide, &task.solution) {
+                (Some(guide), _) => self.guide(guide, task, &mut paras),
+                (None, Some(sol)) => self.blocks(sol, task, "HMBody", 0, &mut paras),
+                (None, None) => paras.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMNoSolution\"/></w:pPr>{}</w:p>",
                     run("Ehhez a feladathoz még nincs megoldás.", "")
                 )),
@@ -457,6 +458,126 @@ impl DocWriter<'_> {
             };
             self.body.push_str(&p);
         }
+    }
+
+    /// The official scoring guide (ADR-020) as real Word tables: step | pont | megjegyzés, `Összesen` row, a heavier
+    /// rule above a new gondolati egység, alternative headings and `Megjegyzés:` paragraphs.
+    fn guide(&mut self, g: &GuideView, task: &Task, out: &mut Vec<String>) {
+        for part in &g.parts {
+            let several = part.solutions.len() > 1;
+            for (i, sol) in part.solutions.iter().enumerate() {
+                let label = (i == 0 || several).then_some(part.label.as_deref()).flatten();
+                if label.is_some() || sol.title.is_some() {
+                    let mut p = String::from("<w:p><w:pPr><w:pStyle w:val=\"HMGuideHead\"/></w:pPr>");
+                    if let Some(l) = label {
+                        p.push_str(&run(l, "<w:b/>"));
+                    }
+                    if let Some(t) = &sol.title {
+                        p.push_str(&run(&format!("{}{t}", if label.is_some() { " " } else { "" }), "<w:i/>"));
+                    }
+                    p.push_str("</w:p>");
+                    out.push(p);
+                }
+                let notes = sol.rows.iter().any(|r| !r.note.is_empty());
+                let points_w: u32 = 850;
+                let note_w: u32 = if notes { 2155 } else { 0 };
+                let content_w = TEXT_W - points_w - note_w;
+                let line = "w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"C7C7C7\"";
+                let edge = "w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"";
+                let mut t = format!(
+                    "<w:tbl><w:tblPr><w:tblW w:w=\"{TEXT_W}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>\
+                     <w:tblBorders><w:top {edge}/><w:bottom {edge}/><w:insideH {line}/><w:insideV {line}/></w:tblBorders>\
+                     <w:tblCellMar><w:top w:w=\"40\" w:type=\"dxa\"/><w:left w:w=\"100\" w:type=\"dxa\"/>\
+                     <w:bottom w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"100\" w:type=\"dxa\"/></w:tblCellMar>\
+                     <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+                     </w:tblPr><w:tblGrid><w:gridCol w:w=\"{content_w}\"/><w:gridCol w:w=\"{points_w}\"/>"
+                );
+                if notes {
+                    let _ = write!(t, "<w:gridCol w:w=\"{note_w}\"/>");
+                }
+                t.push_str("</w:tblGrid>");
+                let cell = |w: u32, top: &str, paras: &str| {
+                    format!("<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{top}</w:tcPr>{paras}</w:tc>")
+                };
+                for row in &sol.rows {
+                    let top = if row.unit_break {
+                        "<w:tcBorders><w:top w:val=\"single\" w:sz=\"12\" w:space=\"0\" w:color=\"404040\"/></w:tcBorders>"
+                    } else {
+                        ""
+                    };
+                    let mut content = Vec::new();
+                    self.blocks(&row.content, task, "HMGuideCell", 0, &mut content);
+                    let mut note = Vec::new();
+                    self.blocks(&row.note, task, "HMGuideNote", 0, &mut note);
+                    let para = |v: Vec<String>, style: &str| {
+                        if v.is_empty() {
+                            format!("<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr></w:p>")
+                        } else {
+                            v.concat()
+                        }
+                    };
+                    t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+                    t.push_str(&cell(content_w, top, &para(content, "HMGuideCell")));
+                    t.push_str(&cell(
+                        points_w,
+                        top,
+                        &format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMGuidePoints\"/></w:pPr>{}</w:p>",
+                            run(&row.points_text, "")
+                        ),
+                    ));
+                    if notes {
+                        t.push_str(&cell(note_w, top, &para(note, "HMGuideNote")));
+                    }
+                    t.push_str("</w:tr>");
+                }
+                if part.total_points > 0 {
+                    let top = "<w:tcBorders><w:top w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/></w:tcBorders>";
+                    t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+                    t.push_str(&cell(
+                        content_w,
+                        top,
+                        &format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMGuidePoints\"/></w:pPr>{}</w:p>",
+                            run("Összesen:", "")
+                        ),
+                    ));
+                    t.push_str(&cell(
+                        points_w,
+                        top,
+                        &format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMGuidePoints\"/></w:pPr>{}</w:p>",
+                            run(&format!("{} pont", part.total_points), "<w:b/>")
+                        ),
+                    ));
+                    if notes {
+                        t.push_str(&cell(note_w, top, "<w:p><w:pPr><w:pStyle w:val=\"HMGuideNote\"/></w:pPr></w:p>"));
+                    }
+                    t.push_str("</w:tr>");
+                }
+                t.push_str("</w:tbl>");
+                t.push_str("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>");
+                out.push(t);
+                for remark in &sol.remarks {
+                    self.guide_remark(remark, task, out);
+                }
+            }
+        }
+        for note in &g.notes {
+            self.guide_remark(note, task, out);
+        }
+    }
+
+    /// `Megjegyzés: …` (the label goes into the first paragraph).
+    fn guide_remark(&mut self, blocks: &[Block], task: &Task, out: &mut Vec<String>) {
+        let mut paras = Vec::new();
+        self.blocks(blocks, task, "HMGuideRemark", 0, &mut paras);
+        if let Some(first) = paras.first_mut()
+            && let Some(at) = first.find("</w:pPr>")
+        {
+            first.insert_str(at + "</w:pPr>".len(), &run("Megjegyzés: ", "<w:i/>"));
+        }
+        out.extend(paras);
     }
 
     /// The student's answer space as editable Word content.
@@ -974,6 +1095,16 @@ fn styles_xml(font_size_pt: f64) -> String {
 <w:pPr><w:pBdr><w:left w:val=\"single\" w:sz=\"6\" w:space=\"6\" w:color=\"404040\"/></w:pBdr><w:ind w:left=\"170\"/></w:pPr><w:rPr><w:sz w:val=\"20\"/></w:rPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMSolutionLabel\"><w:name w:val=\"Megoldás címke\"/><w:basedOn w:val=\"Normal\"/>\
 <w:pPr><w:spacing w:before=\"100\" w:after=\"40\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"20\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMGuideHead\"><w:name w:val=\"Megoldókulcs fejléc\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:keepNext/><w:spacing w:before=\"140\" w:after=\"60\"/><w:jc w:val=\"left\"/></w:pPr><w:rPr><w:sz w:val=\"21\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMGuideCell\"><w:name w:val=\"Megoldókulcs lépés\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"0\" w:after=\"40\"/><w:jc w:val=\"left\"/></w:pPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMGuidePoints\"><w:name w:val=\"Megoldókulcs pont\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/><w:jc w:val=\"right\"/></w:pPr><w:rPr><w:sz w:val=\"21\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMGuideNote\"><w:name w:val=\"Megoldókulcs megjegyzés\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"0\" w:after=\"20\"/><w:jc w:val=\"left\"/></w:pPr><w:rPr><w:i/><w:color w:val=\"404040\"/><w:sz w:val=\"18\"/></w:rPr></w:style>\
+<w:style w:type=\"paragraph\" w:styleId=\"HMGuideRemark\"><w:name w:val=\"Megoldókulcs megjegyzése\"/><w:basedOn w:val=\"Normal\"/>\
+<w:pPr><w:spacing w:before=\"40\" w:after=\"80\"/></w:pPr><w:rPr><w:sz w:val=\"20\"/></w:rPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"HMNoSolution\"><w:name w:val=\"Hiányzó megoldás\"/><w:basedOn w:val=\"Normal\"/>\
 <w:rPr><w:i/><w:color w:val=\"404040\"/></w:rPr></w:style>\
 <w:style w:type=\"paragraph\" w:styleId=\"Footer\"><w:name w:val=\"footer\"/><w:basedOn w:val=\"Normal\"/>\

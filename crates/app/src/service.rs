@@ -174,8 +174,11 @@ struct ItemsArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ItemArgs {
+struct SolutionArgs {
     item: SheetItem,
+    /// Generate even though the item has the official solution (the teacher confirmed).
+    #[serde(default)]
+    force: bool,
 }
 
 pub(crate) fn parse<T: DeserializeOwned>(args: Value) -> Result<T, CommandError> {
@@ -336,7 +339,12 @@ impl AppService {
                     .await
             }
             "generate_model_solution" => {
-                let item = parse::<ItemArgs>(args)?.item;
+                let a = parse::<SolutionArgs>(args)?;
+                let item = a.item;
+                // An official scoring guide is never silently replaced by an AI text (ADR-020).
+                if item.scoring_guide.is_some() && !a.force {
+                    return Err(CommandError::OfficialSolutionExists);
+                }
                 let router = self.router()?;
                 let problem = convert::problem_for_ai(&item);
                 let sol = hm_ai::pipeline::generate_model_solution(&router, &problem).await?;
@@ -358,6 +366,9 @@ impl AppService {
                     return r;
                 }
                 if let Some(r) = crate::cmd_print::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
+                if let Some(r) = crate::cmd_erettsegi::dispatch(self, cmd, &args, events).await {
                     return r;
                 }
                 self.call_sync(cmd, args)

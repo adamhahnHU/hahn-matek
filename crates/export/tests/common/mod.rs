@@ -183,6 +183,8 @@ fn item(
         meta,
         pair_id: None,
         verification: None,
+        scoring_guide: None,
+        solution_origin: None,
     }
 }
 

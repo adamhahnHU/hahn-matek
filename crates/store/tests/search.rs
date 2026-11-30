@@ -163,7 +163,7 @@ fn migrations_reach_current_version() {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
     assert_eq!(v, SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 2);
+    assert_eq!(SCHEMA_VERSION, 3);
 }
 
 #[test]
@@ -433,6 +433,8 @@ fn input(source_id: Option<&str>, text: &str) -> ProblemInput {
         content_doc: doc(text),
         solution_doc: None,
         diagrams: vec![],
+        scoring_guide: None,
+        solution_origin: None,
     }
 }
 
@@ -714,6 +716,8 @@ fn item(id: &str, points: Option<u32>) -> SheetItem {
         },
         pair_id: None,
         verification: None,
+        scoring_guide: None,
+        solution_origin: None,
     }
 }
 
