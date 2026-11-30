@@ -4,4 +4,8 @@ import type { ProviderKind } from "./ProviderKind";
 /**
  * Whether a key is stored for a provider (the key itself is never returned).
  */
-export type KeyStatus = { provider: ProviderKind, configured: boolean, };
+export type KeyStatus = { provider: ProviderKind, configured: boolean, 
+/**
+ * Set for per-host slots (OpenAI-compatible models on a host other than DeepSeek); `None` = provider-wide key.
+ */
+host?: string, };

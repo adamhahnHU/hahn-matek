@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use hm_ai::settings::{AiSettings, TierConfig};
-use hm_ai::{MemoryStore, ProviderKind, Router};
+use hm_ai::{MemoryStore, ProviderKind, Router, SecretStore};
 use serde_json::{Value, json};
 use wiremock::{MockServer, Request, ResponseTemplate};
 
@@ -58,8 +58,26 @@ pub fn settings(gemini: &str, deepseek: &str) -> AiSettings {
     }
 }
 
+/// Router over an in-memory key store. Mock servers live on `127.0.0.1:<port>`, which is not the DeepSeek host, so an
+/// OpenAI-compatible key given here is also stored in the host slot of every OpenAI-compatible endpoint in `settings`.
 pub fn router(settings: AiSettings, keys: &[(ProviderKind, &str)]) -> Router {
-    Router::new(settings, Arc::new(MemoryStore::with_keys(keys)))
+    let store = MemoryStore::with_keys(keys);
+    if let Some((_, k)) = keys.iter().find(|(p, _)| *p == ProviderKind::OpenAiCompatible) {
+        for c in [
+            Some(&settings.fast),
+            Some(&settings.reasoning),
+            settings.fast_fallback.as_ref(),
+            settings.reasoning_fallback.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|c| c.provider == ProviderKind::OpenAiCompatible)
+        {
+            let host = hm_ai::secrets::key_host(c.provider, &c.base_url);
+            let _ = store.set_for(c.provider, host.as_deref(), Some(k));
+        }
+    }
+    Router::new(settings, Arc::new(store))
 }
 
 pub async fn bodies(server: &MockServer) -> Vec<Value> {

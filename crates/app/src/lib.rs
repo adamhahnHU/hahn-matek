@@ -34,7 +34,7 @@
 //! | `export_docx` | `{ request: ExportRequest }` | [`ExportResult`] |
 //! | `get_ai_settings` | – | `AiSettingsView` |
 //! | `save_ai_settings` | `{ settings: AiSettings }` | `AiSettingsView` |
-//! | `set_api_key` | `{ provider: ProviderKind, key: string \| null }` | `AiSettingsView` |
+//! | `set_api_key` | `{ provider: ProviderKind, key: string \| null, host?: string }` | `AiSettingsView` |
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |

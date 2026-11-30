@@ -24,7 +24,7 @@ use crate::schema::{extract_json, validate};
 use crate::secrets::SecretStore;
 use crate::settings::{AiSettings, ConnectionResult, TierConfig};
 use crate::tools::{Route, ToolRequest, ToolResponse};
-use crate::{AiError, AiRequest, AiResponse, Part, ProviderKind, Thinking, Tier, Usage, vision_capable};
+use crate::{AiError, AiRequest, AiResponse, Part, ProviderKind, Thinking, Tier, Usage};
 
 /// Max characters of the invalid answer echoed back in the repair request.
 const REPAIR_ECHO_CHARS: usize = 6_000;
@@ -100,7 +100,7 @@ impl Router {
         };
         let fallback = s
             .effective_fallback(tier)
-            .filter(|f| self.inner.secrets.has_key(f.provider))
+            .filter(|f| self.inner.secrets.has_key_for(f.provider, &f.base_url))
             .map(|config| Candidate {
                 config,
                 is_fallback: true,
@@ -120,11 +120,11 @@ impl Router {
         let mut vision_skip = false;
         for cand in self.candidates(req.task.tier()) {
             let cfg = &cand.config;
-            if has_images && !vision_capable(cfg.provider, &cfg.model) {
+            if has_images && !self.inner.settings.vision_for(cfg) {
                 vision_skip = true;
                 continue;
             }
-            let key = match self.inner.secrets.get(cfg.provider) {
+            let key = match self.inner.secrets.get_for(cfg.provider, &cfg.base_url) {
                 Ok(Some(k)) => k,
                 _ => {
                     first_err.get_or_insert(AiError::KeyMissing);
@@ -195,11 +195,11 @@ impl Router {
         };
         for cand in candidates {
             let cfg = &cand.config;
-            if has_images && !vision_capable(cfg.provider, &cfg.model) {
+            if has_images && !self.inner.settings.vision_for(cfg) {
                 vision_skip = true;
                 continue;
             }
-            let key = match self.inner.secrets.get(cfg.provider) {
+            let key = match self.inner.secrets.get_for(cfg.provider, &cfg.base_url) {
                 Ok(Some(k)) => k,
                 _ => {
                     first_err.get_or_insert(AiError::KeyMissing);
@@ -326,7 +326,7 @@ impl Router {
     /// Tiny request to the tier's configured model (no failover, no schema, thinking LOW).
     pub async fn test_connection(&self, tier: Tier) -> ConnectionResult {
         let cfg = self.inner.settings.tier(tier).clone();
-        let key = match self.inner.secrets.get(cfg.provider) {
+        let key = match self.inner.secrets.get_for(cfg.provider, &cfg.base_url) {
             Ok(Some(k)) => k,
             _ => return ConnectionResult::KeyMissing,
         };
