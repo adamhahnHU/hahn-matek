@@ -12,6 +12,7 @@ export const settings = {
     sources: "Források / Könyvek kezelése",
     print: "Nyomtatás",
     docTypes: "Dokumentumtípusok",
+    debug: "Hibakeresés",
     about: "Névjegy",
   },
 
@@ -314,6 +315,58 @@ export const settings = {
     numberStyle: "A feladat címe",
     pointsPlacement: "A pontszám helye",
     followGlobal: "A Nyomtatás beállítása szerint",
+  },
+
+  debug: {
+    title: "Hibakeresés – mesterséges intelligencia hívásai",
+    intro:
+      "Az alkalmazás indulása óta küldött utolsó 200 kérés: melyik modell, mennyi ideig tartott, hány szóegységet (tokent) használt, és mit válaszolt. Teszteléshez készült; a megszokott munkához nincs rá szükség. A kulcsokat soha nem tároljuk itt.",
+    refresh: "Frissítés",
+    clear: "Lista törlése",
+    auto: "Automatikus frissítés",
+    summary: (calls: number, failed: number, input: number, output: number, thinking: number) =>
+      `${num(calls)} hívás, ebből ${num(failed)} sikertelen · bemenet ${num(input)}, kimenet ${num(output)}, gondolkodás ${num(thinking)} token`,
+    loadFailed: "A lista most nem tölthető be. Próbáld újra a Frissítés gombbal!",
+    empty: "Még nem volt hívás. Kérj egy új változatot vagy megoldást, és itt megjelenik.",
+    expand: "Részletek megnyitása",
+    collapse: "Részletek bezárása",
+    col: {
+      time: "Idő",
+      task: "Feladat",
+      model: "Modell",
+      duration: "Időtartam",
+      tokens: "Token (be / ki / gond.)",
+      result: "Eredmény",
+    },
+    tokensTitle: "Bemeneti / kimeneti / gondolkodási tokenek, zárójelben a gyorsítótárból jött bemenet",
+    cached: (n: number) => `${num(n)} gyorsítótárból`,
+    attempt: (n: number) => `${n}. próbálkozás`,
+    fallback: "tartalék modell",
+    ok: "Rendben",
+    invalid: "formai hiba",
+    tasks: {
+      group_b_mutation: "Új változat",
+      model_solution: "Modellmegoldás",
+      ocr: "Fotó felismerése",
+      compose: "Feladatsor összeállítása",
+      connection_test: "Kapcsolat tesztelése",
+      exam_import: "Érettségi importálása",
+    },
+    kinds: {
+      complete: "kérés",
+      repair: "javítási kérés",
+      tools: "eszközhívás",
+      connection_test: "teszt",
+    },
+    detail: {
+      prompt: "Utasítás azonosító",
+      thinking: "Gondolkodási szint",
+      finish: "Befejezés oka",
+      validation: "A válasz nem felelt meg az elvárt formának:",
+      request: "Elküldött szöveg (rövidítve)",
+      response: "Nyers válasz (rövidítve)",
+      parsed: "Feldolgozott válasz",
+    },
   },
 
   about: {

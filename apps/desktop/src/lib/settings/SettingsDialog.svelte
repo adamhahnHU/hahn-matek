@@ -3,6 +3,7 @@
   Opens on `ui.settingsOpen`, on the section in `ui.settingsSection` (e.g. "+ Új könyv…" → Források).
 -->
 <script lang="ts">
+  import Bug from "@lucide/svelte/icons/bug";
   import BookOpen from "@lucide/svelte/icons/book-open";
   import FileText from "@lucide/svelte/icons/file-text";
   import Info from "@lucide/svelte/icons/info";
@@ -17,6 +18,7 @@
   import { ui } from "../state/ui.svelte";
   import AboutSection from "./AboutSection.svelte";
   import AiSection from "./AiSection.svelte";
+  import DebugSection from "./DebugSection.svelte";
   import DocTypesSection from "./DocTypesSection.svelte";
   import PrintSection from "./PrintSection.svelte";
   import TelegramSection from "../capture/TelegramSection.svelte";
@@ -29,6 +31,7 @@
     { id: "sources", label: s.nav.sources, icon: BookOpen },
     { id: "print", label: s.nav.print, icon: Printer },
     { id: "doctypes", label: s.nav.docTypes, icon: FileText },
+    { id: "debug", label: s.nav.debug, icon: Bug },
     { id: "about", label: s.nav.about, icon: Info },
   ] as const;
 </script>
@@ -75,6 +78,8 @@
             <PrintSection />
           {:else if ui.settingsSection === "doctypes"}
             <DocTypesSection />
+          {:else if ui.settingsSection === "debug"}
+            <DebugSection />
           {:else}
             <AboutSection />
           {/if}

@@ -27,7 +27,7 @@ class UiState {
   splitRatio = $state(50);
   settingsOpen = $state(false);
   /** Which settings section to open on (e.g. "sources" for "+ Új könyv"). */
-  settingsSection: "ai" | "telegram" | "sources" | "print" | "doctypes" | "about" = $state("ai");
+  settingsSection: "ai" | "telegram" | "sources" | "print" | "doctypes" | "debug" | "about" = $state("ai");
   worksheetsDrawerOpen = $state(false);
   /** Importálás dialog. */
   importOpen = $state(false);
