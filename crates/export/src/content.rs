@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
 use hm_math_core::doc::{Block, DocError, ListStyle};
 use hm_store::model::{
-    Figure, HeaderLayout, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle, Worksheet, group_label,
+    Figure, HeaderLayout, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem, TaskNumberStyle, Worksheet,
+    group_label,
 };
 use serde_json::Value;
 
@@ -124,6 +125,102 @@ pub(crate) struct Task {
     pub figures: HashMap<String, ResolvedFigure>,
     /// Student sheets only: the effective answer spaces, per sub-part and at the end (already clamped, ADR-019).
     pub answers: TaskAnswers,
+    /// Solutions variant only: the official scoring guide (ADR-020); rendered instead of `solution`.
+    pub guide: Option<GuideView>,
+}
+
+/// The official scoring guide with every cell parsed into blocks (ADR-020).
+#[derive(Debug, Clone)]
+pub(crate) struct GuideView {
+    pub parts: Vec<GuidePartView>,
+    pub notes: Vec<Vec<Block>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuidePartView {
+    pub label: Option<String>,
+    pub total_points: u32,
+    pub solutions: Vec<GuideSolutionView>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuideSolutionView {
+    pub title: Option<String>,
+    pub rows: Vec<GuideRowView>,
+    pub remarks: Vec<Vec<Block>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuideRowView {
+    pub content: Vec<Block>,
+    pub points_text: String,
+    pub note: Vec<Block>,
+    pub unit_break: bool,
+}
+
+impl GuideView {
+    /// Every block list of the guide (figure references).
+    fn all_blocks(&self) -> Vec<&[Block]> {
+        let mut out: Vec<&[Block]> = self.notes.iter().map(Vec::as_slice).collect();
+        for p in &self.parts {
+            for s in &p.solutions {
+                for r in &s.rows {
+                    out.push(&r.content);
+                    out.push(&r.note);
+                }
+                out.extend(s.remarks.iter().map(Vec::as_slice));
+            }
+        }
+        out
+    }
+}
+
+/// Parses the guide's Markdown-math cells (ADR-020).
+fn guide_view(
+    g: &ScoringGuide,
+    number: u32,
+    engines: &Engines,
+    warnings: &mut Vec<ExportWarning>,
+) -> GuideView {
+    let mut md = |text: &str| -> Vec<Block> {
+        if text.trim().is_empty() {
+            return Vec::new();
+        }
+        let doc = hm_math_core::doc::from_markdown_math(text).doc;
+        parse_doc(&doc, number, engines, warnings)
+    };
+    GuideView {
+        parts: g
+            .parts
+            .iter()
+            .map(|p| GuidePartView {
+                label: p.label.as_deref().map(clean_text).filter(|l| !l.is_empty()),
+                total_points: p.total_points,
+                solutions: p
+                    .solutions
+                    .iter()
+                    .map(|s| GuideSolutionView {
+                        title: s.title.as_deref().map(clean_text).filter(|t| !t.is_empty()),
+                        rows: s
+                            .rows
+                            .iter()
+                            .map(|r| GuideRowView {
+                                content: md(&r.content_md),
+                                // Never wrapped: `1-1 pont` stays on one line in the narrow column.
+                                points_text: clean_text(&r.points_text)
+                                    .replace(' ', "\u{a0}")
+                                    .replace('-', "\u{2011}"),
+                                note: md(r.note_md.as_deref().unwrap_or_default()),
+                                unit_break: r.unit_break,
+                            })
+                            .collect(),
+                        remarks: s.remarks_md.iter().map(|m| md(m)).collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        notes: g.notes_md.iter().map(|m| md(m)).collect(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -214,6 +311,12 @@ fn prepare_task(
     warnings: &mut Vec<ExportWarning>,
 ) -> Task {
     let mut body = parse_doc(&item.content_doc, number, engines, warnings);
+    // The official guide is parsed on both sheets: its figures must never be appended to the student's statement.
+    let guide = item
+        .scoring_guide
+        .as_ref()
+        .filter(|g| !g.is_empty())
+        .map(|g| guide_view(g, number, engines, warnings));
     let solution = if solutions {
         item.solution_doc
             .as_ref()
@@ -236,6 +339,11 @@ fn prepare_task(
     collect_figure_refs(&body, &mut referenced);
     if let Some(sol) = &solution {
         collect_figure_refs(sol, &mut referenced);
+    }
+    if let Some(g) = &guide {
+        for blocks in g.all_blocks() {
+            collect_figure_refs(blocks, &mut referenced);
+        }
     }
     for fig in &item.diagrams {
         if !referenced.iter().any(|r| r == fig.id()) {
@@ -277,6 +385,7 @@ fn prepare_task(
             .filter(|s| !s.is_empty()),
         figures,
         answers: TaskAnswers::default(),
+        guide: if solutions { guide } else { None },
     }
 }
 

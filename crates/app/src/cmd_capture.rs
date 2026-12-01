@@ -541,6 +541,8 @@ impl AppService {
             },
             pair_id: None,
             verification: None,
+            scoring_guide: None,
+            solution_origin: None,
         }
     }
 

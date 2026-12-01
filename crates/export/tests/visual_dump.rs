@@ -8,7 +8,7 @@ mod common;
 
 use std::path::PathBuf;
 
-use common::{FixtureAssets, fixture_answer_parts, fixture_exam, fixture_gyakorlo};
+use common::{FixtureAssets, fixture_answer_parts, fixture_erettsegi, fixture_exam, fixture_gyakorlo};
 use hm_export::{Variant, export_pdf_with, render_pages};
 use hm_store::model::{
     CellStyle, DocType, DocTypeDef, HeaderCell, HeaderCellKind as K, HeaderLayout, HeaderRow, PrintPrefs,
@@ -91,6 +91,7 @@ fn dump_fixture_sheets() {
         ("reszek-2hasab", fixture_answer_parts(true)),
         ("ropdolgozat", rop),
         ("custom", gy),
+        ("erettsegi", fixture_erettsegi()),
     ];
     for (name, ws) in sheets {
         for (suffix, variant) in [

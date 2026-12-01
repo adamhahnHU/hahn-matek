@@ -183,3 +183,34 @@ impl Store {
         Ok(())
     }
 }
+
+/// Sets (or clears) a source's general grading notes (the Érettségi útmutató's "Fontos tudnivalók", ADR-020).
+pub(crate) fn set_grading_notes(conn: &Connection, id: &str, notes_md: Option<&str>) -> Result<()> {
+    conn.execute(
+        "UPDATE sources SET grading_notes_md = ?2 WHERE id = ?1",
+        params![id, notes_md],
+    )?;
+    Ok(())
+}
+
+impl Store {
+    /// The source's general grading notes (Markdown-math), if any (ADR-020).
+    pub fn source_grading_notes(&self, id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn
+            .query_row("SELECT grading_notes_md FROM sources WHERE id = ?1", [id], |r| {
+                r.get::<_, Option<String>>(0)
+            })
+            .optional()?
+            .flatten())
+    }
+
+    /// Stores the source's general grading notes, normalized through the shared Markdown-math normalizer.
+    pub fn set_source_grading_notes(&mut self, id: &str, notes_md: Option<&str>) -> Result<()> {
+        let normalized = notes_md
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(|n| hm_math_core::normalize_text(n).0);
+        set_grading_notes(&self.conn, id, normalized.as_deref())
+    }
+}

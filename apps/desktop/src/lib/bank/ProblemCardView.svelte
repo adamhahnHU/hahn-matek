@@ -126,7 +126,9 @@
 
       <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
         {#if !badge}<span class="min-w-0 truncate text-sm text-ink-muted">{sourceLine(card)}</span>{/if}
-        {#if card.has_solution && !expanded && !narrow}
+        {#if card.has_official_solution && !expanded}
+          <span class="inline-flex items-center gap-1 rounded-control border border-line-strong px-1.5 text-sm font-semibold text-ink" title={hu.erettsegi.badgeTitle}><BookCheck size={14} aria-hidden="true" />{hu.erettsegi.badge}</span>
+        {:else if card.has_solution && !expanded && !narrow}
           <span class="inline-flex items-center gap-1 text-sm text-ink-muted"><BookCheck size={14} aria-hidden="true" />{hu.bank.card.hasSolution}</span>
         {/if}
         <Button

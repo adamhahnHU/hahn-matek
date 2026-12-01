@@ -1,0 +1,113 @@
+use hm_ai::exam_import::{ExamIndex, IndexedTask};
+use hm_store::model::{GuidePart, GuideRow, GuideSolution, ScoringGuide};
+
+use super::*;
+
+fn index(tasks: &[(u32, &[u32])]) -> ExamIndex {
+    ExamIndex {
+        tasks: tasks
+            .iter()
+            .map(|(n, p)| IndexedTask {
+                number: *n,
+                part: "I".into(),
+                pages: p.to_vec(),
+            })
+            .collect(),
+        ..ExamIndex::default()
+    }
+}
+
+#[test]
+fn batches_keep_tasks_whole_and_stay_within_four_pages() {
+    let idx = index(&[
+        (1, &[3]),
+        (2, &[3]),
+        (3, &[3, 4]),
+        (4, &[4, 5]),
+        (5, &[6]),
+        (6, &[7, 8, 9, 10, 11]),
+    ]);
+    let b = batches(&idx, &BTreeSet::new());
+    assert_eq!(b[0], (vec![1, 2, 3, 4, 5], vec![3, 4, 5, 6]));
+    // A task longer than the limit travels alone with all of its pages.
+    assert_eq!(b[1], (vec![6], vec![7, 8, 9, 10, 11]));
+    // Pages classified as blank/summary are never sent.
+    let b = batches(&idx, &BTreeSet::from([4]));
+    assert_eq!(b[0].1, vec![3, 5, 6]);
+}
+
+fn row(points: u32) -> GuideRow {
+    GuideRow {
+        content_md: "x".into(),
+        points: Some(points),
+        points_text: format!("{points} pont"),
+        note_md: None,
+        unit_break: false,
+    }
+}
+
+#[test]
+fn points_are_cross_checked() {
+    let guide = ScoringGuide {
+        parts: vec![
+            GuidePart {
+                label: Some("a)".into()),
+                total_points: 3,
+                solutions: vec![GuideSolution {
+                    title: None,
+                    rows: vec![row(1), row(2)],
+                    remarks_md: vec![],
+                }],
+            },
+            GuidePart {
+                label: Some("b)".into()),
+                total_points: 4,
+                solutions: vec![GuideSolution {
+                    title: Some("első megoldás".into()),
+                    rows: vec![row(1), row(2)],
+                    remarks_md: vec![],
+                }],
+            },
+        ],
+        notes_md: vec![],
+    };
+    let parts = vec![
+        DraftPartPoints {
+            label: "a)".into(),
+            points: 3,
+        },
+        DraftPartPoints {
+            label: "b)".into(),
+            points: 4,
+        },
+    ];
+    let checks = check_task(7, &parts, Some(&guide), true);
+    assert_eq!(checks.len(), 1);
+    assert!(!checks[0].ok);
+    assert!(
+        checks[0]
+            .message_hu
+            .contains("b) rész első megoldás sorai 3 pontot"),
+        "{checks:?}"
+    );
+    let mut fixed = guide.clone();
+    fixed.parts[1].solutions[0].rows.push(row(1));
+    let ok = check_task(7, &parts, Some(&fixed), true);
+    assert!(ok[0].ok && ok.len() == 1);
+    assert!(!check_task(7, &parts, None, true)[0].ok);
+    assert!(check_task(7, &parts, None, false).is_empty());
+}
+
+#[test]
+fn labels_parts_and_metadata_are_mapped() {
+    assert_eq!(sub_label("a"), Some("a)".into()));
+    assert_eq!(sub_label("(b)"), Some("b)".into()));
+    assert_eq!(sub_label(" "), None);
+    assert_eq!(part_of("II. A", 14), ExamPart::IIA);
+    assert_eq!(part_of("?", 17), ExamPart::IIB);
+    assert_eq!(session_of("május"), Some(ExamSession::Majus));
+    assert_eq!(level_of("kozep"), Some(ExamLevel::Kozep));
+    let mut used = BTreeSet::new();
+    assert_eq!(figure_id("ut-9-", "gfig1", &mut used), "ut-9-gfig1");
+    assert_eq!(figure_id("ut-9-", "gfig1", &mut used), "ut-9-gfig1-2");
+}

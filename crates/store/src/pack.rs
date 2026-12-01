@@ -15,8 +15,8 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::model::{
-    ExamLevel, ExamPart, ExamSession, Figure, ProblemInput, Source, SourceCategory, SourceKind, Szint,
-    TemakorFo, Tipus,
+    ExamLevel, ExamPart, ExamSession, Figure, ProblemInput, ScoringGuide, SolutionOrigin, Source,
+    SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
 };
 use crate::problems::{find_by_hash, insert_prepared, prepare, update_prepared};
 use crate::sources::{is_valid_slug, upsert_source, validate_source};
@@ -160,6 +160,9 @@ pub struct PackSource {
     pub exam_year: Option<u16>,
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
+    /// Érettségi: the útmutató's general grading rules (Markdown-math, ADR-020).
+    #[serde(default)]
+    pub grading_notes_md: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -187,6 +190,11 @@ struct PackProblem {
     official_points: Option<u32>,
     #[serde(default)]
     diagrams: Vec<PackDiagram>,
+    /// Official scoring guide (ADR-020); its Markdown may reference pack assets (`![…](assets/x.png)`).
+    #[serde(default)]
+    scoring_guide: Option<ScoringGuide>,
+    #[serde(default)]
+    solution_origin: Option<SolutionOrigin>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -196,6 +204,9 @@ struct PackAssetRef {
     role: Option<String>,
     #[serde(default)]
     alt_hu: Option<String>,
+    /// Print width in millimetres (e.g. the size on the original exam paper, ADR-020).
+    #[serde(default)]
+    width_mm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -454,6 +465,15 @@ pub fn import_pack_with(
 
     let tx = store.conn.transaction()?;
     upsert_source(&tx, &source)?;
+    if let Some(notes) = manifest
+        .source
+        .grading_notes_md
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+    {
+        crate::sources::set_grading_notes(&tx, &source.id, Some(&hm_math_core::normalize_text(notes).0))?;
+    }
     let mut ctx = LineCtx {
         conn: &tx,
         source_id: &source.id,
@@ -575,6 +595,7 @@ struct BuiltFigures {
     path_to_id: HashMap<String, String>,
     statement: Option<String>,
     solution: Option<String>,
+    guide: Option<ScoringGuide>,
 }
 
 struct LineCtx<'a, 'r> {
@@ -613,6 +634,7 @@ impl LineCtx<'_, '_> {
             path_to_id,
             statement,
             solution,
+            guide,
         } = match self.build_figures(&p)? {
             Ok(v) => v,
             Err(reason) => return Ok(Err(reason)),
@@ -656,6 +678,8 @@ impl LineCtx<'_, '_> {
             content_doc,
             solution_doc,
             diagrams: figures,
+            scoring_guide: guide,
+            solution_origin: p.solution_origin,
         };
         let prepared = match prepare(self.conn, &input) {
             Ok(v) => v,
@@ -735,28 +759,36 @@ impl LineCtx<'_, '_> {
         // Asset refs: listed ones plus any `![alt](assets/…)` found in the Markdown.
         let mut statement = p.statement_markdown_math.clone();
         let mut solution = p.solution_markdown_math.clone();
-        let mut refs: Vec<(String, Option<String>, bool)> = Vec::new(); // path, alt, solution role
+        let mut guide = p.scoring_guide.clone();
+        let guide_md: Vec<String> = guide
+            .as_ref()
+            .map(|g| g.md_strings().into_iter().map(str::to_string).collect())
+            .unwrap_or_default();
+        // path, alt, solution role, print width
+        let mut refs: Vec<(String, Option<String>, bool, Option<f64>)> = Vec::new();
         for a in &p.assets {
-            if !refs.iter().any(|(path, _, _)| *path == a.path) {
+            if !refs.iter().any(|(path, ..)| *path == a.path) {
                 refs.push((
                     a.path.clone(),
                     a.alt_hu.clone(),
                     a.role.as_deref() == Some("solution_figure"),
+                    a.width_mm.filter(|w| w.is_finite() && (10.0..=170.0).contains(w)),
                 ));
             }
         }
-        for (md, is_solution) in [(&statement, false), (&solution, true)] {
+        let guide_joined = (!guide_md.is_empty()).then(|| guide_md.join("\n\n"));
+        for (md, is_solution) in [(&statement, false), (&solution, true), (&guide_joined, true)] {
             for r in md.as_deref().map(image_refs).unwrap_or_default() {
-                if r.url.starts_with("assets/") && !refs.iter().any(|(path, _, _)| *path == r.url) {
+                if r.url.starts_with("assets/") && !refs.iter().any(|(path, ..)| *path == r.url) {
                     let alt = (!r.alt.trim().is_empty()).then(|| r.alt.clone());
-                    refs.push((r.url.clone(), alt, is_solution));
+                    refs.push((r.url.clone(), alt, is_solution, None));
                 }
             }
         }
 
         let mut pending = Vec::new();
         let mut path_to_id: HashMap<String, String> = HashMap::new();
-        for (path, alt, is_solution) in &refs {
+        for (path, alt, is_solution, width_mm) in &refs {
             let Some(ext) = asset_ext(path) else {
                 return Ok(Err(format!("Nem támogatott ábrafájl: {path}")));
             };
@@ -789,7 +821,7 @@ impl LineCtx<'_, '_> {
                 path: rel_path.clone(),
                 mime: mime.into(),
                 alt_hu: alt.clone(),
-                width_mm: None,
+                width_mm: *width_mm,
             });
             let size = (ext == "png").then(|| png_size(&bytes)).flatten();
             pending.push(PendingAsset {
@@ -801,7 +833,7 @@ impl LineCtx<'_, '_> {
                 size,
             });
             // Rewrite references; append the figure when the text does not reference it at all.
-            let referenced = [&statement, &solution].iter().any(|md| {
+            let referenced = [&statement, &solution, &guide_joined].iter().any(|md| {
                 md.as_deref()
                     .is_some_and(|m| image_refs(m).iter().any(|r| r.url == *path))
             });
@@ -809,6 +841,9 @@ impl LineCtx<'_, '_> {
                 if let Some(text) = md.as_mut() {
                     *text = rewrite_url(text, path, &format!("asset:{id}"));
                 }
+            }
+            if let Some(g) = guide.as_mut() {
+                g.for_each_md_mut(|text| *text = rewrite_url(text, path, &format!("asset:{id}")));
             }
             if !referenced && p.statement_doc.is_none() {
                 let alt_text = alt.clone().unwrap_or_else(|| "ábra".into());
@@ -844,6 +879,7 @@ impl LineCtx<'_, '_> {
             path_to_id,
             statement,
             solution,
+            guide,
         }))
     }
 

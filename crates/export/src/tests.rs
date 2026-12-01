@@ -386,3 +386,30 @@ fn pipeline_docx_with_fixture_engines() {
         }
     }
 }
+
+#[test]
+fn official_guide_renders_in_pdf_and_docx() {
+    // ADR-020: the solution sheet prints the útmutató table; the student sheet never shows guide figures.
+    let ws = common::fixture_erettsegi();
+    let out = crate::export_pdf(&ws, Variant::solutions(0), assets()).expect("pdf");
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    let text = pdf_text(&out.bytes);
+    for needle in [
+        "Összesen:",
+        "első megoldás",
+        "második megoldás",
+        "Megjegyzés:",
+        "11 pont",
+    ] {
+        assert!(text.contains(needle), "{needle} missing in {text}");
+    }
+    let student = crate::export_pdf(&ws, Variant::student(0), assets()).expect("pdf");
+    let student_text = pdf_text(&student.bytes);
+    assert!(!student_text.contains("Összesen:"));
+    let docx = crate::export_docx(&ws, Variant::solutions(0), assets()).expect("docx");
+    let files = unzip(&docx.bytes);
+    let doc = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    roxmltree::Document::parse(doc).expect("well-formed");
+    assert!(doc.contains("HMGuideCell") && doc.contains("Összesen:") && doc.contains("második megoldás"));
+    assert_eq!(doc.matches("<w:tbl>").count(), 4, "one table per solution");
+}

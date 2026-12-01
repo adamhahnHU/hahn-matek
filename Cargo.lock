@@ -2641,6 +2641,8 @@ name = "hm-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
+ "hm-ai",
  "hm-app",
  "hm-export",
  "hm-math-core",
@@ -2670,9 +2672,11 @@ dependencies = [
  "base64 0.23.1",
  "cfb",
  "euclid 0.20.14",
+ "hayro-syntax",
  "hm-diagrams",
  "hm-math-core",
  "hm-store",
+ "image",
  "pdf-extract",
  "resvg 0.50.0",
  "roxmltree 0.21.2",

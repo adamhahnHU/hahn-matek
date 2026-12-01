@@ -17,4 +17,8 @@ points: number | null, source: SourceBadge | null, source_ref: string | null, ex
 /**
  * Statement document (cards render the first lines with static math).
  */
-content_doc: JsonValue, has_solution: boolean, figure_count: number, };
+content_doc: JsonValue, has_solution: boolean, figure_count: number, 
+/**
+ * The problem carries the official scoring guide (badge "Hivatalos megoldás").
+ */
+has_official_solution: boolean, };

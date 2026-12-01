@@ -15,6 +15,7 @@ pub mod adapters;
 pub mod composer;
 pub mod debug;
 pub mod error;
+pub mod exam_import;
 pub mod markdown;
 pub mod ocr;
 pub mod pipeline;

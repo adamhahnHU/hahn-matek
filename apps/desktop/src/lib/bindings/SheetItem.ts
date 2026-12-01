@@ -3,6 +3,8 @@ import type { AnswerBlock } from "./AnswerBlock";
 import type { Figure } from "./Figure";
 import type { ItemMeta } from "./ItemMeta";
 import type { ItemVerification } from "./ItemVerification";
+import type { ScoringGuide } from "./ScoringGuide";
+import type { SolutionOrigin } from "./SolutionOrigin";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
@@ -27,4 +29,8 @@ verification: ItemVerification | null,
  * Student answer spaces of this task, keyed to its sub-parts (ADR-019). `None` = the sheet default (one space
  * at the end of the task); `Some(vec![])` = explicitly nothing.
  */
-answers: Array<AnswerBlock> | null, };
+answers: Array<AnswerBlock> | null, 
+/**
+ * Snapshot of the problem's official scoring guide (ADR-020); never copied into generated variants.
+ */
+scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, };

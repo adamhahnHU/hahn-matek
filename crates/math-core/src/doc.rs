@@ -284,7 +284,8 @@ fn inline_json(i: &Inline) -> Value {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Marker {
-    Alpha,
+    /// `a)` … with the letter's position (a = 1), so a list resumed after a paragraph keeps its letters.
+    Alpha(u32),
     Decimal(u32),
     Bullet,
 }
@@ -293,7 +294,7 @@ enum Marker {
 fn list_marker(line: &str) -> Option<(Marker, usize)> {
     let b = line.as_bytes();
     if b.len() >= 3 && b[0].is_ascii_lowercase() && b[1] == b')' && b[2] == b' ' {
-        return Some((Marker::Alpha, 3));
+        return Some((Marker::Alpha(u32::from(b[0] - b'a') + 1), 3));
     }
     if b.len() >= 2 && (b[0] == b'-' || b[0] == b'*') && b[1] == b' ' {
         return Some((Marker::Bullet, 2));
@@ -477,9 +478,9 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             })
             .collect();
         blocks.push(match marker {
-            Marker::Alpha => Block::OrderedList {
+            Marker::Alpha(n) => Block::OrderedList {
                 style: ListStyle::LowerAlpha,
-                start: 1,
+                start: n,
                 items,
             },
             Marker::Decimal(n) => Block::OrderedList {
@@ -541,7 +542,7 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             let same_kind = |a: Marker, c: Marker| {
                 matches!(
                     (a, c),
-                    (Marker::Alpha, Marker::Alpha)
+                    (Marker::Alpha(_), Marker::Alpha(_))
                         | (Marker::Bullet, Marker::Bullet)
                         | (Marker::Decimal(_), Marker::Decimal(_))
                 )
@@ -887,5 +888,21 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         );
         assert_eq!(n.doc.pointer("/content/0/type").unwrap(), "callout");
         assert_eq!(n.warnings.len(), 1);
+    }
+
+    #[test]
+    fn sub_parts_resumed_after_a_paragraph_keep_their_letters() {
+        // Érettségi statements put context paragraphs between sub-parts (ADR-020).
+        let n = from_markdown_math(
+            "a) Első.
+
+Egy kis szöveg.
+
+c) Harmadik.
+d) Negyedik.",
+        );
+        let blocks = parse(&n.doc).unwrap();
+        assert!(matches!(&blocks[0], Block::OrderedList { start: 1, .. }));
+        assert!(matches!(&blocks[2], Block::OrderedList { start: 3, items, .. } if items.len() == 2));
     }
 }

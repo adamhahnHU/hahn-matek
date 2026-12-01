@@ -10,8 +10,9 @@ use std::collections::HashMap;
 
 use hm_diagrams::{DiagramSpec, TriangleSpec, TriangleTemplate};
 use hm_store::model::{
-    AnswerBlock, AnswerSpace, DocType, Figure, HeaderFlags, ItemMeta, LayoutOptions, SheetGroup, SheetItem,
-    Szint, TemakorFo, Worksheet, WorksheetDoc,
+    AnswerBlock, AnswerSpace, DocType, Figure, GuidePart, GuideRow, GuideSolution, HeaderFlags, ItemMeta,
+    LayoutOptions, ScoringGuide, SheetGroup, SheetItem, SolutionOrigin, Szint, TemakorFo, Worksheet,
+    WorksheetDoc,
 };
 use serde_json::{Value, json};
 
@@ -183,6 +184,8 @@ fn item(
         meta,
         pair_id: None,
         verification: None,
+        scoring_guide: None,
+        solution_origin: None,
     }
 }
 
@@ -439,6 +442,198 @@ impl hm_export::AssetSource for FixtureAssets {
     fn read(&self, rel_path: &str) -> Option<Vec<u8>> {
         self.files.get(rel_path).cloned()
     }
+}
+
+// ------------------------------------------------------------------ Érettségi with the official guide (ADR-020)
+
+fn guide_row(
+    content: &str,
+    points: u32,
+    points_text: &str,
+    note: Option<&str>,
+    unit_break: bool,
+) -> GuideRow {
+    GuideRow {
+        content_md: content.into(),
+        points: Some(points),
+        points_text: points_text.into(),
+        note_md: note.map(str::to_string),
+        unit_break,
+    }
+}
+
+/// Two Érettségi tasks carrying the official scoring guide: a single-table part I task with a figure in a cell, and
+/// a part II task with sub-parts, two alternative solutions, a gondolati egység break, notes and remarks.
+pub fn fixture_erettsegi() -> Worksheet {
+    let mut t9 = item(
+        "e9",
+        3,
+        hm_math_core::doc::from_markdown_math(
+            "Egy háromszög egyik oldala 6 cm hosszú, az oldalon fekvő két szög $45^\\circ$-os, illetve $70^\\circ$-os. Határozza meg a $45^\\circ$-os szöggel szemközti oldal hosszát! Válaszát indokolja!",
+        )
+        .doc,
+        None,
+        vec![Figure::Asset {
+            id: "ut-9-gfig1".into(),
+            path: RASTER_PATH.into(),
+            mime: "image/png".into(),
+            alt_hu: Some("háromszög".into()),
+            width_mm: Some(30.0),
+        }],
+        meta(TemakorFo::Geometria, Some("Érettségi 2026. május • I/9")),
+    );
+    t9.scoring_guide = Some(ScoringGuide {
+        parts: vec![GuidePart {
+            label: None,
+            total_points: 3,
+            solutions: vec![GuideSolution {
+                title: None,
+                rows: vec![
+                    guide_row(
+                        "A harmadik szög $(180 - 45 - 70 =)\\ 65^\\circ$-os.",
+                        1,
+                        "1 pont",
+                        None,
+                        false,
+                    ),
+                    guide_row(
+                        "A keresett oldal hosszát jelölje $b$. Szinusztétellel: $\\frac{b}{6} = \\frac{\\sin 45^\\circ}{\\sin 65^\\circ}$\n\n![háromszög](asset:ut-9-gfig1)",
+                        1,
+                        "1 pont",
+                        None,
+                        false,
+                    ),
+                    guide_row("ahonnan $b \\approx 4{,}68$ (cm).", 1, "1 pont", None, false),
+                ],
+                remarks_md: vec![],
+            }],
+        }],
+        notes_md: vec![],
+    });
+    t9.solution_origin = Some(SolutionOrigin::Official);
+    let mut t13 = item(
+        "e13",
+        11,
+        hm_math_core::doc::from_markdown_math(
+            "a) Oldja meg az alábbi egyenletet a valós számok halmazán!\n\n$$(x+3)^2 + 2(x+3) = 80$$\n\nb) Két pozitív szám összege 15. Ha a kisebb szám háromszorosához hozzáadjuk a nagyobb szám kétszeresét, akkor ugyanazt az értéket kapjuk, mintha a nagyobb szám háromszorosából kivonjuk a kisebb szám kétszeresét. Határozza meg ezt a két számot!",
+        )
+        .doc,
+        None,
+        vec![],
+        meta(TemakorFo::SzamelmeletAlgebra, Some("Érettségi 2026. május • II/A/13")),
+    );
+    let sol = |title: Option<&str>, rows: Vec<GuideRow>, remarks: Vec<&str>| GuideSolution {
+        title: title.map(str::to_string),
+        rows,
+        remarks_md: remarks.into_iter().map(str::to_string).collect(),
+    };
+    t13.scoring_guide = Some(ScoringGuide {
+        parts: vec![
+            GuidePart {
+                label: Some("a)".into()),
+                total_points: 5,
+                solutions: vec![
+                    sol(
+                        Some("első megoldás"),
+                        vec![
+                            guide_row(
+                                "Elvégezve a négyzetre emelést: $x^2 + 6x + 9 + 2(x+3) = 80$.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
+                            guide_row("Nullára rendezve: $x^2 + 8x - 65 = 0$.", 1, "1 pont", None, false),
+                            guide_row("$x = 5$ vagy $x = -13$.", 2, "2 pont", None, false),
+                            guide_row(
+                                "Ellenőrzés behelyettesítéssel vagy ekvivalens átalakításokra hivatkozással.",
+                                1,
+                                "1 pont",
+                                None,
+                                true,
+                            ),
+                        ],
+                        vec![],
+                    ),
+                    sol(
+                        Some("második megoldás"),
+                        vec![
+                            guide_row(
+                                "Vezessük be az $a = x + 3$ új ismeretlent.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
+                            guide_row(
+                                "Ezzel az egyenlet $a^2 + 2a - 80 = 0$ alakba írható.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
+                            guide_row("$a = 8$ vagy $a = -10$", 1, "1 pont", None, false),
+                            guide_row(
+                                "$x = 5$, illetve $x = -13$.",
+                                1,
+                                "1 pont",
+                                Some(
+                                    "Ez a pont akkor is jár, ha a vizsgázó csak az egyik gyököt adja meg helyesen.",
+                                ),
+                                false,
+                            ),
+                            guide_row("Ellenőrzés.", 1, "1 pont", None, true),
+                        ],
+                        vec![
+                            "Ha a vizsgázó a megoldóképlet nélkül, szorzattá alakítással oldja meg az egyenletet, teljes pontszámot kapjon.",
+                        ],
+                    ),
+                ],
+            },
+            GuidePart {
+                label: Some("b)".into()),
+                total_points: 6,
+                solutions: vec![sol(
+                    None,
+                    vec![
+                        guide_row(
+                            "Legyen a kisebb szám $a$ $(0 < a < 7{,}5)$, a nagyobb szám $15 - a$.",
+                            1,
+                            "1 pont",
+                            None,
+                            false,
+                        ),
+                        guide_row(
+                            "Megoldandó az alábbi egyenlet: $3a + 2(15 - a) = 3(15 - a) - 2a$.",
+                            2,
+                            "2 pont",
+                            None,
+                            false,
+                        ),
+                        guide_row(
+                            "$a = 2{,}5$, a nagyobb szám $12{,}5$.",
+                            2,
+                            "1-1 pont",
+                            None,
+                            false,
+                        ),
+                        guide_row("Ellenőrzés a szöveg alapján.", 1, "1 pont", None, true),
+                    ],
+                    vec![],
+                )],
+            },
+        ],
+        notes_md: vec![],
+    });
+    t13.solution_origin = Some(SolutionOrigin::Official);
+    let mut ws = fixture_exam();
+    ws.title = "Érettségi 2026. május – válogatás".into();
+    ws.doc.groups = vec![SheetGroup {
+        id: "erettsegi".into(),
+        items: vec![t9, t13],
+        generated_from: None,
+    }];
+    ws
 }
 
 // ------------------------------------------------------------------ answer spaces per sub-part (ADR-019)
