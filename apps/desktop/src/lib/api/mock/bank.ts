@@ -687,4 +687,7 @@ export const bankHandlers: Handlers = {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
     return "ok";
   },
+  // Demo mode makes no AI calls, so the debug log is always empty.
+  ai_debug_log: (): unknown[] => [],
+  ai_debug_clear: (): null => null,
 };

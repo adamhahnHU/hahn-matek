@@ -13,6 +13,7 @@
 //! * `HM_LIVE_FEATURES` — comma list of `connection`, `variant_numbers`, `variant_story`, `group`, `model_solution`,
 //!   `compose`, `ocr` (default: `variant_numbers`).
 //! * `HM_LIVE_ONLY` — corpus item names (default: all of `tests/fixtures/live_corpus.json`).
+//!
 //! Keys are never written anywhere; the output file holds results, timings and token counts only.
 
 use std::io::Write;

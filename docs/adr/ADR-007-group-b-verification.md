@@ -61,3 +61,9 @@ generation is just `NumbersOnly` applied to every problem on the sheet; the per-
 - Gate 3 is plain `cargo test -p hm-math-core`: rejects `a=2,b=3,c=9`, `x=2` in `1/(x-2)`, non-integer root when the
   integer-root invariant is active, negative person counts; accepts valid variants.
 - Adding a problem family = adding a verifier + tests; the router's prompt lists the available family names.
+
+## Note 2026-11-30: superseded parts (ADR-017)
+The two-stage analysis + mutation flow is replaced by one structured call per attempt (ADR-017). `generic` problems
+are no longer always amber: they are verified when every final answer is recomputed by a true numeric check
+(`hm_math_core::verify::checks`, `verify_variant`); missing evidence still ends amber, never green. The family lock,
+`MAX_ATTEMPTS` = 3, the raster-figure rule and the Hungarian reason copy are unchanged.

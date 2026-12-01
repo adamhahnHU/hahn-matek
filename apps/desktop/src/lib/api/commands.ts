@@ -2,6 +2,7 @@
  * Typed wrappers for every IPC command (table in `crates/app/src/lib.rs`, ADR-015).
  * Types come from `../bindings` (generated from Rust by ts-rs — never edit those by hand).
  */
+import type { AiCallRecord } from "../bindings/AiCallRecord";
 import type { AiSettings } from "../bindings/AiSettings";
 import type { AiSettingsView } from "../bindings/AiSettingsView";
 import type { AppStatus } from "../bindings/AppStatus";
@@ -102,6 +103,9 @@ export const api = {
   setApiKey: (provider: ProviderKind, key: string | null, host?: string) =>
     call<AiSettingsView>("set_api_key", host ? { provider, key, host } : { provider, key }),
   testAiConnection: (tier: Tier) => call<ConnectionResult>("test_ai_connection", { tier }),
+  /** Developer debug view: the last 200 AI calls, oldest first (no keys, headers or images). */
+  aiDebugLog: () => call<AiCallRecord[]>("ai_debug_log"),
+  aiDebugClear: () => call<null>("ai_debug_clear"),
   generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
   /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
   generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),

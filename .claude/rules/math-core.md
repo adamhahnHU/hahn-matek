@@ -17,8 +17,12 @@ paths:
     `[a; b]`, `]a; b[`, `\vec{v}`, `\overrightarrow{AB}`, `\mathbb{R}`, `30^\circ`, `10\text{ cm}`;
   - emitters (Typst, OMML, plain text) never panic on parser output.
 - Verifier: exact arithmetic (`BigRational`) for algebraic checks; `f64` only for transcendental bounds with explicit
-  tolerances. Never trust a model-claimed answer — recompute it. Unknown families fall back to `generic` and must yield
-  the amber "Kézi ellenőrzés javasolt" state, never a silent pass.
+  tolerances. Never trust a model-claimed answer — recompute it. Unknown families fall back to `generic`, which is
+  green only through the ADR-017 recomputation channel (`verify::checks`): every model-supplied numeric check must
+  recompute true and every final answer must be covered by one (or by a passing family verifier's recomputed
+  solution). Missing evidence yields the amber "Kézi ellenőrzés javasolt" state, never a silent pass. The entry point
+  for AI variants is `verify_variant` / `combine_variant`; keep `checks.rs` free of model-specific heuristics beyond
+  the documented ones (top-level `;` splitting, thousands groups, `\approx` rounding).
 - Every `FailReason` has a stable `code`, a precise English `detail_en` (fed back to the model) and a teacher-facing
   Hungarian `detail_hu` without jargon.
 - SVG diagrams (`hm-diagrams`): pure black on white, explicit `stroke`/`stroke-width` on every shape, bounded `viewBox`,
