@@ -54,12 +54,12 @@
           </tbody>
         </table>
         {#each sol.remarks_md as remark, ri (ri)}
-          <div class="text-sm"><span class="italic">{t.remark}</span> <GuideCell md={remark} {figures} /></div>
+          <div class="flex gap-1 text-sm"><span class="shrink-0 italic">{t.remark}</span><div class="min-w-0"><GuideCell md={remark} {figures} /></div></div>
         {/each}
       </section>
     {/each}
   {/each}
   {#each guide.notes_md as note, ni (ni)}
-    <div class="text-sm"><span class="italic">{t.remark}</span> <GuideCell md={note} {figures} /></div>
+    <div class="flex gap-1 text-sm"><span class="shrink-0 italic">{t.remark}</span><div class="min-w-0"><GuideCell md={note} {figures} /></div></div>
   {/each}
 </div>
