@@ -13,6 +13,8 @@
   import Button from "../components/Button.svelte";
   import { errorText } from "../errors";
   import { hu } from "../i18n/hu";
+  import { resolveDocType } from "../settings/header-logic";
+  import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
   import { ui } from "../state/ui.svelte";
   import { huDate } from "./sheet-logic";
@@ -87,7 +89,7 @@
               {#if current}<span class="shrink-0 text-sm font-semibold text-primary">{d.current}</span>{/if}
             </div>
             <p class="mt-0.5 text-base text-ink-muted">
-              {r.doc_type === "temazaro" ? hu.editor.form.temazaro : hu.editor.form.gyakorlo} · {d.tasks(r.item_count)} · {d.points(r.total_points)}{r.has_group_b
+              {resolveDocType(printPrefs.prefs, r.doc_type).name} · {d.tasks(r.item_count)} · {d.points(r.total_points)}{r.has_group_b
                 ? ` · ${d.withB}`
                 : ""} · {huDate(r.updated_at)}
             </p>

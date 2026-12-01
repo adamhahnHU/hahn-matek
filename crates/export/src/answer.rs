@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use hm_store::model::{AnswerSpace, DocType, PrintPrefs, SheetItem, Worksheet};
+use hm_store::model::{AnswerSpace, PrintPrefs, SheetItem, Worksheet};
 
 use crate::fonts::TEXT_FAMILY;
 
@@ -46,10 +46,7 @@ pub(crate) fn resolve(
     prefs: &PrintPrefs,
     part_count: usize,
 ) -> TaskAnswers {
-    let doc_default = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro.default_answer,
-        DocType::Gyakorlo => &prefs.gyakorlo.default_answer,
-    };
+    let doc_default = &prefs.doc_type(&ws.doc_type).default_answer;
     let mut out = TaskAnswers {
         parts: vec![None; part_count],
         end: Vec::new(),

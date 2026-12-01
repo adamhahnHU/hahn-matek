@@ -1,14 +1,18 @@
 <!--
-  Sheet settings above the paper (SPEC §5.3): Cím, Típus (Témazáró / Gyakorló), Fejléc flags or subtitle/date,
+  Sheet settings above the paper (SPEC §5.3): Cím, Típus (any document type), Fejléc button, subtitle/date when the header prints them,
   and the live point total.
 -->
 <script lang="ts">
-  import type { HeaderField } from "../bindings/HeaderField";
-  import Checkbox from "../components/Checkbox.svelte";
+  import PanelTop from "@lucide/svelte/icons/panel-top";
+
+  import Button from "../components/Button.svelte";
+  import Select from "../components/Select.svelte";
   import { hu } from "../i18n/hu";
+  import { resolveDocType, usesDate, usesSubtitle } from "../settings/header-logic";
   import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
   import AnswerSpacePicker from "./answer/AnswerSpacePicker.svelte";
+  import HeaderDialog from "./HeaderDialog.svelte";
 
   interface Props {
     total: number;
@@ -19,16 +23,12 @@
   const f = hu.editor.form;
   const uid = $props.id();
 
-  /** Fields a teacher can switch on or off for this one sheet (the full list lives in Beállítások → Nyomtatás). */
-  const fieldChoices: [HeaderField, string][] = [
-    ["name", f.name],
-    ["class", f.class],
-    ["date", f.date],
-    ["group", f.group],
-    ["score", f.score],
-    ["grade", f.grade],
-  ];
-  const fields = $derived(sheet.headerFields);
+  const typeDef = $derived(resolveDocType(printPrefs.prefs, sheet.ws.doc_type));
+  const typeItems = $derived(printPrefs.prefs.doc_types.map((d) => ({ value: d.id as string, label: d.name })));
+  const layout = $derived(sheet.headerLayout);
+  const showSubtitle = $derived(usesSubtitle(layout));
+  const showDate = $derived(usesDate(layout));
+  let headerOpen = $state(false);
 </script>
 
 <section class="hm-form rounded-card border border-line bg-paper px-4 py-3" aria-label={f.title}>
@@ -42,57 +42,38 @@
       oninput={(e) => sheet.setTitle(e.currentTarget.value)}
     />
 
-    <span class="text-base font-semibold text-ink" id="type-{uid}">{f.type}</span>
-    <div class="flex flex-wrap gap-x-5 gap-y-1" role="radiogroup" aria-labelledby="type-{uid}">
-      {#each [["temazaro", f.temazaro], ["gyakorlo", f.gyakorlo]] as const as [value, label] (value)}
-        <label class="inline-flex cursor-pointer items-center gap-2 text-base text-ink">
-          <input
-            type="radio"
-            class="size-[18px] accent-primary"
-            name="doctype-{uid}"
-            checked={sheet.ws.doc_type === value}
-            onchange={() => sheet.setDocType(value)}
-          />
-          {label}
-        </label>
-      {/each}
+    <label for="type-{uid}" class="text-base font-semibold text-ink">{f.type}</label>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Select id="type-{uid}" class="min-w-56" value={typeDef.id} items={typeItems} onchange={(v) => sheet.setDocType(v)} />
+      <Button variant="secondary" icon={PanelTop} label={f.headerButton} onclick={() => (headerOpen = true)} />
+      {#if sheet.hasOwnHeader}<span class="text-base text-ink-muted">{f.headerOwn}</span>{/if}
+      <strong class="ml-auto text-base font-semibold text-ink tabular-nums" aria-live="polite">{f.total(total)}</strong>
     </div>
 
-    {#if sheet.ws.doc_type === "temazaro"}
-      <span class="text-base font-semibold text-ink">{f.header}</span>
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-        {#each fieldChoices as [field, text] (field)}
-          {@const on = fields.includes(field)}
-          <Checkbox
-            label={text}
-            checked={on}
-            disabled={on && fields.length === 1}
-            title={on && fields.length === 1 ? f.lastField : ""}
-            onchange={(v) => sheet.setHeaderField(field, v)}
-          />
-        {/each}
-        <strong class="ml-auto text-base font-semibold text-ink tabular-nums" aria-live="polite">{f.total(total)}</strong>
-      </div>
-    {:else}
-      <label for="sub-{uid}" class="text-base font-semibold text-ink">{f.subtitle}</label>
+    {#if showSubtitle || showDate}
+      <label for="sub-{uid}" class="text-base font-semibold text-ink">{showSubtitle ? f.subtitle : f.date}</label>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <input
-          id="sub-{uid}"
-          class="h-9 min-w-[12em] flex-[2] rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink hover:border-ink-muted"
-          placeholder={f.subtitlePlaceholder}
-          value={sheet.ws.doc.subtitle}
-          oninput={(e) => sheet.setSubtitle(e.currentTarget.value)}
-        />
-        <label class="flex min-w-[12em] flex-1 items-center gap-2 text-base font-semibold text-ink">
-          {f.date}
+        {#if showSubtitle}
           <input
-            class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-paper px-2.5 text-base font-normal text-ink hover:border-ink-muted"
-            placeholder={f.datePlaceholder}
-            value={sheet.ws.doc.date}
-            oninput={(e) => sheet.setDate(e.currentTarget.value)}
+            id="sub-{uid}"
+            class="h-9 min-w-[12em] flex-[2] rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink hover:border-ink-muted"
+            placeholder={f.subtitlePlaceholder}
+            value={sheet.ws.doc.subtitle}
+            oninput={(e) => sheet.setSubtitle(e.currentTarget.value)}
           />
-        </label>
-        <strong class="ml-auto text-base font-semibold text-ink tabular-nums" aria-live="polite">{f.total(total)}</strong>
+        {/if}
+        {#if showDate}
+          <label class="flex min-w-[12em] flex-1 items-center gap-2 text-base font-semibold text-ink">
+            {#if showSubtitle}{f.date}{/if}
+            <input
+              id={showSubtitle ? undefined : `sub-${uid}`}
+              class="h-9 min-w-0 flex-1 rounded-control border border-line-strong bg-paper px-2.5 text-base font-normal text-ink hover:border-ink-muted"
+              placeholder={f.datePlaceholder}
+              value={sheet.ws.doc.date}
+              oninput={(e) => sheet.setDate(e.currentTarget.value)}
+            />
+          </label>
+        {/if}
       </div>
     {/if}
 
@@ -102,7 +83,7 @@
         label={f.answerDefault}
         title={hu.editor.answer.sheetTitle}
         value={sheet.ws.doc.default_answer}
-        fallback={printPrefs.prefs[sheet.ws.doc_type].default_answer}
+        fallback={typeDef.default_answer}
         allowDefault
         defaultLabel={hu.editor.answer.sheetDefaultOption}
         onchange={(v) => sheet.setDefaultAnswer(v)}
@@ -110,3 +91,5 @@
     </div>
   </div>
 </section>
+
+<HeaderDialog open={headerOpen} onclose={() => (headerOpen = false)} />

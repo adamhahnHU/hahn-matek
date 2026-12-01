@@ -2,8 +2,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::codes::{Code, code};
-use crate::model::{Worksheet, WorksheetDoc, WorksheetSummary};
+use crate::model::{DocType, Worksheet, WorksheetDoc, WorksheetSummary};
 use crate::{Result, Store, StoreError, map_row_err};
 
 fn parse_doc(text: &str) -> Result<WorksheetDoc> {
@@ -21,7 +20,7 @@ fn load(conn: &Connection, id: i32) -> Result<Worksheet> {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
-                    code(r, 2)?,
+                    DocType::new(r.get::<_, String>(2)?),
                     r.get::<_, String>(3)?,
                     r.get::<_, bool>(4)?,
                     r.get::<_, String>(5)?,
@@ -48,7 +47,13 @@ fn insert(conn: &Connection, ws: &Worksheet, doc_json: &str) -> Result<i32> {
     };
     conn.execute(
         "INSERT INTO worksheets (uuid, title, doc_type, doc, is_draft) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![uuid, ws.title, Code(ws.doc_type), doc_json, ws.is_draft],
+        params![
+            uuid,
+            ws.title,
+            ws.doc_type.sanitized().as_str(),
+            doc_json,
+            ws.is_draft
+        ],
     )?;
     i32::try_from(conn.last_insert_rowid()).map_err(|_| StoreError::Corrupt {
         what: "worksheet id out of range".into(),
@@ -67,7 +72,7 @@ impl Store {
                 Ok((
                     r.get::<_, i32>(0)?,
                     r.get::<_, String>(1)?,
-                    code(r, 2)?,
+                    DocType::new(r.get::<_, String>(2)?),
                     r.get::<_, String>(3)?,
                     r.get::<_, bool>(4)?,
                     r.get::<_, String>(5)?,
@@ -125,7 +130,7 @@ impl Store {
                     params![
                         id,
                         ws.title,
-                        Code(ws.doc_type),
+                        ws.doc_type.sanitized().as_str(),
                         doc_json,
                         ws.is_draft,
                         ws.uuid.trim()

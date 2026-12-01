@@ -1,39 +1,30 @@
 <!--
-  Beállítások → Nyomtatás ("set once, keep forever"): per document type the header fields (ordered checklist with
-  Fel / Le), the default answer space and the two-column toggle; for everything the heading style, points placement,
-  font size, school / teacher name, working time and page numbers. A small live sample shows one task heading and the
-  header block. Changes are saved by themselves; the "Mentve" note says so.
+  Beállítások → Nyomtatás ("set once, keep forever"): what holds for every document type — heading style, points
+  placement, font size, school / teacher name, working time, page numbers. Headers and types live in Beállítások →
+  Dokumentumtípusok. A small live sample shows one task heading. Changes are saved by themselves.
 -->
 <script lang="ts">
-  import ArrowDown from "@lucide/svelte/icons/arrow-down";
-  import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import CircleAlert from "@lucide/svelte/icons/circle-alert";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import { onMount } from "svelte";
 
-  import type { DocType } from "../bindings/DocType";
   import type { PointsPlacement } from "../bindings/PointsPlacement";
   import type { TaskNumberStyle } from "../bindings/TaskNumberStyle";
   import Checkbox from "../components/Checkbox.svelte";
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import Select from "../components/Select.svelte";
   import TextField from "../components/TextField.svelte";
-  import AnswerSpacePicker from "../editor/answer/AnswerSpacePicker.svelte";
   import { hu } from "../i18n/hu";
   import { printPrefs } from "../state/print-prefs.svelte";
-  import { FONT_SIZES, checklist, fontSizeId, fontSizePt, moveField, parseMinutes, toggleField, type FontSizeId } from "./print-logic";
+  import { FONT_SIZES, fontSizeId, fontSizePt, parseMinutes, type FontSizeId } from "./print-logic";
   import PrintSample from "./PrintSample.svelte";
 
   const t = hu.settings.print;
-  let docType: DocType = $state("temazaro");
 
   onMount(() => void printPrefs.load());
 
   const prefs = $derived(printPrefs.prefs);
-  const dt = $derived(prefs[docType]);
-  const rows = $derived(checklist(dt.header_fields));
-  const onCount = $derived(dt.header_fields.length);
 
   const styleItems = (Object.keys(t.styles) as TaskNumberStyle[]).map((v) => ({ value: v, label: t.styles[v] }));
   const placementItems = (Object.keys(t.placements) as PointsPlacement[]).map((v) => ({ value: v, label: t.placements[v] }));
@@ -67,67 +58,6 @@
         </span>
       </div>
       <p class="mt-1 text-base text-ink-muted">{t.intro}</p>
-    </div>
-
-    <!-- Per document type -->
-    <div class="flex flex-col gap-4 border-t border-line pt-4">
-      <SegmentedControl
-        label={t.docTypeLabel}
-        value={docType}
-        options={[
-          { value: "temazaro", label: t.temazaro },
-          { value: "gyakorlo", label: t.gyakorlo },
-        ]}
-        onchange={(v: DocType) => (docType = v)}
-      />
-
-      <div>
-        <h4 class="text-lg font-bold text-ink">{t.headerTitle}</h4>
-        <p class="mb-2 text-base text-ink-muted">{t.headerHint}</p>
-        <ul class="flex max-w-md flex-col rounded-card border border-line">
-          {#each rows as row, i (row.field)}
-            {@const pos = dt.header_fields.indexOf(row.field)}
-            <li class="flex min-h-11 items-center gap-2 px-3 py-1 {i > 0 ? 'border-t border-line' : ''} {row.on ? 'bg-paper' : 'bg-archive'}">
-              <Checkbox
-                label={t.fields[row.field]}
-                checked={row.on}
-                disabled={row.on && onCount === 1}
-                onchange={(v) => printPrefs.update((p) => { p[docType].header_fields = toggleField(p[docType].header_fields, row.field, v); })}
-              />
-              <span class="ml-auto flex gap-1">
-                {#if row.on}
-                  <button
-                    type="button"
-                    class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink hover:bg-archive disabled:opacity-40"
-                    disabled={pos === 0}
-                    aria-label="{t.fields[row.field]}: {t.up}"
-                    onclick={() => printPrefs.update((p) => { p[docType].header_fields = moveField(p[docType].header_fields, row.field, -1); })}
-                  >
-                    <ArrowUp size={15} aria-hidden="true" />{t.up}
-                  </button>
-                  <button
-                    type="button"
-                    class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink hover:bg-archive disabled:opacity-40"
-                    disabled={pos === onCount - 1}
-                    aria-label="{t.fields[row.field]}: {t.down}"
-                    onclick={() => printPrefs.update((p) => { p[docType].header_fields = moveField(p[docType].header_fields, row.field, 1); })}
-                  >
-                    <ArrowDown size={15} aria-hidden="true" />{t.down}
-                  </button>
-                {/if}
-              </span>
-            </li>
-          {/each}
-        </ul>
-      </div>
-
-      <div>
-        <h4 class="text-lg font-bold text-ink">{t.answerTitle}</h4>
-        <p class="mb-2 text-base text-ink-muted">{t.answerHint}</p>
-        <AnswerSpacePicker value={dt.default_answer} fallback={dt.default_answer} onchange={(v) => v && printPrefs.update((p) => { p[docType].default_answer = v; })} />
-      </div>
-
-      <Checkbox label={t.twoColumns} checked={dt.two_columns} onchange={(v) => printPrefs.update((p) => { p[docType].two_columns = v; })} />
     </div>
 
     <!-- Everything -->
@@ -184,6 +114,6 @@
   <!-- Live sample -->
   <aside class="sticky top-6 h-fit" aria-label={t.sampleTitle}>
     <h4 class="mb-2 text-sm font-bold tracking-caps text-ink-muted uppercase">{t.sampleTitle}</h4>
-    <PrintSample {docType} />
+    <PrintSample />
   </aside>
 </section>

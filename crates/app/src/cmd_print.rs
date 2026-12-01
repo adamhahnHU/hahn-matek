@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use base64::Engine as _;
 use hm_store::Store;
-use hm_store::model::{HeaderField, PrintPrefs};
+use hm_store::model::PrintPrefs;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -72,23 +72,13 @@ pub(crate) fn load_print_prefs(store: &Store) -> PrintPrefs {
         .unwrap_or_default()
 }
 
-/// Clamps / tidies preferences before saving: font size 10–13 pt, trimmed names, no duplicate header fields.
+/// Clamps / tidies preferences before saving: font size 10–13 pt, trimmed names, tidy document types.
 fn normalize(mut p: PrintPrefs) -> PrintPrefs {
     p.font_size_pt = p.font_size_pt.clamp(10, 13);
     p.school_name = p.school_name.trim().to_string();
     p.teacher_name = p.teacher_name.trim().to_string();
     p.time_minutes = p.time_minutes.min(600);
-    for d in [&mut p.temazaro, &mut p.gyakorlo] {
-        let mut seen: Vec<HeaderField> = Vec::with_capacity(d.header_fields.len());
-        d.header_fields.retain(|f| {
-            if seen.contains(f) {
-                false
-            } else {
-                seen.push(*f);
-                true
-            }
-        });
-    }
+    hm_store::model::normalize_doc_types(&mut p.doc_types);
     p
 }
 
@@ -132,7 +122,7 @@ async fn render_pages(svc: &AppService, args: Value) -> Result<Value, CommandErr
         Ok(PagePreview {
             pages,
             dpi: out.dpi,
-            file_name: hm_export::suggested_file_name(ws, variant, "pdf"),
+            file_name: hm_export::suggested_file_name_with(ws, variant, "pdf", Some(&prefs)),
             elapsed_ms: u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX),
         })
     })

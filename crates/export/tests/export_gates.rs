@@ -47,9 +47,9 @@ fn typst_pdf_gate() {
         "Osztály:",
         "Dátum:",
         "Csoport: A",
-        "Elért pontszám:",
+        "Pontszám:",
         "/ 40",
-        "Érdemjegy:",
+        "Jegy:",
         "1. feladat",
         "(5 pont)",
         common::HU_SAMPLE,
@@ -301,7 +301,7 @@ fn docx_omml_gate() {
                 .collect()
         })
         .collect();
-    // Default témazáró fields, in the preference order: Név, Osztály, Dátum, Csoport, Elért pontszám, Érdemjegy.
+    // Default témazáró header (ADR-018): Név, Osztály, Dátum / Csoport, Pontszám (box), Jegy (box).
     let fields: Vec<&String> = cell_texts.iter().filter(|c| !c.is_empty()).take(6).collect();
     assert_eq!(
         fields,
@@ -310,8 +310,8 @@ fn docx_omml_gate() {
             "Osztály: ",
             "Dátum: ",
             "Csoport: A",
-            "Elért pontszám: / 40",
-            "Érdemjegy: "
+            "Pontszám:",
+            "/ 40 pont"
         ],
         "{cell_texts:?}"
     );
@@ -320,7 +320,7 @@ fn docx_omml_gate() {
         .descendants()
         .filter(|n| n.has_tag_name((NS_W, "tab")) && n.attribute((NS_W, "leader")) == Some("dot"))
         .count();
-    assert_eq!(dotted_blanks, 5, "blank header fields with a dotted leader");
+    assert_eq!(dotted_blanks, 3, "blank header fields with a dotted leader");
     assert!(body_text.contains(common::HU_SAMPLE), "{body_text}");
 
     // Language.
@@ -383,13 +383,13 @@ fn docx_omml_gate() {
         target(raster_blip.attribute((NS_R, "embed")).unwrap()),
         common::raster_png()
     );
-    // Extents: 60 mm and 50 mm wide → EMU.
+    // Extents: 60 mm and 32 mm wide → EMU.
     let extents: Vec<u64> = doc
         .descendants()
         .filter(|n| n.tag_name().name() == "extent")
         .map(|n| n.attribute("cx").unwrap().parse().unwrap())
         .collect();
-    assert_eq!(extents, vec![60 * 36_000, 50 * 36_000]);
+    assert_eq!(extents, vec![60 * 36_000, 32 * 36_000]);
 
     // Solutions and group B package too.
     for (name, variant) in [

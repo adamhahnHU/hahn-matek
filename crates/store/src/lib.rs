@@ -16,6 +16,7 @@
 
 mod codes;
 pub mod compose;
+mod doctypes;
 pub mod inbox;
 mod migrations;
 pub mod model;
