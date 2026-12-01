@@ -184,7 +184,9 @@ fn main() -> anyhow::Result<()> {
         Some("dev-server") => dev_server::run(&args[1..]),
         Some("import-erettsegi") => erettsegi::run(&args[1..]),
         _ => {
-            eprintln!("usage: hahn-matek-cli <db-info|import-pack|import-word|import-erettsegi|dev-server> ...");
+            eprintln!(
+                "usage: hahn-matek-cli <db-info|import-pack|import-word|import-erettsegi|dev-server> ..."
+            );
             std::process::exit(2);
         }
     }

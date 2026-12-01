@@ -7,7 +7,7 @@ use crate::{Result, StoreError};
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_erettsegi.sql"),
-    // 0003 belongs to a parallel track (merged before this entry); 0004 only depends on 0001–0002.
+    include_str!("../migrations/0003_doc_types.sql"),
     include_str!("../migrations/0004_scoring_guide.sql"),
 ];
 

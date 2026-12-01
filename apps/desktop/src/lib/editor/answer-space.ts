@@ -41,7 +41,7 @@ export function defaultSpace(kind: AnswerKind): AnswerSpace {
     case "value_table":
       return { kind: "value_table", header: "x", values: ["-2", "-1", "0", "1", "2"], row_label: "f(x)" };
     case "short_answer":
-      return { kind: "short_answer", unit: null };
+      return { kind: "short_answer", unit: null, label: null, boxed: false };
   }
 }
 

@@ -893,12 +893,14 @@ b) Egy *téglalap* oldala 10cm.\n\n\
     #[test]
     fn sub_parts_resumed_after_a_paragraph_keep_their_letters() {
         // Érettségi statements put context paragraphs between sub-parts (ADR-020).
-        let n = from_markdown_math("a) Első.
+        let n = from_markdown_math(
+            "a) Első.
 
 Egy kis szöveg.
 
 c) Harmadik.
-d) Negyedik.");
+d) Negyedik.",
+        );
         let blocks = parse(&n.doc).unwrap();
         assert!(matches!(&blocks[0], Block::OrderedList { start: 1, .. }));
         assert!(matches!(&blocks[2], Block::OrderedList { start: 3, items, .. } if items.len() == 2));

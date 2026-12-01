@@ -19,7 +19,14 @@ fn index(tasks: &[(u32, &[u32])]) -> ExamIndex {
 
 #[test]
 fn batches_keep_tasks_whole_and_stay_within_four_pages() {
-    let idx = index(&[(1, &[3]), (2, &[3]), (3, &[3, 4]), (4, &[4, 5]), (5, &[6]), (6, &[7, 8, 9, 10, 11])]);
+    let idx = index(&[
+        (1, &[3]),
+        (2, &[3]),
+        (3, &[3, 4]),
+        (4, &[4, 5]),
+        (5, &[6]),
+        (6, &[7, 8, 9, 10, 11]),
+    ]);
     let b = batches(&idx, &BTreeSet::new());
     assert_eq!(b[0], (vec![1, 2, 3, 4, 5], vec![3, 4, 5, 6]));
     // A task longer than the limit travels alone with all of its pages.
@@ -65,13 +72,24 @@ fn points_are_cross_checked() {
         notes_md: vec![],
     };
     let parts = vec![
-        DraftPartPoints { label: "a)".into(), points: 3 },
-        DraftPartPoints { label: "b)".into(), points: 4 },
+        DraftPartPoints {
+            label: "a)".into(),
+            points: 3,
+        },
+        DraftPartPoints {
+            label: "b)".into(),
+            points: 4,
+        },
     ];
     let checks = check_task(7, &parts, Some(&guide), true);
     assert_eq!(checks.len(), 1);
     assert!(!checks[0].ok);
-    assert!(checks[0].message_hu.contains("b) rész első megoldás sorai 3 pontot"), "{checks:?}");
+    assert!(
+        checks[0]
+            .message_hu
+            .contains("b) rész első megoldás sorai 3 pontot"),
+        "{checks:?}"
+    );
     let mut fixed = guide.clone();
     fixed.parts[1].solutions[0].rows.push(row(1));
     let ok = check_task(7, &parts, Some(&fixed), true);

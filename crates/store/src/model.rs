@@ -398,16 +398,10 @@ pub struct SubtopicFacet {
 
 // ------------------------------------------------------------------ worksheets
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum DocType {
-    /// Témazáró dolgozat (student header lines).
-    #[default]
-    Temazaro,
-    /// Gyakorló feladatsor (title + subtitle + optional date).
-    Gyakorlo,
-}
+pub use crate::doctypes::{
+    CellStyle, DocType, DocTypeDef, HAlign, HeaderCell, HeaderCellKind, HeaderLayout, HeaderRow,
+    TitleOptions, TitleSize, builtin_doc_types, default_file_code, normalize_doc_types, sanitize_file_code,
+};
 
 /// A worksheet (draft or past test) with its full content.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -434,16 +428,16 @@ pub struct WorksheetDoc {
     pub subtitle: String,
     /// Free date text, e.g. `2026. december 3.` (empty = blank line on témazáró).
     pub date: String,
-    /// Legacy header switches; superseded by [`Self::header_fields`] (kept for older documents, not used by export).
+    /// Legacy header switches; superseded by [`Self::header_layout`] (kept for older documents, not used by export).
     pub header: HeaderFlags,
     pub layout: LayoutOptions,
     /// **Versions (csoportok)** — the only source of truth for the sheet's tasks (2026-11-30). One version at first,
     /// shown without a letter; as soon as there are ≥ 2 they are labelled A, B, C… by position ([`group_label`]).
     /// Each version is either blank (teacher adds problems) or generated from another version (items carry `pair_id`).
     pub groups: Vec<SheetGroup>,
-    /// Ordered header fields actually printed on this sheet (initialized from [`PrintPrefs`] for the doc type).
-    /// Empty = use the doc type's defaults from the print preferences.
-    pub header_fields: Vec<HeaderField>,
+    /// This sheet's own header ("csak ennél a lapnál", ADR-018); `None` = the document type's layout.
+    /// Legacy per-sheet `header_fields` lists are converted into this on read.
+    pub header_layout: Option<HeaderLayout>,
     /// Answer space for items without their own setting (`None` = the doc type's default from the print preferences).
     pub default_answer: Option<AnswerSpace>,
     /// Optional grading table under the solution sheet (Phase 4 fills thresholds).
@@ -459,7 +453,7 @@ impl Default for WorksheetDoc {
             header: HeaderFlags::default(),
             layout: LayoutOptions::default(),
             groups: vec![SheetGroup::new()],
-            header_fields: Vec::new(),
+            header_layout: None,
             default_answer: None,
             grading_footer: false,
         }
@@ -487,6 +481,8 @@ struct WorksheetDocWire {
     header: HeaderFlags,
     layout: LegacyLayout,
     groups: Vec<SheetGroup>,
+    header_layout: Option<HeaderLayout>,
+    /// Legacy (before ADR-018): ordered field list of this sheet.
     header_fields: Vec<HeaderField>,
     default_answer: Option<AnswerSpace>,
     grading_footer: bool,
@@ -558,6 +554,11 @@ impl From<WorksheetDocWire> for WorksheetDoc {
         if groups.is_empty() {
             groups.push(SheetGroup::new());
         }
+        // A legacy field list was only stored when the teacher changed this sheet's header: it becomes the sheet's
+        // own layout (ADR-018).
+        let header_layout = w.header_layout.or_else(|| {
+            (!header_fields.is_empty()).then(|| HeaderLayout::from_legacy_fields(&header_fields))
+        });
         WorksheetDoc {
             subtitle: w.subtitle,
             date: w.date,
@@ -566,7 +567,7 @@ impl From<WorksheetDocWire> for WorksheetDoc {
                 two_columns: w.layout.two_columns,
             },
             groups,
-            header_fields,
+            header_layout,
             default_answer,
             grading_footer: w.grading_footer,
         }
@@ -609,7 +610,9 @@ pub struct LayoutOptions {
 }
 
 /// One task on the sheet: a snapshot copy of a bank problem (ADR-005 copy semantics) or a blank new task.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+///
+/// Deserialization accepts the legacy single `answer` field (before ADR-019) and turns it into [`Self::answers`].
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct SheetItem {
     /// Stable item id (uuid) within the worksheet.
@@ -624,16 +627,87 @@ pub struct SheetItem {
     pub pair_id: Option<String>,
     /// B items: outcome of the deterministic sanity gate.
     pub verification: Option<ItemVerification>,
-    /// Student answer space under this task (`None` = sheet default).
-    #[serde(default)]
-    pub answer: Option<AnswerSpace>,
+    /// Student answer spaces of this task, keyed to its sub-parts (ADR-019). `None` = the sheet default (one space
+    /// at the end of the task); `Some(vec![])` = explicitly nothing.
+    pub answers: Option<Vec<AnswerBlock>>,
     /// Snapshot of the problem's official scoring guide (ADR-020); never copied into generated variants.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub scoring_guide: Option<ScoringGuide>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+}
+
+/// One answer space of a task (ADR-019): under sub-part `part` (`0` = `a)`, `1` = `b)`, …) or, with `part = None`,
+/// after the whole task. A task has at most one block per slot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AnswerBlock {
+    pub part: Option<u8>,
+    pub space: AnswerSpace,
+}
+
+impl SheetItem {
+    /// The task's own answer blocks (`None` = it follows the sheet default).
+    pub fn answer_blocks(&self) -> Option<&[AnswerBlock]> {
+        self.answers.as_deref()
+    }
+
+    /// Sets one answer space after the whole task (`None` = follow the sheet default again).
+    pub fn set_single_answer(&mut self, space: Option<AnswerSpace>) {
+        self.answers = space.map(|space| vec![AnswerBlock { part: None, space }]);
+    }
+}
+
+/// Wire shape of [`SheetItem`]: the current fields plus the legacy single `answer`.
+#[derive(Deserialize)]
+struct SheetItemWire {
+    id: String,
+    origin_problem_id: Option<i32>,
+    points: Option<u32>,
+    content_doc: Value,
+    solution_doc: Option<Value>,
+    diagrams: Vec<Figure>,
+    meta: ItemMeta,
+    pair_id: Option<String>,
+    verification: Option<ItemVerification>,
+    #[serde(default)]
+    answers: Option<Vec<AnswerBlock>>,
+    #[serde(default)]
+    answer: Option<AnswerSpace>,
+    #[serde(default)]
+    scoring_guide: Option<ScoringGuide>,
+    #[serde(default)]
+    solution_origin: Option<SolutionOrigin>,
+}
+
+impl From<SheetItemWire> for SheetItem {
+    fn from(w: SheetItemWire) -> Self {
+        let answers = w
+            .answers
+            .or_else(|| w.answer.map(|space| vec![AnswerBlock { part: None, space }]));
+        SheetItem {
+            id: w.id,
+            origin_problem_id: w.origin_problem_id,
+            points: w.points,
+            content_doc: w.content_doc,
+            solution_doc: w.solution_doc,
+            diagrams: w.diagrams,
+            meta: w.meta,
+            pair_id: w.pair_id,
+            verification: w.verification,
+            answers,
+            scoring_guide: w.scoring_guide,
+            solution_origin: w.solution_origin,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SheetItem {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        SheetItemWire::deserialize(d).map(Into::into)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -772,11 +846,18 @@ pub enum AnswerSpace {
         values: Vec<String>,
         row_label: String,
     },
-    /// Rövid válasz: one line `Válasz: …………` with an optional unit after it (e.g. `cm²`).
-    ShortAnswer { unit: Option<String> },
+    /// Rövid válasz: one line `Válasz: …………` with an optional unit after it (e.g. `cm²`). `label` replaces
+    /// `Válasz:` (e.g. `B =`); `boxed` frames it like the érettségi result boxes (ADR-019).
+    ShortAnswer {
+        unit: Option<String>,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        boxed: bool,
+    },
 }
 
-/// A field of the sheet header.
+/// A field of the sheet header — legacy (before ADR-018), only read to migrate old documents and preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -832,24 +913,24 @@ pub enum PointsPlacement {
     Hidden,
 }
 
-/// Per document type defaults (Beállítások → Nyomtatás).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+/// Legacy (before ADR-018) per document type defaults, only read to migrate old preferences.
+#[derive(Deserialize, Default)]
 #[serde(default)]
-#[ts(export)]
-pub struct DocTypePrefs {
-    /// Header fields in print order.
-    pub header_fields: Vec<HeaderField>,
-    pub default_answer: AnswerSpace,
-    pub two_columns: bool,
+struct LegacyDocTypePrefs {
+    header_fields: Vec<HeaderField>,
+    default_answer: Option<AnswerSpace>,
+    two_columns: bool,
 }
 
 /// Teacher's "set once, keep forever" print preferences (stored in `settings` under `print.prefs`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(default)]
+///
+/// Deserialization migrates the pre-ADR-018 shape (`temazaro` / `gyakorlo` objects) into [`Self::doc_types`] and
+/// always yields a tidy list containing every built-in type ([`normalize_doc_types`]).
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
 pub struct PrintPrefs {
-    pub temazaro: DocTypePrefs,
-    pub gyakorlo: DocTypePrefs,
+    /// Document types in picker order; the first one is the fallback for unknown ids (ADR-018).
+    pub doc_types: Vec<DocTypeDef>,
     pub number_style: TaskNumberStyle,
     pub points_placement: PointsPlacement,
     /// Print the source label (e.g. `Sokszínű 10. • 145/8`) under the task on student sheets.
@@ -858,42 +939,16 @@ pub struct PrintPrefs {
     pub font_size_pt: u8,
     pub school_name: String,
     pub teacher_name: String,
-    /// For `HeaderField::Time`; 0 = blank line.
+    /// For time cells without fixed text; 0 = blank line.
     pub time_minutes: u16,
     /// Page footer `1. oldal / 2`.
     pub page_numbers: bool,
 }
 
-impl Default for DocTypePrefs {
-    fn default() -> Self {
-        Self {
-            header_fields: vec![HeaderField::Name, HeaderField::Class, HeaderField::Date],
-            default_answer: AnswerSpace::None,
-            two_columns: false,
-        }
-    }
-}
-
 impl Default for PrintPrefs {
     fn default() -> Self {
         Self {
-            temazaro: DocTypePrefs {
-                header_fields: vec![
-                    HeaderField::Name,
-                    HeaderField::Class,
-                    HeaderField::Date,
-                    HeaderField::Group,
-                    HeaderField::Score,
-                    HeaderField::Grade,
-                ],
-                default_answer: AnswerSpace::Lines { count: 6 },
-                two_columns: false,
-            },
-            gyakorlo: DocTypePrefs {
-                header_fields: vec![HeaderField::Date, HeaderField::TotalPoints],
-                default_answer: AnswerSpace::None,
-                two_columns: false,
-            },
+            doc_types: builtin_doc_types(),
             number_style: TaskNumberStyle::Feladat,
             points_placement: PointsPlacement::Right,
             show_source_on_student_sheet: false,
@@ -989,7 +1044,9 @@ impl ScoringGuide {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.parts.iter().all(|p| p.solutions.iter().all(|s| s.rows.is_empty()))
+        self.parts
+            .iter()
+            .all(|p| p.solutions.iter().all(|s| s.rows.is_empty()))
     }
 
     /// Every Markdown-math string of the guide, mutably (normalization, asset rewriting).
@@ -1075,6 +1132,173 @@ impl ScoringGuide {
     }
 }
 
+impl PrintPrefs {
+    /// The definition of `id`; an unknown id resolves to the first type (ADR-018).
+    pub fn doc_type(&self, id: &DocType) -> std::borrow::Cow<'_, DocTypeDef> {
+        use std::borrow::Cow;
+        match self
+            .doc_types
+            .iter()
+            .find(|d| &d.id == id)
+            .or_else(|| self.doc_types.first())
+        {
+            Some(d) => Cow::Borrowed(d),
+            None => Cow::Owned(
+                DocTypeDef::builtin(id)
+                    .unwrap_or_else(|| builtin_doc_types().into_iter().next().unwrap_or_default()),
+            ),
+        }
+    }
+
+    /// Mutable definition of `id` (`None` when the id is not in the list).
+    pub fn doc_type_mut(&mut self, id: &DocType) -> Option<&mut DocTypeDef> {
+        self.doc_types.iter_mut().find(|d| &d.id == id)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct PrintPrefsWire {
+    doc_types: Vec<DocTypeDef>,
+    temazaro: Option<LegacyDocTypePrefs>,
+    gyakorlo: Option<LegacyDocTypePrefs>,
+    number_style: TaskNumberStyle,
+    points_placement: PointsPlacement,
+    show_source_on_student_sheet: bool,
+    font_size_pt: u8,
+    school_name: String,
+    teacher_name: String,
+    time_minutes: u16,
+    page_numbers: bool,
+}
+
+impl Default for PrintPrefsWire {
+    fn default() -> Self {
+        let d = PrintPrefs::default();
+        Self {
+            doc_types: Vec::new(),
+            temazaro: None,
+            gyakorlo: None,
+            number_style: d.number_style,
+            points_placement: d.points_placement,
+            show_source_on_student_sheet: d.show_source_on_student_sheet,
+            font_size_pt: d.font_size_pt,
+            school_name: d.school_name,
+            teacher_name: d.teacher_name,
+            time_minutes: d.time_minutes,
+            page_numbers: d.page_numbers,
+        }
+    }
+}
+
+/// Default header field lists before ADR-018 (a list equal to these takes the new built-in layout).
+const LEGACY_TEMAZARO_FIELDS: [HeaderField; 6] = [
+    HeaderField::Name,
+    HeaderField::Class,
+    HeaderField::Date,
+    HeaderField::Group,
+    HeaderField::Score,
+    HeaderField::Grade,
+];
+const LEGACY_GYAKORLO_FIELDS: [HeaderField; 2] = [HeaderField::Date, HeaderField::TotalPoints];
+
+impl From<PrintPrefsWire> for PrintPrefs {
+    fn from(w: PrintPrefsWire) -> Self {
+        let mut doc_types = w.doc_types;
+        if doc_types.is_empty() {
+            doc_types = builtin_doc_types();
+            for (id, legacy, default_fields) in [
+                (DocType::TEMAZARO, w.temazaro, &LEGACY_TEMAZARO_FIELDS[..]),
+                (DocType::GYAKORLO, w.gyakorlo, &LEGACY_GYAKORLO_FIELDS[..]),
+            ] {
+                let (Some(legacy), Some(def)) = (legacy, doc_types.iter_mut().find(|d| d.id == id)) else {
+                    continue;
+                };
+                if !legacy.header_fields.is_empty() && legacy.header_fields != default_fields {
+                    def.header = HeaderLayout::from_legacy_fields(&legacy.header_fields);
+                }
+                if let Some(a) = legacy.default_answer {
+                    def.default_answer = a;
+                }
+                def.two_columns = legacy.two_columns;
+            }
+        }
+        normalize_doc_types(&mut doc_types);
+        PrintPrefs {
+            doc_types,
+            number_style: w.number_style,
+            points_placement: w.points_placement,
+            show_source_on_student_sheet: w.show_source_on_student_sheet,
+            font_size_pt: w.font_size_pt,
+            school_name: w.school_name,
+            teacher_name: w.teacher_name,
+            time_minutes: w.time_minutes,
+            page_numbers: w.page_numbers,
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for PrintPrefs {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        PrintPrefsWire::deserialize(d).map(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod print_prefs_tests {
+    #![allow(clippy::unwrap_used)]
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn old_prefs_shape_migrates_to_doc_types() {
+        let old = json!({
+            "temazaro": {"header_fields": ["name","class","date","group","score","grade"],
+                         "default_answer": {"kind": "grid", "height_mm": 30}, "two_columns": false},
+            "gyakorlo": {"header_fields": ["teacher", "name"], "default_answer": {"kind": "none"}, "two_columns": true},
+            "number_style": "paren", "points_placement": "score_box", "show_source_on_student_sheet": true,
+            "font_size_pt": 12, "school_name": "Kossuth", "teacher_name": "Kovács Éva", "time_minutes": 40,
+            "page_numbers": false
+        });
+        let p: PrintPrefs = serde_json::from_value(old).unwrap();
+        let ids: Vec<&str> = p.doc_types.iter().map(|d| d.id.as_str()).collect();
+        assert_eq!(ids, ["temazaro", "gyakorlo", "ropdolgozat"]);
+        let tz = p.doc_type(&DocType::TEMAZARO);
+        // The untouched default list takes the new built-in layout, the answer space is kept.
+        assert_eq!(tz.header, DocTypeDef::builtin(&DocType::TEMAZARO).unwrap().header);
+        assert_eq!(tz.default_answer, AnswerSpace::Grid { height_mm: 30 });
+        let gy = p.doc_type(&DocType::GYAKORLO);
+        assert!(gy.two_columns);
+        let kinds: Vec<_> = gy.header.rows[0].cells.iter().map(|c| c.kind).collect();
+        assert_eq!(kinds, [HeaderCellKind::Teacher, HeaderCellKind::Name]);
+        assert_eq!(p.number_style, TaskNumberStyle::Paren);
+        assert_eq!(p.teacher_name, "Kovács Éva");
+        assert!(!p.page_numbers);
+
+        // The new shape round-trips without legacy keys.
+        let v = serde_json::to_value(&p).unwrap();
+        assert!(v.get("temazaro").is_none());
+        let again: PrintPrefs = serde_json::from_value(v).unwrap();
+        assert_eq!(again, p);
+        // Empty / unknown input gives the defaults.
+        assert_eq!(
+            serde_json::from_value::<PrintPrefs>(json!({})).unwrap(),
+            PrintPrefs::default()
+        );
+    }
+
+    #[test]
+    fn unknown_type_resolves_to_the_first() {
+        let mut p = PrintPrefs::default();
+        p.doc_types.rotate_left(1);
+        assert_eq!(p.doc_type(&DocType::new("torolt-ab12")).id, DocType::GYAKORLO);
+        assert_eq!(p.doc_type(&DocType::ROPDOLGOZAT).id, DocType::ROPDOLGOZAT);
+        p.doc_types.clear();
+        assert_eq!(p.doc_type(&DocType::new("x")).id, DocType::TEMAZARO);
+    }
+}
+
 #[cfg(test)]
 mod group_label_tests {
     use super::group_label;
@@ -1129,9 +1353,18 @@ mod versions_tests {
                 count: LEGACY_ANSWER_LINES
             })
         );
+        let layout = doc
+            .header_layout
+            .clone()
+            .expect("legacy flags become the sheet's own header");
+        let kinds: Vec<HeaderCellKind> = layout
+            .rows
+            .iter()
+            .flat_map(|r| r.cells.iter().map(|c| c.kind))
+            .collect();
         assert_eq!(
-            doc.header_fields,
-            vec![HeaderField::Name, HeaderField::Date, HeaderField::Group]
+            kinds,
+            vec![HeaderCellKind::Name, HeaderCellKind::Date, HeaderCellKind::Group]
         );
 
         // The new shape has no legacy keys and reads back identically.
@@ -1148,7 +1381,64 @@ mod versions_tests {
             serde_json::from_value(json!({"group_a": [item("a1")], "group_b": []})).unwrap();
         assert_eq!(doc.groups.len(), 1);
         assert_eq!(doc.default_answer, Some(AnswerSpace::None));
-        assert!(doc.header_fields.is_empty());
+        assert!(doc.header_layout.is_none());
+    }
+
+    #[test]
+    fn legacy_single_answer_becomes_an_end_of_task_block() {
+        let mut v = item("a1");
+        v["answer"] = json!({"kind": "lines", "count": 5});
+        let it: SheetItem = serde_json::from_value(v).unwrap();
+        assert_eq!(
+            it.answers,
+            Some(vec![AnswerBlock {
+                part: None,
+                space: AnswerSpace::Lines { count: 5 }
+            }])
+        );
+        // Written back only as `answers`; reads back identically.
+        let out = serde_json::to_value(&it).unwrap();
+        assert!(out.get("answer").is_none());
+        assert_eq!(serde_json::from_value::<SheetItem>(out).unwrap(), it);
+
+        // `null` / missing stays "follow the sheet".
+        let mut v = item("a2");
+        v["answer"] = Value::Null;
+        assert_eq!(serde_json::from_value::<SheetItem>(v).unwrap().answers, None);
+        assert_eq!(
+            serde_json::from_value::<SheetItem>(item("a3")).unwrap().answers,
+            None
+        );
+    }
+
+    #[test]
+    fn per_part_answers_and_short_answer_round_trip() {
+        let mut v = item("a1");
+        v["answers"] = json!([
+            {"part": 0, "space": {"kind": "coordinate", "x_min": -5, "x_max": 5, "y_min": -4, "y_max": 4}},
+            {"part": 2, "space": {"kind": "short_answer", "unit": "cm", "label": "B =", "boxed": true}},
+            {"part": null, "space": {"kind": "short_answer", "unit": null}}
+        ]);
+        let it: SheetItem = serde_json::from_value(v).unwrap();
+        let blocks = it.answer_blocks().unwrap();
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[1].part, Some(2));
+        assert_eq!(
+            blocks[2].space,
+            AnswerSpace::ShortAnswer {
+                unit: None,
+                label: None,
+                boxed: false
+            }
+        );
+        let again: SheetItem = serde_json::from_value(serde_json::to_value(&it).unwrap()).unwrap();
+        assert_eq!(again, it);
+
+        let mut it = it;
+        it.set_single_answer(Some(AnswerSpace::Grid { height_mm: 40 }));
+        assert_eq!(it.answer_blocks().map(<[AnswerBlock]>::len), Some(1));
+        it.set_single_answer(None);
+        assert_eq!(it.answers, None);
     }
 
     #[test]

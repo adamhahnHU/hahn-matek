@@ -3,13 +3,14 @@
 use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
-use hm_math_core::doc::{Block, DocError};
+use hm_math_core::doc::{Block, DocError, ListStyle};
 use hm_store::model::{
-    AnswerSpace, DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem,
-    TaskNumberStyle, Worksheet, group_label,
+    Figure, HeaderLayout, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem, TaskNumberStyle, Worksheet,
+    group_label,
 };
 use serde_json::Value;
 
+use crate::answer::TaskAnswers;
 use crate::images::{self, ImageKind};
 use crate::page::DEFAULT_FIGURE_WIDTH_MM;
 use crate::{AssetSource, ExportError, ExportWarning, Variant, WarningCode};
@@ -47,8 +48,8 @@ pub(crate) struct Sheet {
     pub total_points: u32,
     pub tasks: Vec<Task>,
     pub two_columns: bool,
-    /// Header fields in print order (sheet override or the doc type's preference); `Group` only when labelled.
-    pub header_fields: Vec<HeaderField>,
+    /// The student-sheet header (sheet override or the document type's layout, ADR-018).
+    pub header: HeaderLayout,
     pub style: PrintStyle,
 }
 
@@ -79,6 +80,18 @@ impl PrintStyle {
         }
     }
 
+    /// The preferences with the document type's number style / points placement overrides applied.
+    pub fn from_prefs_for(p: &PrintPrefs, def: &hm_store::model::DocTypeDef) -> Self {
+        let mut s = Self::from_prefs(p);
+        if let Some(n) = def.number_style {
+            s.number_style = n;
+        }
+        if let Some(pp) = def.points_placement {
+            s.points_placement = pp;
+        }
+        s
+    }
+
     /// `1. feladat` / `1.` / `1)`.
     pub fn task_label(&self, number: u32) -> String {
         match self.number_style {
@@ -87,12 +100,6 @@ impl PrintStyle {
             TaskNumberStyle::Paren => format!("{number})"),
         }
     }
-}
-
-/// Header fields are laid out in up to 3 equal columns. The name field spans two columns when that costs no extra
-/// row (4 or 5 fields, …), so the grid stays balanced and compact.
-pub(crate) fn wide_name(field_count: usize) -> bool {
-    field_count > 3 && (field_count + 1).div_ceil(3) == field_count.div_ceil(3)
 }
 
 impl Sheet {
@@ -116,8 +123,8 @@ pub(crate) struct Task {
     pub source_label: Option<String>,
     /// Figures by id.
     pub figures: HashMap<String, ResolvedFigure>,
-    /// Student sheets only: the effective answer space (already clamped).
-    pub answer: Option<AnswerSpace>,
+    /// Student sheets only: the effective answer spaces, per sub-part and at the end (already clamped, ADR-019).
+    pub answers: TaskAnswers,
     /// Solutions variant only: the official scoring guide (ADR-020); rendered instead of `solution`.
     pub guide: Option<GuideView>,
 }
@@ -169,7 +176,12 @@ impl GuideView {
 }
 
 /// Parses the guide's Markdown-math cells (ADR-020).
-fn guide_view(g: &ScoringGuide, number: u32, engines: &Engines, warnings: &mut Vec<ExportWarning>) -> GuideView {
+fn guide_view(
+    g: &ScoringGuide,
+    number: u32,
+    engines: &Engines,
+    warnings: &mut Vec<ExportWarning>,
+) -> GuideView {
     let mut md = |text: &str| -> Vec<Block> {
         if text.trim().is_empty() {
             return Vec::new();
@@ -195,7 +207,9 @@ fn guide_view(g: &ScoringGuide, number: u32, engines: &Engines, warnings: &mut V
                             .map(|r| GuideRowView {
                                 content: md(&r.content_md),
                                 // Never wrapped: `1-1 pont` stays on one line in the narrow column.
-                                points_text: clean_text(&r.points_text).replace(' ', "\u{a0}").replace('-', "\u{2011}"),
+                                points_text: clean_text(&r.points_text)
+                                    .replace(' ', "\u{a0}")
+                                    .replace('-', "\u{2011}"),
                                 note: md(r.note_md.as_deref().unwrap_or_default()),
                                 unit_break: r.unit_break,
                             })
@@ -265,27 +279,15 @@ pub(crate) fn prepare(
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
         let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
         if !variant.solutions {
-            task.answer = crate::answer::resolve(item, ws, prefs);
+            let parts = sub_part_list(&task.body).map_or(0, |(_, n)| n);
+            task.answers = crate::answer::resolve(item, ws, prefs, parts);
         }
         tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
-    let doc_prefs = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro,
-        DocType::Gyakorlo => &prefs.gyakorlo,
-    };
-    let fields = if ws.doc.header_fields.is_empty() {
-        &doc_prefs.header_fields
-    } else {
-        &ws.doc.header_fields
-    };
-    let mut header_fields: Vec<HeaderField> = Vec::with_capacity(fields.len());
-    for f in fields {
-        if header_fields.contains(f) || (*f == HeaderField::Group && label.is_none()) {
-            continue;
-        }
-        header_fields.push(*f);
-    }
+    let def = prefs.doc_type(&ws.doc_type);
+    let mut header = ws.doc.header_layout.clone().unwrap_or_else(|| def.header.clone());
+    header.sanitize();
     Ok(Sheet {
         title: clean_text(&ws.title),
         subtitle: clean_text(&ws.doc.subtitle),
@@ -294,9 +296,9 @@ pub(crate) fn prepare(
         solutions: variant.solutions,
         total_points,
         tasks,
-        two_columns: ws.doc.layout.two_columns || doc_prefs.two_columns,
-        header_fields,
-        style: PrintStyle::from_prefs(prefs),
+        two_columns: ws.doc.layout.two_columns || def.two_columns,
+        header,
+        style: PrintStyle::from_prefs_for(prefs, &def),
     })
 }
 
@@ -382,7 +384,7 @@ fn prepare_task(
             .map(clean_text)
             .filter(|s| !s.is_empty()),
         figures,
-        answer: None,
+        answers: TaskAnswers::default(),
         guide: if solutions { guide } else { None },
     }
 }
@@ -399,6 +401,18 @@ fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<Exp
             Vec::new()
         }
     }
+}
+
+/// The task's sub-parts (ADR-019): the first top-level `a)` list of the statement, as `(block index, item count)`.
+pub(crate) fn sub_part_list(blocks: &[Block]) -> Option<(usize, usize)> {
+    blocks.iter().enumerate().find_map(|(i, b)| match b {
+        Block::OrderedList {
+            style: ListStyle::LowerAlpha,
+            items,
+            ..
+        } => Some((i, items.len())),
+        _ => None,
+    })
 }
 
 pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {

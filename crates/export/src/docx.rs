@@ -16,10 +16,11 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 
 use hm_math_core::doc::{Block, Inline, ListStyle};
-use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement, Worksheet};
+use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement, Worksheet};
 
 use crate::answer;
 use crate::content::{self, Engines, FigureData, GuideView, ResolvedFigure, Sheet, Task};
+use crate::header::{CellContent, RowView};
 use crate::images::{self, ImageKind};
 use crate::page::DOCX_RASTER_DPI;
 use crate::xml::escape;
@@ -183,12 +184,25 @@ impl DocWriter<'_> {
             }
             self.total_line(sheet);
         } else {
-            self.title_lines(sheet);
-            self.header_table(sheet);
+            let rows = crate::header::rows(sheet, &sheet.header);
+            for r in rows.iter().filter(|r| r.above_title) {
+                self.header_row(sheet, r);
+            }
+            if sheet.header.title.show {
+                self.title_lines(sheet);
+            }
+            for r in rows.iter().filter(|r| !r.above_title) {
+                self.header_row(sheet, r);
+            }
         }
-        // Rule under the header.
-        self.body
-            .push_str("<w:p><w:pPr><w:pStyle w:val=\"HMRule\"/></w:pPr></w:p>");
+        if sheet.solutions || sheet.header.rule_below {
+            self.body
+                .push_str("<w:p><w:pPr><w:pStyle w:val=\"HMRule\"/></w:pPr></w:p>");
+        } else {
+            self.body.push_str(
+                "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"120\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>",
+            );
+        }
         if sheet.two_columns {
             // End of the one-column header section; the body section below has two columns.
             let _ = write!(
@@ -213,9 +227,27 @@ impl DocWriter<'_> {
         } else {
             sheet.title.clone()
         };
-        self.simple_para("HMTitle", &title);
-        if !sheet.subtitle.is_empty() {
-            self.simple_para("HMSubtitle", &sheet.subtitle.clone());
+        let t = &sheet.header.title;
+        let jc = if t.align == HAlign::Left { "left" } else { "center" };
+        let half_pts = (t.size.points() * 2.0).round() as u32;
+        let _ = write!(
+            self.body,
+            "<w:p><w:pPr><w:pStyle w:val=\"HMTitle\"/><w:jc w:val=\"{jc}\"/></w:pPr>{}</w:p>",
+            run(
+                &title,
+                &format!("<w:sz w:val=\"{half_pts}\"/><w:szCs w:val=\"{half_pts}\"/>")
+            )
+        );
+        if t.show_subtitle && !sheet.subtitle.is_empty() {
+            let sub = (half_pts * 3 / 4).max(2);
+            let _ = write!(
+                self.body,
+                "<w:p><w:pPr><w:pStyle w:val=\"HMSubtitle\"/><w:jc w:val=\"{jc}\"/></w:pPr>{}</w:p>",
+                run(
+                    &sheet.subtitle,
+                    &format!("<w:sz w:val=\"{sub}\"/><w:szCs w:val=\"{sub}\"/>")
+                )
+            );
         }
     }
 
@@ -232,150 +264,197 @@ impl DocWriter<'_> {
         );
     }
 
-    /// The header fields (print preferences / sheet override, in order) as a borderless table of 1–3 equal columns.
-    /// Blank fields are `Label:` + a right tab with a dotted leader, so they stay editable text in Word.
-    fn header_table(&mut self, sheet: &Sheet) {
-        let st = &sheet.style;
-        // (field, label, pre-filled value, suffix after the dotted fill; `None` fill = plain text cell)
-        let mut cells: Vec<(HeaderField, String, Option<String>, String)> = Vec::new();
-        let blank = |label: &str| (label.to_string(), Some(String::new()), String::new());
-        for f in &sheet.header_fields {
-            let (label, fill, suffix) = match f {
-                HeaderField::Name => blank("Név: "),
-                HeaderField::Class => blank("Osztály: "),
-                HeaderField::Date => {
-                    if sheet.date.is_empty() {
-                        blank("Dátum: ")
-                    } else {
-                        (format!("Dátum: {}", sheet.date), None, String::new())
-                    }
-                }
-                HeaderField::Group => match &sheet.group_label {
-                    Some(l) => (format!("Csoport: {l}"), None, String::new()),
-                    None => continue,
-                },
-                HeaderField::Score => (
-                    "Elért pontszám: ".to_string(),
-                    Some(String::new()),
-                    if sheet.total_points > 0 {
-                        format!(" / {}", sheet.total_points)
-                    } else {
-                        String::new()
-                    },
-                ),
-                HeaderField::Grade => blank("Érdemjegy: "),
-                HeaderField::Time => {
-                    if st.time_minutes > 0 {
-                        (format!("Munkaidő: {} perc", st.time_minutes), None, String::new())
-                    } else {
-                        blank("Munkaidő: ")
-                    }
-                }
-                HeaderField::School => {
-                    if st.school_name.is_empty() {
-                        blank("Iskola: ")
-                    } else {
-                        (st.school_name.clone(), None, String::new())
-                    }
-                }
-                HeaderField::Teacher => {
-                    if st.teacher_name.is_empty() {
-                        blank("Tanár: ")
-                    } else {
-                        (format!("Tanár: {}", st.teacher_name), None, String::new())
-                    }
-                }
-                HeaderField::TotalPoints => {
-                    if sheet.total_points == 0 {
-                        continue;
-                    }
-                    (
-                        format!("Összesen: {} pont", sheet.total_points),
-                        None,
-                        String::new(),
-                    )
-                }
-            };
-            cells.push((*f, label, fill, suffix));
-        }
-        if cells.is_empty() {
+    /// A tiny paragraph between two tables (adjacent tables would merge in Word).
+    fn table_gap(&mut self) {
+        self.body.push_str(
+            "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"150\" w:lineRule=\"exact\"/></w:pPr></w:p>",
+        );
+    }
+
+    /// One header row as its own borderless fixed-layout table (ADR-018 §3): grid columns proportional to the cell
+    /// weights, a narrow gutter column between cells, a label column + bordered box column for box cells, dotted
+    /// right tabs for lines (so they stay editable text in Word).
+    fn header_row(&mut self, sheet: &Sheet, row: &RowView) {
+        if row.cells.iter().any(|(_, c)| *c == CellContent::ScoreTable) {
+            self.score_tables(sheet);
             return;
         }
-        let cols = cells.len().min(3);
-        let wide_name = crate::content::wide_name(cells.len());
-        let col_w = TEXT_W / u32::try_from(cols).unwrap_or(1);
-        let mut t = String::from(
-            "<w:tbl><w:tblPr><w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/>\
+        const GUTTER: u32 = 340;
+        const INSET: u32 = 80;
+        let n = u32::try_from(row.cells.len()).unwrap_or(1).max(1);
+        let total_w: u32 = row.cells.iter().map(|(w, _)| u32::from(*w)).sum::<u32>().max(1);
+        let avail = TEXT_W - GUTTER * (n - 1);
+        let est = |s: &str| u32::try_from(s.chars().count()).unwrap_or(0) * 112;
+
+        let has_box = row
+            .cells
+            .iter()
+            .any(|(_, c)| matches!(c, CellContent::Field(f) if f.style == CellStyle::Box));
+        let va = if has_box { "center" } else { "bottom" };
+        let mut grid = String::new();
+        let mut tcs = String::new();
+        let mut min_h = 400u32;
+        for (i, (weight, content)) in row.cells.iter().enumerate() {
+            let w = avail * u32::from(*weight) / total_w;
+            if i > 0 {
+                grid.push_str(&format!("<w:gridCol w:w=\"{GUTTER}\"/>"));
+                tcs.push_str(&format!(
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{GUTTER}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
+                ));
+            }
+            let CellContent::Field(f) = content else {
+                grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
+                tcs.push_str(&format!(
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
+                ));
+                continue;
+            };
+            let label = f.label.clone().unwrap_or_default();
+            let value = f.value.clone().unwrap_or_default();
+            let suffix = f.suffix.clone().unwrap_or_default();
+            let val_run = run(&value, if f.strong { "<w:b/>" } else { "" });
+            match f.style {
+                CellStyle::Text => {
+                    let jc = match f.align {
+                        HAlign::Left => "left",
+                        HAlign::Center => "center",
+                        HAlign::Right => "right",
+                    };
+                    let lab = if label.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!("{label} "), "")
+                    };
+                    let suf = if suffix.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!(" {suffix}"), "")
+                    };
+                    grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
+                    tcs.push_str(&format!(
+                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
+                         <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:jc w:val=\"{jc}\"/></w:pPr>{lab}{val_run}{suf}</w:p></w:tc>"
+                    ));
+                }
+                CellStyle::Line => {
+                    let lab = if label.is_empty() {
+                        String::new()
+                    } else {
+                        run(&format!("{label} "), "")
+                    };
+                    let tab_pos = w.saturating_sub(if suffix.is_empty() { 0 } else { est(&suffix) + 60 });
+                    let suf = if suffix.is_empty() {
+                        String::new()
+                    } else {
+                        run(&suffix, "")
+                    };
+                    grid.push_str(&format!("<w:gridCol w:w=\"{w}\"/>"));
+                    tcs.push_str(&format!(
+                        "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"{va}\"/></w:tcPr>\
+                         <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{tab_pos}\"/></w:tabs></w:pPr>\
+                         {lab}{val_run}<w:r><w:tab/></w:r>{suf}</w:p></w:tc>"
+                    ));
+                }
+                CellStyle::Box => {
+                    let square = f.square();
+                    let box_min = if square { 454 } else { 397 };
+                    min_h = min_h.max(box_min);
+                    let box_w = if square {
+                        454.min(w)
+                    } else if label.is_empty() {
+                        w
+                    } else {
+                        w.saturating_sub((est(&label) + 100).min(w * 6 / 10))
+                    };
+                    let lab_w = w - box_w;
+                    if lab_w > 0 {
+                        grid.push_str(&format!("<w:gridCol w:w=\"{lab_w}\"/>"));
+                        tcs.push_str(&format!(
+                            "<w:tc><w:tcPr><w:tcW w:w=\"{lab_w}\" w:type=\"dxa\"/><w:vAlign w:val=\"center\"/></w:tcPr>\
+                             <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr>{}</w:p></w:tc>",
+                            run(&label, "")
+                        ));
+                    }
+                    grid.push_str(&format!("<w:gridCol w:w=\"{box_w}\"/>"));
+                    let inner = box_w.saturating_sub(2 * INSET);
+                    let body = if square {
+                        format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:jc w:val=\"center\"/></w:pPr>{val_run}</w:p>"
+                        )
+                    } else {
+                        format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:tabs><w:tab w:val=\"right\" w:pos=\"{inner}\"/></w:tabs></w:pPr>\
+                             {val_run}<w:r><w:tab/></w:r>{}</w:p>",
+                            run(&suffix, "")
+                        )
+                    };
+                    let b = "w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"";
+                    tcs.push_str(&format!(
+                        "<w:tc><w:tcPr><w:tcW w:w=\"{box_w}\" w:type=\"dxa\"/>\
+                         <w:tcBorders><w:top {b}/><w:left {b}/><w:bottom {b}/><w:right {b}/></w:tcBorders>\
+                         <w:tcMar><w:left w:w=\"{INSET}\" w:type=\"dxa\"/><w:right w:w=\"{INSET}\" w:type=\"dxa\"/></w:tcMar>\
+                         <w:vAlign w:val=\"center\"/></w:tcPr>{body}</w:tc>"
+                    ));
+                }
+            }
+        }
+        let _ = write!(
+            self.body,
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{TEXT_W}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>\
              <w:tblBorders><w:top w:val=\"nil\"/><w:left w:val=\"nil\"/><w:bottom w:val=\"nil\"/>\
              <w:right w:val=\"nil\"/><w:insideH w:val=\"nil\"/><w:insideV w:val=\"nil\"/></w:tblBorders>\
-             <w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"340\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"0\" w:type=\"dxa\"/></w:tblCellMar>\
              <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
-             </w:tblPr><w:tblGrid>",
+             </w:tblPr><w:tblGrid>{grid}</w:tblGrid><w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"{min_h}\"/></w:trPr>{tcs}</w:tr></w:tbl>"
         );
-        for _ in 0..cols {
-            let _ = write!(t, "<w:gridCol w:w=\"{col_w}\"/>");
-        }
-        t.push_str("</w:tblGrid>");
-        let mut used = 0usize;
-        let mut row_open = false;
-        for (f, label, fill, suffix) in &cells {
-            let span = if wide_name && *f == HeaderField::Name {
-                2
-            } else {
-                1
-            };
-            if !row_open || used + span > cols {
-                if row_open {
-                    for _ in used..cols {
-                        let _ = write!(
-                            t,
-                            "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
-                        );
-                    }
-                    t.push_str("</w:tr>");
-                }
-                t.push_str("<w:tr><w:trPr><w:trHeight w:val=\"480\"/></w:trPr>");
-                row_open = true;
-                used = 0;
+        self.table_gap();
+    }
+
+    /// The points table (`1.` `2.` … `Össz.` / `Max.` / `Elért`) as a centred bordered Word table.
+    fn score_tables(&mut self, sheet: &Sheet) {
+        let chunks = crate::header::score_table_columns(sheet);
+        let n = chunks.first().map_or(1, Vec::len).max(1);
+        const LABEL_W: u32 = 850;
+        let cw = (624u32).min((TEXT_W - LABEL_W) / u32::try_from(n).unwrap_or(1));
+        let b = "w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"";
+        for chunk in &chunks {
+            let mut grid = format!("<w:gridCol w:w=\"{LABEL_W}\"/>");
+            for _ in chunk {
+                grid.push_str(&format!("<w:gridCol w:w=\"{cw}\"/>"));
             }
-            let w = col_w * u32::try_from(span).unwrap_or(1);
-            let tab_pos = w.saturating_sub(340);
-            let span_xml = if span > 1 {
-                format!("<w:gridSpan w:val=\"{span}\"/>")
-            } else {
-                String::new()
+            let cell = |w: u32, text: &str, bold: bool| {
+                format!(
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/><w:vAlign w:val=\"center\"/></w:tcPr>\
+                     <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/><w:jc w:val=\"center\"/></w:pPr>{}</w:p></w:tc>",
+                    run(
+                        text,
+                        &format!("{}<w:sz w:val=\"19\"/>", if bold { "<w:b/>" } else { "" })
+                    )
+                )
             };
-            let content = match fill {
-                Some(_) => format!(
-                    "{}<w:r><w:tab/></w:r>{}",
-                    run(label, ""),
-                    run(suffix.trim_start(), "")
-                ),
-                None => run(label, ""),
-            };
-            let tabs = if fill.is_some() {
-                format!("<w:tabs><w:tab w:val=\"right\" w:leader=\"dot\" w:pos=\"{tab_pos}\"/></w:tabs>")
-            } else {
-                String::new()
+            let mut head = cell(LABEL_W, "", false);
+            let mut maxs = cell(LABEL_W, "Max.", false);
+            let mut got = cell(LABEL_W, "Elért", false);
+            for (h, m) in chunk {
+                head.push_str(&cell(cw, h, true));
+                maxs.push_str(&cell(cw, m, false));
+                got.push_str(&cell(cw, "", false));
+            }
+            let tr = |h: u32, cells: &str| {
+                format!("<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val=\"{h}\"/></w:trPr>{cells}</w:tr>")
             };
             let _ = write!(
-                t,
-                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{span_xml}<w:vAlign w:val=\"bottom\"/></w:tcPr>\
-                 <w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/>{tabs}</w:pPr>{content}</w:p></w:tc>"
+                self.body,
+                "<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/><w:jc w:val=\"center\"/><w:tblLayout w:type=\"fixed\"/>\
+                 <w:tblBorders><w:top {b}/><w:left {b}/><w:bottom {b}/><w:right {b}/><w:insideH {b}/><w:insideV {b}/></w:tblBorders>\
+                 <w:tblCellMar><w:left w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"40\" w:type=\"dxa\"/></w:tblCellMar>\
+                 <w:tblLook w:val=\"0000\"/></w:tblPr><w:tblGrid>{grid}</w:tblGrid>{}{}{}</w:tbl>",
+                tr(340, &head),
+                tr(340, &maxs),
+                tr(454, &got)
             );
-            used += span;
+            self.table_gap();
         }
-        if row_open {
-            for _ in used..cols {
-                let _ = write!(
-                    t,
-                    "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:pStyle w:val=\"HMHeaderCell\"/></w:pPr></w:p></w:tc>"
-                );
-            }
-            t.push_str("</w:tr>");
-        }
-        t.push_str("</w:tbl>");
-        self.body.push_str(&t);
     }
 
     // ---------------------------------------------------------------- tasks
@@ -435,7 +514,7 @@ impl DocWriter<'_> {
                 )),
             }
         } else {
-            self.blocks(&task.body, task, "HMBody", 0, &mut paras);
+            self.student_body(task, &mut paras);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
@@ -444,8 +523,8 @@ impl DocWriter<'_> {
                     run(label, "")
                 ));
             }
-            if let Some(space) = &task.answer {
-                self.answer(space, &mut paras);
+            for space in &task.answers.end {
+                self.answer(space, 0, &mut paras);
             }
         }
         // Keep the whole task on one page: every paragraph but the last keeps with the next one.
@@ -473,7 +552,10 @@ impl DocWriter<'_> {
                         p.push_str(&run(l, "<w:b/>"));
                     }
                     if let Some(t) = &sol.title {
-                        p.push_str(&run(&format!("{}{t}", if label.is_some() { " " } else { "" }), "<w:i/>"));
+                        p.push_str(&run(
+                            &format!("{}{t}", if label.is_some() { " " } else { "" }),
+                            "<w:i/>",
+                        ));
                     }
                     p.push_str("</w:p>");
                     out.push(p);
@@ -551,7 +633,11 @@ impl DocWriter<'_> {
                         ),
                     ));
                     if notes {
-                        t.push_str(&cell(note_w, top, "<w:p><w:pPr><w:pStyle w:val=\"HMGuideNote\"/></w:pPr></w:p>"));
+                        t.push_str(&cell(
+                            note_w,
+                            top,
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMGuideNote\"/></w:pPr></w:p>",
+                        ));
                     }
                     t.push_str("</w:tr>");
                 }
@@ -580,8 +666,45 @@ impl DocWriter<'_> {
         out.extend(paras);
     }
 
-    /// The student's answer space as editable Word content.
-    fn answer(&mut self, space: &AnswerSpace, out: &mut Vec<String>) {
+    /// The statement on the student sheet: each sub-part (ADR-019) is followed by its answer space, indented to the
+    /// part's text.
+    fn student_body(&mut self, task: &Task, out: &mut Vec<String>) {
+        let parts_at = crate::content::sub_part_list(&task.body)
+            .map(|(i, _)| i)
+            .filter(|_| task.answers.parts.iter().any(Option::is_some));
+        for (i, b) in task.body.iter().enumerate() {
+            match b {
+                Block::OrderedList { style, start, items } if Some(i) == parts_at => {
+                    for (k, item) in items.iter().enumerate() {
+                        let n = (*start).max(1) as usize + k;
+                        let l = match style {
+                            ListStyle::LowerAlpha => format!("{})", alpha_label(n)),
+                            ListStyle::Decimal => format!("{n}."),
+                        };
+                        self.list_item(item, task, "HMBody", 0, &l, out);
+                        if let Some(space) = task.answers.part(k) {
+                            let before = out.len();
+                            self.answer(space, PART_INDENT_TW, out);
+                            // A little room before the next part.
+                            if out.len() > before && k + 1 < items.len() {
+                                out.push(PART_GAP_PARA.to_string());
+                            }
+                        }
+                    }
+                }
+                _ => self.block(b, task, "HMBody", 0, None, out),
+            }
+        }
+    }
+
+    /// The student's answer space as editable Word content, indented by `indent` twips (inside a sub-part).
+    fn answer(&mut self, space: &AnswerSpace, indent: u32, out: &mut Vec<String>) {
+        let ind = if indent > 0 {
+            format!("<w:ind w:left=\"{indent}\"/>")
+        } else {
+            String::new()
+        };
+        let width_mm = self.column_mm - f64::from(indent) / 56.692_9;
         match space {
             AnswerSpace::None => {}
             AnswerSpace::Lines { count } => {
@@ -593,7 +716,7 @@ impl DocWriter<'_> {
                         ""
                     };
                     out.push(format!(
-                        "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/>{before}</w:pPr></w:p>"
+                        "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerLine\"/>{before}{ind}</w:pPr></w:p>"
                     ));
                 }
             }
@@ -604,11 +727,10 @@ impl DocWriter<'_> {
                 ));
             }
             AnswerSpace::Grid { height_mm } => {
-                let (svg, w, h) =
-                    answer::grid_svg(answer::grid_width_mm(self.column_mm), f64::from(*height_mm));
+                let (svg, w, h) = answer::grid_svg(answer::grid_width_mm(width_mm), f64::from(*height_mm));
                 let drawing = self.answer_image(svg, w, h);
                 out.push(format!(
-                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/><w:jc w:val=\"left\"/></w:pPr>{drawing}</w:p>"
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}<w:jc w:val=\"left\"/></w:pPr>{drawing}</w:p>"
                 ));
             }
             AnswerSpace::Coordinate {
@@ -617,10 +739,10 @@ impl DocWriter<'_> {
                 y_min,
                 y_max,
             } => {
-                let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_mm);
+                let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width_mm);
                 let drawing = self.answer_image(svg, w, h);
                 out.push(format!(
-                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/></w:pPr>{drawing}</w:p>"
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
                 ));
             }
             AnswerSpace::ValueTable {
@@ -628,9 +750,18 @@ impl DocWriter<'_> {
                 values,
                 row_label,
             } => out.push(self.value_table(header, values, row_label)),
-            AnswerSpace::ShortAnswer { unit } => {
-                let mut p = String::from("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/></w:pPr>");
-                p.push_str(&run("Válasz: ", ""));
+            AnswerSpace::ShortAnswer { unit, label, boxed } => {
+                // Boxed: the érettségi result frame as a paragraph border around the same right-aligned line.
+                let frame = if *boxed {
+                    "<w:pBdr><w:top w:val=\"single\" w:sz=\"6\" w:space=\"6\" w:color=\"000000\"/>\
+                     <w:left w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/>\
+                     <w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/>\
+                     <w:right w:val=\"single\" w:sz=\"6\" w:space=\"4\" w:color=\"000000\"/></w:pBdr>"
+                } else {
+                    ""
+                };
+                let mut p = format!("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{frame}</w:pPr>");
+                p.push_str(&run(&format!("{} ", label.as_deref().unwrap_or("Válasz:")), ""));
                 p.push_str("<w:r><w:tab/></w:r>");
                 if let Some(u) = unit {
                     p.push_str(&run(&format!(" {u}"), ""));
@@ -992,6 +1123,12 @@ fn mm_to_twips(mm: f64) -> u32 {
 }
 
 /// `a`, `b`, … `z`, `aa`, …
+/// Indent of a sub-part's text (twips): answer spaces inside a part line up with it (ADR-019).
+const PART_INDENT_TW: u32 = 360;
+/// Room after a part's answer space, before the next part.
+const PART_GAP_PARA: &str =
+    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"180\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+
 fn alpha_label(n: usize) -> String {
     let mut n = n.max(1);
     let mut s = Vec::new();

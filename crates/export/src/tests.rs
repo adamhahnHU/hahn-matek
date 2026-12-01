@@ -179,8 +179,8 @@ fn pipeline_pdf_with_fixture_engines() {
         "Osztály:",
         "Dátum:",
         "Csoport:",
-        "Elért pontszám:",
-        "Érdemjegy:",
+        "Pontszám:",
+        "Jegy:",
         "/ 40",
         "pont",
         "feladat",
@@ -394,7 +394,13 @@ fn official_guide_renders_in_pdf_and_docx() {
     let out = crate::export_pdf(&ws, Variant::solutions(0), assets()).expect("pdf");
     assert!(out.warnings.is_empty(), "{:?}", out.warnings);
     let text = pdf_text(&out.bytes);
-    for needle in ["Összesen:", "első megoldás", "második megoldás", "Megjegyzés:", "11 pont"] {
+    for needle in [
+        "Összesen:",
+        "első megoldás",
+        "második megoldás",
+        "Megjegyzés:",
+        "11 pont",
+    ] {
         assert!(text.contains(needle), "{needle} missing in {text}");
     }
     let student = crate::export_pdf(&ws, Variant::student(0), assets()).expect("pdf");

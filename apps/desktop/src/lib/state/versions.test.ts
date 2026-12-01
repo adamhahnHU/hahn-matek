@@ -89,9 +89,9 @@ describe("versions on the sheet", () => {
   it("stores a per-task answer space and falls back to the sheet default", () => {
     sheet.groups[0]!.items = [task(1)];
     const id = sheet.items(0)[0]!.id;
-    expect(sheet.items(0)[0]!.answer).toBeNull();
+    expect(sheet.items(0)[0]!.answers).toBeNull();
     sheet.setAnswer(0, id, { kind: "grid", height_mm: 30 });
-    expect(sheet.items(0)[0]!.answer).toEqual({ kind: "grid", height_mm: 30 });
+    expect(sheet.items(0)[0]!.answers).toEqual([{ part: null, space: { kind: "grid", height_mm: 30 } }]);
     sheet.setDefaultAnswer({ kind: "lines", count: 4 });
     expect(sheet.defaultAnswer).toEqual({ kind: "lines", count: 4 });
     sheet.setDefaultAnswer(null);

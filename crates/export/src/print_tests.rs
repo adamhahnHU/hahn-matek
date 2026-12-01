@@ -4,7 +4,8 @@
 use crate::tests::common;
 
 use hm_store::model::{
-    AnswerSpace, DocType, HeaderField, PointsPlacement, PrintPrefs, TaskNumberStyle, Worksheet,
+    AnswerSpace, CellStyle, DocType, DocTypeDef, HeaderCell, HeaderCellKind, HeaderLayout, HeaderRow,
+    PointsPlacement, PrintPrefs, TaskNumberStyle, Worksheet,
 };
 
 use crate::content::{self, Engines};
@@ -35,10 +36,12 @@ fn answer_sheet() -> Worksheet {
         },
         AnswerSpace::ShortAnswer {
             unit: Some("cm²".into()),
+            label: None,
+            boxed: false,
         },
     ];
     for (item, space) in ws.doc.groups[0].items.iter_mut().zip(spaces) {
-        item.answer = Some(space);
+        item.set_single_answer(Some(space));
     }
     ws
 }
@@ -144,9 +147,9 @@ fn every_answer_kind_reaches_the_docx() {
 fn answer_space_resolution_order() {
     let mut ws = common::fixture_exam();
     ws.doc.groups[0].items.truncate(2);
-    ws.doc.groups[0].items[0].answer = Some(AnswerSpace::Blank { height_mm: 40 });
+    ws.doc.groups[0].items[0].set_single_answer(Some(AnswerSpace::Blank { height_mm: 40 }));
     let mut prefs = PrintPrefs::default();
-    prefs.temazaro.default_answer = AnswerSpace::Grid { height_mm: 20 };
+    prefs.doc_type_mut(&DocType::TEMAZARO).unwrap().default_answer = AnswerSpace::Grid { height_mm: 20 };
     // Sheet default `None` → the doc type's preference.
     ws.doc.default_answer = None;
     let src = typst_source(&ws, Variant::student(0), &prefs);
@@ -164,34 +167,150 @@ fn answer_space_resolution_order() {
     // Gyakorló uses its own preference.
     ws.doc_type = DocType::Gyakorlo;
     ws.doc.default_answer = None;
-    prefs.gyakorlo.default_answer = AnswerSpace::ShortAnswer { unit: None };
+    prefs.doc_type_mut(&DocType::GYAKORLO).unwrap().default_answer = AnswerSpace::ShortAnswer {
+        unit: None,
+        label: None,
+        boxed: false,
+    };
     let src = typst_source(&ws, Variant::student(0), &prefs);
     assert!(src.contains("#hm-short-answer(none)"), "{src}");
 }
 
+/// The body of task `n` in the generated Typst source (up to the next task).
+fn task_source(src: &str, n: u32) -> &str {
+    let start = src.find(&format!("#hm-task({n},")).unwrap();
+    let end = src[start + 1..]
+        .find("#hm-task(")
+        .map_or(src.len(), |e| start + 1 + e);
+    &src[start..end]
+}
+
 #[test]
-fn header_fields_follow_preference_order_and_sheet_override() {
+fn per_part_answers_print_inside_their_sub_part() {
+    for two in [false, true] {
+        let ws = common::fixture_answer_parts(two);
+        let src = typst_source(&ws, Variant::student(0), &PrintPrefs::default());
+        let t1 = task_source(&src, 1);
+        // Inside the enum: a) coordinate system, b) lines, c) boxed short answer — each in its own item.
+        let enum_at = t1.find("#enum(numbering: \"a)\"").unwrap();
+        let coord = t1
+            .find("#hm-part-answer(hm-answer-image(\"answer/1a-coord.svg\"")
+            .unwrap();
+        let lines = t1.find("#hm-part-answer(hm-lines(3))").unwrap();
+        let boxed = t1
+            .find("\n#hm-short-answer(\"cm²\", label: \"T =\", boxed: true)\n]")
+            .unwrap();
+        let enum_end = t1.rfind(")\n\n").unwrap();
+        assert!(
+            enum_at < coord && coord < lines && lines < boxed && boxed < enum_end,
+            "{t1}"
+        );
+        // The sheet default is not added to a task with its own layout.
+        assert!(!t1.contains("#hm-lines(4)"), "{t1}");
+
+        // Task 2: two short answers inside the parts, the grid after the closing paragraph.
+        let t2 = task_source(&src, 2);
+        assert!(
+            t2.contains("hm-short-answer(\"cm\", label: \"A másik befogó hossza:\")"),
+            "{t2}"
+        );
+        assert!(t2.contains("hm-short-answer(\"°\", boxed: true)"), "{t2}");
+        let grid = t2.find("\n#hm-grid-image(\"answer/2-grid.svg\"").unwrap();
+        assert!(t2.find("Készíts vázlatot!").unwrap() < grid, "{t2}");
+
+        // Task 4: the space of the deleted part c) falls back to the end, before the end slot.
+        let t4 = task_source(&src, 4);
+        let orphan = t4.find("\n#hm-blank-space(15mm)").unwrap();
+        let end = t4.find("\n#hm-short-answer(none)").unwrap();
+        assert!(orphan < end, "{t4}");
+        // The last part needs no extra room before the next part.
+        assert_eq!(t4.matches("#hm-part-answer(hm-lines(2))").count(), 1, "{t4}");
+        assert!(t4.contains("\n#hm-lines(2)\n]"), "{t4}");
+
+        let out = export_pdf_with(&ws, Variant::student(0), &PrintPrefs::default(), &assets()).unwrap();
+        assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+        let text = common::pdf_text::extract(&out.bytes);
+        assert!(
+            text.contains("T =") && text.contains("A másik befogó hossza:"),
+            "{text}"
+        );
+        scratch(&format!("answer_parts_{two}.pdf"), &out.bytes);
+    }
+}
+
+#[test]
+fn per_part_answers_in_the_docx() {
+    let ws = common::fixture_answer_parts(false);
+    let doc = docx_document(&ws, Variant::student(0), &PrintPrefs::default());
+    // Lines of b) are indented to the part's text and come right after it (before part c)).
+    let b = doc.find("zérushelyeit!").unwrap();
+    let line = doc[b..].find("w:val=\"HMAnswerLine\"").unwrap() + b;
+    let c = doc.find("csúcspontja").unwrap();
+    assert!(line < c, "lines of b) must precede part c)");
+    assert!(doc[line..c].contains("<w:ind w:left=\"360\"/>"));
+    // c): the boxed short answer with its label and unit.
+    let boxed = doc[c..].find("HMShortAnswer").unwrap() + c;
+    assert!(
+        doc[boxed..boxed + 900].contains("<w:pBdr>"),
+        "{}",
+        &doc[boxed..boxed + 900]
+    );
+    assert!(doc.contains(">T = <") && doc.contains("> cm²<"));
+    // Labels replace "Válasz:"; the end slot of task 4 keeps it.
+    assert!(doc.contains(">A másik befogó hossza: <"));
+    assert_eq!(doc.matches(">Válasz: <").count(), 2, "task 2 b) and task 4 end");
+}
+
+fn cell(kind: HeaderCellKind, id: &str, f: impl FnOnce(&mut HeaderCell)) -> HeaderCell {
+    let mut c = HeaderCell::new(kind, id);
+    f(&mut c);
+    c
+}
+
+fn layout(rows: Vec<Vec<HeaderCell>>) -> HeaderLayout {
+    HeaderLayout {
+        rows: rows
+            .into_iter()
+            .map(|cells| HeaderRow {
+                cells,
+                above_title: false,
+            })
+            .collect(),
+        ..HeaderLayout::default()
+    }
+}
+
+#[test]
+fn header_cells_follow_layout_order_and_sheet_override() {
+    use HeaderCellKind as K;
     let mut ws = common::fixture_exam();
     let mut prefs = PrintPrefs::default();
-    prefs.temazaro.header_fields = vec![
-        HeaderField::Grade,
-        HeaderField::Time,
-        HeaderField::Name,
-        HeaderField::Teacher,
-    ];
+    prefs.doc_type_mut(&DocType::TEMAZARO).unwrap().header = layout(vec![vec![
+        cell(K::Grade, "a", |_| {}),
+        cell(K::Time, "b", |_| {}),
+        cell(K::Name, "c", |_| {}),
+        cell(K::Teacher, "d", |_| {}),
+    ]]);
     prefs.time_minutes = 40;
     prefs.teacher_name = "Kovács Éva".into();
     let src = typst_source(&ws, Variant::student(0), &prefs);
     let pos = |s: &str| src.find(s).unwrap_or_else(|| panic!("missing {s}: {src}"));
-    assert!(pos("Érdemjegy:") < pos("Munkaidő: 40 perc"));
-    assert!(pos("Munkaidő: 40 perc") < pos("Név:"));
+    assert!(pos("Jegy:") < pos("40 perc"));
+    assert!(pos("40 perc") < pos("Név:"));
     assert!(pos("Név:") < pos("Kovács Éva"));
     assert!(!src.contains("Osztály:"));
 
-    // The sheet's own list wins; Group is only printed with ≥ 2 versions.
-    ws.doc.header_fields = vec![HeaderField::Group, HeaderField::Class, HeaderField::Name];
+    // The sheet's own layout wins; a group cell is only printed with >= 2 versions.
+    ws.doc.header_layout = Some(layout(vec![vec![
+        cell(K::Group, "g", |_| {}),
+        cell(K::Class, "c", |_| {}),
+        cell(K::Name, "n", |_| {}),
+    ]]));
     let src = typst_source(&ws, Variant::student(1), &prefs);
-    assert!(src.contains("Csoport: #strong(\"B\")"), "{src}");
+    assert!(
+        src.contains("value: \"B\"") && src.contains("bold: true"),
+        "{src}"
+    );
     assert!(src.find("Osztály:").unwrap() < src.find("Név:").unwrap());
     ws.doc.groups.truncate(1);
     let src = typst_source(&ws, Variant::student(0), &prefs);
@@ -199,14 +318,87 @@ fn header_fields_follow_preference_order_and_sheet_override() {
 
     // .docx keeps the same order.
     let doc = docx_document(&ws, Variant::student(0), &prefs);
-    assert!(doc.find("Osztály: ").unwrap() < doc.find("Név: ").unwrap());
+    assert!(doc.find("Osztály:").unwrap() < doc.find("Név:").unwrap());
+}
+
+#[test]
+fn header_cell_styles_render_in_typst_and_docx() {
+    use HeaderCellKind as K;
+    let ws = common::fixture_exam();
+    let mut prefs = PrintPrefs::default();
+    let def = prefs.doc_type_mut(&DocType::TEMAZARO).unwrap();
+    def.header = layout(vec![
+        vec![
+            cell(K::Name, "n", |c| c.width = 6),
+            cell(K::Score, "s", |c| {
+                c.style = CellStyle::Box;
+                c.width = 4;
+                c.label = "Pontszám:".into();
+            }),
+            cell(K::Grade, "g", |c| c.style = CellStyle::Box),
+        ],
+        vec![
+            cell(K::Custom, "x", |c| {
+                c.label = "Neptun-kód:".into();
+                c.style = CellStyle::Text;
+                c.text = Some("ABC123".into());
+            }),
+            cell(K::ScoreTable, "t", |_| {}),
+        ],
+    ]);
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("hm-cell(\"line\", label: \"Név:\""), "{src}");
+    assert!(
+        src.contains("hm-cell(\"box\", label: \"Pontszám:\", suffix: \"/ 40 pont\""),
+        "{src}"
+    );
+    assert!(src.contains("square: true"), "{src}");
+    assert!(src.contains("#hm-score-table("), "{src}");
+    let out = export_pdf_with(&ws, Variant::student(0), &prefs, &assets()).unwrap();
+    let text = common::pdf_text::extract(&out.bytes);
+    assert!(text.contains("Pontszám:") && text.contains("Max."), "{text}");
+
+    let doc = docx_document(&ws, Variant::student(0), &prefs);
+    assert!(
+        doc.contains("<w:tcBorders>") && doc.contains("Max.") && doc.contains("Elért"),
+        "{doc}"
+    );
+}
+
+#[test]
+fn custom_document_type_resolves_header_file_code_and_answer() {
+    use HeaderCellKind as K;
+    let mut ws = common::fixture_exam();
+    let mut prefs = PrintPrefs::default();
+    prefs.doc_types.push(DocTypeDef {
+        id: DocType::new("roppu-7k2a"),
+        name: "Röpdolgozat 2".into(),
+        file_code: "RP".into(),
+        header: layout(vec![vec![cell(K::Custom, "z", |c| c.label = "Terem:".into())]]),
+        default_answer: AnswerSpace::Blank { height_mm: 33 },
+        ..DocTypeDef::default()
+    });
+    ws.doc_type = DocType::new("roppu-7k2a");
+    ws.doc.default_answer = None;
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("Terem:") && !src.contains("Név:"), "{src}");
+    assert!(src.contains("hm-blank-space(33mm)"), "{src}");
+    let name = crate::suggested_file_name_with(&ws, Variant::student(0), "pdf", Some(&prefs));
+    assert!(name.contains("_RP"), "{name}");
+    // An unknown id falls back to the first type.
+    ws.doc_type = DocType::new("torolt-0000");
+    let src = typst_source(&ws, Variant::student(0), &prefs);
+    assert!(src.contains("Név:"), "{src}");
 }
 
 #[test]
 fn single_version_prints_no_letter_anywhere() {
     let mut ws = common::fixture_exam();
     ws.doc.groups.truncate(1);
-    ws.doc.header_fields = vec![HeaderField::Name, HeaderField::Group];
+    ws.doc.header_layout = Some(layout(vec![vec![
+        cell(HeaderCellKind::Name, "n", |_| {}),
+        cell(HeaderCellKind::Group, "g", |_| {}),
+    ]]));
     let out = export_pdf_with(&ws, Variant::student(0), &PrintPrefs::default(), &assets()).unwrap();
     let text = common::pdf_text::extract(&out.bytes);
     assert!(!text.contains("Csoport") && !text.contains("csoport"), "{text}");

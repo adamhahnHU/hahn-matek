@@ -10,7 +10,8 @@ use hm_ai::settings::{AiSettings, TierConfig};
 use hm_ai::{MemoryStore, ProviderKind, Router, SecretStore};
 use hm_app::erettsegi::{self, ExamImportStep, RawExam};
 
-const USAGE: &str = "usage: hahn-matek-cli import-erettsegi <feladatlap.pdf> [<utmutato.pdf>] --out <file.hahnpack.zip>
+const USAGE: &str =
+    "usage: hahn-matek-cli import-erettsegi <feladatlap.pdf> [<utmutato.pdf>] --out <file.hahnpack.zip>
        [--provider gemini|deepseek] [--model <id>] [--raw <answers.json>] [--from-raw <answers.json>]
        [--draft <draft.json>] [--dump <dir>] [--preview <dir>]";
 
@@ -78,13 +79,18 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
     let out = out.context(USAGE)?;
     let fl = Arc::new(std::fs::read(&files[0]).with_context(|| format!("{}", files[0].display()))?);
     let ut = match files.get(1) {
-        Some(p) => Some(Arc::new(std::fs::read(p).with_context(|| format!("{}", p.display()))?)),
+        Some(p) => Some(Arc::new(
+            std::fs::read(p).with_context(|| format!("{}", p.display()))?,
+        )),
         None => None,
     };
     let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
     let started = std::time::Instant::now();
     let progress = |step: ExamImportStep, done: u32, total: u32| {
-        eprintln!("[{:>5.1}s] {step:?} {done}/{total}", started.elapsed().as_secs_f32());
+        eprintln!(
+            "[{:>5.1}s] {step:?} {done}/{total}",
+            started.elapsed().as_secs_f32()
+        );
     };
     let raw: RawExam = match &from_raw {
         Some(p) => {
@@ -131,7 +137,11 @@ pub fn run(args: &[String]) -> anyhow::Result<()> {
             t.points,
             t.figures.len(),
             guide,
-            t.checks.iter().map(|c| c.message_hu.as_str()).collect::<Vec<_>>().join(" | ")
+            t.checks
+                .iter()
+                .map(|c| c.message_hu.as_str())
+                .collect::<Vec<_>>()
+                .join(" | ")
         );
     }
     for w in &draft.warnings_hu {
@@ -150,8 +160,12 @@ fn render_preview(pack: &std::path::Path, dir: &std::path::Path) -> anyhow::Resu
     std::fs::create_dir_all(dir)?;
     let assets = dir.join("assets");
     let mut store = hm_store::Store::open(&dir.join("matek.db"))?;
-    let summary =
-        hm_store::pack::import_pack_zip(&mut store, pack, &hm_store::pack::AssetTarget::packs(&assets), &mut |_| {})?;
+    let summary = hm_store::pack::import_pack_zip(
+        &mut store,
+        pack,
+        &hm_store::pack::AssetTarget::packs(&assets),
+        &mut |_| {},
+    )?;
     let page = store.search(&hm_store::model::SearchQuery {
         source_id: Some(summary.source_id.clone()),
         limit: 100,
@@ -166,7 +180,10 @@ fn render_preview(pack: &std::path::Path, dir: &std::path::Path) -> anyhow::Resu
     let ws = hm_app::erettsegi::worksheet_from_problems("Érettségi – előnézet", &problems);
     let prefs = hm_store::model::PrintPrefs::default();
     let src = hm_export::DirAssets::new(assets);
-    for (name, variant) in [("feladatlap", hm_export::Variant::student(0)), ("megoldas", hm_export::Variant::solutions(0))] {
+    for (name, variant) in [
+        ("feladatlap", hm_export::Variant::student(0)),
+        ("megoldas", hm_export::Variant::solutions(0)),
+    ] {
         let pdf = hm_export::export_pdf_with(&ws, variant, &prefs, &src)?;
         std::fs::write(dir.join(format!("{name}.pdf")), &pdf.bytes)?;
         for w in &pdf.warnings {
@@ -188,7 +205,10 @@ fn dump_draft(draft: &erettsegi::ExamDraft, dir: &std::path::Path) -> anyhow::Re
     use base64::Engine as _;
     std::fs::create_dir_all(dir)?;
     for t in &draft.tasks {
-        let mut md = format!("# {}. feladat ({:?}, {} pont)\n\n{}\n", t.number, t.exam_part, t.points, t.statement_md);
+        let mut md = format!(
+            "# {}. feladat ({:?}, {} pont)\n\n{}\n",
+            t.number, t.exam_part, t.points, t.statement_md
+        );
         if let Some(g) = &t.scoring_guide {
             md.push_str("\n---\n");
             md.push_str(&serde_json::to_string_pretty(g)?);

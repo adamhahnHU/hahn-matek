@@ -57,9 +57,14 @@ pub fn render_pdf_pages(pdf: &[u8], pages: &[usize], dpi: u32) -> Result<Vec<Ren
     let today = Datetime::from_ymd(2000, 1, 1).ok_or_else(|| RasterError::Render("date".into()))?;
     let world = ExamWorld::new(src, vec![(SRC.to_string(), pdf.to_vec())], today)
         .ok_or_else(|| RasterError::Render("virtual path".into()))?;
-    let doc = typst::compile::<PagedDocument>(&world)
-        .output
-        .map_err(|d| RasterError::Render(d.iter().map(|d| d.message.to_string()).collect::<Vec<_>>().join("; ")))?;
+    let doc = typst::compile::<PagedDocument>(&world).output.map_err(|d| {
+        RasterError::Render(
+            d.iter()
+                .map(|d| d.message.to_string())
+                .collect::<Vec<_>>()
+                .join("; "),
+        )
+    })?;
     let options = typst_render::RenderOptions {
         pixel_per_pt: typst::utils::Scalar::new(f64::from(dpi.clamp(36, 300)) / 72.0),
         render_bleed: false,
@@ -98,7 +103,11 @@ pub fn ink_ratio(png: &[u8]) -> Result<f32, RasterError> {
             }
         }
     }
-    Ok(if total == 0 { 0.0 } else { ink as f32 / total as f32 })
+    Ok(if total == 0 {
+        0.0
+    } else {
+        ink as f32 / total as f32
+    })
 }
 
 /// Cuts a region out of a rendered page. `bbox = [x0, y0, x1, y1]` in fractions of the page (origin top-left).
@@ -137,7 +146,9 @@ pub fn crop_png(png: &[u8], bbox: [f32; 4], pad: f32) -> Result<(Vec<u8>, u32, u
         let n = line.len();
         let edge = (n / 20).max(2);
         let count = line.iter().filter(|v| **v).count();
-        count * 20 >= n * 19 && line[..edge.min(n)].iter().any(|v| *v) && line[n.saturating_sub(edge)..].iter().any(|v| *v)
+        count * 20 >= n * 19
+            && line[..edge.min(n)].iter().any(|v| *v)
+            && line[n.saturating_sub(edge)..].iter().any(|v| *v)
     };
     let rule_cols: Vec<bool> = (cx0..cx1)
         .map(|x| is_rule(&(cy0..cy1).map(|y| ink(x, y)).collect::<Vec<_>>()))
@@ -146,22 +157,39 @@ pub fn crop_png(png: &[u8], bbox: [f32; 4], pad: f32) -> Result<(Vec<u8>, u32, u
     let rows: Vec<u32> = (cy0..cy1)
         .map(|y| {
             let line: Vec<bool> = (cx0..cx1).filter(|x| keep_col(*x)).map(|x| ink(x, y)).collect();
-            if line.is_empty() || is_rule(&line) { 0 } else { line.iter().filter(|v| **v).count() as u32 }
+            if line.is_empty() || is_rule(&line) {
+                0
+            } else {
+                line.iter().filter(|v| **v).count() as u32
+            }
         })
         .collect();
-    let Some((ry0, ry1)) = keep_bands(&rows, gap, by0.saturating_sub(cy0) as usize, by1.saturating_sub(cy0) as usize)
-    else {
+    let Some((ry0, ry1)) = keep_bands(
+        &rows,
+        gap,
+        by0.saturating_sub(cy0) as usize,
+        by1.saturating_sub(cy0) as usize,
+    ) else {
         return encode(&img.crop_imm(cx0, cy0, cx1 - cx0, cy1 - cy0));
     };
     let (ty0, ty1) = (cy0 + ry0 as u32, cy0 + ry1 as u32);
     let cols: Vec<u32> = (cx0..cx1)
         .map(|x| {
             let line: Vec<bool> = (ty0..ty1).map(|y| ink(x, y)).collect();
-            if !keep_col(x) || is_rule(&line) { 0 } else { line.iter().filter(|v| **v).count() as u32 }
+            if !keep_col(x) {
+                0
+            } else {
+                line.iter().filter(|v| **v).count() as u32
+            }
         })
         .collect();
-    let (kx0, kx1) = keep_bands(&cols, gap, bx0.saturating_sub(cx0) as usize, bx1.saturating_sub(cx0) as usize)
-        .unwrap_or((0, cols.len()));
+    let (kx0, kx1) = keep_bands(
+        &cols,
+        gap,
+        bx0.saturating_sub(cx0) as usize,
+        bx1.saturating_sub(cx0) as usize,
+    )
+    .unwrap_or((0, cols.len()));
     let (tx0, tx1) = (cx0 + kx0 as u32, cx0 + kx1 as u32);
     // Safety net: when the band logic kept far less than the model's box (a long figure line taken for a rule), use
     // the plain ink bounds of the model's box instead.
@@ -218,8 +246,11 @@ fn keep_bands(profile: &[u32], gap: usize, core0: usize, core1: usize) -> Option
     }
     // Bands cut by the crop edge are neighbouring text the box grazed — unless nothing else is left.
     if bands.len() > 1 {
-        let inner: Vec<(usize, usize)> =
-            bands.iter().copied().filter(|b| b.0 > 0 && b.1 < profile.len()).collect();
+        let inner: Vec<(usize, usize)> = bands
+            .iter()
+            .copied()
+            .filter(|b| b.0 > 0 && b.1 < profile.len())
+            .collect();
         if !inner.is_empty() {
             bands = inner;
         }
@@ -227,7 +258,11 @@ fn keep_bands(profile: &[u32], gap: usize, core0: usize, core1: usize) -> Option
     let overlap = |b: &(usize, usize)| b.1.min(core1).saturating_sub(b.0.max(core0));
     let kept: Vec<&(usize, usize)> = bands.iter().filter(|b| overlap(b) * 2 >= b.1 - b.0).collect();
     if kept.is_empty() {
-        return bands.iter().max_by_key(|b| overlap(b)).filter(|b| overlap(b) > 0).copied();
+        return bands
+            .iter()
+            .max_by_key(|b| overlap(b))
+            .filter(|b| overlap(b) > 0)
+            .copied();
     }
     Some((kept.iter().map(|b| b.0).min()?, kept.iter().map(|b| b.1).max()?))
 }

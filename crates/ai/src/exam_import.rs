@@ -399,10 +399,13 @@ pub async fn extract_tasks(
     subtopics: &str,
 ) -> Result<Called<Vec<RawTask>>, AiError> {
     let list = numbers.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-    let req = AiRequest::new(Task::Ocr, format!("{}\n\nSUBTOPICS (temakor_al):\n{subtopics}", system(TASKS_ROLE)))
-        .schema(tasks_schema())
-        .thinking(Thinking::Low)
-        .text(format!("Transcribe these tasks: {list}."));
+    let req = AiRequest::new(
+        Task::Ocr,
+        format!("{}\n\nSUBTOPICS (temakor_al):\n{subtopics}", system(TASKS_ROLE)),
+    )
+    .schema(tasks_schema())
+    .thinking(Thinking::Low)
+    .text(format!("Transcribe these tasks: {list}."));
     let c: Called<TasksAnswer> = call(router, with_pages(req, pages)).await?;
     Ok(Called {
         value: c.value.tasks,
@@ -459,7 +462,9 @@ const AFTER_R: &[&str] = &["ightarrow", "ight", "ho", "angle", "floor", "ceil", 
 pub fn repair_strings(v: &mut Value) {
     match v {
         Value::String(s) => {
-            if s.chars().any(|c| matches!(c, '\u{8}' | '\u{c}' | '\t' | '\r' | '\n')) {
+            if s.chars()
+                .any(|c| matches!(c, '\u{8}' | '\u{c}' | '\t' | '\r' | '\n'))
+            {
                 *s = repair_latex_controls(s);
             }
             if s.contains("\\n") {
@@ -474,8 +479,7 @@ pub fn repair_strings(v: &mut Value) {
 
 fn repair_latex_controls(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 8);
-    let mut chars = s.char_indices().peekable();
-    while let Some((i, c)) = chars.next() {
+    for (i, c) in s.char_indices() {
         let rest = &s[i + c.len_utf8()..];
         let followed_by = |names: &[&str]| {
             names.iter().any(|n| {
@@ -537,7 +541,12 @@ pub fn box_to_fractions(b: &[f32]) -> Option<[f32; 4]> {
         return None;
     }
     let f = |v: f32| (v / 1000.0).clamp(0.0, 1.0);
-    let (y0, x0, y1, x1) = (f(b[0].min(b[2])), f(b[1].min(b[3])), f(b[0].max(b[2])), f(b[1].max(b[3])));
+    let (y0, x0, y1, x1) = (
+        f(b[0].min(b[2])),
+        f(b[1].min(b[3])),
+        f(b[0].max(b[2])),
+        f(b[1].max(b[3])),
+    );
     (x1 - x0 > 0.01 && y1 - y0 > 0.01).then_some([x0, y0, x1, y1])
 }
 
@@ -548,8 +557,9 @@ mod tests {
 
     #[test]
     fn control_characters_from_unescaped_latex_are_restored() {
-        let mut v: Value = serde_json::from_str(r#"{"a": "$\frac{1}{2} \times \beta$", "b": ["x\neq y", "line\nnext"]}"#)
-            .unwrap();
+        let mut v: Value =
+            serde_json::from_str(r#"{"a": "$\frac{1}{2} \times \beta$", "b": ["x\neq y", "line\nnext"]}"#)
+                .unwrap();
         repair_strings(&mut v);
         assert_eq!(v["a"], "$\\frac{1}{2} \\times \\beta$");
         // `\n` + `eq` is restored only inside math; a real line break in prose stays.
@@ -568,7 +578,10 @@ mod tests {
 
     #[test]
     fn boxes_are_converted_and_validated() {
-        assert_eq!(box_to_fractions(&[100.0, 200.0, 500.0, 800.0]), Some([0.2, 0.1, 0.8, 0.5]));
+        assert_eq!(
+            box_to_fractions(&[100.0, 200.0, 500.0, 800.0]),
+            Some([0.2, 0.1, 0.8, 0.5])
+        );
         assert_eq!(box_to_fractions(&[1.0, 2.0]), None);
         assert_eq!(box_to_fractions(&[100.0, 100.0, 100.0, 100.0]), None);
     }

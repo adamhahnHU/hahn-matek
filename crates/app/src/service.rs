@@ -104,6 +104,12 @@ struct ProblemArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PlainArgs {
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct LatexArgs {
     latex: String,
 }
@@ -431,6 +437,17 @@ impl AppService {
                 let a: LatexArgs = parse(args)?;
                 to_json(hm_math_core::normalize(&a.latex))
             }
+            "math_plain_text" => {
+                // ADR-019: a formula as plain text the teacher can edit (value-table cells); typed back through
+                // `normalize_math`, so the UI never shows or converts LaTeX itself.
+                let a: LatexArgs = parse(args)?;
+                to_json(hm_math_core::to_plain_text(&a.latex))
+            }
+            "math_from_plain" => {
+                // ADR-019: typed plain text (`1/2`, `√2`, `π`) → canonical math for value-table cells.
+                let a: PlainArgs = parse(args)?;
+                to_json(hm_math_core::from_plain_text(&a.text))
+            }
             "normalize_doc" => {
                 let a: DocArgs = parse(args)?;
                 to_json(hm_math_core::doc::normalize_doc(&a.doc))
@@ -535,7 +552,8 @@ impl AppService {
                     (out.bytes, None, "docx")
                 }
             };
-            let file_name = hm_export::suggested_file_name(&request.worksheet, variant, ext);
+            let file_name =
+                hm_export::suggested_file_name_with(&request.worksheet, variant, ext, Some(&prefs));
             let (saved_path, bytes_base64) = match request.save_path {
                 Some(path) => {
                     std::fs::write(&path, &bytes).map_err(|_| CommandError::FileWrite)?;

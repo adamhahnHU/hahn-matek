@@ -10,9 +10,9 @@ use std::collections::HashMap;
 
 use hm_diagrams::{DiagramSpec, TriangleSpec, TriangleTemplate};
 use hm_store::model::{
-    AnswerSpace, DocType, Figure, GuidePart, GuideRow, GuideSolution, HeaderFlags, ItemMeta, LayoutOptions,
-    ScoringGuide, SheetGroup, SheetItem, SolutionOrigin, Szint,
-    TemakorFo, Worksheet, WorksheetDoc,
+    AnswerBlock, AnswerSpace, DocType, Figure, GuidePart, GuideRow, GuideSolution, HeaderFlags, ItemMeta,
+    LayoutOptions, ScoringGuide, SheetGroup, SheetItem, SolutionOrigin, Szint, TemakorFo, Worksheet,
+    WorksheetDoc,
 };
 use serde_json::{Value, json};
 
@@ -174,7 +174,7 @@ fn item(
     meta: ItemMeta,
 ) -> SheetItem {
     SheetItem {
-        answer: None,
+        answers: None,
         id: id.to_string(),
         origin_problem_id: None,
         points: Some(points),
@@ -330,7 +330,7 @@ pub fn fixture_exam() -> Worksheet {
             path: RASTER_PATH.into(),
             mime: "image/png".into(),
             alt_hu: Some("Oszlopdiagram a jegyekről".into()),
-            width_mm: Some(50.0),
+            width_mm: Some(32.0),
         }],
         meta(TemakorFo::ValoszinusegStatisztika, None),
     );
@@ -382,7 +382,7 @@ pub fn fixture_exam() -> Worksheet {
                     generated_from: Some("g-a".into()),
                 },
             ],
-            header_fields: Vec::new(),
+            header_layout: None,
             // No answer space: the gate fixture must fit on one page (answer spaces have their own tests).
             default_answer: Some(AnswerSpace::None),
             subtitle: "Második témazáró dolgozat".into(),
@@ -446,7 +446,13 @@ impl hm_export::AssetSource for FixtureAssets {
 
 // ------------------------------------------------------------------ Érettségi with the official guide (ADR-020)
 
-fn guide_row(content: &str, points: u32, points_text: &str, note: Option<&str>, unit_break: bool) -> GuideRow {
+fn guide_row(
+    content: &str,
+    points: u32,
+    points_text: &str,
+    note: Option<&str>,
+    unit_break: bool,
+) -> GuideRow {
     GuideRow {
         content_md: content.into(),
         points: Some(points),
@@ -483,7 +489,13 @@ pub fn fixture_erettsegi() -> Worksheet {
             solutions: vec![GuideSolution {
                 title: None,
                 rows: vec![
-                    guide_row("A harmadik szög $(180 - 45 - 70 =)\\ 65^\\circ$-os.", 1, "1 pont", None, false),
+                    guide_row(
+                        "A harmadik szög $(180 - 45 - 70 =)\\ 65^\\circ$-os.",
+                        1,
+                        "1 pont",
+                        None,
+                        false,
+                    ),
                     guide_row(
                         "A keresett oldal hosszát jelölje $b$. Szinusztétellel: $\\frac{b}{6} = \\frac{\\sin 45^\\circ}{\\sin 65^\\circ}$\n\n![háromszög](asset:ut-9-gfig1)",
                         1,
@@ -524,23 +536,57 @@ pub fn fixture_erettsegi() -> Worksheet {
                     sol(
                         Some("első megoldás"),
                         vec![
-                            guide_row("Elvégezve a négyzetre emelést: $x^2 + 6x + 9 + 2(x+3) = 80$.", 1, "1 pont", None, false),
+                            guide_row(
+                                "Elvégezve a négyzetre emelést: $x^2 + 6x + 9 + 2(x+3) = 80$.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
                             guide_row("Nullára rendezve: $x^2 + 8x - 65 = 0$.", 1, "1 pont", None, false),
                             guide_row("$x = 5$ vagy $x = -13$.", 2, "2 pont", None, false),
-                            guide_row("Ellenőrzés behelyettesítéssel vagy ekvivalens átalakításokra hivatkozással.", 1, "1 pont", None, true),
+                            guide_row(
+                                "Ellenőrzés behelyettesítéssel vagy ekvivalens átalakításokra hivatkozással.",
+                                1,
+                                "1 pont",
+                                None,
+                                true,
+                            ),
                         ],
                         vec![],
                     ),
                     sol(
                         Some("második megoldás"),
                         vec![
-                            guide_row("Vezessük be az $a = x + 3$ új ismeretlent.", 1, "1 pont", None, false),
-                            guide_row("Ezzel az egyenlet $a^2 + 2a - 80 = 0$ alakba írható.", 1, "1 pont", None, false),
+                            guide_row(
+                                "Vezessük be az $a = x + 3$ új ismeretlent.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
+                            guide_row(
+                                "Ezzel az egyenlet $a^2 + 2a - 80 = 0$ alakba írható.",
+                                1,
+                                "1 pont",
+                                None,
+                                false,
+                            ),
                             guide_row("$a = 8$ vagy $a = -10$", 1, "1 pont", None, false),
-                            guide_row("$x = 5$, illetve $x = -13$.", 1, "1 pont", Some("Ez a pont akkor is jár, ha a vizsgázó csak az egyik gyököt adja meg helyesen."), false),
+                            guide_row(
+                                "$x = 5$, illetve $x = -13$.",
+                                1,
+                                "1 pont",
+                                Some(
+                                    "Ez a pont akkor is jár, ha a vizsgázó csak az egyik gyököt adja meg helyesen.",
+                                ),
+                                false,
+                            ),
                             guide_row("Ellenőrzés.", 1, "1 pont", None, true),
                         ],
-                        vec!["Ha a vizsgázó a megoldóképlet nélkül, szorzattá alakítással oldja meg az egyenletet, teljes pontszámot kapjon."],
+                        vec![
+                            "Ha a vizsgázó a megoldóképlet nélkül, szorzattá alakítással oldja meg az egyenletet, teljes pontszámot kapjon.",
+                        ],
                     ),
                 ],
             },
@@ -550,9 +596,27 @@ pub fn fixture_erettsegi() -> Worksheet {
                 solutions: vec![sol(
                     None,
                     vec![
-                        guide_row("Legyen a kisebb szám $a$ $(0 < a < 7{,}5)$, a nagyobb szám $15 - a$.", 1, "1 pont", None, false),
-                        guide_row("Megoldandó az alábbi egyenlet: $3a + 2(15 - a) = 3(15 - a) - 2a$.", 2, "2 pont", None, false),
-                        guide_row("$a = 2{,}5$, a nagyobb szám $12{,}5$.", 2, "1-1 pont", None, false),
+                        guide_row(
+                            "Legyen a kisebb szám $a$ $(0 < a < 7{,}5)$, a nagyobb szám $15 - a$.",
+                            1,
+                            "1 pont",
+                            None,
+                            false,
+                        ),
+                        guide_row(
+                            "Megoldandó az alábbi egyenlet: $3a + 2(15 - a) = 3(15 - a) - 2a$.",
+                            2,
+                            "2 pont",
+                            None,
+                            false,
+                        ),
+                        guide_row(
+                            "$a = 2{,}5$, a nagyobb szám $12{,}5$.",
+                            2,
+                            "1-1 pont",
+                            None,
+                            false,
+                        ),
                         guide_row("Ellenőrzés a szöveg alapján.", 1, "1 pont", None, true),
                     ],
                     vec![],
@@ -569,5 +633,178 @@ pub fn fixture_erettsegi() -> Worksheet {
         items: vec![t9, t13],
         generated_from: None,
     }];
+    ws
+}
+
+// ------------------------------------------------------------------ answer spaces per sub-part (ADR-019)
+
+/// Inline math from a LaTeX string (fixtures that are rendered with the real engines only).
+pub fn ml(latex: &str) -> Value {
+    json!({"type": "mathInline", "attrs": {"latex": latex}})
+}
+
+fn block(part: Option<u8>, space: AnswerSpace) -> AnswerBlock {
+    AnswerBlock { part, space }
+}
+
+/// A témazáró whose tasks need different room per sub-part: a function task with a) coordinate system, b) lines,
+/// c) a boxed short answer with unit; a geometry task with two short answers and a grid at the end; a value table
+/// without sub-parts; a task whose configured part no longer exists (falls back to the end).
+pub fn fixture_answer_parts(two_columns: bool) -> Worksheet {
+    let f1 = {
+        let mut it = item(
+            "p1",
+            8,
+            doc(vec![
+                p(vec![
+                    t("Adott az "),
+                    ml("f(x) = x^2 - 2x - 3"),
+                    t(" "),
+                    ml("(x \\in \\mathbb{R})"),
+                    t(" függvény."),
+                ]),
+                sub_parts(vec![
+                    vec![p(vec![
+                        t("Ábrázold a függvényt a "),
+                        ml("[-2; 4]"),
+                        t(" intervallumon!"),
+                    ])],
+                    vec![p(vec![t("Határozd meg a függvény zérushelyeit!")])],
+                    vec![p(vec![t(
+                        "A zérushelyek és a grafikon csúcspontja egy háromszöget határoznak meg. \
+                         Mekkora a területe? (1 egység = 1 cm)",
+                    )])],
+                ]),
+            ]),
+            None,
+            vec![],
+            meta(TemakorFo::FuggvenyekAnalizis, None),
+        );
+        it.answers = Some(vec![
+            block(
+                Some(0),
+                AnswerSpace::Coordinate {
+                    x_min: -3,
+                    x_max: 5,
+                    y_min: -5,
+                    y_max: 4,
+                },
+            ),
+            block(Some(1), AnswerSpace::Lines { count: 3 }),
+            block(
+                Some(2),
+                AnswerSpace::ShortAnswer {
+                    unit: Some("cm²".into()),
+                    label: Some("T =".into()),
+                    boxed: true,
+                },
+            ),
+        ]);
+        it
+    };
+    let f2 = {
+        let mut it = item(
+            "p2",
+            5,
+            doc(vec![
+                p(vec![t(
+                    "Egy derékszögű háromszög egyik befogója 6 cm, az átfogója 10 cm hosszú.",
+                )]),
+                sub_parts(vec![
+                    vec![p(vec![t("Milyen hosszú a másik befogó?")])],
+                    vec![p(vec![t("Mekkora a háromszög legkisebb szöge?")])],
+                ]),
+                p(vec![t("Készíts vázlatot!")]),
+            ]),
+            None,
+            vec![],
+            meta(TemakorFo::Geometria, None),
+        );
+        it.answers = Some(vec![
+            block(
+                Some(0),
+                AnswerSpace::ShortAnswer {
+                    unit: Some("cm".into()),
+                    label: Some("A másik befogó hossza:".into()),
+                    boxed: false,
+                },
+            ),
+            block(
+                Some(1),
+                AnswerSpace::ShortAnswer {
+                    unit: Some("°".into()),
+                    label: None,
+                    boxed: true,
+                },
+            ),
+            block(None, AnswerSpace::Grid { height_mm: 35 }),
+        ]);
+        it
+    };
+    let f3 = {
+        let mut it = item(
+            "p3",
+            3,
+            doc(vec![p(vec![
+                t("Töltsd ki az értéktáblázatot a "),
+                ml("g(x) = 2x - 1"),
+                t(" függvényhez!"),
+            ])]),
+            None,
+            vec![],
+            meta(TemakorFo::FuggvenyekAnalizis, None),
+        );
+        it.set_single_answer(Some(AnswerSpace::ValueTable {
+            header: "x".into(),
+            values: vec![
+                "-2".into(),
+                "-1".into(),
+                "0".into(),
+                "\\frac{1}{2}".into(),
+                "1".into(),
+                "2".into(),
+            ],
+            row_label: "g(x)".into(),
+        }));
+        it
+    };
+    let f4 = {
+        // Part `c)` was deleted from the text: its space must print at the end, before the end slot.
+        let mut it = item(
+            "p4",
+            4,
+            doc(vec![
+                p(vec![t("Oldd meg az egyenleteket!")]),
+                sub_parts(vec![
+                    vec![p(vec![ml("3x + 4 = 19")])],
+                    vec![p(vec![ml("x^2 = 49")])],
+                ]),
+            ]),
+            None,
+            vec![],
+            meta(TemakorFo::SzamelmeletAlgebra, None),
+        );
+        it.answers = Some(vec![
+            block(Some(0), AnswerSpace::Lines { count: 2 }),
+            block(Some(1), AnswerSpace::Lines { count: 2 }),
+            block(Some(2), AnswerSpace::Blank { height_mm: 15 }),
+            block(
+                None,
+                AnswerSpace::ShortAnswer {
+                    unit: None,
+                    label: None,
+                    boxed: false,
+                },
+            ),
+        ]);
+        it
+    };
+    let mut ws = fixture_exam();
+    ws.title = "11.A – Függvények és geometria".into();
+    ws.doc.subtitle = "Témazáró dolgozat".into();
+    ws.doc.groups.truncate(1);
+    ws.doc.groups[0].items = vec![f1, f2, f3, f4];
+    ws.doc.layout = LayoutOptions { two_columns };
+    ws.doc.default_answer = Some(AnswerSpace::Lines { count: 4 });
     ws
 }

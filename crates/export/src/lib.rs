@@ -15,6 +15,7 @@ mod content;
 mod docx;
 pub mod docx_import;
 pub mod fonts;
+mod header;
 mod images;
 mod names;
 mod pdf;
@@ -37,7 +38,7 @@ use std::path::{Component, Path, PathBuf};
 
 use hm_store::model::Worksheet;
 
-pub use names::suggested_file_name;
+pub use names::{suggested_file_name, suggested_file_name_with};
 pub use pdf::warm_up;
 
 /// The teacher's print preferences (re-exported for callers of the `*_with` functions).

@@ -13,9 +13,7 @@ use serde_json::Value;
 
 use crate::cmd_import::{TempFile, decode_base64, policy, run_pack_import};
 use crate::contracts::DuplicatePolicy;
-use crate::erettsegi::{
-    self, ERETTSEGI_PROGRESS_EVENT, ExamDraft, ExamImportProgress, ExamImportStep,
-};
+use crate::erettsegi::{self, ERETTSEGI_PROGRESS_EVENT, ExamDraft, ExamImportProgress, ExamImportStep};
 use crate::service::{parse, to_json};
 use crate::{AppService, CommandError, EventSink};
 
@@ -64,7 +62,12 @@ pub(crate) async fn dispatch(
 async fn analyze(svc: &AppService, args: Value, events: &dyn EventSink) -> Result<Value, CommandError> {
     let a: AnalyzeArgs = parse(args)?;
     let fl = Arc::new(decode_base64(&a.feladatlap_base64, MAX_PDF_BYTES)?);
-    let ut = match a.utmutato_base64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let ut = match a
+        .utmutato_base64
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(b) => Some(Arc::new(decode_base64(b, MAX_PDF_BYTES)?)),
         None => None,
     };
@@ -82,7 +85,9 @@ async fn analyze(svc: &AppService, args: Value, events: &dyn EventSink) -> Resul
 async fn save(svc: &AppService, args: Value, events: &dyn EventSink) -> Result<Value, CommandError> {
     let a: SaveArgs = parse(args)?;
     if a.draft.tasks.iter().all(|t| t.skip) {
-        return Err(CommandError::InvalidInput { field: "draft".into() });
+        return Err(CommandError::InvalidInput {
+            field: "draft".into(),
+        });
     }
     let bytes = erettsegi::write_pack(&a.draft, "")?;
     let tmp = TempFile::write(&bytes, "zip")?;

@@ -168,14 +168,18 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
     // Official scoring guide (ADR-020): every Markdown-math string goes through the shared normalizer; an empty guide
     // is dropped; the flattened guide stands in as `solution_doc` when none was given.
     let mut guide_warnings = Vec::new();
-    let guide = input.scoring_guide.clone().filter(|g| !g.is_empty()).map(|mut g| {
-        g.for_each_md_mut(|md| {
-            let (n, w) = hm_math_core::normalize_text(md.trim());
-            guide_warnings.extend(w.into_iter().map(|w| w.message_hu));
-            *md = n;
+    let guide = input
+        .scoring_guide
+        .clone()
+        .filter(|g| !g.is_empty())
+        .map(|mut g| {
+            g.for_each_md_mut(|md| {
+                let (n, w) = hm_math_core::normalize_text(md.trim());
+                guide_warnings.extend(w.into_iter().map(|w| w.message_hu));
+                *md = n;
+            });
+            g
         });
-        g
-    });
     let flattened = match (&input.solution_doc, &guide) {
         (None, Some(g)) => Some(hm_math_core::doc::from_markdown_math(&g.to_markdown_math()).doc),
         _ => None,

@@ -163,7 +163,7 @@ fn migrations_reach_current_version() {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
     assert_eq!(v, SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 3);
+    assert_eq!(SCHEMA_VERSION, 4);
 }
 
 #[test]
@@ -199,6 +199,81 @@ fn migration_0002_backfills_kind_from_category() {
     ] {
         assert!(kinds.contains(&(id.to_string(), kind)), "{id}: {kinds:?}");
     }
+}
+
+#[test]
+fn migration_0003_drops_the_doc_type_check_and_keeps_worksheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matek.db");
+    let legacy_doc = json!({"subtitle": "x", "header_fields": ["name", "class"], "groups": []}).to_string();
+    {
+        // A v2 database where `doc_type` is still CHECK-constrained.
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(include_str!("../migrations/0001_init.sql"))
+            .unwrap();
+        conn.execute_batch(include_str!("../migrations/0002_erettsegi.sql"))
+            .unwrap();
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        assert!(
+            conn.execute(
+                "INSERT INTO worksheets (uuid, title, doc_type, doc) VALUES ('u0', 'x', 'ropdolgozat', '{}')",
+                [],
+            )
+            .is_err(),
+            "v2 rejects other types"
+        );
+        conn.execute(
+            "INSERT INTO worksheets (id, uuid, title, doc_type, doc, is_draft, created_at, updated_at)
+             VALUES (41, 'u1', 'Régi témazáró', 'temazaro', ?1, 0, '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z'),
+                    (42, 'u2', 'Régi gyakorló', 'gyakorlo', '{}', 1, '2026-01-01T00:00:00.000Z', '2026-01-03T00:00:00.000Z')",
+            [&legacy_doc],
+        )
+        .unwrap();
+    }
+    let mut store = Store::open(&path).unwrap();
+    let old = store.get_worksheet(41).unwrap();
+    assert_eq!(old.uuid, "u1");
+    assert_eq!(old.title, "Régi témazáró");
+    assert_eq!(old.doc_type, DocType::TEMAZARO);
+    assert!(!old.is_draft);
+    assert_eq!(old.updated_at.as_deref(), Some("2026-01-02T00:00:00.000Z"));
+    // The legacy per-sheet field list became the sheet's own header.
+    let kinds: Vec<_> = old.doc.header_layout.unwrap().rows[0]
+        .cells
+        .iter()
+        .map(|c| c.kind)
+        .collect();
+    assert_eq!(kinds, [HeaderCellKind::Name, HeaderCellKind::Class]);
+    assert_eq!(store.get_worksheet(42).unwrap().doc_type, DocType::GYAKORLO);
+    assert_eq!(store.latest_draft().unwrap().unwrap().id, Some(42));
+
+    // Any type id is accepted now and round-trips; the uuid stays unique.
+    let mut ws = worksheet("Röpi");
+    ws.doc_type = DocType::new("heti-ropi-x7k2");
+    let saved = store.save_worksheet(&ws).unwrap();
+    assert_eq!(saved.doc_type.as_str(), "heti-ropi-x7k2");
+    assert_eq!(
+        store.list_worksheets().unwrap()[0].doc_type.as_str(),
+        "heti-ropi-x7k2"
+    );
+    assert!(
+        store
+            .conn()
+            .execute(
+                "INSERT INTO worksheets (uuid, doc_type, doc) VALUES ('u1', 'temazaro', '{}')",
+                []
+            )
+            .is_err()
+    );
+    assert!(
+        store
+            .conn()
+            .execute(
+                "INSERT INTO worksheets (uuid, doc_type, doc) VALUES ('u9', '', '{}')",
+                []
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -699,7 +774,7 @@ fn single_paper_orders_by_exam_number_and_filters_compose() {
 
 fn item(id: &str, points: Option<u32>) -> SheetItem {
     SheetItem {
-        answer: None,
+        answers: None,
         id: id.into(),
         origin_problem_id: None,
         points,

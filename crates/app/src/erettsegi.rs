@@ -194,7 +194,11 @@ pub fn batches(index: &ExamIndex, skip_pages: &BTreeSet<u32>) -> Vec<(Vec<u32>, 
         .map(|t| {
             (
                 t.number,
-                t.pages.iter().copied().filter(|p| !skip_pages.contains(p)).collect(),
+                t.pages
+                    .iter()
+                    .copied()
+                    .filter(|p| !skip_pages.contains(p))
+                    .collect(),
             )
         })
         .filter(|(_, p): &(u32, BTreeSet<u32>)| !p.is_empty())
@@ -206,7 +210,10 @@ pub fn batches(index: &ExamIndex, skip_pages: &BTreeSet<u32>) -> Vec<(Vec<u32>, 
     for (n, pages) in tasks {
         let union: BTreeSet<u32> = cur.1.union(&pages).copied().collect();
         if !cur.0.is_empty() && union.len() > MAX_BATCH_PAGES {
-            out.push((std::mem::take(&mut cur.0), std::mem::take(&mut cur.1).into_iter().collect()));
+            out.push((
+                std::mem::take(&mut cur.0),
+                std::mem::take(&mut cur.1).into_iter().collect(),
+            ));
             cur = (vec![n], pages);
         } else {
             cur.0.push(n);
@@ -298,7 +305,10 @@ pub async fn read_exam(
             .collect()
     };
     let fl_batches = batches(&fl_index, &non_task(&fl_index));
-    let ut_batches = ut_index.as_ref().map(|i| batches(i, &non_task(i))).unwrap_or_default();
+    let ut_batches = ut_index
+        .as_ref()
+        .map(|i| batches(i, &non_task(i)))
+        .unwrap_or_default();
     let notes_pages: Vec<usize> = ut_index
         .as_ref()
         .map(|i| {
@@ -325,12 +335,21 @@ pub async fn read_exam(
     }
     let mut jobs = Vec::new();
     for (numbers, pages) in fl_batches {
-        let pages = pages.into_iter().filter_map(|p| usize::try_from(p).ok()).collect();
-        jobs.push(Job::Tasks(numbers, render(feladatlap.clone(), pages, READ_DPI).await?));
+        let pages = pages
+            .into_iter()
+            .filter_map(|p| usize::try_from(p).ok())
+            .collect();
+        jobs.push(Job::Tasks(
+            numbers,
+            render(feladatlap.clone(), pages, READ_DPI).await?,
+        ));
     }
     if let Some(u) = &utmutato {
         for (numbers, pages) in ut_batches {
-            let pages = pages.into_iter().filter_map(|p| usize::try_from(p).ok()).collect();
+            let pages = pages
+                .into_iter()
+                .filter_map(|p| usize::try_from(p).ok())
+                .collect();
             jobs.push(Job::Guide(numbers, render(u.clone(), pages, READ_DPI).await?));
         }
         if !notes_pages.is_empty() {
@@ -419,7 +438,11 @@ fn level_of(s: &str) -> Option<ExamLevel> {
 }
 
 fn part_of(s: &str, number: u32) -> ExamPart {
-    let t = s.trim().trim_end_matches('.').replace([' ', '.'], "").to_uppercase();
+    let t = s
+        .trim()
+        .trim_end_matches('.')
+        .replace([' ', '.'], "")
+        .to_uppercase();
     match t.as_str() {
         "I" => ExamPart::I,
         "II/A" | "IIA" => ExamPart::IIA,
@@ -468,7 +491,11 @@ impl Cropper {
         let bbox = box_to_fractions(&fig.box_2d)?;
         if !self.pages.contains_key(&fig.page) {
             let page = usize::try_from(fig.page).ok()?;
-            let png = render(self.pdf.clone(), vec![page], CROP_DPI).await.ok()?.pop()?.png;
+            let png = render(self.pdf.clone(), vec![page], CROP_DPI)
+                .await
+                .ok()?
+                .pop()?
+                .png;
             self.pages.insert(fig.page, png);
         }
         let png = self.pages.get(&fig.page)?.clone();
@@ -483,7 +510,13 @@ impl Cropper {
 fn figure_id(prefix: &str, raw: &str, used: &mut BTreeSet<String>) -> String {
     let base: String = raw
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect::<String>()
         .trim_matches('-')
         .to_string();
@@ -522,32 +555,55 @@ fn guide_of(g: &RawGuideTask) -> ScoringGuide {
                             .iter()
                             .map(|r| GuideRow {
                                 content_md: norm_md(&r.content_md),
-                                points: (!r.points_text.trim().is_empty() || r.points > 0).then_some(r.points),
+                                points: (!r.points_text.trim().is_empty() || r.points > 0)
+                                    .then_some(r.points),
                                 points_text: r.points_text.trim().to_string(),
                                 note_md: non_empty(&r.note_md).map(|n| norm_md(&n)),
                                 unit_break: r.unit_break,
                             })
                             .collect(),
-                        remarks_md: s.remarks_md.iter().filter_map(|m| non_empty(m)).map(|m| norm_md(&m)).collect(),
+                        remarks_md: s
+                            .remarks_md
+                            .iter()
+                            .filter_map(|m| non_empty(m))
+                            .map(|m| norm_md(&m))
+                            .collect(),
                     })
                     .collect(),
             })
             .collect(),
-        notes_md: g.notes_md.iter().filter_map(|m| non_empty(m)).map(|m| norm_md(&m)).collect(),
+        notes_md: g
+            .notes_md
+            .iter()
+            .filter_map(|m| non_empty(m))
+            .map(|m| norm_md(&m))
+            .collect(),
     }
 }
 
 fn label_hu(label: &Option<String>) -> String {
-    label.as_deref().map_or_else(String::new, |l| format!("{l} rész "))
+    label
+        .as_deref()
+        .map_or_else(String::new, |l| format!("{l} rész "))
 }
 
 /// Deterministic cross-checks (ADR-020 §5). Never fails: reports amber lines.
-pub fn check_task(points: u32, part_points: &[DraftPartPoints], guide: Option<&ScoringGuide>, has_ut: bool) -> Vec<DraftCheck> {
+pub fn check_task(
+    points: u32,
+    part_points: &[DraftPartPoints],
+    guide: Option<&ScoringGuide>,
+    has_ut: bool,
+) -> Vec<DraftCheck> {
     let mut out = Vec::new();
-    let warn = |m: String| DraftCheck { ok: false, message_hu: m };
+    let warn = |m: String| DraftCheck {
+        ok: false,
+        message_hu: m,
+    };
     let Some(g) = guide else {
         if has_ut {
-            out.push(warn("Ehhez a feladathoz nem találtuk meg a hivatalos megoldást.".into()));
+            out.push(warn(
+                "Ehhez a feladathoz nem találtuk meg a hivatalos megoldást.".into(),
+            ));
         }
         return out;
     };
@@ -558,8 +614,15 @@ pub fn check_task(points: u32, part_points: &[DraftPartPoints], guide: Option<&S
         )));
     }
     for pp in part_points {
-        match g.parts.iter().find(|p| p.label.as_deref() == Some(pp.label.as_str())) {
-            None => out.push(warn(format!("A(z) {} részhez nem találtunk megoldást.", pp.label))),
+        match g
+            .parts
+            .iter()
+            .find(|p| p.label.as_deref() == Some(pp.label.as_str()))
+        {
+            None => out.push(warn(format!(
+                "A(z) {} részhez nem találtunk megoldást.",
+                pp.label
+            ))),
             Some(p) if p.total_points != pp.points => out.push(warn(format!(
                 "A(z) {} rész pontszáma a megoldásban {} pont, a feladatlapon {} pont.",
                 pp.label, p.total_points, pp.points
@@ -571,7 +634,10 @@ pub fn check_task(points: u32, part_points: &[DraftPartPoints], guide: Option<&S
         for (i, s) in p.solutions.iter().enumerate() {
             let sum: u32 = s.rows.iter().filter_map(|r| r.points).sum();
             if s.rows.is_empty() {
-                out.push(warn(format!("A(z) {}megoldásából hiányoznak a sorok.", label_hu(&p.label))));
+                out.push(warn(format!(
+                    "A(z) {}megoldásából hiányoznak a sorok.",
+                    label_hu(&p.label)
+                )));
             } else if sum != p.total_points {
                 let which = s.title.clone().unwrap_or_else(|| format!("{}. megoldás", i + 1));
                 out.push(warn(format!(
@@ -620,8 +686,12 @@ pub async fn build_draft(
         pdf,
         pages: HashMap::new(),
     });
-    let index_parts: HashMap<u32, String> =
-        raw.fl_index.tasks.iter().map(|t| (t.number, t.part.clone())).collect();
+    let index_parts: HashMap<u32, String> = raw
+        .fl_index
+        .tasks
+        .iter()
+        .map(|t| (t.number, t.part.clone()))
+        .collect();
     let guides: BTreeMap<u32, &RawGuideTask> = raw.guides.iter().map(|g| (g.number, g)).collect();
     let mut warnings_hu = Vec::new();
     let mut seen = BTreeSet::new();
@@ -648,7 +718,9 @@ pub async fn build_draft(
         statement = drop_dangling_refs(&statement, &figures);
         let statement_md = norm_md(&statement);
         let mut guide = guides.get(&t.number).map(|g| guide_of(g));
-        if let (Some(g), Some(raw_g), Some(cropper)) = (guide.as_mut(), guides.get(&t.number), ut_crop.as_mut()) {
+        if let (Some(g), Some(raw_g), Some(cropper)) =
+            (guide.as_mut(), guides.get(&t.number), ut_crop.as_mut())
+        {
             for f in &raw_g.figures {
                 let id = figure_id(&format!("ut-{}-", t.number), &f.id, &mut used);
                 g.for_each_md_mut(|md| *md = rewrite_ref(md, &f.id, &id));
@@ -689,7 +761,10 @@ pub async fn build_draft(
         tasks.push(DraftTask {
             number: t.number,
             // The index call sees the whole booklet (A/B headings), so its part wins over the batch's guess.
-            exam_part: part_of(index_parts.get(&t.number).map_or(t.part.as_str(), String::as_str), t.number),
+            exam_part: part_of(
+                index_parts.get(&t.number).map_or(t.part.as_str(), String::as_str),
+                t.number,
+            ),
             statement_md,
             content_doc: doc,
             points,
@@ -699,8 +774,14 @@ pub async fn build_draft(
             scoring_guide: guide,
             temakor_fo: branch_of(&t.topic.temakor_fo),
             temakor_al: non_empty(&t.topic.temakor_al),
-            evfolyam: u8::try_from(t.topic.evfolyam).ok().filter(|g| (9..=12).contains(g)).unwrap_or(12),
-            nehezseg: u8::try_from(t.topic.nehezseg).ok().filter(|n| (1..=5).contains(n)).unwrap_or(2),
+            evfolyam: u8::try_from(t.topic.evfolyam)
+                .ok()
+                .filter(|g| (9..=12).contains(g))
+                .unwrap_or(12),
+            nehezseg: u8::try_from(t.topic.nehezseg)
+                .ok()
+                .filter(|n| (1..=5).contains(n))
+                .unwrap_or(2),
             checks,
             skip: false,
         });
@@ -774,7 +855,11 @@ pub fn source_id(m: &ExamMeta) -> String {
         ExamLevel::Kozep => "kozep",
         ExamLevel::Emelt => "emelt",
     };
-    format!("erettsegi-{}-{}-{level}", m.exam_year, session_code(m.exam_session).0)
+    format!(
+        "erettsegi-{}-{}-{level}",
+        m.exam_year,
+        session_code(m.exam_session).0
+    )
 }
 
 fn part_code(p: ExamPart) -> &'static str {
@@ -831,8 +916,11 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
             }
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(&f.png_base64)
-                .map_err(|_| CommandError::InvalidInput { field: "figures".into() })?;
-            zip.start_file(file.as_str(), opts).map_err(|_| CommandError::Storage)?;
+                .map_err(|_| CommandError::InvalidInput {
+                    field: "figures".into(),
+                })?;
+            zip.start_file(file.as_str(), opts)
+                .map_err(|_| CommandError::Storage)?;
             zip.write_all(&bytes).map_err(io)?;
             assets.push(json!({
                 "path": file,
@@ -841,7 +929,11 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
                 "width_mm": (f.width_mm * 10.0).round() / 10.0,
             }));
         }
-        let tipus = if t.exam_part == ExamPart::I { "beugro" } else { "temazaro" };
+        let tipus = if t.exam_part == ExamPart::I {
+            "beugro"
+        } else {
+            "temazaro"
+        };
         let line = json!({
             "external_id": format!("{}-{short}-{level_short}-{:02}", m.exam_year, t.number),
             "evfolyam": t.evfolyam,
@@ -865,9 +957,11 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
         lines.push_str(&line.to_string());
         lines.push('\n');
     }
-    zip.start_file("manifest.json", opts).map_err(|_| CommandError::Storage)?;
+    zip.start_file("manifest.json", opts)
+        .map_err(|_| CommandError::Storage)?;
     zip.write_all(manifest.to_string().as_bytes()).map_err(io)?;
-    zip.start_file("problems.jsonl", opts).map_err(|_| CommandError::Storage)?;
+    zip.start_file("problems.jsonl", opts)
+        .map_err(|_| CommandError::Storage)?;
     zip.write_all(lines.as_bytes()).map_err(io)?;
     let cursor = zip.finish().map_err(|_| CommandError::Storage)?;
     Ok(cursor.into_inner())
@@ -875,7 +969,10 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
 
 /// A one-version worksheet holding the given bank problems as sheet items (snapshot copies, like "Átmásolás a
 /// lapra") — used by the CLI preview of an imported exam.
-pub fn worksheet_from_problems(title: &str, problems: &[hm_store::model::Problem]) -> hm_store::model::Worksheet {
+pub fn worksheet_from_problems(
+    title: &str,
+    problems: &[hm_store::model::Problem],
+) -> hm_store::model::Worksheet {
     let mut doc = hm_store::model::WorksheetDoc::default();
     doc.groups[0].items = problems.iter().map(crate::convert::item_from_problem).collect();
     hm_store::model::Worksheet {

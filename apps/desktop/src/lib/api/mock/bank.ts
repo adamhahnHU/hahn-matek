@@ -644,6 +644,19 @@ export const bankHandlers: Handlers = {
   },
 
   normalize_math: (args) => ({ latex: args["latex"] as string, warnings: [] }),
+  math_plain_text: (args) =>
+    String(args["latex"] ?? "")
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2")
+      .replace(/\\sqrt\{([^{}]*)\}/g, "√$1")
+      .replace(/\\pi\s*/g, "π")
+      .replace(/\{,\}/g, ",")
+      .replace(/^-/, "−"),
+  math_from_plain: (args) =>
+    String(args["text"] ?? "")
+      .replace(/−/g, "-")
+      .replace(/(-?)(\d+|[a-z])\/(\d+|[a-z])/g, "$1\\frac{$2}{$3}")
+      .replace(/√(\d+|[a-z])/g, "\\sqrt{$1}")
+      .replace(/π/g, "\\pi "),
   normalize_doc: (args) => ({ doc: args["doc"] as JsonValue, warnings: [] }),
 
   asset_data_url: (args) =>

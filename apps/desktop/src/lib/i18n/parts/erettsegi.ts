@@ -42,7 +42,7 @@ export const erettsegi = {
     showNotes: "Tudnivalók megjelenítése",
     hideNotes: "Tudnivalók elrejtése",
     taskTitle: (n: number) => `${n}. feladat`,
-    part: (p: string) => `${p.replace(/\.$/, "")} rész`,
+    part: (p: string) => `${String(p).replace(/\.$/, "")} rész`,
     points: (n: number) => `${num(n)} pont`,
     statement: "Feladat",
     solution: "Hivatalos megoldás",
