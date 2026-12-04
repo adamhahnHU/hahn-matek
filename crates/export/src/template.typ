@@ -152,16 +152,25 @@
   })
 }
 
-#let hm-figure(path, width, alt) = align(center, block(above: 3mm, below: 3mm,
+#let hm-figure(path, width, alt, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   image(path, width: width, alt: alt)))
 
-#let hm-placeholder(width, height) = align(center, block(above: 3mm, below: 3mm,
+#let hm-placeholder(width, height, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
+
+// Teacher-authored table inside a problem or solution statement.
+#let hm-table(cols, ..cells) = block(above: 2.5mm, below: 2.5mm, width: 100%, table(
+  columns: (1fr,) * cols,
+  stroke: 0.6pt,
+  inset: (x: 2mm, y: 1.5mm),
+  align: left + horizon,
+  ..cells,
+))
 
 // ---------------------------------------------------------------- answer spaces
 
 #let hm-answer(body) = block(above: 3.5mm, below: 0pt, width: 100%, body)
-#let hm-part-gap = 3.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
+#let hm-part-gap = 4.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
 
 // An answer space printed inside a sub-part's list item (`a)` … then its room, then `b)`).
 #let hm-part-answer(body) = {
@@ -221,7 +230,9 @@
 // The statement on the solution sheet: slightly smaller, set off by a thin rule on the left.
 #let hm-statement(body) = block(width: 100%, above: 0pt, below: 0pt, inset: (left: 3.2mm, top: 0.4mm, bottom: 0.8mm),
   stroke: (left: 0.8pt + hm-faint), text(size: 0.92em, body))
-#let hm-solution-label() = block(above: 3.4mm, below: 2mm, text(weight: "bold")[Megoldás])
+#let hm-solution-label(official: false) = block(above: 3.4mm, below: 1.8mm, sticky: true, [
+  #text(weight: "bold")[Megoldás]#if official [#h(2mm)#text(size: 8.5pt, fill: hm-muted)[(hivatalos javítási útmutató)]]
+])
 #let hm-no-solution() = text(fill: hm-muted, style: "italic")[Ehhez a feladathoz még nincs megoldás.]
 
 // ---------------------------------------------------------------- official scoring guide (ADR-020)
@@ -229,7 +240,7 @@
 // notes, a heavier rule where a new "gondolati egység" starts, a closing `Összesen` row.
 
 // `a) második megoldás` above a table (kept with it).
-#let hm-guide-head(label, title) = block(above: 3mm, below: 1.4mm, sticky: true, text(size: 0.95em)[
+#let hm-guide-head(label, title, first: false) = block(above: if first { 0.8mm } else { 3.2mm }, below: 1.4mm, sticky: true, text(size: 0.95em)[
   #if label != none { strong(label) }#if label != none and title != none [ ]#if title != none { emph(title) }])
 
 #let hm-guide-line = 0.4pt + hm-divider
@@ -253,7 +264,7 @@
     cells.push(align(right, box(text(size: 0.95em, strong(str(total) + " pont")))))
     if notes { cells.push([]) }
   }
-  block(above: 1mm, below: 1.6mm, width: 100%, table(
+  block(above: 0.8mm, below: 1.6mm, width: 100%, table(
     columns: if notes { (1fr, 17mm, 38mm) } else { (1fr, 17mm) },
     stroke: none,
     inset: (x: 1.8mm, y: 1.3mm),

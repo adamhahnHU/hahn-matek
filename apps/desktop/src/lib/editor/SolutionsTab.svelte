@@ -20,11 +20,12 @@
   import AiNotice from "./AiNotice.svelte";
   import EditableDoc from "./EditableDoc.svelte";
   import PaperHeader from "./PaperHeader.svelte";
+  import { isDocEmpty } from "./sheet-logic";
 
   const s = hu.editor.solutions;
   const group = $derived(sheet.solutionsGroup);
   const items = $derived(sheet.items(group));
-  const missing = $derived(items.filter((i) => i.solution_doc == null && i.scoring_guide == null).length);
+  const missing = $derived(items.filter((i) => isDocEmpty(i.solution_doc) && i.scoring_guide == null).length);
   const reason = $derived(ai.unavailable);
 </script>
 
@@ -85,10 +86,10 @@
 
           {#if item.scoring_guide}
             <div>
-              <p class="mb-1 inline-flex items-center gap-1.5 text-sm font-semibold tracking-caps text-ink uppercase" title={hu.erettsegi.officialExistsHint}>
-                <BookCheck size={15} aria-hidden="true" />{hu.erettsegi.officialExists}
+              <p class="mb-1.5 inline-flex items-center gap-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase" title={hu.erettsegi.officialExistsHint}>
+                <BookCheck size={15} class="text-primary" aria-hidden="true" />{hu.erettsegi.officialHeading}
               </p>
-              <GuideTable guide={item.scoring_guide} figures={item.diagrams} />
+              <GuideTable guide={item.scoring_guide} figures={item.diagrams} variant="paper" />
             </div>
             <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">
               <Button
@@ -102,7 +103,7 @@
                 }}
               />
             </div>
-          {:else if item.solution_doc == null && !editingIt}
+          {:else if isDocEmpty(item.solution_doc) && !editingIt}
             <div class="flex flex-wrap items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5">
               {#if busy}
                 <span class="inline-flex items-center gap-2 text-base text-ink" role="status">
@@ -124,7 +125,7 @@
             </div>
           {:else}
             <div>
-              <p class="mb-1 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.solution}</p>
+              <p class="mb-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.solution}</p>
               <EditableDoc {group} {item} field="solution_doc" placeholder={s.missing} label="{s.solution} — {hu.editor.paper.task(i + 1)}" />
             </div>
             <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">

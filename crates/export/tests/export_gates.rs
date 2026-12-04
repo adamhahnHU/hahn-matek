@@ -408,6 +408,122 @@ fn docx_omml_gate() {
     pandoc_round_trip(&out.bytes);
 }
 
+#[test]
+fn split_four_subparts_table_and_figure_align_export_cleanly() {
+    use hm_store::model::{AnswerBlock, AnswerSpace, Figure};
+    use serde_json::json;
+
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+
+    // Érettségi-style task where an intervening paragraph splits a), b) and c), d) into TWO orderedList(a) blocks,
+    // plus a teacher-authored table containing math and a right-aligned figure.
+    let task_doc = common::doc(vec![
+        common::p(vec![common::t(
+            "Az alábbi táblázat egy kísérlet adatait mutatja:",
+        )]),
+        json!({
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableHeader", "content": [common::p(vec![common::m(&common::A1_A)])]},
+                        {"type": "tableHeader", "content": [common::p(vec![common::t("Érték")])]}
+                    ]
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [common::p(vec![common::t("Első")])]},
+                        {"type": "tableCell", "content": [common::p(vec![common::m(&common::A1_B)])]}
+                    ]
+                }
+            ]
+        }),
+        json!({"type": "figure", "attrs": {"ref": "fig-right", "widthMm": 55, "align": "right"}}),
+        common::sub_parts(vec![
+            vec![common::p(vec![common::t("Első részfeladat")])],
+            vec![common::p(vec![common::t("Második részfeladat")])],
+        ]),
+        common::p(vec![common::t("A második fordulóban az adatok megváltoznak:")]),
+        json!({
+            "type": "orderedList",
+            "attrs": {"start": 3, "type": "a"},
+            "content": [
+                {"type": "listItem", "content": [common::p(vec![common::t("Harmadik részfeladat")])]},
+                {"type": "listItem", "content": [common::p(vec![common::t("Negyedik részfeladat")])]}
+            ]
+        }),
+    ]);
+    let item = &mut ws.doc.groups[0].items[0];
+    item.content_doc = task_doc;
+    item.diagrams = vec![Figure::Asset {
+        id: "fig-right".into(),
+        path: common::RASTER_PATH.into(),
+        mime: "image/png".into(),
+        alt_hu: Some("Oszlopdiagram".into()),
+        width_mm: Some(55.0),
+    }];
+    item.answers = Some(vec![
+        AnswerBlock {
+            part: Some(0),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(1),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(2),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(3),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+    ]);
+    ws.doc.groups[0].items.truncate(1);
+
+    // Typst PDF compiles cleanly with table + all 4 sub-parts.
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf split 4-subpart + table");
+    assert!(pdf.warnings.is_empty(), "warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    for needle in [
+        "Érték",
+        "Első részfeladat",
+        "Második részfeladat",
+        "Harmadik részfeladat",
+        "Negyedik részfeladat",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in PDF:\n{text}");
+    }
+
+    // Word .docx has native <w:tbl>, right-aligned figure, and 4 × 3 = 12 HMAnswerLine paragraphs (not capped at 2!).
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx split 4-subpart + table");
+    assert!(docx.warnings.is_empty(), "warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let parsed = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let answer_lines = parsed
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "pStyle")) && n.attribute((NS_W, "val")) == Some("HMAnswerLine"))
+        .count();
+    assert_eq!(
+        answer_lines, 12,
+        "expected all 4 split sub-parts × 3 lines = 12 answer lines"
+    );
+    let tbl_count = parsed
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "tbl")))
+        .count();
+    assert!(tbl_count >= 1, "expected native <w:tbl> in docx");
+    let right_aligned = parsed
+        .descendants()
+        .any(|n| n.has_tag_name((NS_W, "jc")) && n.attribute((NS_W, "val")) == Some("right"));
+    assert!(right_aligned, "expected right-aligned figure paragraph");
+}
+
 // ---------------------------------------------------------------------- Pandoc oracle
 
 /// Pandoc (texmath) spells a few constructs differently from our canonical LaTeX. Applied to pandoc's TeX before

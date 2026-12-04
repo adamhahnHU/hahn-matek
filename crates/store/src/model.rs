@@ -943,6 +943,8 @@ pub struct PrintPrefs {
     pub time_minutes: u16,
     /// Page footer `1. oldal / 2`.
     pub page_numbers: bool,
+    /// Hide the answer space preview on screen while editing a task (default `true`).
+    pub hide_answer_while_editing: bool,
 }
 
 impl Default for PrintPrefs {
@@ -957,6 +959,7 @@ impl Default for PrintPrefs {
             teacher_name: String::new(),
             time_minutes: 45,
             page_numbers: true,
+            hide_answer_while_editing: true,
         }
     }
 }
@@ -1170,6 +1173,7 @@ struct PrintPrefsWire {
     teacher_name: String,
     time_minutes: u16,
     page_numbers: bool,
+    hide_answer_while_editing: bool,
 }
 
 impl Default for PrintPrefsWire {
@@ -1187,6 +1191,7 @@ impl Default for PrintPrefsWire {
             teacher_name: d.teacher_name,
             time_minutes: d.time_minutes,
             page_numbers: d.page_numbers,
+            hide_answer_while_editing: d.hide_answer_while_editing,
         }
     }
 }
@@ -1234,6 +1239,7 @@ impl From<PrintPrefsWire> for PrintPrefs {
             teacher_name: w.teacher_name,
             time_minutes: w.time_minutes,
             page_numbers: w.page_numbers,
+            hide_answer_while_editing: w.hide_answer_while_editing,
         }
     }
 }

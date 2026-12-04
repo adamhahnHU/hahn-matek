@@ -208,6 +208,8 @@ export const settings = {
     time: "Munkaidő (perc)",
     timeHint: "0 esetén üres vonal kerül a lapra.",
     pageNumbers: "Oldalszámok a lap alján",
+    hideAnswerWhileEditing: "Válaszhely elrejtése szerkesztés közben",
+    hideAnswerWhileEditingHint: "Ha kikapcsolod, a válaszhely előnézete akkor is látható marad, amikor belekattintasz egy feladatba.",
     sampleTitle: "Így fog kinézni",
     sampleTask: "feladat",
     sampleTaskText: "Oldd meg az egyenletet a valós számok halmazán!",

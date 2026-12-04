@@ -25,6 +25,7 @@ TEXT FORMAT (Markdown-math, mandatory for every *_md field):
   no \\( \\), no \\[ \\], no LaTeX environments outside math, no HTML.
 - Sub-parts are lines starting with a) b) c), one per line with NO blank line between them; numbered lists
   1. 2.; bullet lists '- '.
+- Simple data tables may use Markdown pipe tables (`| Col 1 | Col 2 |` with `| --- | --- |`), math allowed in cells.
 - Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph.";
 
 /// JSON-in-JSON escaping: the most common cause of broken answers (`"\frac"` is a valid JSON string with a form feed).

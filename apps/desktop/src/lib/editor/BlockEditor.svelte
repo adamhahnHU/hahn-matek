@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { Editor } from "@tiptap/core";
+  import { NodeSelection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
 
   import type { Figure } from "../bindings/Figure";
@@ -22,10 +23,26 @@
     oncommit: (doc: JsonValue) => void;
     /** Clicked a parametric figure inside the text. */
     oneditfigure: (ref: string) => void;
+    /** Clicked the Eszköztár "Kép" button to pick & upload an external image. */
+    onuploadimage?: (() => void) | undefined;
+    /** Pasted or dropped an image file directly into the editor. */
+    onimagefile?: ((file: File) => void) | undefined;
+    /** If set, select this figure node immediately after mount so resize/align controls open in one click. */
+    initialSelectFigure?: string | null;
     label: string;
   }
 
-  let { doc, figures, onchange, oncommit, oneditfigure, label }: Props = $props();
+  let {
+    doc,
+    figures,
+    onchange,
+    oncommit,
+    oneditfigure,
+    onuploadimage,
+    onimagefile,
+    initialSelectFigure = null,
+    label,
+  }: Props = $props();
 
   let host: HTMLDivElement;
   let editor: Editor | null = null;
@@ -51,7 +68,7 @@
       element: host,
       extensions: sheetExtensions(),
       content: (doc ?? emptyDoc()) as Record<string, unknown>,
-      autofocus: "end",
+      autofocus: initialSelectFigure ? false : "end",
       editorProps: {
         attributes: { class: "hm-editor", "aria-label": label, "aria-multiline": "true", role: "textbox", spellcheck: "true", lang: "hu" },
         handleKeyDown: (_view, e) => {
@@ -62,6 +79,30 @@
           }
           return false;
         },
+        handlePaste: (_view, event) => {
+          if (!onimagefile) return false;
+          const items = event.clipboardData?.items;
+          if (!items) return false;
+          for (const item of items) {
+            if (item.type.startsWith("image/")) {
+              const file = item.getAsFile();
+              if (file) {
+                event.preventDefault();
+                onimagefile(file);
+                return true;
+              }
+            }
+          }
+          return false;
+        },
+        handleDrop: (_view, event) => {
+          if (!onimagefile) return false;
+          const file = [...(event.dataTransfer?.files ?? [])].find((f) => f.type.startsWith("image/"));
+          if (!file) return false;
+          event.preventDefault();
+          onimagefile(file);
+          return true;
+        },
       },
       onUpdate: ({ editor: e }) => onchange(toStoredDoc(e.getJSON() as JsonValue)),
       // Deferred: a blur caused by removing the focused DOM fires while Svelte is updating (state writes are forbidden there).
@@ -71,6 +112,24 @@
     editing.attach(ed);
     editing.onCommit = commit;
     editing.onEditFigure = oneditfigure;
+    editing.onUploadImage = onuploadimage ?? null;
+
+    if (initialSelectFigure) {
+      let foundPos: number | null = null;
+      ed.state.doc.descendants((node, pos) => {
+        if (foundPos == null && node.type.name === "figure" && node.attrs["ref"] === initialSelectFigure) {
+          foundPos = pos;
+          return false;
+        }
+        return undefined;
+      });
+      if (foundPos !== null) {
+        const tr = ed.state.tr.setSelection(NodeSelection.create(ed.state.doc, foundPos));
+        ed.view.dispatch(tr);
+        ed.view.focus();
+      }
+    }
+
     return () => {
       // Unmounted without an explicit commit (tab switch, sheet switch): keep what was typed.
       if (!committed) {

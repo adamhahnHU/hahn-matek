@@ -12,20 +12,22 @@
   interface Props {
     guide: ScoringGuide;
     figures?: Figure[];
+    /** `card`: UI font (bank/import review); `paper`: serif paper font matching regular solutions in Modellmegoldás. */
+    variant?: "card" | "paper";
   }
 
-  let { guide, figures = [] }: Props = $props();
+  let { guide, figures = [], variant = "card" }: Props = $props();
   const t = hu.erettsegi.guide;
 </script>
 
-<div class="hm-guide flex flex-col gap-3 text-base text-ink">
+<div class="hm-guide flex flex-col gap-3 text-ink {variant === 'paper' ? 'font-paper text-[16.5px] leading-relaxed' : 'text-base'}">
   {#each guide.parts as part, pi (pi)}
     {#each part.solutions as sol, si (si)}
       {@const label = si === 0 || part.solutions.length > 1 ? part.label : null}
       {@const notes = sol.rows.some((r) => !!r.note_md)}
       <section class="flex flex-col gap-1">
         {#if label || sol.title}
-          <h5 class="text-base">
+          <h5 class={variant === "paper" ? "font-paper text-[17px]" : "text-base"}>
             {#if label}<span class="font-bold">{label}</span>{/if}
             {#if sol.title}<span class="italic"> {sol.title}</span>{/if}
           </h5>

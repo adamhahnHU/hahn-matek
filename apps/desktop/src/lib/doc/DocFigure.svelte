@@ -4,16 +4,17 @@
 
   import type { Figure } from "../bindings/Figure";
   import { hu } from "../i18n/hu";
-  import { mmToPx } from "./doc";
+  import { mmToPx, type FigureAlign } from "./doc";
   import { loadFigure, peekFigure, type FigureImage } from "./figures";
 
   interface Props {
     figure: Figure;
     widthMm?: number | null;
+    align?: FigureAlign;
     variant: "card" | "paper";
   }
 
-  let { figure, widthMm = null, variant }: Props = $props();
+  let { figure, widthMm = null, align = "center", variant }: Props = $props();
 
   // `undefined` = loading, `null` = failed.
   let img = $state<FigureImage | null | undefined>(undefined);
@@ -38,9 +39,12 @@
   const maxPx = $derived(variant === "paper" ? 520 : 320);
   const widthPx = $derived(Math.min(maxPx, mmToPx(widthMm ?? figure.width_mm ?? 70)));
   const alt = $derived(img?.alt ?? (figure.kind === "asset" ? figure.alt_hu : null) ?? hu.bank.doc.figureAlt);
+  const alignClass = $derived(
+    variant === "card" ? "" : align === "left" ? "mr-auto" : align === "right" ? "ml-auto" : "mx-auto",
+  );
 </script>
 
-<figure class="my-2" style:width="{widthPx}px" style:max-width="100%">
+<figure class="my-2 {alignClass}" style:width="{widthPx}px" style:max-width="100%">
   {#if img}
     <img src={img.src} {alt} class="block h-auto w-full" draggable="false" />
   {:else if img === undefined}

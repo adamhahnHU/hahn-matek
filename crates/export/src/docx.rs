@@ -15,7 +15,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-use hm_math_core::doc::{Block, Inline, ListStyle};
+use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement, Worksheet};
 
 use crate::answer;
@@ -666,33 +666,50 @@ impl DocWriter<'_> {
         out.extend(paras);
     }
 
-    /// The statement on the student sheet: each sub-part (ADR-019) is followed by its answer space, indented to the
-    /// part's text.
+    /// The statement on the student sheet: every sub-part (`a)`, `b)`, `c)`, `d)`, … — even when split across
+    /// multiple lists by intervening text/figures) is followed by its answer space, indented to the part's text.
     fn student_body(&mut self, task: &Task, out: &mut Vec<String>) {
-        let parts_at = crate::content::sub_part_list(&task.body)
-            .map(|(i, _)| i)
-            .filter(|_| task.answers.parts.iter().any(Option::is_some));
+        let has_part_answers = task.answers.parts.iter().any(Option::is_some);
+        let map = if has_part_answers {
+            crate::content::sub_part_map(&task.body)
+        } else {
+            crate::content::SubPartMap::None
+        };
+        let last_idx = task.body.len().saturating_sub(1);
         for (i, b) in task.body.iter().enumerate() {
             match b {
-                Block::OrderedList { style, start, items } if Some(i) == parts_at => {
+                Block::OrderedList { style, start, items } if map.alpha_list_offset(i).is_some() => {
+                    let offset = map.alpha_list_offset(i).unwrap_or(0);
                     for (k, item) in items.iter().enumerate() {
                         let n = (*start).max(1) as usize + k;
                         let l = match style {
                             ListStyle::LowerAlpha => format!("{})", alpha_label(n)),
                             ListStyle::Decimal => format!("{n}."),
                         };
-                        self.list_item(item, task, "HMBody", 0, &l, out);
-                        if let Some(space) = task.answers.part(k) {
+                        self.list_item(item, task, "HMBody", 0, &l, *style == ListStyle::LowerAlpha, out);
+                        let part_idx = offset + k;
+                        if let Some(space) = task.answers.part(part_idx) {
                             let before = out.len();
                             self.answer(space, PART_INDENT_TW, out);
-                            // A little room before the next part.
-                            if out.len() > before && k + 1 < items.len() {
+                            // Solid room before the next sub-part or intervening paragraph.
+                            if out.len() > before && (k + 1 < items.len() || i < last_idx) {
                                 out.push(PART_GAP_PARA.to_string());
                             }
                         }
                     }
                 }
-                _ => self.block(b, task, "HMBody", 0, None, out),
+                _ => {
+                    self.block(b, task, "HMBody", 0, None, false, out);
+                    if let Some(part_idx) = map.paragraph_end_part(i)
+                        && let Some(space) = task.answers.part(part_idx)
+                    {
+                        let before = out.len();
+                        self.answer(space, 0, out);
+                        if out.len() > before && i < last_idx {
+                            out.push(PART_GAP_PARA.to_string());
+                        }
+                    }
+                }
             }
         }
     }
@@ -760,7 +777,7 @@ impl DocWriter<'_> {
                 } else {
                     ""
                 };
-                let mut p = format!("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{frame}</w:pPr>");
+                let mut p = format!("<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{ind}{frame}</w:pPr>");
                 p.push_str(&run(&format!("{} ", label.as_deref().unwrap_or("Válasz:")), ""));
                 p.push_str("<w:r><w:tab/></w:r>");
                 if let Some(u) = unit {
@@ -836,13 +853,110 @@ impl DocWriter<'_> {
         t
     }
 
+    /// Teacher-authored table (`Block::Table`) as a native Word table with OMML formulas inside cells.
+    fn doc_table(&mut self, rows: &[TableRow], task: &Task, indent: u32, out: &mut Vec<String>) {
+        let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
+        if cols == 0 {
+            return;
+        }
+        let avail = TEXT_W.saturating_sub(indent).max(2000);
+        let col_w = avail / u32::try_from(cols).unwrap_or(1).max(1);
+        let total = col_w * u32::try_from(cols).unwrap_or(1);
+        let border = "<w:top w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:left w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:right w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:insideH w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"000000\"/>\
+            <w:insideV w:val=\"single\" w:sz=\"4\" w:space=\"0\" w:color=\"000000\"/>";
+        let tbl_ind = if indent > 0 {
+            format!("<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/>")
+        } else {
+            String::new()
+        };
+        let mut t = format!(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/>{tbl_ind}\
+             <w:tblLayout w:type=\"fixed\"/><w:tblBorders>{border}</w:tblBorders>\
+             <w:tblCellMar><w:top w:w=\"60\" w:type=\"dxa\"/><w:left w:w=\"100\" w:type=\"dxa\"/>\
+             <w:bottom w:w=\"60\" w:type=\"dxa\"/><w:right w:w=\"100\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid>"
+        );
+        for _ in 0..cols {
+            let _ = write!(t, "<w:gridCol w:w=\"{col_w}\"/>");
+        }
+        t.push_str("</w:tblGrid>");
+        for row in rows {
+            t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+            for c in 0..cols {
+                let cell = row.cells.get(c);
+                let is_header = cell.is_some_and(|x| x.header);
+                let shd = if is_header {
+                    "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"F0F0F0\"/>"
+                } else {
+                    ""
+                };
+                let mut cell_paras = Vec::new();
+                if let Some(cell) = cell {
+                    for b in &cell.content {
+                        match b {
+                            Block::Paragraph(inlines) => {
+                                let mut p =
+                                    String::from("<w:p><w:pPr><w:pStyle w:val=\"HMGuideCell\"/></w:pPr>");
+                                for i in inlines {
+                                    if is_header {
+                                        if let Inline::Text {
+                                            text,
+                                            italic,
+                                            underline,
+                                            ..
+                                        } = i
+                                        {
+                                            let mut rpr = String::from("<w:b/>");
+                                            if *italic {
+                                                rpr.push_str("<w:i/>");
+                                            }
+                                            if *underline {
+                                                rpr.push_str("<w:u w:val=\"single\"/>");
+                                            }
+                                            p.push_str(&run(text, &rpr));
+                                        } else {
+                                            self.inline(i, &mut p);
+                                        }
+                                    } else {
+                                        self.inline(i, &mut p);
+                                    }
+                                }
+                                p.push_str("</w:p>");
+                                cell_paras.push(p);
+                            }
+                            other => self.block(other, task, "HMGuideCell", 0, None, false, &mut cell_paras),
+                        }
+                    }
+                }
+                if cell_paras.is_empty() {
+                    cell_paras.push("<w:p><w:pPr><w:pStyle w:val=\"HMGuideCell\"/></w:pPr></w:p>".into());
+                }
+                let _ = write!(
+                    t,
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>{}</w:tc>",
+                    cell_paras.concat()
+                );
+            }
+            t.push_str("</w:tr>");
+        }
+        t.push_str("</w:tbl>");
+        t.push_str("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>");
+        out.push(t);
+    }
+
     fn blocks(&mut self, blocks: &[Block], task: &Task, style: &str, indent: u32, out: &mut Vec<String>) {
         for b in blocks {
-            self.block(b, task, style, indent, None, out);
+            self.block(b, task, style, indent, None, false, out);
         }
     }
 
     /// Writes one block. `label` = list label for the first paragraph of a list item (`a)`, `1.`, `•`).
+    #[allow(clippy::too_many_arguments)]
     fn block(
         &mut self,
         b: &Block,
@@ -850,6 +964,7 @@ impl DocWriter<'_> {
         style: &str,
         indent: u32,
         label: Option<&str>,
+        bold_label: bool,
         out: &mut Vec<String>,
     ) {
         let hanging = if label.is_some() { 360 } else { 0 };
@@ -860,11 +975,12 @@ impl DocWriter<'_> {
             hanging,
             ..Para::default()
         };
+        let lrpr = if bold_label { "<w:b/>" } else { "" };
         match b {
             Block::Paragraph(inlines) => {
                 let mut p = para.open();
                 if let Some(l) = label {
-                    p.push_str(&run(l, ""));
+                    p.push_str(&run(l, lrpr));
                     p.push_str("<w:r><w:tab/></w:r>");
                 }
                 for i in inlines {
@@ -876,7 +992,7 @@ impl DocWriter<'_> {
             Block::MathDisplay { latex } => {
                 if let Some(l) = label {
                     // A list item starting with display math: label on its own line.
-                    out.push(format!("{}{}</w:p>", para.open(), run(l, "")));
+                    out.push(format!("{}{}</w:p>", para.open(), run(l, lrpr)));
                 }
                 let math = self.omml(latex, true);
                 let p = Para {
@@ -898,28 +1014,42 @@ impl DocWriter<'_> {
                         ListStyle::LowerAlpha => format!("{})", alpha_label(n)),
                         ListStyle::Decimal => format!("{n}."),
                     };
-                    self.list_item(item, task, style, indent, &l, out);
+                    self.list_item(item, task, style, indent, &l, *ls == ListStyle::LowerAlpha, out);
                 }
             }
             Block::BulletList { items } => {
                 for item in items {
-                    self.list_item(item, task, style, indent, "•", out);
+                    self.list_item(item, task, style, indent, "•", false, out);
                 }
             }
-            Block::Figure { ref_id, width_mm } => {
+            Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+            } => {
                 if let Some(fig) = task.figures.get(ref_id) {
+                    let jc = match align {
+                        FigureAlign::Left => Some("left"),
+                        FigureAlign::Center => Some("center"),
+                        FigureAlign::Right => Some("right"),
+                    };
                     let p = Para {
                         style: Some("HMFigure"),
                         indent_left: indent,
+                        align: jc,
                         ..Para::default()
                     };
                     let drawing = self.figure(fig, *width_mm);
                     out.push(format!("{}{drawing}</w:p>", p.open()));
                 }
             }
+            Block::Table { rows } => {
+                self.doc_table(rows, task, indent, out);
+            }
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn list_item(
         &mut self,
         item: &[Block],
@@ -927,13 +1057,20 @@ impl DocWriter<'_> {
         style: &str,
         indent: u32,
         label: &str,
+        bold_label: bool,
         out: &mut Vec<String>,
     ) {
         let inner = indent + 360;
+        let lrpr = if bold_label { "<w:b/>" } else { "" };
         for (j, b) in item.iter().enumerate() {
             let l = (j == 0).then_some(label);
-            if let (Some(l), Block::OrderedList { .. } | Block::BulletList { .. } | Block::Figure { .. }) =
-                (l, b)
+            if let (
+                Some(l),
+                Block::OrderedList { .. }
+                | Block::BulletList { .. }
+                | Block::Figure { .. }
+                | Block::Table { .. },
+            ) = (l, b)
             {
                 out.push(format!(
                     "{}{}</w:p>",
@@ -944,11 +1081,11 @@ impl DocWriter<'_> {
                         ..Para::default()
                     }
                     .open(),
-                    run(l, "")
+                    run(l, lrpr)
                 ));
-                self.block(b, task, style, inner, None, out);
+                self.block(b, task, style, inner, None, false, out);
             } else {
-                self.block(b, task, style, inner, l, out);
+                self.block(b, task, style, inner, l, bold_label, out);
             }
         }
         if item.is_empty() {
@@ -961,7 +1098,7 @@ impl DocWriter<'_> {
                     ..Para::default()
                 }
                 .open(),
-                run(label, "")
+                run(label, lrpr)
             ));
         }
     }
@@ -1127,7 +1264,7 @@ fn mm_to_twips(mm: f64) -> u32 {
 const PART_INDENT_TW: u32 = 360;
 /// Room after a part's answer space, before the next part.
 const PART_GAP_PARA: &str =
-    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"180\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"220\" w:lineRule=\"exact\"/></w:pPr></w:p>";
 
 fn alpha_label(n: usize) -> String {
     let mut n = n.max(1);

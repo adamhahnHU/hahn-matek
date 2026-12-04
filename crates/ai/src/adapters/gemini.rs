@@ -67,6 +67,8 @@ pub struct GenerationConfig {
     pub response_json_schema: Option<Value>,
     pub max_output_tokens: u32,
     pub thinking_config: ThinkingConfig,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_resolution: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -94,6 +96,7 @@ impl From<Thinking> for ThinkingLevel {
 }
 
 pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
+    let has_images = call.parts.iter().any(|p| matches!(p, Part::Image { .. }));
     let parts = call
         .parts
         .iter()
@@ -114,6 +117,11 @@ pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
             None => (Some("application/json"), None, Some(s.clone())),
         },
     };
+    let media_resolution = if has_images && call.thinking == Thinking::Low {
+        Some("MEDIA_RESOLUTION_MEDIUM")
+    } else {
+        None
+    };
     GenerateContentRequest {
         system_instruction: Content {
             role: None,
@@ -133,6 +141,7 @@ pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
             thinking_config: ThinkingConfig {
                 thinking_level: call.thinking.into(),
             },
+            media_resolution,
         },
     }
 }
@@ -326,6 +335,7 @@ pub fn build_tool_request(ctx: &ToolCtx<'_>) -> ToolGenerateRequest {
             thinking_config: ThinkingConfig {
                 thinking_level: ctx.thinking.into(),
             },
+            media_resolution: None,
         },
     }
 }
