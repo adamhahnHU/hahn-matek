@@ -1111,6 +1111,7 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                 blocks.push(Block::Figure {
                     ref_id: id,
                     width_mm: None,
+                    align: hm_math_core::doc::FigureAlign::Center,
                 });
             }
             Item::Warning(w) => {

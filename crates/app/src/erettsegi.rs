@@ -25,7 +25,7 @@ use ts_rs::TS;
 use crate::CommandError;
 
 /// Pages per extraction call (a task spanning more pages travels alone with all of them).
-pub const MAX_BATCH_PAGES: usize = 4;
+pub const MAX_BATCH_PAGES: usize = 6;
 /// Concurrent extraction calls.
 pub const PARALLEL_CALLS: usize = 3;
 /// Resolution of the index call (all pages), of the extraction calls and of figure crops.

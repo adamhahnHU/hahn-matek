@@ -66,6 +66,11 @@ fn block(v: &Value) -> Result<Block, DocError> {
         "figure" => Block::Figure {
             ref_id: attr(v, "ref").and_then(Value::as_str).unwrap_or_default().into(),
             width_mm: attr(v, "widthMm").and_then(Value::as_f64),
+            align: match attr(v, "align").and_then(Value::as_str) {
+                Some("left") => hm_math_core::doc::FigureAlign::Left,
+                Some("right") => hm_math_core::doc::FigureAlign::Right,
+                _ => hm_math_core::doc::FigureAlign::Center,
+            },
         },
         other => return Err(DocError::UnknownNode(other.into())),
     })

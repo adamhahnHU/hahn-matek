@@ -29,4 +29,8 @@ time_minutes: number,
 /**
  * Page footer `1. oldal / 2`.
  */
-page_numbers: boolean, };
+page_numbers: boolean, 
+/**
+ * Hide the answer space preview on screen while editing a task (default `true`).
+ */
+hide_answer_while_editing: boolean, };

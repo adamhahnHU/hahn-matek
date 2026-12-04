@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
-use hm_math_core::doc::{Block, DocError, ListStyle};
+use hm_math_core::doc::{Block, DocError, FigureAlign, ListStyle};
 use hm_store::model::{
     Figure, HeaderLayout, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem, TaskNumberStyle, Worksheet,
     group_label,
@@ -279,7 +279,7 @@ pub(crate) fn prepare(
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
         let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
         if !variant.solutions {
-            let parts = sub_part_list(&task.body).map_or(0, |(_, n)| n);
+            let parts = sub_part_map(&task.body).count();
             task.answers = crate::answer::resolve(item, ws, prefs, parts);
         }
         tasks.push(task);
@@ -320,8 +320,8 @@ fn prepare_task(
     let solution = if solutions {
         item.solution_doc
             .as_ref()
-            .map(|d| parse_doc(d, number, engines, warnings))
-            .filter(|b| !b.is_empty())
+            .map(|d| hm_math_core::doc::normalize_solution_blocks(parse_doc(d, number, engines, warnings)))
+            .filter(|b| !hm_math_core::doc::is_effectively_empty(b))
     } else {
         None
     };
@@ -350,6 +350,7 @@ fn prepare_task(
             body.push(Block::Figure {
                 ref_id: fig.id().to_string(),
                 width_mm: None,
+                align: FigureAlign::Center,
             });
         }
     }
@@ -403,16 +404,70 @@ fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<Exp
     }
 }
 
-/// The task's sub-parts (ADR-019): the first top-level `a)` list of the statement, as `(block index, item count)`.
-pub(crate) fn sub_part_list(blocks: &[Block]) -> Option<(usize, usize)> {
-    blocks.iter().enumerate().find_map(|(i, b)| match b {
-        Block::OrderedList {
+/// How sub-parts (`a)`, `b)`, `c)`, `d)`, … — any count `N`) are laid out in a task statement (ADR-019).
+///
+/// Érettségi statements frequently place a context paragraph, table or figure between `b)` and `c)`, which splits the
+/// list into multiple top-level `OrderedList(LowerAlpha)` blocks (`start: 1` then `start: 3`). We collect **all** of
+/// them so every sub-part gets its answer space rather than capping at the first list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubPartMap {
+    /// `(block_index, starting_part_index, item_count)` for every top-level `OrderedList(LowerAlpha)`.
+    AlphaLists(Vec<(usize, usize, usize)>),
+    /// Fallback when sub-parts are written as top-level `a) … / b) … / c) …` paragraphs: inclusive end block per part.
+    ParagraphEnds(Vec<usize>),
+    None,
+}
+
+impl SubPartMap {
+    pub(crate) fn count(&self) -> usize {
+        match self {
+            SubPartMap::AlphaLists(lists) => lists.iter().map(|(_, _, n)| *n).sum(),
+            SubPartMap::ParagraphEnds(ends) => ends.len(),
+            SubPartMap::None => 0,
+        }
+    }
+
+    /// When `block_idx` is one of the alpha sub-part lists, returns its starting part index (0-based).
+    pub(crate) fn alpha_list_offset(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::AlphaLists(lists) = self else {
+            return None;
+        };
+        lists
+            .iter()
+            .find_map(|&(idx, offset, _)| (idx == block_idx).then_some(offset))
+    }
+
+    /// When `block_idx` ends a paragraph-based sub-part, returns its 0-based part index.
+    pub(crate) fn paragraph_end_part(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::ParagraphEnds(ends) = self else {
+            return None;
+        };
+        ends.iter().position(|&end| end == block_idx)
+    }
+}
+
+pub(crate) fn sub_part_map(blocks: &[Block]) -> SubPartMap {
+    let mut lists = Vec::new();
+    let mut offset = 0usize;
+    for (i, b) in blocks.iter().enumerate() {
+        if let Block::OrderedList {
             style: ListStyle::LowerAlpha,
             items,
             ..
-        } => Some((i, items.len())),
-        _ => None,
-    })
+        } = b
+            && !items.is_empty()
+        {
+            lists.push((i, offset, items.len()));
+            offset += items.len();
+        }
+    }
+    if !lists.is_empty() {
+        return SubPartMap::AlphaLists(lists);
+    }
+    if let Some(ends) = hm_math_core::doc::subpart_paragraph_end_indices(blocks) {
+        return SubPartMap::ParagraphEnds(ends);
+    }
+    SubPartMap::None
 }
 
 pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
@@ -426,6 +481,13 @@ pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
             Block::OrderedList { items, .. } | Block::BulletList { items } => {
                 for it in items {
                     collect_figure_refs(it, out);
+                }
+            }
+            Block::Table { rows } => {
+                for row in rows {
+                    for cell in &row.cells {
+                        collect_figure_refs(&cell.content, out);
+                    }
                 }
             }
             Block::Paragraph(_) | Block::MathDisplay { .. } => {}

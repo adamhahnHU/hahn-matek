@@ -5,38 +5,42 @@
 -->
 <script lang="ts">
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
+  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import Check from "@lucide/svelte/icons/check";
+  import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
-  import Pencil from "@lucide/svelte/icons/pencil";
-  import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
-  import Undo2 from "@lucide/svelte/icons/undo-2";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import Upload from "@lucide/svelte/icons/upload";
   import type { Snippet } from "svelte";
 
-  import type { DiagramSpec } from "../bindings/DiagramSpec";
-  import type { VariantMode } from "../bindings/VariantMode";
-  import { composer } from "../composer/composer.svelte";
-  import { variants } from "../variants/variants.svelte";
-  import { canRedo, current, isOnVariant } from "../variants/variants-logic";
   import type { AnswerSpace } from "../bindings/AnswerSpace";
+  import type { DiagramSpec } from "../bindings/DiagramSpec";
   import type { SheetItem } from "../bindings/SheetItem";
+  import type { VariantMode } from "../bindings/VariantMode";
   import Button from "../components/Button.svelte";
+  import { composer } from "../composer/composer.svelte";
   import { hu } from "../i18n/hu";
+  import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
   import { ui } from "../state/ui.svelte";
-  import { editing } from "./editing.svelte";
+  import { current, isOnVariant } from "../variants/variants-logic";
+  import { variants } from "../variants/variants.svelte";
   import AnswerBar from "./answer/AnswerBar.svelte";
   import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
-  import { partCount } from "./answer-parts";
+  import { partCount, partLabel } from "./answer-parts";
   import EditableDoc from "./EditableDoc.svelte";
+  import { editing } from "./editing.svelte";
   import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
+  import { pickAndUploadImage } from "./upload-image";
 
   interface Props {
     group: GroupKey;
@@ -63,6 +67,7 @@
   /** What the paper shows: the task's own layout, else the sheet's default as one space at the end. */
   const answerBlocks = $derived(item.answers ?? [{ part: null, space: sheet.defaultAnswer }]);
   const parts = $derived(partCount(item.content_doc));
+  const partBlocks = $derived(answerBlocks.filter((b) => b.part !== null && b.part < parts && b.space.kind !== "none"));
   const endBlocks = $derived(answerBlocks.filter((b) => (b.part === null || b.part >= parts) && b.space.kind !== "none"));
   const slotOf = (j: number) => answerBlocks.find((b) => b.part === j && b.space.kind !== "none");
 
@@ -75,11 +80,13 @@
   let confirming = $state(false);
   let showReasons = $state(false);
   let menuOpen = $state(false);
+  let uploadingImage = $state(false);
   let pointsText = $state("");
   let pointsFocused = $state(false);
   let article: HTMLElement;
 
   const editingThis = $derived(sheet.isEditing(group, item.id, "content_doc"));
+  const showAnswerNow = $derived(!editingThis || !printPrefs.prefs.hide_answer_while_editing);
   const verification = $derived(item.verification);
 
   $effect(() => {
@@ -109,6 +116,25 @@
     });
   }
 
+  function uploadImage(): void {
+    if (uploadingImage) return;
+    const id = item.id;
+    const wasEditing = editingThis;
+    pickAndUploadImage({
+      onBusy: (busy) => (uploadingImage = busy),
+      onUploaded: (fig) => {
+        if (wasEditing && sheet.isEditing(group, id, "content_doc") && editing.editor) {
+          sheet.registerFigure(group, id, fig);
+          editing.insertFigure(fig.id);
+        } else {
+          sheet.addFigure(group, id, fig);
+        }
+        ui.toast("ok", t.imageUploaded);
+      },
+      onError: () => ui.toast("error", t.imageUploadFailed),
+    });
+  }
+
   const track = $derived(variants.track(item.id));
   const varBusy = $derived(!!variants.busy[item.id]);
   const entry = $derived(track ? current(track) : null);
@@ -125,6 +151,22 @@
     }
     confirmVariant = null;
     void variants.make(group, item.id, mode);
+  }
+
+  function selectVariant(idx: number): void {
+    if (editingThis) editing.commit();
+    variants.select(item.id, idx);
+  }
+
+  function stepVariant(delta: -1 | 1): void {
+    if (editingThis) editing.commit();
+    variants.step(item.id, delta);
+  }
+
+  function removeCurrentVariant(): void {
+    if (!track || track.cursor < 0) return;
+    if (editingThis) editing.commit();
+    variants.remove(item.id, track.cursor);
   }
 
   function onMenuKey(e: KeyboardEvent): void {
@@ -169,7 +211,11 @@
 
 {#snippet partAnswer(j: number)}
   {@const b = slotOf(j)}
-  {#if b}{@render previewOf(b.space, j)}{/if}
+  {#if b}
+    <div class="mt-1 mb-3.5" data-part-answer={j}>
+      {@render previewOf(b.space, j)}
+    </div>
+  {/if}
 {/snippet}
 
 <article
@@ -193,7 +239,7 @@
         <GripVertical size={18} aria-hidden="true" />
       </span>
     {/if}
-    <h3 class="font-paper text-lg font-bold text-ink">{p.task(index + 1)}</h3>
+    <h3 class="shrink-0 whitespace-nowrap font-paper text-lg font-bold text-ink">{p.task(index + 1)}</h3>
     <label class="inline-flex items-baseline font-paper text-lg text-ink" title={p.pointsTitle}>
       <span aria-hidden="true">(</span>
       <input
@@ -272,7 +318,17 @@
     <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} partSlot={editingThis ? undefined : partAnswer} />
   </div>
 
-  {#if !editingThis}
+  {#if showAnswerNow}
+    {#if editingThis && partBlocks.length > 0}
+      <div class="mt-2 space-y-2.5" data-editing-part-answers>
+        {#each partBlocks as b (b.part)}
+          <div class="pl-1">
+            <span class="font-paper text-sm font-bold text-ink-muted">{partLabel(b.part ?? 0)}</span>
+            {@render previewOf(b.space, b.part)}
+          </div>
+        {/each}
+      </div>
+    {/if}
     {#each endBlocks as b, i (i)}
       {@render previewOf(b.space, null)}
     {/each}
@@ -296,14 +352,52 @@
   {/if}
   {#if track}
     <div class="mt-2 flex flex-wrap items-center gap-1.5 rounded-control border border-line bg-archive px-2.5 py-1.5" role="group" aria-label={hu.variant.barLabel}>
-      <span class="mr-1 text-sm text-ink-muted">{isOnVariant(track) ? hu.variant.barInfo : hu.variant.barOriginal}</span>
+      <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label={hu.variant.barLabel}>
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-0.5 rounded-control border border-line bg-paper px-2 text-sm text-ink transition-colors hover:border-primary hover:text-primary disabled:opacity-40"
+          disabled={varBusy || track.cursor <= -1}
+          title={hu.variant.prev}
+          aria-label={hu.variant.prev}
+          onclick={() => stepVariant(-1)}
+        >
+          <ChevronLeft size={14} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={track.cursor === -1}
+          class="h-7 rounded-control border px-2.5 text-sm font-medium transition-colors {track.cursor === -1 ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink hover:border-primary hover:text-primary'}"
+          disabled={varBusy}
+          onclick={() => selectVariant(-1)}
+        >
+          {hu.variant.originalChip}
+        </button>
+        {#each track.variants as _v, i (i)}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={track.cursor === i}
+            class="h-7 rounded-control border px-2.5 text-sm font-medium transition-colors {track.cursor === i ? 'border-primary bg-primary text-on-primary' : 'border-line bg-paper text-ink hover:border-primary hover:text-primary'}"
+            disabled={varBusy}
+            onclick={() => selectVariant(i)}
+          >
+            {hu.variant.variantChip(i + 1)}
+          </button>
+        {/each}
+        <button
+          type="button"
+          class="inline-flex h-7 items-center gap-0.5 rounded-control border border-line bg-paper px-2 text-sm text-ink transition-colors hover:border-primary hover:text-primary disabled:opacity-40"
+          disabled={varBusy || track.cursor >= track.variants.length - 1}
+          title={hu.variant.next}
+          aria-label={hu.variant.next}
+          onclick={() => stepVariant(1)}
+        >
+          <ChevronRight size={14} aria-hidden="true" />
+        </button>
+      </div>
       <span class="ml-auto flex flex-wrap items-center gap-1">
-        {#if isOnVariant(track)}
-          <Button variant="secondary" icon={Undo2} label={hu.variant.revert} disabled={varBusy} onclick={() => variants.revert(item.id)} />
-        {:else if canRedo(track)}
-          <Button variant="secondary" label={hu.variant.redo} disabled={varBusy} onclick={() => variants.redo(item.id)} />
-        {/if}
-        <Button variant="secondary" icon={RefreshCw} label={hu.variant.again} disabled={varBusy} onclick={() => makeVariant(track.mode)} />
+        <Button variant="secondary" icon={RefreshCw} label={hu.variant.newVariant} disabled={varBusy} onclick={() => makeVariant(track.mode)} />
         <Button
           variant="secondary"
           icon={Plus}
@@ -311,6 +405,9 @@
           disabled={varBusy || !!variants.savingBank[item.id] || !isOnVariant(track)}
           onclick={() => void variants.saveToBank(item.id)}
         />
+        {#if isOnVariant(track)}
+          <Button variant="ghost" icon={Trash2} label={hu.variant.removeVariant} disabled={varBusy} onclick={removeCurrentVariant} />
+        {/if}
       </span>
     </div>
   {/if}
@@ -329,6 +426,7 @@
         <Button variant="secondary" icon={Pencil} label={t.edit} title={t.editTitle} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "content_doc" })} />
       {/if}
       <Button variant="secondary" icon={ImagePlus} label={t.addFigure} title={t.addFigureTitle} onclick={addFigure} />
+      <Button variant="secondary" icon={uploadingImage ? LoaderCircle : Upload} label={t.uploadImage} title={t.uploadImageTitle} disabled={uploadingImage} onclick={uploadImage} />
       <span class="hm-variant relative inline-flex" onkeydown={onMenuKey} role="presentation">
         <Button
           variant="secondary"

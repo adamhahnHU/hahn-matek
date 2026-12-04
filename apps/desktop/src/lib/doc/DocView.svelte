@@ -10,7 +10,17 @@
 
   import { hu } from "../i18n/hu";
   import DocFigure from "./DocFigure.svelte";
-  import { children, docBlocks, hasMark, latexOf, listMarker, type DocNode } from "./doc";
+  import {
+    alignOf,
+    children,
+    docBlocks,
+    hasMark,
+    latexOf,
+    listMarker,
+    normalizeSolutionBlocks,
+    subpartParagraphEnds,
+    type DocNode,
+  } from "./doc";
   import { mathMarkup } from "./math";
 
   interface Props {
@@ -23,14 +33,42 @@
     variant?: "card" | "paper";
     /** Hide figures (compact card rows). */
     hideFigures?: boolean;
-    /** Rendered inside item `i` of the task's first `a) b) c)` list (answer spaces under their sub-part, ADR-019). */
+    /** Rendered under every sub-part `i` (`a)`, `b)`, `c)`, `d)`, …) across all `a)` lists (or paragraph fallback). */
     partSlot?: Snippet<[number]> | undefined;
+    /** Group paragraph-based érettségi `a), b), c)` solution sections into a consistent list. */
+    normalizeSolution?: boolean;
   }
 
-  let { doc, figures = [], clamp = 0, variant = "card", hideFigures = false, partSlot }: Props = $props();
+  let { doc, figures = [], clamp = 0, variant = "card", hideFigures = false, partSlot, normalizeSolution = false }: Props = $props();
 
-  const blocks = $derived(docBlocks(doc));
-  const partNode = $derived(partSlot ? (blocks.find((b) => b.type === "orderedList" && b.attrs?.["type"] === "a") ?? null) : null);
+  const rawBlocks = $derived(docBlocks(doc));
+  const blocks = $derived(normalizeSolution ? normalizeSolutionBlocks(rawBlocks) : rawBlocks);
+
+  /** Cumulative 0-based part offset for every top-level `a)` orderedList (handles split `a), b)` + text + `c), d)` tasks). */
+  const partOffsets = $derived.by(() => {
+    const entries: [DocNode, number][] = [];
+    if (!partSlot) return new Map<DocNode, number>(entries);
+    let offset = 0;
+    for (const b of blocks) {
+      if (b.type === "orderedList" && (b.attrs?.["type"] ?? "a") === "a") {
+        const count = children(b).length;
+        if (count > 0) {
+          entries.push([b, offset]);
+          offset += count;
+        }
+      }
+    }
+    return new Map(entries);
+  });
+
+  /** Fallback when sub-parts are written as top-level `a) …` / `b) …` / `c) …` paragraphs instead of an orderedList. */
+  const paraPartEnds = $derived.by(() => {
+    if (!partSlot || partOffsets.size > 0) return new Map<number, number>();
+    const ends = subpartParagraphEnds(blocks);
+    if (!ends) return new Map<number, number>();
+    return new Map([...ends].map((blockIdx, idx) => [blockIdx, idx] as const));
+  });
+
   const figureById = $derived(new Map(figures.map((f) => [f.id, f] as const)));
 
   function figureFor(n: DocNode): Figure | undefined {
@@ -41,6 +79,11 @@
   function widthOf(n: DocNode): number | null {
     const w = n.attrs?.["widthMm"];
     return typeof w === "number" && w > 0 ? w : null;
+  }
+
+  function spanAttr(n: DocNode, key: "colspan" | "rowspan"): number | undefined {
+    const v = n.attrs?.[key];
+    return typeof v === "number" && v > 1 ? v : undefined;
   }
 </script>
 
@@ -66,29 +109,51 @@
   {/each}
 {/snippet}
 
-{#snippet blockList(nodes: DocNode[])}
+{#snippet blockList(nodes: DocNode[], topLevel: boolean)}
   {#each nodes as n, i (i)}
     {#if n.type === "paragraph"}
       <p>{@render inline(children(n))}</p>
     {:else if n.type === "mathDisplay"}
       <div class="hm-display">{@render math(latexOf(n), true)}</div>
     {:else if n.type === "orderedList"}
-      <ol class="hm-list">
+      {@const offset = topLevel ? partOffsets.get(n) : undefined}
+      <ol class="hm-list" class:hm-subpart-list={offset !== undefined}>
         {#each children(n) as li, j (j)}
           <li>
-            <span class="hm-marker" aria-hidden="true">{listMarker(n.attrs?.["type"], n.attrs?.["start"], j)}</span>{@render blockList(children(li))}{#if partSlot && n === partNode}{@render partSlot(j)}{/if}
+            <span class="hm-marker" aria-hidden="true">{listMarker(n.attrs?.["type"], n.attrs?.["start"], j)}</span>{@render blockList(children(li), false)}{#if partSlot && offset !== undefined}{@render partSlot(offset + j)}{/if}
           </li>
         {/each}
       </ol>
     {:else if n.type === "bulletList"}
       <ul class="hm-list">
         {#each children(n) as li, j (j)}
-          <li><span class="hm-marker" aria-hidden="true">•</span>{@render blockList(children(li))}</li>
+          <li><span class="hm-marker" aria-hidden="true">•</span>{@render blockList(children(li), false)}</li>
         {/each}
       </ul>
     {:else if n.type === "figure"}
       {@const fig = figureFor(n)}
-      {#if fig && !hideFigures}<DocFigure figure={fig} widthMm={widthOf(n)} {variant} />{/if}
+      {#if fig && !hideFigures}<DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} />{/if}
+    {:else if n.type === "table"}
+      <div class="hm-table-wrap">
+        <table class="hm-table">
+          <tbody>
+            {#each children(n) as row, r (r)}
+              <tr>
+                {#each children(row) as cell, c (c)}
+                  {#if cell.type === "tableHeader"}
+                    <th colspan={spanAttr(cell, "colspan")} rowspan={spanAttr(cell, "rowspan")}>{@render blockList(children(cell), false)}</th>
+                  {:else}
+                    <td colspan={spanAttr(cell, "colspan")} rowspan={spanAttr(cell, "rowspan")}>{@render blockList(children(cell), false)}</td>
+                  {/if}
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+    {#if topLevel && partSlot && paraPartEnds.has(i)}
+      {@render partSlot(paraPartEnds.get(i)!)}
     {/if}
   {/each}
 {/snippet}
@@ -100,7 +165,7 @@
   class:hm-clamped={clamp > 0}
   style:-webkit-line-clamp={clamp > 0 ? clamp : null}
 >
-  {@render blockList(blocks)}
+  {@render blockList(blocks, true)}
 </div>
 
 <style>
@@ -147,6 +212,9 @@
     position: static;
     margin: 0 0.3em 0 0.6em;
   }
+  .hm-clamped .hm-table-wrap {
+    display: none;
+  }
   .hm-display {
     margin: 0.35em 0;
     text-align: center;
@@ -161,12 +229,41 @@
     padding-left: 1.9em;
   }
   .hm-list > li + li {
-    margin-top: 0.15em;
+    margin-top: 0.25em;
+  }
+  .hm-subpart-list > li + li {
+    margin-top: 0.45em;
   }
   .hm-marker {
     position: absolute;
     left: 0.2em;
-    font-weight: 600;
+    font-weight: 700;
+  }
+  .hm-table-wrap {
+    margin: 0.5em 0;
+    overflow-x: auto;
+  }
+  .hm-table {
+    width: auto;
+    min-width: 45%;
+    max-width: 100%;
+    border-collapse: collapse;
+    font-size: 0.94em;
+  }
+  .hm-table th,
+  .hm-table td {
+    border: 1px solid var(--color-line-strong);
+    padding: 0.3em 0.55em;
+    vertical-align: top;
+    text-align: left;
+  }
+  .hm-table th {
+    background: var(--color-archive);
+    font-weight: 700;
+  }
+  .hm-table td p,
+  .hm-table th p {
+    margin: 0;
   }
   .hm-math {
     font-size: 1.125em; /* 18px math in 16px card text */

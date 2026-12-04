@@ -1,13 +1,18 @@
 /**
  * The Tiptap schema of a sheet document — exactly the `hm_math_core::doc` vocabulary (ADR-015 §3):
  * paragraph, text (bold / italic / underline), hardBreak, mathInline, mathDisplay, orderedList, bulletList,
- * listItem, figure. Everything else from StarterKit is switched off.
+ * listItem, figure, table (tableRow, tableHeader, tableCell). Everything else from StarterKit is switched off.
  */
 import type { AnyExtension } from "@tiptap/core";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 
 import { FigureNode } from "./figure-node";
 import { MathDisplay, MathInline } from "./math-node";
+
+/** Cells hold paragraphs (with text + inline math), disallowing nested tables or figures so tables stay rock-solid. */
+const SimpleTableCell = TableCell.extend({ content: "paragraph+" });
+const SimpleTableHeader = TableHeader.extend({ content: "paragraph+" });
 
 export function sheetExtensions(): AnyExtension[] {
   return [
@@ -26,5 +31,9 @@ export function sheetExtensions(): AnyExtension[] {
     MathInline,
     MathDisplay,
     FigureNode,
+    Table.configure({ resizable: false, HTMLAttributes: { class: "hm-table" } }),
+    TableRow,
+    SimpleTableHeader,
+    SimpleTableCell,
   ];
 }

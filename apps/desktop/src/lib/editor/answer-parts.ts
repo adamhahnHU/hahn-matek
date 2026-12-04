@@ -5,21 +5,45 @@
 import type { AnswerBlock } from "../bindings/AnswerBlock";
 import type { AnswerSpace } from "../bindings/AnswerSpace";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
-import { docBlocks, type DocNode } from "../doc/doc";
+import { docBlocks, subpartParagraphEnds, type DocNode } from "../doc/doc";
 import { defaultSpace } from "./answer-space";
 
 export type Blocks = AnswerBlock[];
 
 const none: AnswerSpace = { kind: "none" };
 
-/** The first top-level `a) b) c)` list of the task text — the one the answer spaces attach to. */
-export function partList(doc: JsonValue | null | undefined): DocNode | null {
-  return docBlocks(doc).find((n) => n.type === "orderedList" && n.attrs?.["type"] === "a") ?? null;
+export interface PartListRange {
+  node: DocNode;
+  offset: number;
+  count: number;
 }
 
-/** Number of sub-parts (0 = the task has none, only "at the end" is offered). */
+/**
+ * Every top-level `a) b) c)` list of the task text in document order (ADR-019).
+ * Érettségi statements often place a context paragraph, table or figure between `b)` and `c)`, which splits the
+ * sub-parts into multiple `orderedList(type: "a")` blocks — collecting all of them ensures `c)`, `d)`, `e)`, …
+ * all get answer spaces instead of capping at the first list.
+ */
+export function partLists(doc: JsonValue | null | undefined): PartListRange[] {
+  const out: PartListRange[] = [];
+  let offset = 0;
+  for (const n of docBlocks(doc)) {
+    if (n.type === "orderedList" && (n.attrs?.["type"] ?? "a") === "a") {
+      const count = n.content?.length ?? 0;
+      if (count > 0) {
+        out.push({ node: n, offset, count });
+        offset += count;
+      }
+    }
+  }
+  return out;
+}
+
+/** Number of sub-parts across all top-level `a)` lists (or paragraph-based `a), b), c), d)…` fallback). */
 export function partCount(doc: JsonValue | null | undefined): number {
-  return partList(doc)?.content?.length ?? 0;
+  const lists = partLists(doc);
+  if (lists.length > 0) return lists.reduce((sum, l) => sum + l.count, 0);
+  return subpartParagraphEnds(docBlocks(doc))?.size ?? 0;
 }
 
 export function partLabel(part: number): string {

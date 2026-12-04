@@ -96,7 +96,7 @@
         {#if solutionOpen}
           <section class="mt-3 border-l-2 border-primary pl-4" transition:slide={{ duration: 120 }} aria-label={hu.erettsegi.officialHeading}>
             <h4 class="mb-2 text-sm font-bold tracking-caps text-primary uppercase">{hu.erettsegi.officialHeading}</h4>
-            <GuideTable guide={p.scoring_guide} figures={p.diagrams} />
+            <GuideTable guide={p.scoring_guide} figures={p.diagrams} variant="paper" />
           </section>
         {/if}
       {:else if p.solution_doc}
@@ -110,7 +110,7 @@
         {#if solutionOpen}
           <section class="mt-3 border-l-2 border-primary pl-4" transition:slide={{ duration: 120 }} aria-label={hu.bank.details.solutionHeading}>
             <h4 class="mb-1 text-sm font-bold tracking-caps text-primary uppercase">{hu.bank.details.solutionHeading}</h4>
-            <DocView doc={p.solution_doc} figures={p.diagrams} variant="paper" />
+            <DocView doc={p.solution_doc} figures={p.diagrams} variant="paper" normalizeSolution />
           </section>
         {/if}
       {:else}
