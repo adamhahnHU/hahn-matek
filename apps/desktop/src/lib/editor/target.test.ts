@@ -5,10 +5,11 @@ import { resolveTarget } from "./target";
 
 const ed = (): never => ({ isActive: () => false, can: () => ({ undo: () => false, redo: () => false }) }) as never;
 
-function view(owner: unknown, connected = true): MathViewHandle {
+function view(owner: unknown, connected = true, display = false): MathViewHandle {
   return {
     field: { isConnected: connected } as never,
     owner: owner as never,
+    display,
     close: () => {},
     open: () => {},
     pos: () => 1,

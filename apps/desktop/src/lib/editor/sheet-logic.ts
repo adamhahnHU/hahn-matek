@@ -70,7 +70,14 @@ export function toStoredDoc(doc: JsonValue): JsonValue {
     } else if (n.type === "figure" && n.attrs) {
       const attrs: Record<string, unknown> = { ref: n.attrs["ref"] };
       if (typeof n.attrs["widthMm"] === "number") attrs["widthMm"] = n.attrs["widthMm"];
+      if (n.attrs["align"] === "left" || n.attrs["align"] === "right") attrs["align"] = n.attrs["align"];
       out.attrs = attrs;
+    } else if ((n.type === "tableCell" || n.type === "tableHeader") && n.attrs) {
+      const attrs: Record<string, unknown> = {};
+      if (typeof n.attrs["colspan"] === "number" && n.attrs["colspan"] > 1) attrs["colspan"] = n.attrs["colspan"];
+      if (typeof n.attrs["rowspan"] === "number" && n.attrs["rowspan"] > 1) attrs["rowspan"] = n.attrs["rowspan"];
+      if (Object.keys(attrs).length > 0) out.attrs = attrs;
+      else delete out.attrs;
     }
     if (n.content) out.content = n.content.map(fix);
     return out;

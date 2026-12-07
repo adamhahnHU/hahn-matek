@@ -247,4 +247,7 @@ pub enum CommandError {
     /// The task already has the official solution; AI generation needs an explicit override (ADR-020).
     #[error("official solution exists")]
     OfficialSolutionExists,
+    /// The database was created by a newer Hahn-Matek version than this binary supports.
+    #[error("database schema too new")]
+    SchemaTooNew,
 }

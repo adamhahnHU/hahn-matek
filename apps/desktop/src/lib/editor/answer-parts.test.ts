@@ -8,15 +8,19 @@ const doc = (...content: unknown[]) => ({ type: "doc", content }) as unknown as 
 const abc = { type: "orderedList", attrs: { start: 1, type: "a" }, content: [li("x"), li("y"), li("z")] };
 
 describe("sub-part detection", () => {
-  it("counts the items of the first top-level a) list", () => {
+  it("counts sub-parts across single and split top-level a) lists (any count N)", () => {
     expect(partCount(doc({ type: "paragraph" }, abc))).toBe(3);
     expect(partCount(doc({ type: "orderedList", attrs: { type: "1" }, content: [li("1"), li("2")] }))).toBe(0);
-    expect(partCount(doc(abc, { type: "orderedList", attrs: { type: "a" }, content: [li("q")] }))).toBe(3);
+    // Split érettségi task: a), b) then a context paragraph then c), d)
+    const ab = { type: "orderedList", attrs: { start: 1, type: "a" }, content: [li("a"), li("b")] };
+    const cd = { type: "orderedList", attrs: { start: 3, type: "a" }, content: [li("c"), li("d")] };
+    expect(partCount(doc(ab, { type: "paragraph" }, cd))).toBe(4);
+    expect(partCount(doc(abc, { type: "orderedList", attrs: { start: 4, type: "a" }, content: [li("d"), li("e")] }))).toBe(5);
     expect(partCount(null)).toBe(0);
     expect(partCount({ type: "doc" })).toBe(0);
   });
   it("labels parts like the paper", () => {
-    expect([0, 1, 2].map(partLabel)).toEqual(["a)", "b)", "c)"]);
+    expect([0, 1, 2, 3, 4].map(partLabel)).toEqual(["a)", "b)", "c)", "d)", "e)"]);
   });
 });
 

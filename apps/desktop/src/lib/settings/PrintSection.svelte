@@ -107,6 +107,14 @@
       <div class="flex flex-col gap-2.5">
         <Checkbox label={t.showSource} checked={prefs.show_source_on_student_sheet} onchange={(v) => printPrefs.update((p) => { p.show_source_on_student_sheet = v; })} />
         <Checkbox label={t.pageNumbers} checked={prefs.page_numbers} onchange={(v) => printPrefs.update((p) => { p.page_numbers = v; })} />
+        <div>
+          <Checkbox label={t.hideAnswerWhileEditing} checked={prefs.hide_answer_while_editing} onchange={(v) => printPrefs.update((p) => { p.hide_answer_while_editing = v; })} />
+          <p class="mt-0.5 pl-7 text-sm text-ink-muted">{t.hideAnswerWhileEditingHint}</p>
+        </div>
+        <div>
+          <Checkbox label={t.compactSolutionStatements} checked={prefs.compact_solution_statements} onchange={(v) => printPrefs.update((p) => { p.compact_solution_statements = v; })} />
+          <p class="mt-0.5 pl-7 text-sm text-ink-muted">{t.compactSolutionStatementsHint}</p>
+        </div>
       </div>
     </div>
   </div>

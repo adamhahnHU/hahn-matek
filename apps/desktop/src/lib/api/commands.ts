@@ -87,6 +87,13 @@ export const api = {
   vennRegions: (spec: DiagramSpec) => call<VennRegion[]>("venn_regions", { spec }),
   defaultDiagram: (kind: DiagramSpec["kind"]) => call<DiagramSpec>("default_diagram", { kind }),
   assetDataUrl: (path: string) => call<string>("asset_data_url", { path }),
+  uploadImage: (path: string, altHu?: string) =>
+    call<import("../bindings/Figure").Figure>("upload_image", altHu ? { path, alt_hu: altHu } : { path }),
+  uploadImageBytes: (fileName: string, bytesBase64: string, altHu?: string) =>
+    call<import("../bindings/Figure").Figure>(
+      "upload_image_bytes",
+      altHu ? { file_name: fileName, bytes_base64: bytesBase64, alt_hu: altHu } : { file_name: fileName, bytes_base64: bytesBase64 },
+    ),
 
   // Export
   exportPdf: (request: ExportRequest) => call<ExportResult>("export_pdf", { request }),

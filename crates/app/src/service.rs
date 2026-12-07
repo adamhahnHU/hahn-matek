@@ -495,6 +495,50 @@ impl AppService {
                 let a: PathArgs = parse(args)?;
                 to_json(self.asset_data_url(&a.path)?)
             }
+            "upload_image" => {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct UploadImageArgs {
+                    path: String,
+                    #[serde(default)]
+                    alt_hu: Option<String>,
+                }
+                let a: UploadImageArgs = parse(args)?;
+                let bytes = std::fs::read(&a.path).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::NotFound => CommandError::NotFound,
+                    _ => CommandError::Storage,
+                })?;
+                let alt = a.alt_hu.or_else(|| {
+                    Path::new(&a.path)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .map(str::to_string)
+                });
+                to_json(self.save_uploaded_image(&bytes, alt)?)
+            }
+            "upload_image_bytes" => {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct UploadImageBytesArgs {
+                    file_name: String,
+                    bytes_base64: String,
+                    #[serde(default)]
+                    alt_hu: Option<String>,
+                }
+                let a: UploadImageBytesArgs = parse(args)?;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(a.bytes_base64.trim())
+                    .map_err(|_| CommandError::InvalidInput {
+                        field: "bytes_base64".into(),
+                    })?;
+                let alt = a.alt_hu.or_else(|| {
+                    Path::new(&a.file_name)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .map(str::to_string)
+                });
+                to_json(self.save_uploaded_image(&bytes, alt)?)
+            }
             "get_ai_settings" => {
                 parse::<NoArgs>(args)?;
                 to_json(self.settings_view()?)
@@ -529,6 +573,66 @@ impl AppService {
             }
             _ => Err(CommandError::UnknownCommand),
         }
+    }
+
+    fn save_uploaded_image(
+        &self,
+        raw: &[u8],
+        alt_hu: Option<String>,
+    ) -> Result<hm_store::model::Figure, CommandError> {
+        use sha2::{Digest, Sha256};
+
+        const MAX_IMAGE_BYTES: usize = 15 * 1024 * 1024;
+        if raw.is_empty() || raw.len() > MAX_IMAGE_BYTES {
+            return Err(CommandError::InvalidInput {
+                field: "image".into(),
+            });
+        }
+
+        // Preserve PNG, JPEG and SVG verbatim (all natively supported by Typst PDF and OOXML .docx);
+        // transcode other raster formats (WebP, GIF, BMP, TIFF) to PNG so export never degrades to a placeholder.
+        let (stored_bytes, ext, mime): (Vec<u8>, &'static str, &'static str) =
+            if raw.starts_with(b"\x89PNG\r\n\x1a\n") {
+                (raw.to_vec(), "png", "image/png")
+            } else if raw.starts_with(&[0xff, 0xd8, 0xff]) {
+                (raw.to_vec(), "jpg", "image/jpeg")
+            } else if std::str::from_utf8(raw)
+                .ok()
+                .is_some_and(|s| s.trim_start().contains("<svg"))
+            {
+                (raw.to_vec(), "svg", "image/svg+xml")
+            } else {
+                let img = image::load_from_memory(raw).map_err(|_| CommandError::InvalidInput {
+                    field: "image".into(),
+                })?;
+                let mut buf = std::io::Cursor::new(Vec::new());
+                img.write_to(&mut buf, image::ImageFormat::Png)
+                    .map_err(|_| CommandError::Storage)?;
+                (buf.into_inner(), "png", "image/png")
+            };
+
+        let digest = Sha256::digest(&stored_bytes);
+        let mut hex = String::with_capacity(64);
+        for b in digest {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{b:02x}");
+        }
+        let rel = format!("uploads/{hex}.{ext}");
+        let dest = self.assets_dir.join(&rel);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|_| CommandError::Storage)?;
+        }
+        if !dest.exists() {
+            std::fs::write(&dest, &stored_bytes).map_err(|_| CommandError::Storage)?;
+        }
+        let alt_hu = alt_hu.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        Ok(hm_store::model::Figure::Asset {
+            id: uuid::Uuid::now_v7().to_string(),
+            path: rel,
+            mime: mime.to_string(),
+            alt_hu,
+            width_mm: Some(75.0),
+        })
     }
 
     fn asset_data_url(&self, path: &str) -> Result<String, CommandError> {

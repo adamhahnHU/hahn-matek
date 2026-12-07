@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use hm_math_core::doc::{Block, Inline, ListStyle};
+use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement};
 
 use crate::header::{CellContent, RowView};
@@ -303,7 +303,8 @@ impl Gen<'_> {
         if sheet.solutions {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
-            self.out.push_str("]\n#hm-solution-label()\n\n");
+            let official = task.guide.is_some();
+            let _ = writeln!(self.out, "]\n#hm-solution-label(official: {official})\n");
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task),
                 (None, Some(sol)) => self.blocks(sol, task),
@@ -326,6 +327,7 @@ impl Gen<'_> {
 
     /// The official scoring guide (ADR-020): per part / alternative a heading and a point table, then remarks.
     fn guide(&mut self, guide: &GuideView, task: &Task) {
+        let mut first_head = true;
         for part in &guide.parts {
             let several = part.solutions.len() > 1;
             for (i, sol) in part.solutions.iter().enumerate() {
@@ -334,7 +336,13 @@ impl Gen<'_> {
                 let title = sol.title.as_deref();
                 if label.is_some() || title.is_some() {
                     let opt = |v: Option<&str>| v.map_or_else(|| "none".to_string(), typst_str);
-                    let _ = writeln!(self.out, "#hm-guide-head({}, {})", opt(label), opt(title));
+                    let _ = writeln!(
+                        self.out,
+                        "#hm-guide-head({}, {}, first: {first_head})",
+                        opt(label),
+                        opt(title)
+                    );
+                    first_head = false;
                 }
                 let notes = sol.rows.iter().any(|r| !r.note.is_empty());
                 let total = if part.total_points > 0 {
@@ -371,18 +379,31 @@ impl Gen<'_> {
         }
     }
 
-    /// The statement on the student sheet: like [`Self::blocks`], but the sub-part list (ADR-019) gets each part's
-    /// answer space inside its item.
+    /// The statement on the student sheet: like [`Self::blocks`], but every sub-part (`a)`, `b)`, `c)`, `d)`, … —
+    /// even when split across multiple lists by intervening text/figures) gets its answer space right underneath.
     fn student_body(&mut self, task: &Task) {
-        let parts_at = crate::content::sub_part_list(&task.body)
-            .map(|(i, _)| i)
-            .filter(|_| task.answers.parts.iter().any(Option::is_some));
+        let has_part_answers = task.answers.parts.iter().any(Option::is_some);
+        let map = if has_part_answers {
+            crate::content::sub_part_map(&task.body)
+        } else {
+            crate::content::SubPartMap::None
+        };
+        let last_idx = task.body.len().saturating_sub(1);
         for (i, b) in task.body.iter().enumerate() {
             match b {
-                Block::OrderedList { style, start, items } if Some(i) == parts_at => {
-                    self.ordered_list(*style, *start, items, task, true);
+                Block::OrderedList { style, start, items } if map.alpha_list_offset(i).is_some() => {
+                    let offset = map.alpha_list_offset(i).unwrap_or(0);
+                    self.ordered_list(*style, *start, items, task, Some((offset, i < last_idx)));
                 }
-                _ => self.block(b, task),
+                _ => {
+                    self.block(b, task);
+                    if let Some(part_idx) = map.paragraph_end_part(i)
+                        && let Some(space) = task.answers.part(part_idx)
+                    {
+                        let slot = part_slot_name(part_idx);
+                        self.answer(space, &slot, false, i < last_idx);
+                    }
+                }
             }
         }
     }
@@ -483,7 +504,7 @@ impl Gen<'_> {
                 self.out.push_str("\n\n");
             }
             Block::OrderedList { style, start, items } => {
-                self.ordered_list(*style, *start, items, task, false);
+                self.ordered_list(*style, *start, items, task, None);
             }
             Block::BulletList { items } => {
                 self.out.push_str("#list(");
@@ -497,42 +518,71 @@ impl Gen<'_> {
                 }
                 self.out.push_str(")\n\n");
             }
-            Block::Figure { ref_id, width_mm } => {
+            Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+            } => {
                 if let Some(fig) = task.figures.get(ref_id) {
-                    self.figure(ref_id, fig, *width_mm);
+                    self.figure(ref_id, fig, *width_mm, *align);
                 }
                 self.out.push_str("\n\n");
+            }
+            Block::Table { rows } => {
+                self.doc_table(rows, task);
             }
         }
     }
 
-    /// `a)` / `1.` list. With `answers`, each item ends with its sub-part's answer space (ADR-019).
+    fn doc_table(&mut self, rows: &[TableRow], task: &Task) {
+        let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
+        if cols == 0 {
+            return;
+        }
+        let _ = write!(self.out, "#hm-table({cols}");
+        for row in rows {
+            for c in 0..cols {
+                if let Some(cell) = row.cells.get(c) {
+                    if cell.header {
+                        self.out.push_str(", table.cell(fill: luma(94%))[#strong[");
+                        self.blocks(&cell.content, task);
+                        self.out.push_str("]]");
+                    } else {
+                        self.out.push_str(", [");
+                        self.blocks(&cell.content, task);
+                        self.out.push(']');
+                    }
+                } else {
+                    self.out.push_str(", []");
+                }
+            }
+        }
+        self.out.push_str(")\n\n");
+    }
+
+    /// `a)` / `1.` list. With `answers = Some((offset, has_more_after))`, item `k` gets part `offset + k`'s answer.
     fn ordered_list(
         &mut self,
         style: ListStyle,
         start: u32,
         items: &[Vec<Block>],
         task: &Task,
-        answers: bool,
+        answers: Option<(usize, bool)>,
     ) {
         let numbering = match style {
-            ListStyle::LowerAlpha => "a)",
-            ListStyle::Decimal => "1.",
+            ListStyle::LowerAlpha => "n => strong(numbering(\"a)\", n))",
+            ListStyle::Decimal => "\"1.\"",
         };
-        let _ = write!(
-            self.out,
-            "#enum(numbering: \"{numbering}\", start: {}",
-            start.max(1)
-        );
+        let _ = write!(self.out, "#enum(numbering: {numbering}, start: {}", start.max(1));
         for (k, item) in items.iter().enumerate() {
             self.out.push_str(", [\n");
             self.blocks(item, task);
-            if answers && let Some(space) = task.answers.part(k) {
-                let slot = u8::try_from(k)
-                    .ok()
-                    .filter(|k| *k < 26)
-                    .map_or_else(|| format!("p{k}"), |k| char::from(b'a' + k).to_string());
-                self.answer(space, &slot, true, k + 1 < items.len());
+            if let Some((offset, has_more_after)) = answers {
+                let part_idx = offset + k;
+                if let Some(space) = task.answers.part(part_idx) {
+                    let slot = part_slot_name(part_idx);
+                    self.answer(space, &slot, true, k + 1 < items.len() || has_more_after);
+                }
             }
             self.out.push(']');
         }
@@ -598,7 +648,7 @@ impl Gen<'_> {
         });
     }
 
-    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>) {
+    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>, align: FigureAlign) {
         let index = self.figures.len();
         let start = self.out.len();
         let width = width_override
@@ -606,6 +656,11 @@ impl Gen<'_> {
             .unwrap_or(fig.width_mm)
             .min(self.column_width_mm);
         let height = width * fig.aspect();
+        let alignment = match align {
+            FigureAlign::Left => "left",
+            FigureAlign::Center => "center",
+            FigureAlign::Right => "right",
+        };
         let placeholder = self.fallbacks.figures.contains(&index);
         let file = match (&fig.data, placeholder) {
             (_, true) | (FigureData::Placeholder, _) => None,
@@ -617,14 +672,17 @@ impl Gen<'_> {
                 let path = format!("fig/{}-{index}.{ext}", self.task);
                 let _ = write!(
                     self.out,
-                    "#hm-figure({}, {width:.2}mm, {})",
+                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment})",
                     typst_str(&path),
                     typst_str(&fig.alt)
                 );
                 self.files.push((path, bytes));
             }
             None => {
-                let _ = write!(self.out, "#hm-placeholder({width:.2}mm, {height:.2}mm)");
+                let _ = write!(
+                    self.out,
+                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment})"
+                );
             }
         }
         self.figures.push(Located {
@@ -633,6 +691,13 @@ impl Gen<'_> {
             what: id.to_string(),
         });
     }
+}
+
+fn part_slot_name(part_idx: usize) -> String {
+    u8::try_from(part_idx)
+        .ok()
+        .filter(|k| *k < 26)
+        .map_or_else(|| format!("p{part_idx}"), |k| char::from(b'a' + k).to_string())
 }
 
 #[cfg(test)]

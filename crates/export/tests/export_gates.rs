@@ -408,6 +408,242 @@ fn docx_omml_gate() {
     pandoc_round_trip(&out.bytes);
 }
 
+#[test]
+fn split_four_subparts_table_and_figure_align_export_cleanly() {
+    use hm_store::model::{AnswerBlock, AnswerSpace, Figure};
+    use serde_json::json;
+
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+
+    // Érettségi-style task where an intervening paragraph splits a), b) and c), d) into TWO orderedList(a) blocks,
+    // plus a teacher-authored table containing math and a right-aligned figure.
+    let task_doc = common::doc(vec![
+        common::p(vec![common::t(
+            "Az alábbi táblázat egy kísérlet adatait mutatja:",
+        )]),
+        json!({
+            "type": "table",
+            "content": [
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableHeader", "content": [common::p(vec![common::m(&common::A1_A)])]},
+                        {"type": "tableHeader", "content": [common::p(vec![common::t("Érték")])]}
+                    ]
+                },
+                {
+                    "type": "tableRow",
+                    "content": [
+                        {"type": "tableCell", "content": [common::p(vec![common::t("Első")])]},
+                        {"type": "tableCell", "content": [common::p(vec![common::m(&common::A1_B)])]}
+                    ]
+                }
+            ]
+        }),
+        json!({"type": "figure", "attrs": {"ref": "fig-right", "widthMm": 55, "align": "right"}}),
+        common::sub_parts(vec![
+            vec![common::p(vec![common::t("Első részfeladat")])],
+            vec![common::p(vec![common::t("Második részfeladat")])],
+        ]),
+        common::p(vec![common::t("A második fordulóban az adatok megváltoznak:")]),
+        json!({
+            "type": "orderedList",
+            "attrs": {"start": 3, "type": "a"},
+            "content": [
+                {"type": "listItem", "content": [common::p(vec![common::t("Harmadik részfeladat")])]},
+                {"type": "listItem", "content": [common::p(vec![common::t("Negyedik részfeladat")])]}
+            ]
+        }),
+    ]);
+    let item = &mut ws.doc.groups[0].items[0];
+    item.content_doc = task_doc;
+    item.diagrams = vec![Figure::Asset {
+        id: "fig-right".into(),
+        path: common::RASTER_PATH.into(),
+        mime: "image/png".into(),
+        alt_hu: Some("Oszlopdiagram".into()),
+        width_mm: Some(55.0),
+    }];
+    item.answers = Some(vec![
+        AnswerBlock {
+            part: Some(0),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(1),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(2),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+        AnswerBlock {
+            part: Some(3),
+            space: AnswerSpace::Lines { count: 3 },
+        },
+    ]);
+    ws.doc.groups[0].items.truncate(1);
+
+    // Typst PDF compiles cleanly with table + all 4 sub-parts.
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf split 4-subpart + table");
+    assert!(pdf.warnings.is_empty(), "warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    for needle in [
+        "Érték",
+        "Első részfeladat",
+        "Második részfeladat",
+        "Harmadik részfeladat",
+        "Negyedik részfeladat",
+    ] {
+        assert!(text.contains(needle), "missing {needle:?} in PDF:\n{text}");
+    }
+
+    // Word .docx has native <w:tbl>, right-aligned figure, and 4 × 3 = 12 HMAnswerLine paragraphs (not capped at 2!).
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx split 4-subpart + table");
+    assert!(docx.warnings.is_empty(), "warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let parsed = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let answer_lines = parsed
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "pStyle")) && n.attribute((NS_W, "val")) == Some("HMAnswerLine"))
+        .count();
+    assert_eq!(
+        answer_lines, 12,
+        "expected all 4 split sub-parts × 3 lines = 12 answer lines"
+    );
+    let tbl_count = parsed
+        .descendants()
+        .filter(|n| n.has_tag_name((NS_W, "tbl")))
+        .count();
+    assert!(tbl_count >= 1, "expected native <w:tbl> in docx");
+    let right_aligned = parsed
+        .descendants()
+        .any(|n| n.has_tag_name((NS_W, "jc")) && n.attribute((NS_W, "val")) == Some("right"));
+    assert!(right_aligned, "expected right-aligned figure paragraph");
+}
+
+#[test]
+fn tall_first_task_starts_on_page_one_instead_of_leaving_header_only_page() {
+    use hm_store::model::{AnswerBlock, AnswerSpace};
+
+    let mut ws = common::fixture_gyakorlo();
+    ws.doc_type = "temazaro".into();
+    let assets = common::FixtureAssets::new();
+    let item = &mut ws.doc.groups[0].items[0];
+    // ~220 mm tall task (4 sub-parts × 5 dotted lines = 170 mm of lines + text):
+    // shorter than hm-tall-limit (248 mm) yet taller than remaining space below Page 1's header.
+    item.content_doc = serde_json::json!({
+        "type": "doc",
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "Bevezető szöveg egy hosszabb érettségi feladathoz."}]},
+            {"type": "orderedList", "attrs": {"start": 1, "type": "a"}, "content": [
+                {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Első részfeladat szövege."}]}]},
+                {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Második részfeladat szövege."}]}]},
+                {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Harmadik részfeladat szövege."}]}]},
+                {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Negyedik részfeladat szövege."}]}]}
+            ]}
+        ]
+    });
+    item.diagrams.clear();
+    item.answers = Some(
+        (0..4)
+            .map(|part| AnswerBlock {
+                part: Some(part),
+                space: AnswerSpace::Lines { count: 5 },
+            })
+            .collect(),
+    );
+    ws.doc.groups[0].items.truncate(1);
+
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf tall Task 1");
+    let page1_text: String = pdf_text::placed_chars(&pdf.bytes)
+        .into_iter()
+        .filter(|c| c.page == 1)
+        .map(|c| c.ch)
+        .collect();
+    assert!(
+        page1_text.contains("Elsőrészfeladat") || page1_text.contains("Első részfeladat"),
+        "Task 1 was pushed off Page 1! Page 1 only had:\n{page1_text}"
+    );
+}
+
+#[test]
+fn deleted_figure_not_referenced_in_doc_is_not_exported() {
+    use hm_store::model::Figure;
+
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+    let item = &mut ws.doc.groups[0].items[0];
+    item.content_doc = serde_json::json!({
+        "type": "doc",
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Csak szöveg, a képet töröltük."}]}]
+    });
+    // Leftover unreferenced diagram entry (as if deleted from the editor before pruning).
+    item.diagrams = vec![Figure::Asset {
+        id: "ghost-fig".into(),
+        path: "uploads/does-not-exist.png".into(),
+        mime: "image/png".into(),
+        alt_hu: Some("Törölt kép".into()),
+        width_mm: Some(60.0),
+    }];
+    ws.doc.groups[0].items.truncate(1);
+
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(
+        pdf.warnings.is_empty(),
+        "unreferenced deleted figure should not trigger warnings or render: {:#?}",
+        pdf.warnings
+    );
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(
+        docx.warnings.is_empty(),
+        "unreferenced deleted figure should not appear in docx: {:#?}",
+        docx.warnings
+    );
+    let files = unzip(&docx.bytes);
+    assert!(
+        !files.keys().any(|k| k.starts_with("word/media/")),
+        "deleted figure must not embed media in docx: {:?}",
+        files.keys().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn compact_solution_statements_toggle_controls_statement_length() {
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+    let item = &mut ws.doc.groups[0].items[0];
+    item.content_doc = serde_json::json!({
+        "type": "doc",
+        "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "Első bekezdés a feladatból."}]},
+            {"type": "paragraph", "content": [{"type": "text", "text": "Második részletes bekezdés egyedi kulcsszóval: ARANYMETSZÉS."}]}
+        ]
+    });
+    item.diagrams.clear();
+    ws.doc.groups[0].items.truncate(1);
+
+    // Default (compact_solution_statements = false): full original statement is exported.
+    let full_prefs = hm_export::PrintPrefs::default();
+    assert!(!full_prefs.compact_solution_statements);
+    let full_pdf = hm_export::export_pdf_with(&ws, Variant::solutions(0), &full_prefs, &assets)
+        .expect("full solutions pdf");
+    assert!(pdf_text::extract(&full_pdf.bytes).contains("ARANYMETSZÉS"));
+
+    // Compact (compact_solution_statements = true): statement is shortened to opening summary.
+    let compact_prefs = hm_export::PrintPrefs {
+        compact_solution_statements: true,
+        ..Default::default()
+    };
+    let compact_pdf = hm_export::export_pdf_with(&ws, Variant::solutions(0), &compact_prefs, &assets)
+        .expect("compact solutions pdf");
+    let compact_text = pdf_text::extract(&compact_pdf.bytes);
+    assert!(compact_text.contains("Első bekezdés"));
+    assert!(!compact_text.contains("ARANYMETSZÉS"));
+}
+
 // ---------------------------------------------------------------------- Pandoc oracle
 
 /// Pandoc (texmath) spells a few constructs differently from our canonical LaTeX. Applied to pandoc's TeX before

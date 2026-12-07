@@ -182,6 +182,47 @@ describe("documents", () => {
     });
   });
 
+  it("preserves non-default figure align and strips default table cell attrs", () => {
+    const doc = toStoredDoc({
+      type: "doc",
+      content: [
+        { type: "figure", attrs: { ref: "f1", widthMm: 60, align: "right" } },
+        { type: "figure", attrs: { ref: "f2", widthMm: null, align: "center" } },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                { type: "tableHeader", attrs: { colspan: 1, rowspan: 1, colwidth: null }, content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] },
+                { type: "tableCell", attrs: { colspan: 2, rowspan: 1, colwidth: null }, content: [{ type: "paragraph", content: [{ type: "text", text: "y" }] }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(doc).toEqual({
+      type: "doc",
+      content: [
+        { type: "figure", attrs: { ref: "f1", widthMm: 60, align: "right" } },
+        { type: "figure", attrs: { ref: "f2" } },
+        {
+          type: "table",
+          content: [
+            {
+              type: "tableRow",
+              content: [
+                { type: "tableHeader", content: [{ type: "paragraph", content: [{ type: "text", text: "x" }] }] },
+                { type: "tableCell", attrs: { colspan: 2 }, content: [{ type: "paragraph", content: [{ type: "text", text: "y" }] }] },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("appends figure references and finds them again", () => {
     const d = appendFigureRef(problem().content_doc, "fig-1");
     expect(figureRefs(d)).toEqual(["fig-1"]);

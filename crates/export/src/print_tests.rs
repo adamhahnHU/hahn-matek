@@ -192,7 +192,9 @@ fn per_part_answers_print_inside_their_sub_part() {
         let src = typst_source(&ws, Variant::student(0), &PrintPrefs::default());
         let t1 = task_source(&src, 1);
         // Inside the enum: a) coordinate system, b) lines, c) boxed short answer — each in its own item.
-        let enum_at = t1.find("#enum(numbering: \"a)\"").unwrap();
+        let enum_at = t1
+            .find("#enum(numbering: n => strong(numbering(\"a)\", n))")
+            .unwrap();
         let coord = t1
             .find("#hm-part-answer(hm-answer-image(\"answer/1a-coord.svg\"")
             .unwrap();

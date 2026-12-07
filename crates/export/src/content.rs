@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
-use hm_math_core::doc::{Block, DocError, ListStyle};
+use hm_math_core::doc::{Block, DocError, Inline, ListStyle};
 use hm_store::model::{
     Figure, HeaderLayout, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem, TaskNumberStyle, Worksheet,
     group_label,
@@ -277,9 +277,17 @@ pub(crate) fn prepare(
     let mut tasks = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
+        let mut task = prepare_task(
+            item,
+            number,
+            variant.solutions,
+            prefs.compact_solution_statements,
+            assets,
+            engines,
+            warnings,
+        );
         if !variant.solutions {
-            let parts = sub_part_list(&task.body).map_or(0, |(_, n)| n);
+            let parts = sub_part_map(&task.body).count();
             task.answers = crate::answer::resolve(item, ws, prefs, parts);
         }
         tasks.push(task);
@@ -306,11 +314,15 @@ fn prepare_task(
     item: &SheetItem,
     number: u32,
     solutions: bool,
+    compact_solutions: bool,
     assets: &dyn AssetSource,
     engines: &Engines,
     warnings: &mut Vec<ExportWarning>,
 ) -> Task {
     let mut body = parse_doc(&item.content_doc, number, engines, warnings);
+    if solutions && compact_solutions {
+        body = compact_statement(&body);
+    }
     // The official guide is parsed on both sheets: its figures must never be appended to the student's statement.
     let guide = item
         .scoring_guide
@@ -320,21 +332,14 @@ fn prepare_task(
     let solution = if solutions {
         item.solution_doc
             .as_ref()
-            .map(|d| parse_doc(d, number, engines, warnings))
-            .filter(|b| !b.is_empty())
+            .map(|d| hm_math_core::doc::normalize_solution_blocks(parse_doc(d, number, engines, warnings)))
+            .filter(|b| !hm_math_core::doc::is_effectively_empty(b))
     } else {
         None
     };
 
-    let mut figures = HashMap::new();
-    for fig in &item.diagrams {
-        figures.insert(
-            fig.id().to_string(),
-            resolve_figure(fig, number, assets, engines, warnings),
-        );
-    }
-
-    // Figures attached to the task but not placed in its text are printed after the statement.
+    // Only resolve and export figures that are actually referenced in the document(s), matching on-screen preview:
+    // a figure deleted from the text must never ghost-reappear in the exported PDF/DOCX.
     let mut referenced = Vec::new();
     collect_figure_refs(&body, &mut referenced);
     if let Some(sol) = &solution {
@@ -345,12 +350,13 @@ fn prepare_task(
             collect_figure_refs(blocks, &mut referenced);
         }
     }
+    let mut figures = HashMap::new();
     for fig in &item.diagrams {
-        if !referenced.iter().any(|r| r == fig.id()) {
-            body.push(Block::Figure {
-                ref_id: fig.id().to_string(),
-                width_mm: None,
-            });
+        if referenced.iter().any(|r| r == fig.id()) {
+            figures.insert(
+                fig.id().to_string(),
+                resolve_figure(fig, number, assets, engines, warnings),
+            );
         }
     }
     // References to figures the task does not have.
@@ -389,6 +395,92 @@ fn prepare_task(
     }
 }
 
+/// Shortens a task statement for compact Modellmegoldás sheets: keeps the opening paragraph (or first sub-part line)
+/// without figures/tables and appends an ellipsis when content was omitted.
+fn compact_statement(blocks: &[Block]) -> Vec<Block> {
+    const MAX_CHARS: usize = 220;
+    let first_inlines: Option<(&[Inline], bool)> = blocks.iter().enumerate().find_map(|(idx, b)| match b {
+        Block::Paragraph(inlines) if !inlines.is_empty() => {
+            Some((inlines.as_slice(), idx + 1 < blocks.len()))
+        }
+        Block::OrderedList { items, .. } | Block::BulletList { items } => {
+            let first = items.first()?.iter().find_map(|ib| match ib {
+                Block::Paragraph(inlines) if !inlines.is_empty() => Some(inlines.as_slice()),
+                _ => None,
+            })?;
+            Some((first, items.len() > 1 || idx + 1 < blocks.len()))
+        }
+        _ => None,
+    });
+    let Some((inlines, has_more)) = first_inlines else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut chars = 0usize;
+    let mut truncated = false;
+    for inline in inlines {
+        match inline {
+            Inline::Text {
+                text,
+                bold,
+                italic,
+                underline,
+            } => {
+                let len = text.chars().count();
+                if chars + len <= MAX_CHARS {
+                    chars += len;
+                    out.push(Inline::Text {
+                        text: text.clone(),
+                        bold: *bold,
+                        italic: *italic,
+                        underline: *underline,
+                    });
+                } else {
+                    let keep = MAX_CHARS.saturating_sub(chars);
+                    let mut slice: String = text.chars().take(keep).collect();
+                    if let Some(pos) = slice.rfind(char::is_whitespace)
+                        && pos > keep / 2
+                    {
+                        slice.truncate(pos);
+                    }
+                    let slice = slice.trim_end().to_string();
+                    if !slice.is_empty() {
+                        out.push(Inline::Text {
+                            text: slice,
+                            bold: *bold,
+                            italic: *italic,
+                            underline: *underline,
+                        });
+                    }
+                    truncated = true;
+                    break;
+                }
+            }
+            Inline::Math { latex } => {
+                if chars + 12 > MAX_CHARS && !out.is_empty() {
+                    truncated = true;
+                    break;
+                }
+                chars += 12;
+                out.push(Inline::Math { latex: latex.clone() });
+            }
+            Inline::HardBreak => {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    if truncated || has_more {
+        out.push(Inline::Text {
+            text: "…".to_string(),
+            bold: false,
+            italic: false,
+            underline: false,
+        });
+    }
+    vec![Block::Paragraph(out)]
+}
+
 fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<ExportWarning>) -> Vec<Block> {
     match (engines.parse)(doc) {
         Ok(blocks) => blocks,
@@ -403,16 +495,70 @@ fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<Exp
     }
 }
 
-/// The task's sub-parts (ADR-019): the first top-level `a)` list of the statement, as `(block index, item count)`.
-pub(crate) fn sub_part_list(blocks: &[Block]) -> Option<(usize, usize)> {
-    blocks.iter().enumerate().find_map(|(i, b)| match b {
-        Block::OrderedList {
+/// How sub-parts (`a)`, `b)`, `c)`, `d)`, … — any count `N`) are laid out in a task statement (ADR-019).
+///
+/// Érettségi statements frequently place a context paragraph, table or figure between `b)` and `c)`, which splits the
+/// list into multiple top-level `OrderedList(LowerAlpha)` blocks (`start: 1` then `start: 3`). We collect **all** of
+/// them so every sub-part gets its answer space rather than capping at the first list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubPartMap {
+    /// `(block_index, starting_part_index, item_count)` for every top-level `OrderedList(LowerAlpha)`.
+    AlphaLists(Vec<(usize, usize, usize)>),
+    /// Fallback when sub-parts are written as top-level `a) … / b) … / c) …` paragraphs: inclusive end block per part.
+    ParagraphEnds(Vec<usize>),
+    None,
+}
+
+impl SubPartMap {
+    pub(crate) fn count(&self) -> usize {
+        match self {
+            SubPartMap::AlphaLists(lists) => lists.iter().map(|(_, _, n)| *n).sum(),
+            SubPartMap::ParagraphEnds(ends) => ends.len(),
+            SubPartMap::None => 0,
+        }
+    }
+
+    /// When `block_idx` is one of the alpha sub-part lists, returns its starting part index (0-based).
+    pub(crate) fn alpha_list_offset(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::AlphaLists(lists) = self else {
+            return None;
+        };
+        lists
+            .iter()
+            .find_map(|&(idx, offset, _)| (idx == block_idx).then_some(offset))
+    }
+
+    /// When `block_idx` ends a paragraph-based sub-part, returns its 0-based part index.
+    pub(crate) fn paragraph_end_part(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::ParagraphEnds(ends) = self else {
+            return None;
+        };
+        ends.iter().position(|&end| end == block_idx)
+    }
+}
+
+pub(crate) fn sub_part_map(blocks: &[Block]) -> SubPartMap {
+    let mut lists = Vec::new();
+    let mut offset = 0usize;
+    for (i, b) in blocks.iter().enumerate() {
+        if let Block::OrderedList {
             style: ListStyle::LowerAlpha,
             items,
             ..
-        } => Some((i, items.len())),
-        _ => None,
-    })
+        } = b
+            && !items.is_empty()
+        {
+            lists.push((i, offset, items.len()));
+            offset += items.len();
+        }
+    }
+    if !lists.is_empty() {
+        return SubPartMap::AlphaLists(lists);
+    }
+    if let Some(ends) = hm_math_core::doc::subpart_paragraph_end_indices(blocks) {
+        return SubPartMap::ParagraphEnds(ends);
+    }
+    SubPartMap::None
 }
 
 pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
@@ -426,6 +572,13 @@ pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
             Block::OrderedList { items, .. } | Block::BulletList { items } => {
                 for it in items {
                     collect_figure_refs(it, out);
+                }
+            }
+            Block::Table { rows } => {
+                for row in rows {
+                    for cell in &row.cells {
+                        collect_figure_refs(&cell.content, out);
+                    }
                 }
             }
             Block::Paragraph(_) | Block::MathDisplay { .. } => {}

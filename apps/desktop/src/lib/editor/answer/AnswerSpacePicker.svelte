@@ -61,7 +61,8 @@
   let open = $state(false);
   let trigger: HTMLButtonElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
-  let pos = $state({ left: 8, top: 8 as number | null, bottom: null as number | null, maxHeight: 400 });
+  let activeAnchor: HTMLElement | null = null;
+  let pos = $state({ left: 8, top: 8, maxHeight: 400 });
 
   /** Moves the node to <body> so no scrolling or overflow-hidden ancestor can clip it. */
   function portal(node: HTMLElement): { destroy: () => void } {
@@ -70,36 +71,74 @@
   }
 
   const MARGIN = 8;
+  const GAP = 6;
 
-  /** Below the button when it fits, else above, else wherever there is more room; always inside the window. */
+  /**
+   * Places the popover directly below or above the active anchor (the clicked answer space on the paper, or the
+   * AnswerBar trigger button), strictly clamped inside the viewport so it is never cut off at the bottom or top.
+   */
   function place(): void {
     if (!trigger || !panel) return;
-    const r = trigger.getBoundingClientRect();
+    const anchor = activeAnchor?.isConnected ? activeAnchor : trigger;
+    const r = anchor.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const width = panel.offsetWidth;
+    const maxViewportH = Math.max(160, vh - 2 * MARGIN);
     const natural = panel.scrollHeight;
-    const below = vh - r.bottom - MARGIN - 4;
-    const above = r.top - MARGIN - 4;
+    const panelH = Math.min(natural, maxViewportH);
+
+    // Clamp the anchor's vertical bounds into the visible viewport so off-screen triggers never produce off-screen popovers.
+    const rTop = clamp(r.top, MARGIN, vh - MARGIN);
+    const rBottom = clamp(r.bottom, MARGIN, vh - MARGIN);
+    const below = vh - MARGIN - (rBottom + GAP);
+    const above = rTop - GAP - MARGIN;
     const left = clamp(r.left, MARGIN, Math.max(MARGIN, vw - width - MARGIN));
-    if (natural <= below) {
-      pos = { left, top: r.bottom + 4, bottom: null, maxHeight: below };
-    } else if (natural <= above) {
-      pos = { left, top: null, bottom: vh - r.top + 4, maxHeight: above };
-    } else if (natural <= vh - 2 * MARGIN) {
-      // Neither side has room for the whole panel: slide it up over the button instead of cutting it off.
-      pos = { left, top: Math.max(MARGIN, vh - MARGIN - natural), bottom: null, maxHeight: vh - 2 * MARGIN };
+
+    if (panelH <= below) {
+      pos = { left, top: rBottom + GAP, maxHeight: below };
+    } else if (panelH <= above) {
+      pos = { left, top: Math.max(MARGIN, rTop - GAP - panelH), maxHeight: above };
+    } else if (below >= above && below >= 220) {
+      pos = { left, top: rBottom + GAP, maxHeight: below };
+    } else if (above >= 220) {
+      const h = Math.min(natural, above);
+      pos = { left, top: Math.max(MARGIN, rTop - GAP - h), maxHeight: above };
     } else {
-      pos = { left, top: MARGIN, bottom: null, maxHeight: vh - 2 * MARGIN };
+      // Very tight viewport or giant anchor: center vertically around the anchor's visible midpoint, clamped strictly in view.
+      const mid = (rTop + rBottom) / 2;
+      const top = clamp(Math.round(mid - panelH / 2), MARGIN, Math.max(MARGIN, vh - MARGIN - panelH));
+      pos = { left, top, maxHeight: maxViewportH };
     }
   }
 
-  async function toggle(): Promise<void> {
-    open = !open;
-    if (open) {
-      await tick();
-      place();
+  function close(): void {
+    open = false;
+    activeAnchor = null;
+  }
+
+  /** Imperatively opens (or toggles) the popover anchored to a specific answer space preview element on the sheet. */
+  export async function openAt(anchor?: HTMLElement | null): Promise<void> {
+    const nextAnchor = anchor ?? null;
+    if (open && activeAnchor === nextAnchor) {
+      close();
+      return;
     }
+    activeAnchor = nextAnchor;
+    open = true;
+    await tick();
+    place();
+  }
+
+  async function toggle(): Promise<void> {
+    if (open) {
+      close();
+      return;
+    }
+    activeAnchor = null;
+    open = true;
+    await tick();
+    place();
   }
 
   const shown = $derived(value ?? fallback);
@@ -139,13 +178,13 @@
 
   function onWindowPointer(e: PointerEvent): void {
     const t = e.target as Node;
-    if (open && !trigger?.contains(t) && !panel?.contains(t)) open = false;
+    if (open && !trigger?.contains(t) && !panel?.contains(t) && !activeAnchor?.contains(t)) close();
   }
 
   function onWindowKey(e: KeyboardEvent): void {
     if (e.key === "Escape" && open) {
       e.stopPropagation();
-      open = false;
+      close();
       trigger?.focus();
     }
   }
@@ -179,11 +218,11 @@
     bind:this={panel}
     id="answer-{uid}"
     role="dialog"
+    data-hm-keep-editing
     aria-label={a.popoverLabel}
     class="fixed z-50 flex flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-paper p-3 text-ink shadow-paper {wide ? 'w-[40rem]' : 'w-[27rem]'} max-w-[calc(100vw-16px)]"
     style:left="{pos.left}px"
-    style:top={pos.top === null ? null : `${pos.top}px`}
-    style:bottom={pos.bottom === null ? null : `${pos.bottom}px`}
+    style:top="{pos.top}px"
     style:max-height="{pos.maxHeight}px"
   >
     {#if allowDefault}

@@ -637,3 +637,78 @@ async fn render_pages_returns_png_data_urls_per_page() {
         Err(CommandError::ExportFailed)
     );
 }
+
+#[tokio::test]
+async fn upload_image_bytes_stores_asset_and_returns_figure() {
+    let (s, _d) = svc();
+    let png_b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let fig = ok(
+        &s,
+        "upload_image_bytes",
+        json!({"file_name": "abra.png", "bytes_base64": png_b64}),
+    )
+    .await;
+    assert_eq!(fig["kind"], "asset");
+    let path = fig["path"].as_str().unwrap();
+    assert!(path.starts_with("uploads/") && path.ends_with(".png"), "{path}");
+    let url = ok(&s, "asset_data_url", json!({"path": path})).await;
+    assert!(url.as_str().unwrap().starts_with("data:image/png;base64,"));
+
+    assert!(
+        call(
+            &s,
+            "upload_image_bytes",
+            json!({"file_name": "bad.png", "bytes_base64": "bm90LWFuLWltYWdl"}),
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn hide_answer_while_editing_pref_defaults_true_and_round_trips() {
+    let (s, _d) = svc();
+    let mut prefs = ok(&s, "get_print_prefs", json!({})).await;
+    assert_eq!(prefs["hide_answer_while_editing"], true);
+    prefs["hide_answer_while_editing"] = json!(false);
+    let saved = ok(&s, "save_print_prefs", json!({"prefs": prefs})).await;
+    assert_eq!(saved["hide_answer_while_editing"], false);
+    assert_eq!(
+        ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn startup_opens_fresh_and_existing_v4_db_and_reports_newer_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    // 1. Fresh install on disk initializes and seeds the starter bank.
+    {
+        let s = AppService::open(dir.path()).unwrap();
+        let status = ok(&s, "app_status", json!({})).await;
+        assert!(status["counts"]["problems"].as_i64().unwrap() > 0);
+        assert_eq!(
+            ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+            true
+        );
+    }
+    // 2. Re-opening the existing schema v4 database on disk succeeds cleanly.
+    {
+        let s = AppService::open(dir.path()).unwrap();
+        assert_eq!(
+            ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+            true
+        );
+    }
+    // 3. A database created by a newer app version (SQLite header bytes 60..64 = user_version)
+    //    produces a dedicated SchemaTooNew error instead of a generic folder-permission failure.
+    let db_path = dir.path().join("matek.db");
+    let mut bytes = std::fs::read(&db_path).unwrap();
+    bytes[60..64].copy_from_slice(&99u32.to_be_bytes());
+    std::fs::write(&db_path, bytes).unwrap();
+    assert_eq!(
+        AppService::open(dir.path()).err(),
+        Some(CommandError::SchemaTooNew)
+    );
+}

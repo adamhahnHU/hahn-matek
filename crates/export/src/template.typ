@@ -27,8 +27,10 @@
   set par(justify: not two-columns, leading: 0.6em, spacing: 0.75em)
   show math.equation: set text(font: "New Computer Modern Math")
   show math.equation.where(block: true): set block(above: 2mm, below: 2mm)
-  // Inline formulas never break across lines (e.g. `(x ∈ ℝ)` stays together).
-  show math.equation.where(block: false): it => box(it)
+  // Keep short inline formulas together (e.g. `(x ∈ ℝ)`), while letting long equations wrap cleanly instead of clipping.
+  show math.equation.where(block: false): it => context {
+    if measure(it).width <= 65mm { box(it) } else { it }
+  }
   // Sub-parts a) b): flush with the text, hanging indent, 1.8 mm between items.
   set enum(indent: 0mm, body-indent: 2.4mm, spacing: 1.8mm, tight: false)
   set list(indent: 0.6mm, body-indent: 2.4mm, spacing: 1.8mm)
@@ -127,41 +129,56 @@
 #let hm-source-tag(label) = text(size: 8.5pt, fill: hm-muted, label)
 
 // A task: bold heading (points on the same baseline), statement, answer space. Kept on one page
-// (`breakable: false`) unless it is taller than a page. `meta` is a muted tag after the label (source on the solution
-// sheet); `divider` draws a thin rule above the heading (solution sheet, every task but the first).
+// (`breakable: false`) unless it is taller than a page, OR it is the first task and taller than the remaining space
+// under the header on Page 1 (preventing an empty first page with only the header).
 #let hm-task(num, label, after: none, right: none, meta: none, divider: false, body) = {
   v(hm-task-gap, weak: true)
-  let head = block(below: 0pt, above: 0pt, width: 100%, par(justify: false,
+  let head = block(below: 0pt, above: 0pt, width: 100%, sticky: true, par(justify: false,
     [#strong(label)#if after != none [ #after]#if meta != none [#h(2.5mm)#meta]#if right != none [#h(1fr)#right]]))
   let content = {
     // The rule travels with the task, so it is never left alone at the bottom of a page.
     if divider {
-      block(above: 0pt, below: 3mm, line(length: 100%, stroke: 0.4pt + hm-divider))
+      block(above: 0pt, below: 3mm, sticky: true, line(length: 100%, stroke: 0.4pt + hm-divider))
     }
     head
     v(hm-head-gap)
     body
   }
-  layout(size => {
-    let h = measure(content, width: size.width).height
-    if h > hm-tall-limit {
-      block(breakable: true, width: 100%, [#content#metadata(num) <hm-tall>])
-    } else {
-      block(breakable: false, width: 100%, content)
-    }
-  })
+  context {
+    let pos = here().position()
+    let avail = page.height - 20mm - pos.y
+    layout(size => {
+      let h = measure(content, width: size.width).height
+      if h > hm-tall-limit {
+        block(breakable: true, width: 100%, [#content#metadata(num) <hm-tall>])
+      } else if num == 1 and pos.page == 1 and h > avail {
+        block(breakable: true, width: 100%, content)
+      } else {
+        block(breakable: false, width: 100%, content)
+      }
+    })
+  }
 }
 
-#let hm-figure(path, width, alt) = align(center, block(above: 3mm, below: 3mm,
+#let hm-figure(path, width, alt, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   image(path, width: width, alt: alt)))
 
-#let hm-placeholder(width, height) = align(center, block(above: 3mm, below: 3mm,
+#let hm-placeholder(width, height, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
+
+// Teacher-authored table inside a problem or solution statement.
+#let hm-table(cols, ..cells) = block(above: 2.5mm, below: 2.5mm, width: 100%, table(
+  columns: (1fr,) * cols,
+  stroke: 0.6pt,
+  inset: (x: 2mm, y: 1.5mm),
+  align: left + horizon,
+  ..cells,
+))
 
 // ---------------------------------------------------------------- answer spaces
 
 #let hm-answer(body) = block(above: 3.5mm, below: 0pt, width: 100%, body)
-#let hm-part-gap = 3.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
+#let hm-part-gap = 4.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
 
 // An answer space printed inside a sub-part's list item (`a)` … then its room, then `b)`).
 #let hm-part-answer(body) = {
@@ -221,7 +238,9 @@
 // The statement on the solution sheet: slightly smaller, set off by a thin rule on the left.
 #let hm-statement(body) = block(width: 100%, above: 0pt, below: 0pt, inset: (left: 3.2mm, top: 0.4mm, bottom: 0.8mm),
   stroke: (left: 0.8pt + hm-faint), text(size: 0.92em, body))
-#let hm-solution-label() = block(above: 3.4mm, below: 2mm, text(weight: "bold")[Megoldás])
+#let hm-solution-label(official: false) = block(above: 3.4mm, below: 1.8mm, sticky: true, [
+  #text(weight: "bold")[Megoldás]#if official [#h(2mm)#text(size: 8.5pt, fill: hm-muted)[(hivatalos javítási útmutató)]]
+])
 #let hm-no-solution() = text(fill: hm-muted, style: "italic")[Ehhez a feladathoz még nincs megoldás.]
 
 // ---------------------------------------------------------------- official scoring guide (ADR-020)
@@ -229,7 +248,7 @@
 // notes, a heavier rule where a new "gondolati egység" starts, a closing `Összesen` row.
 
 // `a) második megoldás` above a table (kept with it).
-#let hm-guide-head(label, title) = block(above: 3mm, below: 1.4mm, sticky: true, text(size: 0.95em)[
+#let hm-guide-head(label, title, first: false) = block(above: if first { 1mm } else { 4mm }, below: 1.6mm, sticky: true, text(size: 0.95em)[
   #if label != none { strong(label) }#if label != none and title != none [ ]#if title != none { emph(title) }])
 
 #let hm-guide-line = 0.4pt + hm-divider
@@ -253,10 +272,10 @@
     cells.push(align(right, box(text(size: 0.95em, strong(str(total) + " pont")))))
     if notes { cells.push([]) }
   }
-  block(above: 1mm, below: 1.6mm, width: 100%, table(
-    columns: if notes { (1fr, 17mm, 38mm) } else { (1fr, 17mm) },
+  block(above: 0.8mm, below: 2mm, width: 100%, table(
+    columns: if notes { (1fr, 16mm, 34mm) } else { (1fr, 16mm) },
     stroke: none,
-    inset: (x: 1.8mm, y: 1.3mm),
+    inset: (x: 2mm, y: 1.5mm),
     align: (x, y) => if x == 1 { right + top } else { left + top },
     table.hline(stroke: 0.6pt),
     table.vline(x: 1, stroke: hm-guide-line),
