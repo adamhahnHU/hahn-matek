@@ -70,10 +70,11 @@
   const endBlocks = $derived(answerBlocks.filter((b) => (b.part === null || b.part >= parts) && b.space.kind !== "none"));
   const slotOf = (j: number) => answerBlocks.find((b) => b.part === j && b.space.kind !== "none");
 
-  /** Clicking a space on the paper opens the same panel as its button in the Válaszhely bar. */
-  function openSlot(part: number | null): void {
-    const id = part === null ? "end" : String(part);
-    article?.querySelector<HTMLElement>(`[data-answer-slot="${id}"] [data-answer-trigger]`)?.click();
+  let answerBar: AnswerBar | undefined = $state();
+
+  /** Clicking a space on the paper opens its AnswerBar picker anchored right around the clicked answer space. */
+  function openSlot(part: number | null, anchor?: HTMLElement | null): void {
+    answerBar?.open(part, anchor ?? null);
   }
 
   let confirming = $state(false);
@@ -194,13 +195,13 @@
     aria-label={hu.editor.answer.previewTitle}
     onclick={(e) => {
       e.stopPropagation();
-      openSlot(part);
+      openSlot(part, e.currentTarget as HTMLElement);
     }}
     onkeydown={(e) => {
       e.stopPropagation();
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        openSlot(part);
+        openSlot(part, e.currentTarget as HTMLElement);
       }
     }}
   >
@@ -323,7 +324,7 @@
       partSlot={editingThis ? undefined : partAnswer}
       inlineAnswers={answerBlocks}
       showInlineAnswers={!printPrefs.prefs.hide_answer_while_editing}
-      onopenanswerslot={(part) => openSlot(part)}
+      onopenanswerslot={(part, anchor) => openSlot(part, anchor)}
     />
   </div>
 
@@ -412,7 +413,7 @@
     </div>
   {/if}
 
-  {#if !confirming}<AnswerBar {group} {item} {parts} />{/if}
+  {#if !confirming}<AnswerBar bind:this={answerBar} {group} {item} {parts} />{/if}
 
   <div class="mt-2.5 flex min-h-9 flex-wrap items-center gap-1 border-t border-dashed border-line pt-2">
     {#if confirming}

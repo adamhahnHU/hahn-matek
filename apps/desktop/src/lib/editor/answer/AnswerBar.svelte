@@ -35,6 +35,14 @@
   });
   const effective = $derived(item.answers ? (singleSpace(item.answers) ?? none) : sheet.defaultAnswer);
 
+  let pickers: Record<string, AnswerSpacePicker | undefined> = {};
+
+  /** Opens the picker for `part` (`null` = end of task), anchored directly to the clicked preview element if provided. */
+  export function open(part: number | null, anchor?: HTMLElement | null): void {
+    const key = part === null ? "end" : String(part);
+    void pickers[key]?.openAt(anchor ?? null);
+  }
+
   function set(part: number | null, space: AnswerSpace | null): void {
     sheet.setAnswers(group, item.id, setSlot(blocks, part, space));
   }
@@ -45,16 +53,36 @@
     <span class="mr-0.5 text-base font-semibold text-ink">{a.label}:</span>
     {#each Array.from({ length: parts }, (_, j) => j) as j (j)}
       <span data-answer-slot={j} class="inline-flex">
-        <AnswerSpacePicker label={partLabel(j)} title={a.partTitle(partLabel(j))} value={spaceAt(blocks, j)} fallback={none} onchange={(v) => set(j, v)} />
+        <AnswerSpacePicker
+          bind:this={pickers[String(j)]}
+          label={partLabel(j)}
+          title={a.partTitle(partLabel(j))}
+          value={spaceAt(blocks, j)}
+          fallback={none}
+          onchange={(v) => set(j, v)}
+        />
       </span>
     {/each}
     <span data-answer-slot="end" class="inline-flex">
-      <AnswerSpacePicker label={a.atEnd} title={a.partTitle(a.atEnd.toLowerCase())} value={spaceAt(blocks, null)} fallback={none} onchange={(v) => set(null, v)} />
+      <AnswerSpacePicker
+        bind:this={pickers["end"]}
+        label={a.atEnd}
+        title={a.partTitle(a.atEnd.toLowerCase())}
+        value={spaceAt(blocks, null)}
+        fallback={none}
+        onchange={(v) => set(null, v)}
+      />
     </span>
     <Button variant="ghost" label={a.common} title={a.commonTitle} onclick={() => sheet.setAnswers(group, item.id, toSingle(spaceAt(blocks, 0).kind === "none" ? null : spaceAt(blocks, 0)))} />
   {:else}
     <span data-answer-slot="end" class="inline-flex">
-      <AnswerSpacePicker value={single} fallback={sheet.defaultAnswer} allowDefault onchange={(v) => sheet.setAnswers(group, item.id, toSingle(v))} />
+      <AnswerSpacePicker
+        bind:this={pickers["end"]}
+        value={single}
+        fallback={sheet.defaultAnswer}
+        allowDefault
+        onchange={(v) => sheet.setAnswers(group, item.id, toSingle(v))}
+      />
     </span>
     {#if parts > 0}
       <Button variant="secondary" label={a.perPart} title={a.perPartTitle} onclick={() => sheet.setAnswers(group, item.id, toPerPart(effective, parts))} />

@@ -19,7 +19,7 @@ import AnswerSpacePreview from "../answer/AnswerSpacePreview.svelte";
 export interface InlineAnswerState {
   visible: boolean;
   blocks: AnswerBlock[];
-  onOpen?: ((part: number) => void) | undefined;
+  onOpen?: ((part: number, anchor: HTMLElement) => void) | undefined;
 }
 
 export const INLINE_ANSWERS_KEY = new PluginKey<InlineAnswerState>("hmInlineAnswers");
@@ -77,7 +77,7 @@ function partWidgetPositions(doc: PMNode): { pos: number; part: number }[] {
 
 const mountedInstances = new WeakMap<HTMLElement, ReturnType<typeof mount>>();
 
-function createAnswerWidget(space: AnswerSpace, part: number, onOpen?: (part: number) => void): HTMLElement {
+function createAnswerWidget(space: AnswerSpace, part: number, onOpen?: (part: number, anchor: HTMLElement) => void): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "mt-1 mb-3.5 select-none";
   wrap.contentEditable = "false";
@@ -100,7 +100,7 @@ function createAnswerWidget(space: AnswerSpace, part: number, onOpen?: (part: nu
   hit.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-    onOpen?.(part);
+    onOpen?.(part, hit);
   });
 
   const inst = mount(AnswerSpacePreview, { target: hit, props: { space } });

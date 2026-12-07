@@ -35,8 +35,8 @@
     inlineAnswers?: AnswerBlock[];
     /** Whether inline per-subpart answer spaces should stay visible during edit mode. */
     showInlineAnswers?: boolean;
-    /** Clicking an inline answer space opens its AnswerBar slot. */
-    onopenanswerslot?: ((part: number) => void) | undefined;
+    /** Clicking an inline answer space opens its AnswerBar slot anchored around that space. */
+    onopenanswerslot?: ((part: number, anchor: HTMLElement) => void) | undefined;
     label: string;
   }
 
