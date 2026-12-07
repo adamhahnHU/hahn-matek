@@ -208,5 +208,6 @@
   "teacher_name": "",
   "time_minutes": 45,
   "page_numbers": true,
-  "hide_answer_while_editing": true
+  "hide_answer_while_editing": true,
+  "compact_solution_statements": false
 }

@@ -8,10 +8,12 @@
   import { NodeSelection } from "@tiptap/pm/state";
   import { onMount } from "svelte";
 
+  import type { AnswerBlock } from "../bindings/AnswerBlock";
   import type { Figure } from "../bindings/Figure";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
   import { editing } from "./editing.svelte";
   import { emptyDoc, toStoredDoc } from "./sheet-logic";
+  import { setInlineAnswers } from "./tiptap/answer-preview-ext";
   import { sheetExtensions } from "./tiptap/extensions";
 
   interface Props {
@@ -29,6 +31,12 @@
     onimagefile?: ((file: File) => void) | undefined;
     /** If set, select this figure node immediately after mount so resize/align controls open in one click. */
     initialSelectFigure?: string | null;
+    /** Per-subpart answer blocks rendered inline inside their `a)`, `b)`, … items while editing. */
+    inlineAnswers?: AnswerBlock[];
+    /** Whether inline per-subpart answer spaces should stay visible during edit mode. */
+    showInlineAnswers?: boolean;
+    /** Clicking an inline answer space opens its AnswerBar slot. */
+    onopenanswerslot?: ((part: number) => void) | undefined;
     label: string;
   }
 
@@ -41,6 +49,9 @@
     onuploadimage,
     onimagefile,
     initialSelectFigure = null,
+    inlineAnswers = [],
+    showInlineAnswers = false,
+    onopenanswerslot,
     label,
   }: Props = $props();
 
@@ -50,6 +61,14 @@
 
   $effect(() => {
     editing.setFigures(figures);
+  });
+
+  $effect(() => {
+    const visible = showInlineAnswers;
+    const blocks = inlineAnswers;
+    const onOpen = onopenanswerslot;
+    if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(setInlineAnswers(editor.state.tr, { visible, blocks, onOpen }));
   });
 
   function current(): JsonValue {
@@ -66,7 +85,11 @@
   onMount(() => {
     const ed = new Editor({
       element: host,
-      extensions: sheetExtensions(),
+      extensions: sheetExtensions({
+        visible: showInlineAnswers,
+        blocks: inlineAnswers,
+        onOpen: onopenanswerslot,
+      }),
       content: (doc ?? emptyDoc()) as Record<string, unknown>,
       autofocus: initialSelectFigure ? false : "end",
       editorProps: {
@@ -141,7 +164,6 @@
       editor = null;
     };
   });
-
 </script>
 
 <div class="hm-editor-host" data-hm-editing bind:this={host}></div>

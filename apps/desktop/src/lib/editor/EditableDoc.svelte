@@ -5,6 +5,7 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import type { AnswerBlock } from "../bindings/AnswerBlock";
   import type { SheetItem } from "../bindings/SheetItem";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
   import DocView from "../doc/DocView.svelte";
@@ -26,9 +27,25 @@
     label: string;
     /** Rendered inside sub-part `i` of the static view (answer spaces under their `a)`, `b)`, `c)`, `d)` …). */
     partSlot?: Snippet<[number]> | undefined;
+    /** Per-subpart answer blocks to render inline inside the live editor when `showInlineAnswers` is true. */
+    inlineAnswers?: AnswerBlock[];
+    /** Keep per-subpart answer spaces inline while editing instead of hiding them. */
+    showInlineAnswers?: boolean;
+    /** Opens the AnswerBar slot when an inline answer space is clicked during editing. */
+    onopenanswerslot?: ((part: number) => void) | undefined;
   }
 
-  let { group, item, field, placeholder, label, partSlot }: Props = $props();
+  let {
+    group,
+    item,
+    field,
+    placeholder,
+    label,
+    partSlot,
+    inlineAnswers = [],
+    showInlineAnswers = false,
+    onopenanswerslot,
+  }: Props = $props();
 
   const doc = $derived(item[field]);
   const active = $derived(sheet.isEditing(group, item.id, field));
@@ -44,9 +61,13 @@
     const id = item.id;
     pendingSelectFigure = null;
     sheet.setDoc(group, id, field, raw);
+    sheet.pruneUnusedFigures(group, id);
     if (sheet.isEditing(group, id, field)) sheet.stopEditing();
     const norm = await normalizeDocSafe(raw);
-    if (JSON.stringify(norm) !== JSON.stringify(raw)) sheet.setDoc(group, id, field, norm);
+    if (JSON.stringify(norm) !== JSON.stringify(raw)) {
+      sheet.setDoc(group, id, field, norm);
+      sheet.pruneUnusedFigures(group, id);
+    }
   }
 
   export function editFigure(ref: string): void {
@@ -111,6 +132,9 @@
     figures={item.diagrams}
     {label}
     initialSelectFigure={pendingSelectFigure}
+    {inlineAnswers}
+    {showInlineAnswers}
+    {onopenanswerslot}
     onchange={(d) => sheet.setDoc(group, item.id, field, d)}
     oncommit={(d) => void commit(d)}
     oneditfigure={editFigure}

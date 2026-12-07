@@ -27,6 +27,7 @@ import {
   alignGroup,
   appendFigureRef,
   blankItem,
+  figureRefs,
   groupLabel,
   insertAt,
   isGenerated,
@@ -406,6 +407,38 @@ class SheetState {
     this.#markEdited(group, id);
     it.diagrams = it.diagrams.map((f) => (f.id === figure.id ? figure : f));
     this.touch();
+  }
+
+  /** Drops diagrams no longer referenced in content_doc, solution_doc, or scoring_guide (called on edit commit). */
+  pruneUnusedFigures(group: GroupKey, id: string): void {
+    const it = this.find(group, id);
+    if (!it || it.diagrams.length === 0) return;
+    const refs: string[] = [...figureRefs(it.content_doc), ...figureRefs(it.solution_doc)];
+    const guide = it.scoring_guide;
+    if (guide) {
+      const scanMd = (md: string | null | undefined) => {
+        if (!md) return;
+        for (const m of md.matchAll(/(?:asset|diagram):([A-Za-z0-9_.:/-]+)/g)) {
+          if (m[1]) refs.push(m[1]);
+        }
+      };
+      for (const note of guide.notes_md) scanMd(note);
+      for (const part of guide.parts) {
+        for (const sol of part.solutions) {
+          for (const row of sol.rows) {
+            scanMd(row.content_md);
+            scanMd(row.note_md);
+          }
+          for (const rem of sol.remarks_md) scanMd(rem);
+        }
+      }
+    }
+    const used = new Set(refs);
+    const next = it.diagrams.filter((f) => used.has(f.id));
+    if (next.length !== it.diagrams.length) {
+      it.diagrams = next;
+      this.touch();
+    }
   }
 
   startEditing(target: EditTarget): void {

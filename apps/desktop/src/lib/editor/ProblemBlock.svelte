@@ -36,7 +36,7 @@
   import { variants } from "../variants/variants.svelte";
   import AnswerBar from "./answer/AnswerBar.svelte";
   import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
-  import { partCount, partLabel } from "./answer-parts";
+  import { partCount } from "./answer-parts";
   import EditableDoc from "./EditableDoc.svelte";
   import { editing } from "./editing.svelte";
   import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
@@ -67,7 +67,6 @@
   /** What the paper shows: the task's own layout, else the sheet's default as one space at the end. */
   const answerBlocks = $derived(item.answers ?? [{ part: null, space: sheet.defaultAnswer }]);
   const parts = $derived(partCount(item.content_doc));
-  const partBlocks = $derived(answerBlocks.filter((b) => b.part !== null && b.part < parts && b.space.kind !== "none"));
   const endBlocks = $derived(answerBlocks.filter((b) => (b.part === null || b.part >= parts) && b.space.kind !== "none"));
   const slotOf = (j: number) => answerBlocks.find((b) => b.part === j && b.space.kind !== "none");
 
@@ -315,20 +314,20 @@
   {@render notice?.()}
 
   <div class="mt-1">
-    <EditableDoc {group} {item} field="content_doc" placeholder={t.emptyStatement} label={p.task(index + 1)} partSlot={editingThis ? undefined : partAnswer} />
+    <EditableDoc
+      {group}
+      {item}
+      field="content_doc"
+      placeholder={t.emptyStatement}
+      label={p.task(index + 1)}
+      partSlot={editingThis ? undefined : partAnswer}
+      inlineAnswers={answerBlocks}
+      showInlineAnswers={!printPrefs.prefs.hide_answer_while_editing}
+      onopenanswerslot={(part) => openSlot(part)}
+    />
   </div>
 
   {#if showAnswerNow}
-    {#if editingThis && partBlocks.length > 0}
-      <div class="mt-2 space-y-2.5" data-editing-part-answers>
-        {#each partBlocks as b (b.part)}
-          <div class="pl-1">
-            <span class="font-paper text-sm font-bold text-ink-muted">{partLabel(b.part ?? 0)}</span>
-            {@render previewOf(b.space, b.part)}
-          </div>
-        {/each}
-      </div>
-    {/if}
     {#each endBlocks as b, i (i)}
       {@render previewOf(b.space, null)}
     {/each}
@@ -397,10 +396,11 @@
         </button>
       </div>
       <span class="ml-auto flex flex-wrap items-center gap-1">
-        <Button variant="secondary" icon={RefreshCw} label={hu.variant.newVariant} disabled={varBusy} onclick={() => makeVariant(track.mode)} />
+        <Button variant="secondary" icon={RefreshCw} loading={varBusy} label={hu.variant.newVariant} disabled={varBusy} onclick={() => makeVariant(track.mode)} />
         <Button
           variant="secondary"
           icon={Plus}
+          loading={!!variants.savingBank[item.id]}
           label={variants.savingBank[item.id] ? hu.variant.saving : hu.variant.saveBank}
           disabled={varBusy || !!variants.savingBank[item.id] || !isOnVariant(track)}
           onclick={() => void variants.saveToBank(item.id)}
@@ -426,11 +426,12 @@
         <Button variant="secondary" icon={Pencil} label={t.edit} title={t.editTitle} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "content_doc" })} />
       {/if}
       <Button variant="secondary" icon={ImagePlus} label={t.addFigure} title={t.addFigureTitle} onclick={addFigure} />
-      <Button variant="secondary" icon={uploadingImage ? LoaderCircle : Upload} label={t.uploadImage} title={t.uploadImageTitle} disabled={uploadingImage} onclick={uploadImage} />
+      <Button variant="secondary" icon={Upload} loading={uploadingImage} label={t.uploadImage} title={t.uploadImageTitle} disabled={uploadingImage} onclick={uploadImage} />
       <span class="hm-variant relative inline-flex" onkeydown={onMenuKey} role="presentation">
         <Button
           variant="secondary"
-          icon={varBusy ? LoaderCircle : RefreshCw}
+          icon={RefreshCw}
+          loading={varBusy}
           label={hu.variant.button}
           title={hu.variant.buttonTitle}
           aria-haspopup="menu"
@@ -449,7 +450,8 @@
         {@const swappable = composer.canSwap(item.id)}
         <Button
           variant="secondary"
-          icon={composer.swapBusy[item.id] ? LoaderCircle : ArrowLeftRight}
+          icon={ArrowLeftRight}
+          loading={!!composer.swapBusy[item.id]}
           label={hu.composer.swap}
           title={swappable ? hu.composer.swapTitle : hu.composer.swapEditedTitle}
           disabled={!swappable || !!composer.swapBusy[item.id]}
@@ -457,7 +459,7 @@
         />
       {/if}
       {#if onregenerate}
-        <Button variant="secondary" icon={RefreshCw} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
+        <Button variant="secondary" icon={RefreshCw} loading={regenerating} label={t.regenerateB} title={t.regenerateBTitle} disabled={regenerating} onclick={onregenerate} />
       {/if}
       <span class="ml-auto"></span>
       <Button variant="ghost" icon={Trash2} label={t.delete} title={t.deleteTitle} onclick={() => (confirming = true)} />

@@ -33,4 +33,8 @@ page_numbers: boolean,
 /**
  * Hide the answer space preview on screen while editing a task (default `true`).
  */
-hide_answer_while_editing: boolean, };
+hide_answer_while_editing: boolean, 
+/**
+ * Show shortened original statements on the Modellmegoldás tab and exports (default `false` = full statement).
+ */
+compact_solution_statements: boolean, };

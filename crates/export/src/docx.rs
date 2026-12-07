@@ -527,10 +527,12 @@ impl DocWriter<'_> {
                 self.answer(space, 0, &mut paras);
             }
         }
-        // Keep the whole task on one page: every paragraph but the last keeps with the next one.
+        // Keep compact tasks together on one page; let long multi-subpart tasks break naturally so Word never
+        // pushes a tall Task 1 off Page 1 leaving only the header.
+        let keep_whole = paras.len() <= 12;
         let last = paras.len().saturating_sub(1);
         for (i, p) in paras.into_iter().enumerate() {
-            let p = if i < last {
+            let p = if keep_whole && i < last {
                 p.replacen("<w:pPr>", "<w:pPr><w:keepNext/>", 1)
             } else {
                 p

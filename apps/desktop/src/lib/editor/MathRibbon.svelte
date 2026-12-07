@@ -54,16 +54,16 @@
 
 <div class="hm-ribbon border-b border-line bg-paper" data-hm-keep-editing role="toolbar" aria-label={t.ribbonLabel}>
   <div class="flex flex-wrap items-center gap-x-1 gap-y-1 px-2 py-1">
-    <ToolButton icon={Bold} label={t.bold} pressed={editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
-    <ToolButton icon={Italic} label={t.italic} pressed={editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
-    <ToolButton icon={Underline} label={t.underline} pressed={editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
+    <ToolButton icon={Bold} label={t.bold} pressed={!formulaOpen && editing.marks.bold} onclick={() => editing.command("bold")} title="Ctrl+B" />
+    <ToolButton icon={Italic} label={t.italic} pressed={!formulaOpen && editing.marks.italic} onclick={() => editing.command("italic")} title="Ctrl+I" />
+    <ToolButton icon={Underline} label={t.underline} pressed={!formulaOpen && editing.marks.underline} onclick={() => editing.command("underline")} title="Ctrl+U" />
     <span class="mx-0.5 h-5 w-px bg-line" aria-hidden="true"></span>
-    <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
-    <ToolButton icon={List} label={t.bullets} pressed={editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
+    <ToolButton icon={ListOrdered} label={t.subparts} title={t.subpartsTitle} pressed={!formulaOpen && editing.marks.orderedList} onclick={() => editing.command("orderedList")} />
+    <ToolButton icon={List} label={t.bullets} pressed={!formulaOpen && editing.marks.bulletList} onclick={() => editing.command("bulletList")} />
     <span class="mx-0.5 h-5 w-px bg-line" aria-hidden="true"></span>
-    <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} onclick={() => editing.newFormula(false)} />
-    <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} onclick={() => editing.newFormula(true)} />
-    <TablePicker active={editing.marks.inTable} oninsert={(r, c, h) => editing.insertTable(r, c, h)} />
+    <ToolButton icon={Sigma} label={t.insertFormula} title={t.insertFormulaTitle} pressed={editing.activeMathDisplay === false} onclick={() => editing.newFormula(false)} />
+    <ToolButton icon={SquareSigma} label={t.insertDisplay} title={t.insertDisplayTitle} pressed={editing.activeMathDisplay === true} onclick={() => editing.newFormula(true)} />
+    <TablePicker active={!formulaOpen && editing.marks.inTable} oninsert={(r, c, h) => editing.insertTable(r, c, h)} />
     {#if editing.onUploadImage}
       <ToolButton icon={ImagePlus} label={t.ribbonImage} title={t.ribbonImageTitle} onclick={() => editing.onUploadImage?.()} />
     {/if}

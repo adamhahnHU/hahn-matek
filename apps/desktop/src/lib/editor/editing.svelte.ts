@@ -13,6 +13,8 @@ export interface MathViewHandle {
   field: MathfieldElement | null;
   /** The text editor this formula lives in. */
   owner: Editor | null;
+  /** `true` for block `Kiemelt képlet`, `false` for inline `Képlet`. */
+  readonly display: boolean;
   /** Closes the live field; `restoreFocus` puts the text cursor next to the formula. */
   close(restoreFocus: boolean): void;
   open(template?: string): void;
@@ -96,6 +98,11 @@ class EditingController {
       math: m ? { owner: m.owner, connected: !!m.field?.isConnected } : null,
       mathFocused: this.mathFocused,
     });
+  }
+
+  /** Whether the currently focused formula is display (`true`), inline (`false`), or none (`null`). */
+  get activeMathDisplay(): boolean | null {
+    return this.target === "math" && this.activeMath ? this.activeMath.display : null;
   }
 
   attach(editor: Editor): void {
@@ -190,6 +197,13 @@ class EditingController {
     if (!e) return;
     // Display math is a block node; inside a table cell fall back to inline math so tables never break.
     const actualDisplay = display && !this.marks.inTable;
+    if (!template && this.target === "math" && this.activeMath) {
+      if (this.activeMath.display === actualDisplay) {
+        this.activeMath.field?.focus();
+        return;
+      }
+      this.activeMath.close(true);
+    }
     this.#pendingTemplate = template ?? "";
     const ok = e
       .chain()

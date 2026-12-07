@@ -7,6 +7,7 @@ import type { AnyExtension } from "@tiptap/core";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 
+import { InlineAnswerSpaces, type InlineAnswerState } from "./answer-preview-ext";
 import { FigureNode } from "./figure-node";
 import { MathDisplay, MathInline } from "./math-node";
 
@@ -14,7 +15,7 @@ import { MathDisplay, MathInline } from "./math-node";
 const SimpleTableCell = TableCell.extend({ content: "paragraph+" });
 const SimpleTableHeader = TableHeader.extend({ content: "paragraph+" });
 
-export function sheetExtensions(): AnyExtension[] {
+export function sheetExtensions(inlineAnswers?: InlineAnswerState): AnyExtension[] {
   return [
     StarterKit.configure({
       heading: false,
@@ -35,5 +36,6 @@ export function sheetExtensions(): AnyExtension[] {
     TableRow,
     SimpleTableHeader,
     SimpleTableCell,
+    InlineAnswerSpaces.configure(inlineAnswers ?? { visible: false, blocks: [] }),
   ];
 }

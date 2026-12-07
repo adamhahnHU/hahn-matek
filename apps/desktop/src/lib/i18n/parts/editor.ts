@@ -317,6 +317,9 @@ export const editor = {
     empty: "Még nincs feladat ebben a változatban.",
     statement: "Feladat",
     solution: "Megoldás",
+    statementSwitch: "Feladatszöveg hossza a modellmegoldásban",
+    statementFull: "Teljes feladatszöveg",
+    statementCompact: "Rövidített feladatszöveg",
   },
 
   export: {

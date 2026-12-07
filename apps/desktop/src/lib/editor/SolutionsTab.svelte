@@ -15,6 +15,7 @@
   import DocView from "../doc/DocView.svelte";
   import GuideTable from "../erettsegi/GuideTable.svelte";
   import { hu } from "../i18n/hu";
+  import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
   import { ai } from "./ai.svelte";
   import AiNotice from "./AiNotice.svelte";
@@ -27,6 +28,7 @@
   const items = $derived(sheet.items(group));
   const missing = $derived(items.filter((i) => isDocEmpty(i.solution_doc) && i.scoring_guide == null).length);
   const reason = $derived(ai.unavailable);
+  const compactStatements = $derived(printPrefs.prefs.compact_solution_statements);
 </script>
 
 <div class="hm-sheet-width mb-4 flex flex-col gap-3">
@@ -39,6 +41,21 @@
         onchange={(v: string) => {
           sheet.stopEditing();
           sheet.solutionsGroup = Number(v);
+        }}
+      />
+    {/if}
+    {#if items.length > 0}
+      <SegmentedControl
+        label={s.statementSwitch}
+        value={compactStatements ? "compact" : "full"}
+        options={[
+          { value: "full", label: s.statementFull },
+          { value: "compact", label: s.statementCompact },
+        ]}
+        onchange={(v: string) => {
+          printPrefs.update((p) => {
+            p.compact_solution_statements = v === "compact";
+          });
         }}
       />
     {/if}
@@ -76,12 +93,18 @@
         {@const editingIt = sheet.isEditing(group, item.id, "solution_doc")}
         <article class="flex flex-col gap-2" data-hm-keep-editing={editingIt ? "" : undefined}>
           <header class="flex items-baseline gap-2">
-            <h3 class="font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
+            <h3 class="shrink-0 whitespace-nowrap font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
             {#if item.points != null}<span class="font-paper text-lg text-ink">({hu.editor.paper.points(item.points)})</span>{/if}
             {#if item.meta.source_label}<span class="ml-1 truncate text-sm text-ink-muted">{item.meta.source_label}</span>{/if}
           </header>
-          <div class="border-l-2 border-line pl-3 text-ink-muted">
-            <DocView doc={item.content_doc} figures={item.diagrams} variant="card" clamp={3} hideFigures />
+          <div class="border-l-2 border-line pl-3 {compactStatements ? 'text-ink-muted' : ''}">
+            <DocView
+              doc={item.content_doc}
+              figures={item.diagrams}
+              variant={compactStatements ? "card" : "paper"}
+              clamp={compactStatements ? 3 : 0}
+              hideFigures={compactStatements}
+            />
           </div>
 
           {#if item.scoring_guide}
