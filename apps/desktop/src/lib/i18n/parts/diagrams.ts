@@ -22,6 +22,7 @@ export const diagrams = {
     shape: "Négyszögek és testek",
     venn: "Halmazábrák (Venn)",
     number_line: "Számegyenes",
+    chart: "Statisztikai diagramok",
   },
   tabsLabel: "Ábratípus",
 
@@ -57,6 +58,11 @@ export const diagrams = {
     setCount: "Két vagy három halmazt rajzolhatsz.",
     intervalCount: "Legfeljebb két intervallumot adhatsz meg.",
     generic: "Ezekkel az adatokkal az ábra nem rajzolható meg. Ellenőrizd a kiemelt mezőket.",
+    chartCount:
+      "Adj meg legalább egy kategóriát és egy adatsort (legfeljebb 30 kategóriát, kördiagramnál 12-t, és legfeljebb 3 adatsort).",
+    chartData:
+      "Minden kategóriához tartozzon egy szám. Kördiagramnál az értékek ne legyenek negatívak, és az összegük legyen pozitív.",
+    chartAxis: "A tengely eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
   },
 
   common: {

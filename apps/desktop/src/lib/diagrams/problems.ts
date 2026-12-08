@@ -50,5 +50,10 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
       if (bad.length) return { message: P.intervalOrder, fields: bad };
       return { message: P.numberLineRange, fields: ["axis"] };
     }
+    case "chart": {
+      if (reason === "invalid_count") return { message: P.chartCount, fields: ["data"] };
+      if (reason === "invalid_range") return { message: P.chartAxis, fields: ["axis"] };
+      return { message: P.chartData, fields: ["data"] };
+    }
   }
 }

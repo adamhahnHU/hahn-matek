@@ -1,0 +1,67 @@
+---
+source: crates/diagrams/tests/chart.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="419px" height="277px" viewBox="-26 -230 419 277">
+<rect x="-26" y="-230" width="419" height="277" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hmcaf483ba8-b0-0"><path fill="#000" stroke="none" stroke-width="0" d="M0,-52.15 L94.82,-52.15 L94.82,0 L0,0 Z"/></clipPath>
+<clipPath id="hmcaf483ba8-b0-1"><path fill="#000" stroke="none" stroke-width="0" d="M94.82,-139.06 L189.63,-139.06 L189.63,0 L94.82,0 Z"/></clipPath>
+<clipPath id="hmcaf483ba8-b0-2"><path fill="#000" stroke="none" stroke-width="0" d="M189.63,-191.21 L284.45,-191.21 L284.45,0 L189.63,0 Z"/></clipPath>
+<clipPath id="hmcaf483ba8-b0-3"><path fill="#000" stroke="none" stroke-width="0" d="M284.45,-86.92 L379.27,-86.92 L379.27,0 L284.45,0 Z"/></clipPath>
+</defs>
+<line x1="-4" y1="0" x2="0" y2="0" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="4.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">0</text>
+<line x1="0" y1="-34.77" x2="379.27" y2="-34.77" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-34.77" x2="0" y2="-34.77" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-30.69" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">2</text>
+<line x1="0" y1="-69.53" x2="379.27" y2="-69.53" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-69.53" x2="0" y2="-69.53" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-65.45" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">4</text>
+<line x1="0" y1="-104.3" x2="379.27" y2="-104.3" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-104.3" x2="0" y2="-104.3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-100.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">6</text>
+<line x1="0" y1="-139.06" x2="379.27" y2="-139.06" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-139.06" x2="0" y2="-139.06" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-134.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">8</text>
+<line x1="0" y1="-173.83" x2="379.27" y2="-173.83" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-173.83" x2="0" y2="-173.83" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-169.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">10</text>
+<line x1="0" y1="-208.6" x2="379.27" y2="-208.6" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-208.6" x2="0" y2="-208.6" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-204.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">12</text>
+<line x1="0" y1="0" x2="0" y2="-216.6" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="0" y1="-214.6" x2="0" y2="-219.72" fill="none" stroke="#000" stroke-width="1.7"/>
+<polygon points="0,-222.6 1.37,-219 -1.37,-219" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="8" y="-214.62" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000">gyakoriság</text>
+<line x1="0" y1="0" x2="385.27" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<g clip-path="url(#hmcaf483ba8-b0-0)">
+<path d="M-1,-49.91 L2.24,-53.15 M-1,-41.43 L10.72,-53.15 M-1,-32.94 L19.21,-53.15 M-1,-24.46 L27.69,-53.15 M-1,-15.97 L36.18,-53.15 M-1,-7.49 L44.66,-53.15 M-1,1 L53.15,-53.15 M7.49,1 L61.63,-53.15 M15.97,1 L70.12,-53.15 M24.46,1 L78.61,-53.15 M32.94,1 L87.09,-53.15 M41.43,1 L95.58,-53.15 M49.91,1 L95.82,-44.91 M58.4,1 L95.82,-36.42 M66.88,1 L95.82,-27.93 M75.37,1 L95.82,-19.45 M83.85,1 L95.82,-10.96 M92.34,1 L95.82,-2.48" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<rect x="0" y="-52.15" width="94.82" height="52.15" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="47.41" y="-56.15" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">3</text>
+<g clip-path="url(#hmcaf483ba8-b0-1)">
+<path d="M93.82,-136.24 L97.64,-140.06 M93.82,-127.76 L106.12,-140.06 M93.82,-119.27 L114.61,-140.06 M93.82,-110.79 L123.09,-140.06 M93.82,-102.3 L131.58,-140.06 M93.82,-93.82 L140.06,-140.06 M93.82,-85.33 L148.55,-140.06 M93.82,-76.85 L157.04,-140.06 M93.82,-68.36 L165.52,-140.06 M93.82,-59.88 L174.01,-140.06 M93.82,-51.39 L182.49,-140.06 M93.82,-42.91 L190.63,-139.72 M93.82,-34.42 L190.63,-131.24 M93.82,-25.93 L190.63,-122.75 M93.82,-17.45 L190.63,-114.27 M93.82,-8.96 L190.63,-105.78 M93.82,-0.48 L190.63,-97.3 M100.82,1 L190.63,-88.81 M109.31,1 L190.63,-80.33 M117.79,1 L190.63,-71.84 M126.28,1 L190.63,-63.35 M134.76,1 L190.63,-54.87 M143.25,1 L190.63,-46.38 M151.74,1 L190.63,-37.9 M160.22,1 L190.63,-29.41 M168.71,1 L190.63,-20.93 M177.19,1 L190.63,-12.44 M185.68,1 L190.63,-3.96" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<rect x="94.82" y="-139.06" width="94.82" height="139.06" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="142.23" y="-143.06" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">8</text>
+<g clip-path="url(#hmcaf483ba8-b0-2)">
+<path d="M188.63,-188.63 L192.21,-192.21 M188.63,-180.15 L200.7,-192.21 M188.63,-171.66 L209.18,-192.21 M188.63,-163.18 L217.67,-192.21 M188.63,-154.69 L226.16,-192.21 M188.63,-146.21 L234.64,-192.21 M188.63,-137.72 L243.13,-192.21 M188.63,-129.24 L251.61,-192.21 M188.63,-120.75 L260.1,-192.21 M188.63,-112.27 L268.58,-192.21 M188.63,-103.78 L277.07,-192.21 M188.63,-95.3 L285.45,-192.11 M188.63,-86.81 L285.45,-183.63 M188.63,-78.33 L285.45,-175.14 M188.63,-69.84 L285.45,-166.66 M188.63,-61.35 L285.45,-158.17 M188.63,-52.87 L285.45,-149.69 M188.63,-44.38 L285.45,-141.2 M188.63,-35.9 L285.45,-132.72 M188.63,-27.41 L285.45,-124.23 M188.63,-18.93 L285.45,-115.75 M188.63,-10.44 L285.45,-107.26 M188.63,-1.96 L285.45,-98.77 M194.16,1 L285.45,-90.29 M202.65,1 L285.45,-81.8 M211.13,1 L285.45,-73.32 M219.62,1 L285.45,-64.83 M228.1,1 L285.45,-56.35 M236.59,1 L285.45,-47.86 M245.07,1 L285.45,-39.38 M253.56,1 L285.45,-30.89 M262.04,1 L285.45,-22.41 M270.53,1 L285.45,-13.92 M279.01,1 L285.45,-5.44" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<rect x="189.63" y="-191.21" width="94.82" height="191.21" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="237.04" y="-195.21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">11</text>
+<g clip-path="url(#hmcaf483ba8-b0-3)">
+<path d="M283.45,-79.8 L291.56,-87.92 M283.45,-71.32 L300.05,-87.92 M283.45,-62.83 L308.53,-87.92 M283.45,-54.35 L317.02,-87.92 M283.45,-45.86 L325.5,-87.92 M283.45,-37.38 L333.99,-87.92 M283.45,-28.89 L342.47,-87.92 M283.45,-20.41 L350.96,-87.92 M283.45,-11.92 L359.44,-87.92 M283.45,-3.44 L367.93,-87.92 M287.5,1 L376.42,-87.92 M295.98,1 L380.27,-83.28 M304.47,1 L380.27,-74.8 M312.96,1 L380.27,-66.31 M321.44,1 L380.27,-57.83 M329.93,1 L380.27,-49.34 M338.41,1 L380.27,-40.86 M346.9,1 L380.27,-32.37 M355.38,1 L380.27,-23.89 M363.87,1 L380.27,-15.4 M372.35,1 L380.27,-6.92" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<rect x="284.45" y="-86.92" width="94.82" height="86.92" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="331.86" y="-90.92" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">5</text>
+<line x1="47.41" y1="0" x2="47.41" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="47.41" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">[0; 10[</text>
+<line x1="142.23" y1="0" x2="142.23" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="142.23" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">[10; 20[</text>
+<line x1="237.04" y1="0" x2="237.04" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="237.04" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">[20; 30[</text>
+<line x1="331.86" y1="0" x2="331.86" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="331.86" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">[30; 40[</text>
+<text x="379.27" y="37.28" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="end" fill="#000">pontszám</text>
+</svg>

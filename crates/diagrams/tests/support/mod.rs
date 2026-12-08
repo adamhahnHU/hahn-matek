@@ -31,8 +31,6 @@ pub fn lint_svg(name: &str, svg: &str) {
         "<style",
         "<image",
         "<foreignObject",
-        "NaN",
-        "inf",
     ] {
         assert!(!svg.contains(bad), "{name}: forbidden `{bad}`");
     }
@@ -57,6 +55,15 @@ pub fn lint_svg(name: &str, svg: &str) {
     let mut texts = 0;
     for n in doc.descendants().filter(|n| n.is_element()) {
         let tag = n.tag_name().name();
+        // Non-finite numbers in geometry (text content such as "informatika" is fine).
+        for a in n.attributes() {
+            assert!(
+                !a.value().contains("NaN") && !a.value().contains("inf"),
+                "{name}: non-finite value in {}={:?}",
+                a.name(),
+                a.value()
+            );
+        }
         if SHAPES.contains(&tag) {
             assert!(n.attribute("stroke").is_some(), "{name}: <{tag}> without stroke");
             assert!(

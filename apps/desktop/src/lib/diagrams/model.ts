@@ -82,6 +82,21 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
         label_every: 1,
         intervals: [{ from: { value: -2, closed: true }, to: null, label: "x ≥ −2" }],
       };
+    case "chart":
+      return {
+        kind,
+        chart: "bar",
+        categories: ["hétfő", "kedd", "szerda", "csütörtök", "péntek"],
+        series: [{ name: "Eladott kifli", values: [12, 15, 9, 18, 14] }],
+        points: [],
+        raw: [],
+        x_title: "",
+        y_title: "darab",
+        value_labels: true,
+        pie_show: "percent",
+        grid: true,
+        blank: "none",
+      };
   }
 }
 

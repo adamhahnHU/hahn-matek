@@ -128,7 +128,7 @@ fn push_chunk_over(out: &mut Vec<Span>, chunk: &str, script: Script, over: Over)
         let n = run.chars().count();
         let after_number = {
             let t = before.trim_end_matches(' ');
-            t.len() < before.len() && t.ends_with(|ch: char| ch.is_ascii_digit())
+            (t.len() < before.len() && t.ends_with(|ch: char| ch.is_ascii_digit())) || t.ends_with('°')
         };
         let italic = letter
             && !after_number
@@ -312,6 +312,8 @@ pub struct Svg {
     body: String,
     defs: String,
     bb: Option<Rect>,
+    /// While set, labels print as plain upright text (category and series names, not mathematics).
+    upright: bool,
 }
 
 fn sa(s: &Stroke) -> String {
@@ -528,7 +530,16 @@ impl Svg {
             c(pos.y),
             c(size)
         );
-        let spans = parse_label(label);
+        let spans = if self.upright {
+            vec![Span {
+                text: label.to_owned(),
+                italic: false,
+                script: Script::Base,
+                over: Over::None,
+            }]
+        } else {
+            parse_label(label)
+        };
         let (w_all, _, _) = text_metrics(label, size);
         let mut x = match anchor {
             Anchor::Start => pos.x,
@@ -580,6 +591,39 @@ impl Svg {
             }
         }
         rect
+    }
+
+    /// Text with baseline at `pos`, rotated by `deg` degrees around `pos` (negative = counter-clockwise; used for
+    /// long category names). Returns the extent of the rotated box.
+    pub fn text_rotated(&mut self, pos: P, label: &str, size: f64, anchor: Anchor, deg: f64) -> Rect {
+        let r = text_rect(pos, label, size, anchor);
+        let (sn, cs) = deg.to_radians().sin_cos();
+        let rot = |q: P| {
+            let d = q - pos;
+            p(pos.x + d.x * cs - d.y * sn, pos.y + d.x * sn + d.y * cs)
+        };
+        let mut out = Rect::empty();
+        for q in [p(r.x0, r.y0), p(r.x1, r.y0), p(r.x0, r.y1), p(r.x1, r.y1)] {
+            out.include(rot(q));
+        }
+        if label.trim().is_empty() {
+            return out;
+        }
+        self.include_rect(&out);
+        let start = self.body.len();
+        self.text(pos, label, size, anchor);
+        // Insert the transform into the `<text` element just written (its own extent was replaced above).
+        let transform = format!(r#" transform="rotate({} {} {})""#, c(deg), c(pos.x), c(pos.y));
+        self.body.insert_str(start + "<text".len(), &transform);
+        out
+    }
+
+    /// Runs `f` with labels printed as plain upright text (names such as "A bolt", "matematika").
+    pub fn upright<R>(&mut self, f: impl FnOnce(&mut Svg) -> R) -> R {
+        let old = std::mem::replace(&mut self.upright, true);
+        let r = f(self);
+        self.upright = old;
+        r
     }
 
     /// Text visually centered on `center`.

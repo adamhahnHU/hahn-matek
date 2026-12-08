@@ -12,6 +12,7 @@ import { renderCoordinate } from "../../diagrams/mock/coordinate";
 import { renderNumberLine } from "../../diagrams/mock/numberLine";
 import { renderShape } from "../../diagrams/mock/shape";
 import { renderTriangle } from "../../diagrams/mock/triangle";
+import { SAMPLES } from "../../diagrams/mock/samples";
 import { renderVenn, vennRegions } from "../../diagrams/mock/venn";
 import type { Handlers } from "./index";
 
@@ -27,6 +28,10 @@ export function renderMock(spec: DiagramSpec): RenderedDiagram {
       return renderVenn(spec);
     case "number_line":
       return renderNumberLine(spec);
+    case "chart":
+      // No demo renderer for the new kinds (ADR-021 §7): show the real renderer's sample of the default spec.
+      if (!SAMPLES.chart) throw { code: "render_failed" };
+      return SAMPLES.chart;
   }
 }
 
@@ -43,6 +48,12 @@ export const diagramHandlers: Handlers = {
   },
   diagram_hit_regions: (args): HitRegion[] => {
     const spec = args.spec as DiagramSpec;
-    return spec.kind === "venn" ? vennRegions(spec).map((r) => ({ id: r.id, kind: "region", path: r.path })) : [];
+    return spec.kind === "venn"
+      ? vennRegions(spec).map((r) => ({
+          id: r.id,
+          kind: "region",
+          path: r.path,
+        }))
+      : [];
   },
 };

@@ -7,6 +7,7 @@
   import { onMount } from "svelte";
   import { Dialog, Tabs } from "bits-ui";
   import Blend from "@lucide/svelte/icons/blend";
+  import ChartColumn from "@lucide/svelte/icons/chart-column";
   import ChartSpline from "@lucide/svelte/icons/chart-spline";
   import Check from "@lucide/svelte/icons/check";
   import Cuboid from "@lucide/svelte/icons/cuboid";
@@ -33,7 +34,7 @@
   import VennForm from "./VennForm.svelte";
 
   const T = hu.diagrams;
-  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine };
+  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn };
 
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
   type Good = { rendered: RenderedDiagram; regions: VennRegion[] };

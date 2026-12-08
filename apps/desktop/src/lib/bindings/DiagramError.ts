@@ -3,4 +3,4 @@
 /**
  * Why a spec cannot be rendered. Stable codes; Hungarian copy is chosen by the frontend.
  */
-export type DiagramError = { "code": "invalid_triangle" } | { "code": "invalid_range" } | { "code": "invalid_dimension" } | { "code": "invalid_count" };
+export type DiagramError = { "code": "invalid_triangle" } | { "code": "invalid_range" } | { "code": "invalid_dimension" } | { "code": "invalid_count" } | { "code": "invalid_data" };

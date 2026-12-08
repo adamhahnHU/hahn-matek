@@ -28,6 +28,8 @@ pub enum DiagramSpec {
     Venn(VennSpec),
     /// E. Számegyenes és intervallumok
     NumberLine(NumberLineSpec),
+    /// F. Statisztikai diagramok (ADR-022)
+    Chart(ChartSpec),
 }
 
 // ---------------------------------------------------------------- A. coordinate system
@@ -261,6 +263,127 @@ pub struct Endpoint {
     pub closed: bool,
 }
 
+// ---------------------------------------------------------------- F. statistical charts (ADR-022)
+
+/// Chart types (ADR-022 §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ChartType {
+    /// Oszlopdiagram: one series over the categories.
+    Bar,
+    /// Csoportosított oszlopdiagram: 2–3 series side by side per category.
+    GroupedBar,
+    /// Hisztogram: touching bars; categories are the class labels (`[0; 10[`).
+    Histogram,
+    /// Kördiagram: the first series' values as sectors.
+    Pie,
+    /// Vonaldiagram: each series as a polyline with markers.
+    Line,
+    /// Pontdiagram: `points`.
+    Scatter,
+    /// Doboz-ábra: from `raw` data or a given `five_number` summary.
+    BoxPlot,
+}
+
+/// What a pie sector's label shows next to the category name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PieLabel {
+    #[default]
+    Percent,
+    Angle,
+    Value,
+    None,
+}
+
+/// Student-draws variants of a chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ChartBlank {
+    #[default]
+    None,
+    /// Axes, scale, grid and category names only; the data is drawn by the student.
+    AxesOnly,
+}
+
+/// One data series (values per category, in category order).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChartSeries {
+    pub name: String,
+    pub values: Vec<f64>,
+}
+
+/// F. Statistical chart. Bars, histograms, pies and lines use `categories` + `series`; scatter uses `points`; box
+/// plots use `raw` (or `five_number`). Every value is printed in the Hungarian format; fills follow the B&W palette
+/// in series order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ChartSpec {
+    pub chart: ChartType,
+    #[serde(default)]
+    pub categories: Vec<String>,
+    #[serde(default)]
+    pub series: Vec<ChartSeries>,
+    /// Scatter points `[x, y]`.
+    #[serde(default)]
+    pub points: Vec<[f64; 2]>,
+    /// Raw data for a box plot.
+    #[serde(default)]
+    pub raw: Vec<f64>,
+    /// A box plot's summary given directly: minimum, Q1, median, Q3, maximum (used when `raw` is empty).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub five_number: Option<[f64; 5]>,
+    /// Horizontal axis title (`pontszám`).
+    #[serde(default)]
+    pub x_title: String,
+    /// Vertical axis title (`gyakoriság`).
+    #[serde(default)]
+    pub y_title: String,
+    /// Value axis; automatic ("nice" scale, from 0 for bars) when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y_max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y_step: Option<f64>,
+    /// Scatter horizontal axis; automatic when omitted. Box plots use `y_*` for their (horizontal) axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x_max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x_step: Option<f64>,
+    /// Numbers on bars / at line points.
+    #[serde(default)]
+    pub value_labels: bool,
+    #[serde(default)]
+    pub pie_show: PieLabel,
+    /// Legend (automatic for 2–3 series when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub legend: Option<bool>,
+    /// Horizontal grid lines at the value ticks.
+    #[serde(default = "yes")]
+    pub grid: bool,
+    #[serde(default)]
+    pub blank: ChartBlank,
+}
+
+fn yes() -> bool {
+    true
+}
+
 /// True when `id` is listed in an optional blank-label list.
 pub(crate) fn is_blank(list: Option<&Vec<String>>, id: &str) -> bool {
     list.is_some_and(|l| l.iter().any(|x| x.trim() == id))
@@ -296,8 +419,14 @@ pub struct RenderOpts {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum HitKind {
-    /// An area that can be shaded (Venn region). More kinds (bar, vertex, point, label) follow with the new figures.
+    /// An area that can be shaded (Venn region) or selected as a whole (box of a box plot).
     Region,
+    /// A chart bar (`bar:<series>:<category>`).
+    Bar,
+    /// A pie sector (`sector:<category>`).
+    Sector,
+    /// A data point (`point:<series>:<index>`).
+    Point,
 }
 
 /// Clickable region of a rendered diagram, in the SVG's own coordinates (ADR-021 §6).
@@ -337,4 +466,8 @@ pub enum DiagramError {
     /// Too many/few functions, sets or intervals.
     #[error("invalid count")]
     InvalidCount,
+    /// Data values are missing, non-finite, or do not fit the chart (e.g. negative pie values, a series shorter
+    /// than the category list).
+    #[error("invalid data")]
+    InvalidData,
 }

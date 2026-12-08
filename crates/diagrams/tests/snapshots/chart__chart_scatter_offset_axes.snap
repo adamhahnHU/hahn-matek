@@ -1,0 +1,64 @@
+---
+source: crates/diagrams/tests/chart.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="428px" height="292px" viewBox="-26 -249 428 292">
+<rect x="-26" y="-249" width="428" height="292" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-4" y1="0" x2="0" y2="0" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="4.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">50</text>
+<line x1="0" y1="-32.51" x2="379.27" y2="-32.51" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-32.51" x2="0" y2="-32.51" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-28.43" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">55</text>
+<line x1="0" y1="-65.02" x2="379.27" y2="-65.02" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-65.02" x2="0" y2="-65.02" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-60.94" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">60</text>
+<line x1="0" y1="-97.53" x2="379.27" y2="-97.53" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-97.53" x2="0" y2="-97.53" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-93.45" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">65</text>
+<line x1="0" y1="-130.03" x2="379.27" y2="-130.03" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-130.03" x2="0" y2="-130.03" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-125.95" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">70</text>
+<line x1="0" y1="-162.54" x2="379.27" y2="-162.54" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-162.54" x2="0" y2="-162.54" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-158.46" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">75</text>
+<line x1="0" y1="-195.05" x2="379.27" y2="-195.05" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-195.05" x2="0" y2="-195.05" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-190.97" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">80</text>
+<line x1="0" y1="-227.56" x2="379.27" y2="-227.56" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-227.56" x2="0" y2="-227.56" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-223.48" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">85</text>
+<line x1="0" y1="0" x2="0" y2="-235.56" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="0" y1="-233.56" x2="0" y2="-238.68" fill="none" stroke="#000" stroke-width="1.7"/>
+<polygon points="0,-241.56 1.37,-237.96 -1.37,-237.96" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="8" y="-233.58" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000">eladott fagylalt (adag)</text>
+<line x1="0" y1="0" x2="387.27" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="385.27" y1="0" x2="391.67" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<polygon points="395.27,0 390.77,1.71 390.77,-1.71" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="0" y1="0" x2="0" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="0" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">16</text>
+<line x1="47.41" y1="0" x2="47.41" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="47.41" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">18</text>
+<line x1="94.82" y1="0" x2="94.82" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="94.82" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">20</text>
+<line x1="142.23" y1="0" x2="142.23" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="142.23" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">22</text>
+<line x1="189.63" y1="0" x2="189.63" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="189.63" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">24</text>
+<line x1="237.04" y1="0" x2="237.04" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="237.04" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">26</text>
+<line x1="284.45" y1="0" x2="284.45" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="284.45" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">28</text>
+<line x1="331.86" y1="0" x2="331.86" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="331.86" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">30</text>
+<line x1="379.27" y1="0" x2="379.27" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="379.27" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">32</text>
+<polyline points="6,4 9,-4 12,4 15,-4" fill="none" stroke="#000" stroke-width="0.94" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-4,-6 4,-9 -4,-12 4,-15" fill="none" stroke="#000" stroke-width="0.94" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="395.27" y="33.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="end" fill="#000">hőmérséklet (°C)</text>
+<circle cx="47.41" cy="-26.01" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="94.82" cy="-65.02" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="142.23" cy="-84.52" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="213.34" cy="-136.54" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="260.75" cy="-156.04" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="331.86" cy="-208.06" r="3.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+</svg>

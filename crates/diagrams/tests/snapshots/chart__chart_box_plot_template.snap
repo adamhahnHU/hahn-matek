@@ -1,0 +1,33 @@
+---
+source: crates/diagrams/tests/chart.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="420px" height="103px" viewBox="-11 -60 420 103">
+<rect x="-11" y="-60" width="420" height="103" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-4" y1="0" x2="393.75" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="391.75" y1="0" x2="398.15" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<polygon points="401.75,0 397.25,1.71 397.25,-1.71" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="0" y1="-3" x2="0" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="0" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">0</text>
+<line x1="38.57" y1="-3" x2="38.57" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="38.57" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">2</text>
+<line x1="77.15" y1="-3" x2="77.15" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="77.15" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">4</text>
+<line x1="115.72" y1="-3" x2="115.72" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="115.72" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">6</text>
+<line x1="154.3" y1="-3" x2="154.3" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="154.3" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">8</text>
+<line x1="192.87" y1="-3" x2="192.87" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="192.87" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">10</text>
+<line x1="231.45" y1="-3" x2="231.45" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="231.45" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">12</text>
+<line x1="270.02" y1="-3" x2="270.02" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="270.02" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">14</text>
+<line x1="308.6" y1="-3" x2="308.6" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="308.6" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">16</text>
+<line x1="347.17" y1="-3" x2="347.17" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="347.17" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">18</text>
+<line x1="385.75" y1="-3" x2="385.75" y2="3" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="385.75" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">20</text>
+<text x="401.75" y="33.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="end" fill="#000">dobott pont</text>
+</svg>

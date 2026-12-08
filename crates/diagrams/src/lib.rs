@@ -8,6 +8,7 @@
 //! with italic variables and `<tspan baseline-shift>` sub/superscripts, Hungarian numbers (`2,5`, `−3`), deterministic
 //! coordinates (max. 2 decimals).
 
+mod chart;
 mod coordinate;
 mod draw;
 mod functions;
@@ -42,14 +43,17 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
         DiagramSpec::Shape(s) => shape::render(s),
         DiagramSpec::Venn(s) => venn::render(s),
         DiagramSpec::NumberLine(s) => number_line::render(s),
+        DiagramSpec::Chart(s) => chart::render(s, &RenderOpts::default()),
     }
 }
 
 /// Renders with options (ADR-021 §5). With `RenderOpts::default()` this is exactly [`render`]. The five original
 /// kinds do not use `print_width_mm` yet: each opts in later in its own reviewed golden-update change.
 pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiagram, DiagramError> {
-    let _ = opts;
-    render(spec)
+    match spec {
+        DiagramSpec::Chart(s) => chart::render(s, opts),
+        _ => render(spec),
+    }
 }
 
 /// Every shared drawing primitive on one sheet (snapshot suite and SVG lint only; not a diagram kind).
@@ -70,6 +74,7 @@ pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {
                 path: r.path,
             })
             .collect(),
+        DiagramSpec::Chart(s) => chart::hit_regions(s, &RenderOpts::default()),
         _ => Vec::new(),
     }
 }
@@ -163,6 +168,32 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
                 label: "x ≥ −2".into(),
             }],
             blank_labels: None,
+        }),
+        "chart" => DiagramSpec::Chart(ChartSpec {
+            chart: ChartType::Bar,
+            categories: ["hétfő", "kedd", "szerda", "csütörtök", "péntek"]
+                .map(String::from)
+                .to_vec(),
+            series: vec![ChartSeries {
+                name: "Eladott kifli".into(),
+                values: vec![12.0, 15.0, 9.0, 18.0, 14.0],
+            }],
+            points: Vec::new(),
+            raw: Vec::new(),
+            five_number: None,
+            x_title: String::new(),
+            y_title: "darab".into(),
+            y_min: None,
+            y_max: None,
+            y_step: None,
+            x_min: None,
+            x_max: None,
+            x_step: None,
+            value_labels: true,
+            pie_show: PieLabel::Percent,
+            legend: None,
+            grid: true,
+            blank: ChartBlank::None,
         }),
         _ => return None,
     })
