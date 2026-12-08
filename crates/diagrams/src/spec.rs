@@ -30,6 +30,8 @@ pub enum DiagramSpec {
     NumberLine(NumberLineSpec),
     /// F. Statisztikai diagramok (ADR-022)
     Chart(ChartSpec),
+    /// G. Gráfok (gráfelmélet)
+    Graph(GraphSpec),
 }
 
 // ---------------------------------------------------------------- A. coordinate system
@@ -378,6 +380,101 @@ pub struct ChartSpec {
     pub grid: bool,
     #[serde(default)]
     pub blank: ChartBlank,
+}
+
+// ---------------------------------------------------------------- G. graphs (graph theory)
+
+/// One vertex. `id` is what edges refer to; `label` is printed (empty → `id`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GraphVertex {
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+    /// Position for the `manual` layout, in any unit, y pointing up (scaled to fit the print width).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pos: Option<[f64; 2]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum EdgeStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Bold,
+}
+
+/// One edge between vertex ids `a` and `b`. `a == b` is a loop; repeated pairs are multiple edges.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GraphEdge {
+    pub a: String,
+    pub b: String,
+    /// Weight or name printed beside the edge (`12 km`).
+    #[serde(default)]
+    pub label: String,
+    /// Arrow from `a` to `b`.
+    #[serde(default)]
+    pub directed: bool,
+    #[serde(default)]
+    pub style: EdgeStyle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum GraphLayout {
+    /// Regular polygon, first vertex at the top, clockwise (two vertices side by side).
+    #[default]
+    Circle,
+    /// Rows of ⌈√n⌉ vertices.
+    Grid,
+    /// Each vertex at its `pos`.
+    Manual,
+    /// Deterministic force layout (fixed start and iteration count).
+    Auto,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum VertexStyle {
+    /// Filled dot, label beside it.
+    #[default]
+    Dot,
+    /// Label inside a small circle.
+    RingLabel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum GraphBlank {
+    #[default]
+    None,
+    /// Vertices (and degrees, if shown) only; the student draws the edges.
+    VerticesOnly,
+}
+
+/// G. Graph (graph theory): up to 20 vertices and 60 edges; loops and multiple edges allowed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GraphSpec {
+    pub vertices: Vec<GraphVertex>,
+    #[serde(default)]
+    pub edges: Vec<GraphEdge>,
+    #[serde(default)]
+    pub layout: GraphLayout,
+    #[serde(default)]
+    pub vertex_style: VertexStyle,
+    /// Prints each vertex's degree (a loop counts 2) beside it.
+    #[serde(default)]
+    pub show_degrees: bool,
+    #[serde(default)]
+    pub blank: GraphBlank,
 }
 
 fn yes() -> bool {

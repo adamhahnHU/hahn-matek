@@ -117,3 +117,22 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
 - Each new kind is an independent module (`chart.rs`, `graph.rs`, `geometry.rs`, …) that a subagent can own;
   `spec.rs`, `lib.rs`, the `KINDS` list and `hu.ts` are integration points owned by one person per phase.
 - Demo mode shows real renderer output for new kinds, but not live edits.
+
+## Notes
+
+### Graph kind conventions (2026-12-08)
+- Degrees come from `hm_math_core::graph::degrees`. A loop counts 2, and a directed edge counts at both ends
+  (in-degree plus out-degree). The degree sum is therefore always twice the edge count, as in the textbooks.
+  Havel–Hakimi (`havel_hakimi`) builds the "Fokszámsorozatból" preset deterministically. When no graph exists,
+  `SequenceError::detail_hu` explains why in Hungarian.
+- Layouts: `circle` places the first vertex at the top and goes clockwise (two vertices sit side by side). `grid`
+  uses rows of ⌈√n⌉. `manual` uses the vertices' `pos` with y pointing up; a missing `pos` falls back to the circle
+  slot. `auto` is Fruchterman–Reingold started from the circle with a fixed-seed jitter, and runs exactly 300
+  iterations.
+- Physical sizing: the default print width is 70 mm. Without an explicit width, neighbouring vertices of
+  `circle`/`grid`/`auto` layouts stay at most 22 mm apart, so a small graph does not fill the column. An explicit
+  `print_width_mm` and the `manual` layout always use the full width.
+- Parallel edges fan out as quadratic curves, 12 px apart at their apex. Loops are drawn in the widest free angle
+  at the vertex. Labels (vertex names, degrees, edge weights) go through `LabelPlacer`, with the strokes blocked.
+- Hit regions: one `Point` per vertex, with id `vertex:<id>`, for the Studio's click-two-vertices editing.
+- AI policy: static for now (`HU_STATIC_FIGURE`). The degree and edge-count checker is a later step.

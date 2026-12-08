@@ -18,42 +18,82 @@ const P = hu.diagrams.problems;
 
 export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
   const e = err as CommandError | null;
-  if (!e || typeof e !== "object" || e.code !== "diagram") return { message: errorText(err), fields: [] };
+  if (!e || typeof e !== "object" || e.code !== "diagram")
+    return { message: errorText(err), fields: [] };
   const reason = e.reason.code;
 
   switch (spec.kind) {
     case "coordinate": {
-      if (reason === "invalid_count") return { message: P.functionCount, fields: ["functions"] };
-      if (reason === "invalid_dimension") return { message: hu.diagrams.coordinate.baseHint, fields: ["functions"] };
-      const fields = [...(spec.x_min >= spec.x_max ? ["x"] : []), ...(spec.y_min >= spec.y_max ? ["y"] : [])];
-      return { message: P.coordinateRange, fields: fields.length ? fields : ["x", "y"] };
+      if (reason === "invalid_count")
+        return { message: P.functionCount, fields: ["functions"] };
+      if (reason === "invalid_dimension")
+        return {
+          message: hu.diagrams.coordinate.baseHint,
+          fields: ["functions"],
+        };
+      const fields = [
+        ...(spec.x_min >= spec.x_max ? ["x"] : []),
+        ...(spec.y_min >= spec.y_max ? ["y"] : []),
+      ];
+      return {
+        message: P.coordinateRange,
+        fields: fields.length ? fields : ["x", "y"],
+      };
     }
     case "triangle": {
-      const sides = sidesFromInputs(spec.template, { a: spec.sides[0], b: spec.sides[1], c: spec.sides[2] });
+      const sides = sidesFromInputs(spec.template, {
+        a: spec.sides[0],
+        b: spec.sides[1],
+        c: spec.sides[2],
+      });
       const kind = triangleProblem(sides);
-      return { message: kind === "non_positive" ? P.nonPositiveSide : P.invalid_triangle, fields: ["sides"] };
+      return {
+        message:
+          kind === "non_positive" ? P.nonPositiveSide : P.invalid_triangle,
+        fields: ["sides"],
+      };
     }
     case "shape": {
       const info = SHAPES[spec.shape];
-      const angleBad = info.dims.some((d) => d.key === "angle_deg") && !(spec.angle_deg > 0 && spec.angle_deg < 180);
+      const angleBad =
+        info.dims.some((d) => d.key === "angle_deg") &&
+        !(spec.angle_deg > 0 && spec.angle_deg < 180);
       const bad = info.dims
         .filter((d) => (d.key === "angle_deg" ? angleBad : !(spec[d.key] > 0)))
         .map((d) => d.key as string);
-      return { message: angleBad && bad.length === 1 ? P.angleRange : P.invalid_dimension, fields: bad.length ? bad : info.dims.map((d) => d.key) };
+      return {
+        message:
+          angleBad && bad.length === 1 ? P.angleRange : P.invalid_dimension,
+        fields: bad.length ? bad : info.dims.map((d) => d.key),
+      };
     }
     case "venn":
-      return { message: reason === "invalid_count" ? P.setCount : P.generic, fields: [] };
+      return {
+        message: reason === "invalid_count" ? P.setCount : P.generic,
+        fields: [],
+      };
     case "number_line": {
-      if (reason === "invalid_count") return { message: P.intervalCount, fields: ["intervals"] };
-      if (spec.min >= spec.max || !(spec.step > 0)) return { message: P.numberLineRange, fields: ["axis"] };
-      const bad = spec.intervals.flatMap((iv, i) => (iv.from && iv.to && iv.from.value > iv.to.value ? [`interval${i}`] : []));
+      if (reason === "invalid_count")
+        return { message: P.intervalCount, fields: ["intervals"] };
+      if (spec.min >= spec.max || !(spec.step > 0))
+        return { message: P.numberLineRange, fields: ["axis"] };
+      const bad = spec.intervals.flatMap((iv, i) =>
+        iv.from && iv.to && iv.from.value > iv.to.value ? [`interval${i}`] : [],
+      );
       if (bad.length) return { message: P.intervalOrder, fields: bad };
       return { message: P.numberLineRange, fields: ["axis"] };
     }
     case "chart": {
-      if (reason === "invalid_count") return { message: P.chartCount, fields: ["data"] };
-      if (reason === "invalid_range") return { message: P.chartAxis, fields: ["axis"] };
+      if (reason === "invalid_count")
+        return { message: P.chartCount, fields: ["data"] };
+      if (reason === "invalid_range")
+        return { message: P.chartAxis, fields: ["axis"] };
       return { message: P.chartData, fields: ["data"] };
+    }
+    case "graph": {
+      if (reason === "invalid_count")
+        return { message: P.graphCount, fields: ["data"] };
+      return { message: P.graphData, fields: ["data"] };
     }
   }
 }

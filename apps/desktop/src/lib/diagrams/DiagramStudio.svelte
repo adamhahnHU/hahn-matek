@@ -10,6 +10,7 @@
   import ChartColumn from "@lucide/svelte/icons/chart-column";
   import ChartSpline from "@lucide/svelte/icons/chart-spline";
   import Check from "@lucide/svelte/icons/check";
+  import ChartNetwork from "@lucide/svelte/icons/chart-network";
   import Cuboid from "@lucide/svelte/icons/cuboid";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
   import RulerDimensionLine from "@lucide/svelte/icons/ruler-dimension-line";
@@ -34,7 +35,7 @@
   import VennForm from "./VennForm.svelte";
 
   const T = hu.diagrams;
-  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn };
+  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork };
 
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
   type Good = { rendered: RenderedDiagram; regions: VennRegion[] };

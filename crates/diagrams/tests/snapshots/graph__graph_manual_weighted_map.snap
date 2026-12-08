@@ -1,0 +1,25 @@
+---
+source: crates/diagrams/tests/graph.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="321px" height="287px" viewBox="-171 -142 321 287">
+<rect x="-171" y="-142" width="321" height="287" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-110.28" y1="0" x2="36.76" y2="-36.76" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="36.76" y1="-36.76" x2="110.28" y2="73.52" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="-110.28" y1="0" x2="-36.76" y2="110.28" fill="none" stroke="#000" stroke-width="1.32" stroke-dasharray="6 4"/>
+<line x1="-55.14" y1="-110.28" x2="36.76" y2="-36.76" fill="none" stroke="#000" stroke-width="3.02"/>
+<circle cx="-110.28" cy="0" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="36.76" cy="-36.76" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="110.28" cy="73.52" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="-36.76" cy="110.28" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="-55.14" cy="-110.28" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="-140.19" y="-7.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Alsófalu</text>
+<text x="56.66" y="-50.48" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Bükkös</text>
+<text x="123.17" y="97.37" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Cserfa</text>
+<text x="-22.85" y="135.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Dombos</text>
+<text x="-80.13" y="-125.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Erdőszél</text>
+<text x="-53.08" y="-24.26" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">12 km</text>
+<text x="87.14" y="13.21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">9 km</text>
+<text x="-87.14" y="68.13" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">8 km</text>
+<text x="0.16" y="-81.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">7 km</text>
+</svg>

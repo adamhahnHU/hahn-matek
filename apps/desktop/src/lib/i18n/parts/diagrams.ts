@@ -5,7 +5,8 @@
 export const diagrams = {
   heading: "Ábra készítése",
   headingEdit: "Ábra szerkesztése",
-  description: "Töltsd ki a bal oldali mezőket — az ábra jobb oldalt azonnal frissül.",
+  description:
+    "Töltsd ki a bal oldali mezőket — az ábra jobb oldalt azonnal frissül.",
   insert: "Ábra beillesztése",
   saveChanges: "Változtatások mentése",
   cancel: "Mégse",
@@ -23,6 +24,7 @@ export const diagrams = {
     venn: "Halmazábrák (Venn)",
     number_line: "Számegyenes",
     chart: "Statisztikai diagramok",
+    graph: "Gráfok",
   },
   tabsLabel: "Ábratípus",
 
@@ -32,14 +34,16 @@ export const diagrams = {
     printSafe: "Fekete-fehér, nyomtatásbarát rajz",
     loading: "Az ábra készül…",
     stale: "Az előnézet a legutóbbi helyes adatokat mutatja.",
-    vennHint: "Kattints egy tartományra az előnézetben a sraffozás be- vagy kikapcsolásához.",
+    vennHint:
+      "Kattints egy tartományra az előnézetben a sraffozás be- vagy kikapcsolásához.",
     vennHover: "Kattintásra sraffozod: {name}",
     vennHoverOff: "Kattintásra törlöd a sraffozást: {name}",
   },
 
   number: {
     invalid: "Ezt nem tudom számként értelmezni. Írj például 2,5-öt.",
-    invalidPi: "Ezt nem tudom számként értelmezni. Írj például 2,5-öt vagy 2π-t.",
+    invalidPi:
+      "Ezt nem tudom számként értelmezni. Írj például 2,5-öt vagy 2π-t.",
     tooSmall: "Legalább {min} legyen.",
     tooLarge: "Legfeljebb {max} legyen.",
     integer: "Egész számot írj.",
@@ -47,22 +51,31 @@ export const diagrams = {
   },
 
   problems: {
-    invalid_triangle: "Ilyen háromszög nem létezik: két oldal összegének nagyobbnak kell lennie a harmadiknál.",
+    invalid_triangle:
+      "Ilyen háromszög nem létezik: két oldal összegének nagyobbnak kell lennie a harmadiknál.",
     nonPositiveSide: "A háromszög minden oldala legyen pozitív szám.",
-    coordinateRange: "A tartomány eleje legyen kisebb a végénél (például −5 és 5).",
-    numberLineRange: "A számegyenes eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
-    intervalOrder: "Az intervallum bal végpontja legyen kisebb a jobb végpontnál.",
+    coordinateRange:
+      "A tartomány eleje legyen kisebb a végénél (például −5 és 5).",
+    numberLineRange:
+      "A számegyenes eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
+    intervalOrder:
+      "Az intervallum bal végpontja legyen kisebb a jobb végpontnál.",
     invalid_dimension: "Minden méret legyen pozitív szám.",
     angleRange: "A szög 0° és 180° közé essen.",
     functionCount: "Legfeljebb három függvényt adhatsz meg.",
     setCount: "Két vagy három halmazt rajzolhatsz.",
     intervalCount: "Legfeljebb két intervallumot adhatsz meg.",
-    generic: "Ezekkel az adatokkal az ábra nem rajzolható meg. Ellenőrizd a kiemelt mezőket.",
+    generic:
+      "Ezekkel az adatokkal az ábra nem rajzolható meg. Ellenőrizd a kiemelt mezőket.",
     chartCount:
       "Adj meg legalább egy kategóriát és egy adatsort (legfeljebb 30 kategóriát, kördiagramnál 12-t, és legfeljebb 3 adatsort).",
     chartData:
       "Minden kategóriához tartozzon egy szám. Kördiagramnál az értékek ne legyenek negatívak, és az összegük legyen pozitív.",
-    chartAxis: "A tengely eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
+    chartAxis:
+      "A tengely eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
+    graphCount: "Egy gráfnak 1–20 csúcsa és legfeljebb 60 éle lehet.",
+    graphData:
+      "Minden csúcsnak legyen saját, egyedi neve, és minden él két meglévő csúcsot kössön össze.",
   },
 
   common: {
@@ -104,7 +117,8 @@ export const diagrams = {
     removeFunctionNamed: "{name} függvény törlése",
     maxFunctions: "Legfeljebb három függvény fér egy ábrára.",
     pointsGroup: "Kiemelt pontok",
-    pointsEmpty: "Nincs kiemelt pont. Adj hozzá egyet, ha meg akarsz jelölni egy helyet.",
+    pointsEmpty:
+      "Nincs kiemelt pont. Adj hozzá egyet, ha meg akarsz jelölni egy helyet.",
     pointName: "Név",
     pointX: "x",
     pointY: "y",
@@ -209,7 +223,8 @@ export const diagrams = {
       sphere: "Gömb",
     },
     dimsGroup: "Méretek",
-    dimsHint: "A méretek az arányokat adják meg; a feliratokat lent írhatod át.",
+    dimsHint:
+      "A méretek az arányokat adják meg; a feliratokat lent írhatod át.",
     dims: {
       a: "a oldal",
       b: "b oldal",
@@ -227,7 +242,8 @@ export const diagrams = {
       baseEdge: "Alapél (a)",
     },
     labelsGroup: "Feliratok",
-    labelsHint: "Üresen hagyott felirat nem jelenik meg. Írhatsz mértékegységet is, például „a = 5 cm”.",
+    labelsHint:
+      "Üresen hagyott felirat nem jelenik meg. Írhatsz mértékegységet is, például „a = 5 cm”.",
     labels: {
       a: "a felirata",
       b: "b felirata",
@@ -253,7 +269,8 @@ export const diagrams = {
     universe: "Alaphalmaz (H) keret",
     universeName: "Alaphalmaz neve",
     shadeGroup: "Sraffozott tartományok",
-    shadeHint: "Kattints a tartományokra az előnézetben, vagy jelöld be őket itt.",
+    shadeHint:
+      "Kattints a tartományokra az előnézetben, vagy jelöld be őket itt.",
     presets: "Gyors kijelölés:",
     clear: "Sraffozás törlése",
     textsGroup: "Elemek a tartományokban (nem kötelező)",

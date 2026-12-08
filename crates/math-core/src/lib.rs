@@ -11,6 +11,7 @@ pub mod ast;
 pub mod doc;
 pub mod eval;
 pub mod from_plain;
+pub mod graph;
 pub mod latex;
 pub mod normalize;
 pub mod notation;

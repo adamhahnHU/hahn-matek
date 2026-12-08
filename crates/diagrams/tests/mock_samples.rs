@@ -7,7 +7,7 @@
 use hm_diagrams::{default_spec, render};
 
 /// Kinds without a TypeScript mock renderer.
-const NEW_KINDS: [&str; 1] = ["chart"];
+const NEW_KINDS: [&str; 2] = ["chart", "graph"];
 
 #[test]
 fn write_demo_samples() {

@@ -32,6 +32,9 @@ export function renderMock(spec: DiagramSpec): RenderedDiagram {
       // No demo renderer for the new kinds (ADR-021 §7): show the real renderer's sample of the default spec.
       if (!SAMPLES.chart) throw { code: "render_failed" };
       return SAMPLES.chart;
+    case "graph":
+      if (!SAMPLES.graph) throw { code: "render_failed" };
+      return SAMPLES.graph;
   }
 }
 

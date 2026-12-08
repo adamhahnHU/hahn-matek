@@ -13,6 +13,7 @@ mod coordinate;
 mod draw;
 mod functions;
 mod geom;
+mod graph;
 mod num;
 mod number_line;
 mod shape;
@@ -44,6 +45,7 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
         DiagramSpec::Venn(s) => venn::render(s),
         DiagramSpec::NumberLine(s) => number_line::render(s),
         DiagramSpec::Chart(s) => chart::render(s, &RenderOpts::default()),
+        DiagramSpec::Graph(s) => graph::render(s, &RenderOpts::default()),
     }
 }
 
@@ -52,6 +54,7 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
 pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiagram, DiagramError> {
     match spec {
         DiagramSpec::Chart(s) => chart::render(s, opts),
+        DiagramSpec::Graph(s) => graph::render(s, opts),
         _ => render(spec),
     }
 }
@@ -75,6 +78,7 @@ pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {
             })
             .collect(),
         DiagramSpec::Chart(s) => chart::hit_regions(s, &RenderOpts::default()),
+        DiagramSpec::Graph(s) => graph::hit_regions(s, &RenderOpts::default()),
         _ => Vec::new(),
     }
 }
@@ -95,7 +99,8 @@ fn strings<const N: usize>(v: [&str; N]) -> [String; N] {
     v.map(str::to_owned)
 }
 
-/// A sensible starting spec for each Diagram Studio tab (`coordinate`, `triangle`, `shape`, `venn`, `number_line`).
+/// A sensible starting spec for each Diagram Studio tab (`coordinate`, `triangle`, `shape`, `venn`, `number_line`,
+/// `chart`, `graph`).
 pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
     Some(match kind {
         "coordinate" => DiagramSpec::Coordinate(CoordinateSpec {
@@ -194,6 +199,35 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             legend: None,
             grid: true,
             blank: ChartBlank::None,
+        }),
+        "graph" => DiagramSpec::Graph(GraphSpec {
+            vertices: ["A", "B", "C", "D", "E"]
+                .map(|id| GraphVertex {
+                    id: id.into(),
+                    label: String::new(),
+                    pos: None,
+                })
+                .to_vec(),
+            edges: [
+                ("A", "B"),
+                ("B", "C"),
+                ("C", "D"),
+                ("D", "E"),
+                ("E", "A"),
+                ("A", "C"),
+            ]
+            .map(|(a, b)| GraphEdge {
+                a: a.into(),
+                b: b.into(),
+                label: String::new(),
+                directed: false,
+                style: EdgeStyle::Solid,
+            })
+            .to_vec(),
+            layout: GraphLayout::Circle,
+            vertex_style: VertexStyle::Dot,
+            show_degrees: false,
+            blank: GraphBlank::None,
         }),
         _ => return None,
     })

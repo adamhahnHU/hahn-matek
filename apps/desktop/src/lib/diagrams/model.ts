@@ -13,7 +13,13 @@ import { formatHu } from "./num";
 export type DiagramKind = DiagramSpec["kind"];
 export type SpecOf<K extends DiagramKind> = Extract<DiagramSpec, { kind: K }>;
 
-export const KINDS: DiagramKind[] = ["coordinate", "triangle", "shape", "venn", "number_line"];
+export const KINDS: DiagramKind[] = [
+  "coordinate",
+  "triangle",
+  "shape",
+  "venn",
+  "number_line",
+];
 
 // ---------------------------------------------------------------- defaults
 
@@ -28,7 +34,14 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
         y_max: 5,
         grid: true,
         tick_labels: true,
-        functions: [{ name: "f", family: { type: "linear", m: 2, b: -3 }, dashed: false, show_label: true }],
+        functions: [
+          {
+            name: "f",
+            family: { type: "linear", m: 2, b: -3 },
+            dashed: false,
+            show_label: true,
+          },
+        ],
         points: [],
         auto_key_points: false,
       };
@@ -80,7 +93,9 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
         max: 5,
         step: 1,
         label_every: 1,
-        intervals: [{ from: { value: -2, closed: true }, to: null, label: "x ≥ −2" }],
+        intervals: [
+          { from: { value: -2, closed: true }, to: null, label: "x ≥ −2" },
+        ],
       };
     case "chart":
       return {
@@ -95,6 +110,31 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
         value_labels: true,
         pie_show: "percent",
         grid: true,
+        blank: "none",
+      };
+    case "graph":
+      return {
+        kind,
+        vertices: ["A", "B", "C", "D", "E"].map((id) => ({ id, label: "" })),
+        edges: (
+          [
+            ["A", "B"],
+            ["B", "C"],
+            ["C", "D"],
+            ["D", "E"],
+            ["E", "A"],
+            ["A", "C"],
+          ] as const
+        ).map(([a, b]) => ({
+          a,
+          b,
+          label: "",
+          directed: false,
+          style: "solid" as const,
+        })),
+        layout: "circle",
+        vertex_style: "dot",
+        show_degrees: false,
         blank: "none",
       };
   }
@@ -113,7 +153,10 @@ export interface TriangleInputs {
  * Template-specific inputs → `sides [a, b, c]`, exactly as the renderer interprets them:
  * right = legs a, b and computed hypotenuse; isosceles = leg a (= b) and base c; equilateral = a for all.
  */
-export function sidesFromInputs(template: TriangleTemplate, i: TriangleInputs): [number, number, number] {
+export function sidesFromInputs(
+  template: TriangleTemplate,
+  i: TriangleInputs,
+): [number, number, number] {
   switch (template) {
     case "right":
       return [i.a, i.b, Math.hypot(i.a, i.b)];
@@ -126,12 +169,17 @@ export function sidesFromInputs(template: TriangleTemplate, i: TriangleInputs): 
   }
 }
 
-export function inputsFromSides(_template: TriangleTemplate, sides: readonly [number, number, number]): TriangleInputs {
+export function inputsFromSides(
+  _template: TriangleTemplate,
+  sides: readonly [number, number, number],
+): TriangleInputs {
   return { a: sides[0], b: sides[1], c: sides[2] };
 }
 
 /** Strict triangle inequality on the effective sides (mirrors `DiagramError::InvalidTriangle`). */
-export function triangleProblem(sides: readonly [number, number, number]): "non_positive" | "inequality" | null {
+export function triangleProblem(
+  sides: readonly [number, number, number],
+): "non_positive" | "inequality" | null {
   const [a, b, c] = sides;
   if (!(a > 0 && b > 0 && c > 0)) return "non_positive";
   if (!(a + b > c && a + c > b && b + c > a)) return "inequality";
@@ -139,7 +187,10 @@ export function triangleProblem(sides: readonly [number, number, number]): "non_
 }
 
 /** Re-shapes sides when the template changes so the drawing stays valid and recognisable. */
-export function switchTemplate(sides: readonly [number, number, number], to: TriangleTemplate): [number, number, number] {
+export function switchTemplate(
+  sides: readonly [number, number, number],
+  to: TriangleTemplate,
+): [number, number, number] {
   const [a, b, c] = sides;
   switch (to) {
     case "right":
@@ -183,40 +234,131 @@ export interface ShapeInfo {
   radius: boolean;
 }
 
-export const PLANE_SHAPES: ShapeKind[] = ["parallelogram", "trapezoid", "rhombus", "kite", "rectangle"];
-export const SOLID_SHAPES: ShapeKind[] = ["cube", "cuboid", "cylinder", "pyramid", "cone", "sphere"];
+export const PLANE_SHAPES: ShapeKind[] = [
+  "parallelogram",
+  "trapezoid",
+  "rhombus",
+  "kite",
+  "rectangle",
+];
+export const SOLID_SHAPES: ShapeKind[] = [
+  "cube",
+  "cuboid",
+  "cylinder",
+  "pyramid",
+  "cone",
+  "sphere",
+];
 
 /** Which dimension and label fields each shape uses (see the `ShapeSpec` doc comment). */
 export const SHAPES: Record<ShapeKind, ShapeInfo> = {
-  rectangle: { solid: false, dims: [{ key: "a", label: "a" }, { key: "b", label: "b" }], labels: ["a", "b", "d"], height: false, radius: false },
+  rectangle: {
+    solid: false,
+    dims: [
+      { key: "a", label: "a" },
+      { key: "b", label: "b" },
+    ],
+    labels: ["a", "b", "d"],
+    height: false,
+    radius: false,
+  },
   parallelogram: {
     solid: false,
-    dims: [{ key: "a", label: "a" }, { key: "b", label: "b" }, { key: "angle_deg", label: "angle" }],
+    dims: [
+      { key: "a", label: "a" },
+      { key: "b", label: "b" },
+      { key: "angle_deg", label: "angle" },
+    ],
     labels: ["a", "b", "m", "d"],
     height: true,
     radius: false,
   },
   trapezoid: {
     solid: false,
-    dims: [{ key: "a", label: "longBase" }, { key: "c", label: "shortBase" }, { key: "h", label: "height" }],
+    dims: [
+      { key: "a", label: "longBase" },
+      { key: "c", label: "shortBase" },
+      { key: "h", label: "height" },
+    ],
     labels: ["a", "b", "c", "m", "d"],
     height: true,
     radius: false,
   },
-  rhombus: { solid: false, dims: [{ key: "a", label: "a" }, { key: "angle_deg", label: "angle" }], labels: ["a", "m", "d"], height: true, radius: false },
-  kite: { solid: false, dims: [{ key: "a", label: "d1" }, { key: "b", label: "d2" }], labels: ["a", "b", "d"], height: false, radius: false },
-  cube: { solid: true, dims: [{ key: "a", label: "edge" }], labels: ["a", "d"], height: false, radius: false },
+  rhombus: {
+    solid: false,
+    dims: [
+      { key: "a", label: "a" },
+      { key: "angle_deg", label: "angle" },
+    ],
+    labels: ["a", "m", "d"],
+    height: true,
+    radius: false,
+  },
+  kite: {
+    solid: false,
+    dims: [
+      { key: "a", label: "d1" },
+      { key: "b", label: "d2" },
+    ],
+    labels: ["a", "b", "d"],
+    height: false,
+    radius: false,
+  },
+  cube: {
+    solid: true,
+    dims: [{ key: "a", label: "edge" }],
+    labels: ["a", "d"],
+    height: false,
+    radius: false,
+  },
   cuboid: {
     solid: true,
-    dims: [{ key: "a", label: "cuboidA" }, { key: "b", label: "cuboidB" }, { key: "c", label: "cuboidC" }],
+    dims: [
+      { key: "a", label: "cuboidA" },
+      { key: "b", label: "cuboidB" },
+      { key: "c", label: "cuboidC" },
+    ],
     labels: ["a", "b", "c", "d"],
     height: false,
     radius: false,
   },
-  cylinder: { solid: true, dims: [{ key: "r", label: "radius" }, { key: "h", label: "height" }], labels: ["r", "m"], height: true, radius: true },
-  pyramid: { solid: true, dims: [{ key: "a", label: "baseEdge" }, { key: "h", label: "height" }], labels: ["a", "m", "s"], height: true, radius: false },
-  cone: { solid: true, dims: [{ key: "r", label: "radius" }, { key: "h", label: "height" }], labels: ["r", "m", "s"], height: true, radius: true },
-  sphere: { solid: true, dims: [{ key: "r", label: "radius" }], labels: ["r"], height: false, radius: true },
+  cylinder: {
+    solid: true,
+    dims: [
+      { key: "r", label: "radius" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["r", "m"],
+    height: true,
+    radius: true,
+  },
+  pyramid: {
+    solid: true,
+    dims: [
+      { key: "a", label: "baseEdge" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["a", "m", "s"],
+    height: true,
+    radius: false,
+  },
+  cone: {
+    solid: true,
+    dims: [
+      { key: "r", label: "radius" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["r", "m", "s"],
+    height: true,
+    radius: true,
+  },
+  sphere: {
+    solid: true,
+    dims: [{ key: "r", label: "radius" }],
+    labels: ["r"],
+    height: false,
+    radius: true,
+  },
 };
 
 /** Switching shape: give the relevant labels a sensible default text if the teacher has not set one yet. */
@@ -234,7 +376,10 @@ export type Membership = [boolean, boolean, boolean];
 
 /** Elementary region ids in a stable order: 2 sets → a, b, ab; 3 sets → a, b, c, ab, ac, bc, abc; + `out` with H. */
 export function regionIds(setCount: number, universe: boolean): string[] {
-  const ids = setCount === 3 ? ["a", "b", "c", "ab", "ac", "bc", "abc"] : ["a", "b", "ab"];
+  const ids =
+    setCount === 3
+      ? ["a", "b", "c", "ab", "ac", "bc", "abc"]
+      : ["a", "b", "ab"];
   return universe ? [...ids, "out"] : ids;
 }
 
@@ -256,15 +401,45 @@ export const VENN_PRESETS: VennPreset[] = [
   { id: "aMinusB", sets: 2, needsUniverse: false, test: ([a, b]) => a && !b },
   { id: "bMinusA", sets: 2, needsUniverse: false, test: ([a, b]) => b && !a },
   { id: "symDiff", sets: 2, needsUniverse: false, test: ([a, b]) => a !== b },
-  { id: "complement2", sets: 2, needsUniverse: true, test: ([a, b]) => !a && !b },
-  { id: "intersect3", sets: 3, needsUniverse: false, test: ([a, b, c]) => a && b && c },
-  { id: "union3", sets: 3, needsUniverse: false, test: ([a, b, c]) => a || b || c },
+  {
+    id: "complement2",
+    sets: 2,
+    needsUniverse: true,
+    test: ([a, b]) => !a && !b,
+  },
+  {
+    id: "intersect3",
+    sets: 3,
+    needsUniverse: false,
+    test: ([a, b, c]) => a && b && c,
+  },
+  {
+    id: "union3",
+    sets: 3,
+    needsUniverse: false,
+    test: ([a, b, c]) => a || b || c,
+  },
   { id: "ab3", sets: 3, needsUniverse: false, test: ([a, b]) => a && b },
   { id: "ac3", sets: 3, needsUniverse: false, test: ([a, , c]) => a && c },
   { id: "bc3", sets: 3, needsUniverse: false, test: ([, b, c]) => b && c },
-  { id: "abNotC", sets: 3, needsUniverse: false, test: ([a, b, c]) => a && b && !c },
-  { id: "onlyA3", sets: 3, needsUniverse: false, test: ([a, b, c]) => a && !b && !c },
-  { id: "complement3", sets: 3, needsUniverse: true, test: ([a, b, c]) => !a && !b && !c },
+  {
+    id: "abNotC",
+    sets: 3,
+    needsUniverse: false,
+    test: ([a, b, c]) => a && b && !c,
+  },
+  {
+    id: "onlyA3",
+    sets: 3,
+    needsUniverse: false,
+    test: ([a, b, c]) => a && !b && !c,
+  },
+  {
+    id: "complement3",
+    sets: 3,
+    needsUniverse: true,
+    test: ([a, b, c]) => !a && !b && !c,
+  },
 ];
 
 /** Region ids shaded by a preset (in `regionIds` order). */
@@ -273,7 +448,11 @@ export function presetRegions(preset: VennPreset, setCount: number): string[] {
 }
 
 /** Toggles one region id in the shaded list, keeping the canonical order. */
-export function toggleRegion(shaded: readonly string[], id: string, setCount: number): string[] {
+export function toggleRegion(
+  shaded: readonly string[],
+  id: string,
+  setCount: number,
+): string[] {
   const set = new Set(shaded);
   if (set.has(id)) set.delete(id);
   else set.add(id);
@@ -281,7 +460,11 @@ export function toggleRegion(shaded: readonly string[], id: string, setCount: nu
 }
 
 /** Drops shaded/text entries that do not exist in the current layout (after 3 → 2 sets or hiding H). */
-export function pruneRegions(shaded: readonly string[], setCount: number, universe: boolean): string[] {
+export function pruneRegions(
+  shaded: readonly string[],
+  setCount: number,
+  universe: boolean,
+): string[] {
   const valid = new Set(regionIds(setCount, universe));
   return shaded.filter((id) => valid.has(id));
 }
@@ -291,28 +474,50 @@ export function pruneRegions(shaded: readonly string[], setCount: number, univer
 const MINUS = "−";
 
 /** Caption in Hungarian notation from the endpoints: `−2 ≤ x < 5`, `x ≥ −2`, `x < 5`, `x ∈ ℝ`. */
-export function suggestCaption(iv: Pick<IntervalSpec, "from" | "to">, variable = "x"): string {
+export function suggestCaption(
+  iv: Pick<IntervalSpec, "from" | "to">,
+  variable = "x",
+): string {
   const f = (v: number) => formatHu(v).replace("-", MINUS);
   const { from, to } = iv;
-  if (from && to) return `${f(from.value)} ${from.closed ? "≤" : "<"} ${variable} ${to.closed ? "≤" : "<"} ${f(to.value)}`;
+  if (from && to)
+    return `${f(from.value)} ${from.closed ? "≤" : "<"} ${variable} ${to.closed ? "≤" : "<"} ${f(to.value)}`;
   if (from) return `${variable} ${from.closed ? "≥" : ">"} ${f(from.value)}`;
   if (to) return `${variable} ${to.closed ? "≤" : "<"} ${f(to.value)}`;
   return `${variable} ∈ ℝ`;
 }
 
 /** Makes one side bounded/unbounded, restoring a sensible endpoint near the other one. */
-export function setBounded(iv: IntervalSpec, side: "from" | "to", bounded: boolean, memory: Endpoint | null): IntervalSpec {
+export function setBounded(
+  iv: IntervalSpec,
+  side: "from" | "to",
+  bounded: boolean,
+  memory: Endpoint | null,
+): IntervalSpec {
   if (!bounded) return { ...iv, [side]: null };
   if (iv[side]) return iv;
   const other = side === "from" ? iv.to : iv.from;
-  const fallback: Endpoint = memory ?? { value: other ? other.value + (side === "from" ? -3 : 3) : 0, closed: true };
+  const fallback: Endpoint = memory ?? {
+    value: other ? other.value + (side === "from" ? -3 : 3) : 0,
+    closed: true,
+  };
   return { ...iv, [side]: { ...fallback } };
 }
 
 /** A second interval that does not overlap the first one visually. */
-export function nextInterval(existing: readonly IntervalSpec[], min: number, max: number): IntervalSpec {
+export function nextInterval(
+  existing: readonly IntervalSpec[],
+  min: number,
+  max: number,
+): IntervalSpec {
   const first = existing[0];
-  const start = first?.to ? Math.min(first.to.value + 1, max - 1) : Math.round((min + max) / 2);
-  const iv: IntervalSpec = { from: { value: start, closed: false }, to: null, label: "" };
+  const start = first?.to
+    ? Math.min(first.to.value + 1, max - 1)
+    : Math.round((min + max) / 2);
+  const iv: IntervalSpec = {
+    from: { value: start, closed: false },
+    to: null,
+    label: "",
+  };
   return { ...iv, label: suggestCaption(iv) };
 }
