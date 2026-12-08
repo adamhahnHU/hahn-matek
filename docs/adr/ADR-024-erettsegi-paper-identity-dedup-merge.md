@@ -109,3 +109,17 @@ copy and checks that all data is still readable after 0005.
 - Every érettségi paper, including id/pótló/minta papers, has its own source; old slugs keep working.
 - The teacher's coded labels become exact links to official problems, which is what makes automatic merges safe.
 - Merged problems remain in the database; storage grows slightly, and undo is always possible.
+
+## Notes (implementation)
+
+- **Sample paper slugs** have no session segment: `erettsegi-YYYY-level-mintaN` (`erettsegi-2017-kozep-minta3`).
+  Extra same-session main papers without a known day fall back to `-N` instead of `-MMDD`.
+- **Registry contents** (`crates/store/data/erettsegi_papers.json`): every May and October paper of both levels
+  2005–2026, the May idegen nyelvű papers, the February 2006 középszint paper, the three May 2005 középszint papers,
+  and the samples seen in the teacher's corpus (2004/1–2, 2017/1–3, 2024/1). Days are recorded only where the
+  corpus confirms them (2005–2010 középszint); problem counts are omitted from 2024 on. A code naming a paper the
+  registry lacks (e.g. an October id paper) still yields a candidate, marked `listed: false`.
+- **Level** is not part of the teacher's codes. `resolve` takes a level hint (file name / sheet title); without one,
+  középszint is preferred (weight 100) over emelt (25), and emelt is dropped for problem numbers above its 9.
+- **Backup**: `Store::open` writes `<file>.bak-v<old>` with `VACUUM INTO` before migrating (consistent under WAL)
+  and removes old backups at the next start that finds the database current.

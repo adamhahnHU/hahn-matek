@@ -111,3 +111,33 @@ fn labels_parts_and_metadata_are_mapped() {
     assert_eq!(figure_id("ut-9-", "gfig1", &mut used), "ut-9-gfig1");
     assert_eq!(figure_id("ut-9-", "gfig1", &mut used), "ut-9-gfig1-2");
 }
+
+#[test]
+fn source_ids_tell_papers_of_a_session_apart() {
+    let meta = |variant, date: Option<&str>, no| ExamMeta {
+        exam_year: 2005,
+        exam_session: ExamSession::Majus,
+        exam_level: ExamLevel::Kozep,
+        exam_variant: variant,
+        exam_date: date.map(String::from),
+        exam_variant_no: no,
+    };
+    // The main paper keeps the pre-ADR-024 slug and title.
+    assert_eq!(source_id(&meta(None, None, None)), "erettsegi-2005-majus-kozep");
+    assert_eq!(
+        source_title(&meta(None, None, None)),
+        "Érettségi 2005. május – Középszint"
+    );
+    assert_eq!(
+        source_id(&meta(Some(ExamVariant::Fo), Some("2005-05-28"), Some(2))),
+        "erettsegi-2005-majus-kozep-0528"
+    );
+    assert_eq!(
+        source_id(&meta(Some(ExamVariant::Id), None, None)),
+        "erettsegi-2005-majus-kozep-id"
+    );
+    // Old drafts without the new fields still deserialize as the main paper.
+    let old: ExamMeta =
+        serde_json::from_str(r#"{"exam_year":2011,"exam_session":"oktober","exam_level":"emelt"}"#).unwrap();
+    assert_eq!(source_id(&old), "erettsegi-2011-oktober-emelt");
+}

@@ -169,6 +169,18 @@ pub struct Source {
     pub exam_year: Option<u16>,
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
+    /// Which paper of the session (ADR-024 §1); `None` = the main paper of a pre-v5 source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant: Option<ExamVariant>,
+    /// ISO day of the paper, where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_date: Option<String>,
+    /// Sample paper number, or the order of same-session main papers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant_no: Option<u8>,
     /// Number of problems citing this source (read-only; ignored on save).
     pub problem_count: u32,
 }

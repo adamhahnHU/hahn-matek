@@ -683,6 +683,39 @@ fn erettsegi_fields_round_trip() {
 }
 
 #[test]
+fn erettsegi_paper_identity_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut manifest = erettsegi_manifest();
+    manifest["source"]["id"] = json!("erettsegi-2024-majus-kozep-id");
+    manifest["source"]["exam_variant"] = json!("id");
+    manifest["pack_id"] = json!("erettsegi-2024-majus-kozep-id");
+    let zip = write_zip(
+        dir.path(),
+        "id.hahnpack.zip",
+        &manifest,
+        &[erettsegi_line("1", json!("I."), json!(1), json!(2))],
+    );
+    let mut store = Store::open_in_memory().unwrap();
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 1, "{s:?}");
+    let src = store.get_source("erettsegi-2024-majus-kozep-id").unwrap();
+    assert_eq!(src.exam_variant, Some(ExamVariant::Id));
+    assert_eq!(src.exam_date, None);
+
+    // An unknown variant is refused with a Hungarian reason.
+    manifest["source"]["exam_variant"] = json!("pot");
+    let zip = write_zip(dir.path(), "bad.hahnpack.zip", &manifest, &[]);
+    let err = import_pack_zip(
+        &mut store,
+        &zip,
+        &AssetTarget::packs(&dir.path().join("assets")),
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(format!("{err:?}").contains("fajtája"), "{err:?}");
+}
+
+#[test]
 fn invalid_erettsegi_values_are_rejected_with_hungarian_reasons() {
     let dir = tempfile::tempdir().unwrap();
     let lines = vec![

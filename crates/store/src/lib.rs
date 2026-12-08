@@ -71,6 +71,13 @@ impl StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+/// `matek.db` → `matek.db.bak-v4`.
+pub fn backup_path(path: &Path, version: i64) -> std::path::PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(format!(".bak-v{version}"));
+    path.with_file_name(name)
+}
+
 /// Handle to the local database.
 pub struct Store {
     conn: Connection,
@@ -78,8 +85,28 @@ pub struct Store {
 
 impl Store {
     /// Opens (or creates) the database file, applies pragmas and pending migrations.
+    ///
+    /// Before migrating an existing database, a copy is written next to it (`<file>.bak-v<old version>`,
+    /// ADR-024 §6); it is removed at the next start that finds the database already current.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+        let conn = Connection::open(path)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > 0 && version < SCHEMA_VERSION {
+            let backup = backup_path(path, version);
+            if backup.exists() {
+                std::fs::remove_file(&backup)?;
+            }
+            conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
+        } else if version == SCHEMA_VERSION {
+            for old in 1..SCHEMA_VERSION {
+                let backup = backup_path(path, old);
+                if backup.exists() {
+                    // Best effort: a backup that cannot be removed is harmless.
+                    let _ = std::fs::remove_file(&backup);
+                }
+            }
+        }
+        Self::init(conn)
     }
 
     /// In-memory database for tests and tooling.

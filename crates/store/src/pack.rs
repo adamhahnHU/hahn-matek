@@ -15,8 +15,8 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::model::{
-    ExamLevel, ExamPart, ExamSession, Figure, ProblemInput, ScoringGuide, SolutionOrigin, Source,
-    SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
+    ExamLevel, ExamPart, ExamSession, ExamVariant, Figure, ProblemInput, ScoringGuide, SolutionOrigin,
+    Source, SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
 };
 use crate::problems::{find_by_hash, insert_prepared, prepare, update_prepared};
 use crate::sources::{is_valid_slug, upsert_source, validate_source};
@@ -160,6 +160,13 @@ pub struct PackSource {
     pub exam_year: Option<u16>,
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
+    /// Érettségi paper identity (ADR-024 §1); absent in packs written before it.
+    #[serde(default)]
+    pub exam_variant: Option<ExamVariant>,
+    #[serde(default)]
+    pub exam_date: Option<String>,
+    #[serde(default)]
+    pub exam_variant_no: Option<u8>,
     /// Érettségi: the útmutató's general grading rules (Markdown-math, ADR-020).
     #[serde(default)]
     pub grading_notes_md: Option<String>,
@@ -295,6 +302,11 @@ fn check_manifest_source(source: Option<&Value>) -> Option<&'static str> {
     }
     if !enum_ok("exam_level", &["kozep", "emelt"]) {
         return Some("az érettségi szintje csak közép- vagy emelt szint lehet.");
+    }
+    if !enum_ok("exam_variant", &["fo", "id", "potlo", "minta"]) {
+        return Some(
+            "az érettségi feladatsor fajtája ismeretlen (fő, idegen nyelvű, pótló vagy minta lehet).",
+        );
     }
     match src.get("exam_year") {
         None | Some(Value::Null) => {}
@@ -533,14 +545,25 @@ fn manifest_source(m: &PackManifest, warnings: &mut Vec<(u32, String)>) -> Resul
         exam_year: s.exam_year,
         exam_session: s.exam_session,
         exam_level: s.exam_level,
+        exam_variant: s.exam_variant,
+        exam_date: s.exam_date.clone(),
+        exam_variant_no: s.exam_variant_no,
         problem_count: 0,
     };
     if kind != SourceKind::Erettsegi
-        && (source.exam_year.is_some() || source.exam_session.is_some() || source.exam_level.is_some())
+        && (source.exam_year.is_some()
+            || source.exam_session.is_some()
+            || source.exam_level.is_some()
+            || source.exam_variant.is_some()
+            || source.exam_date.is_some()
+            || source.exam_variant_no.is_some())
     {
         source.exam_year = None;
         source.exam_session = None;
         source.exam_level = None;
+        source.exam_variant = None;
+        source.exam_date = None;
+        source.exam_variant_no = None;
         warnings.push((
             0,
             "A vizsgaadatokat (év, időszak, szint) figyelmen kívül hagytuk, mert a forrás nem érettségi feladatsor."
