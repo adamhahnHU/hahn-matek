@@ -28,7 +28,7 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [023](ADR-023-geometry-construction-scene.md) | Plane geometry construction scene | Accepted |
 | [024](ADR-024-erettsegi-paper-identity-dedup-merge.md) | Érettségi paper identity, source codes, duplicate detection and merge | Accepted |
 | [025](ADR-025-topic-tree.md) | Topic tree (témakörfa) | Accepted |
-| [026](ADR-026-text-wrap-around-figures.md) | Wrapping text around figures and images | Accepted (Typst technique after spike) |
+| [026](ADR-026-text-wrap-around-figures.md) | Wrapping text around figures and images | Accepted (block-level wrap, after spike) |
 | [027](ADR-027-answer-spaces-v2.md) | Answer spaces v2: figure blanks, tables, choice/true-false, answer keys | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.

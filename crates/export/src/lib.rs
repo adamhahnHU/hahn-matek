@@ -33,6 +33,8 @@ mod print_tests;
 mod probe;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wrap_spike;
 
 use std::path::{Component, Path, PathBuf};
 

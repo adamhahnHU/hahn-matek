@@ -1,7 +1,7 @@
 # ADR-026 — Wrapping text around figures and images
 
-Status: Accepted for semantics, data model and UX (2026-12-08). **The Typst technique (§4) is decided by the Phase 0
-spike**, whose result is recorded in §7 before any export code is written. Track C of the expansion plan.
+Status: Accepted (2026-12-08). The Typst technique (§4) was decided by the Phase 0 spike (§7): **Option 2,
+block-level wrap**. Track C of the expansion plan.
 
 ## Context
 
@@ -65,7 +65,27 @@ At most one wrapped figure active at a time per task (a second wrapped figure st
 figure width ≤ text width − 60 mm; wrapped `figureRow` only as a whole.
 
 ### 7. Spike result
-*To be filled in by the Phase 0 spike: chosen option, fixture results, timing, and any deviation from §4.*
+Spike of 2026-12-08 (`crates/export/src/wrap_spike.rs`, kept as a test module):
+
+- **Option 1 was not evaluated.** The Typst package host is not reachable from the build environment, so *meander*
+  could not be fetched and inspected. Per the exit rule, Option 2 is the shipping technique. Option 1 can be
+  revisited later as a quality upgrade (line-level wrap) without changing the data model or UX.
+- **Option 2 works** in the embedded Typst 0.15: `hm-wrap(fig, side, gap, min-text, blocks)` built from `layout`,
+  `measure`, a two-column `grid` and an unbreakable `block`. All 10 fixtures pass layout assertions on real glyph
+  positions: paragraph right and left, `a)–c)` list, inline maths, display maths, figure taller than its text, text
+  much longer than the figure (continues at full width), region near the page end (figure and its text move to the
+  next page together), figure too wide for a 60 mm column (prints unwrapped), single block at the end of a task.
+- **Rule refinement found by the spike:** pure "add blocks while the text is lower than the figure" left a long
+  last paragraph hanging far below the figure in a narrow column. The rule is now: a later block stays beside the
+  figure only if it ends at most `max(¼ figure height, 2,4 em)` below the figure; otherwise it and everything after
+  it continue at full width. The TypeScript twin in the editor must use the same rule and constants.
+- **Timing** (release, 10 fixtures × 5, cache evicted): 0,8 ms → 2,0 ms per tiny one-figure document (ratio 2,66),
+  i.e. about 1,3 ms extra per wrapped figure, from measuring each candidate block once. The < 10 % criterion refers
+  to whole-sheet exports and is checked by a timing test on the Phase 5 export-gate sheet; at about 1,3 ms per
+  wrapped figure it is not expected to be at risk.
+- **Consequences for Phase 5:** a list of sub-parts counts as one block today; `hm-wrap` should receive list items as
+  separate blocks (so `a)` can sit beside the figure and `c)` below it) while numbering continues. Display maths and
+  answer spaces stay outside the region (answer spaces start below it, §1).
 
 ## Options considered
 
