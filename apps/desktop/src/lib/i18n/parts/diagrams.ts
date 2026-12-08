@@ -136,6 +136,8 @@ export const diagrams = {
       cos: "Koszinusz",
       exp: "Exponenciális",
       log: "Logaritmus",
+      piecewise: "Szakaszonként megadott",
+      through_points: "Pontokon átmenő görbe",
     },
     templates: {
       // `^{…}` = superscript, `_{…}` = subscript (rendered by FormulaText.svelte).
@@ -148,6 +150,8 @@ export const diagrams = {
       cos: "a · cos(b · (x − c)) + d",
       exp: "a · alap^{x − h} + k",
       log: "a · log_{alap}(x − h) + k",
+      piecewise: "szakaszonként más-más képlet",
+      through_points: "a megadott pontokon át",
     },
     base: "alap",
     baseHint: "Az alap legyen pozitív és ne 1.",

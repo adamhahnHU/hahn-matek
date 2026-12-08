@@ -136,3 +136,25 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
   at the vertex. Labels (vertex names, degrees, edge weights) go through `LabelPlacer`, with the strokes blocked.
 - Hit regions: one `Point` per vertex, with id `vertex:<id>`, for the Studio's click-two-vertices editing.
 - AI policy: static for now (`HU_STATIC_FIGURE`). The degree and edge-count checker is a later step.
+
+### Coordinate extensions (2026-12-08)
+- All new fields are optional and skipped when empty (`x_title`, `y_title`, `x_step`, `y_step`, `lines`,
+  `segments`, `polygons`, `circles`, `vectors`; `FunctionPlot.domain`, `FunctionPlot.line`). Old JSON round-trips
+  byte for byte (`tests/coordinate_v2.rs::old_json_round_trips_without_new_keys`), and the golden set is unchanged.
+- Domain ends reuse the number line's `Endpoint {value, closed}`: closed is a filled dot, open is an empty one. At a
+  jump the empty dot is drawn first, so a filled dot at the same place wins. Curves are drawn on the closed hull of
+  the domain; only the dots show whether an end is included.
+- `Piecewise` holds up to 6 pieces, and pieces cannot be piecewise themselves. `ThroughPoints` holds 2–30 points
+  with strictly increasing x. It is drawn as a broken line, or with `smooth` as a Fritsch–Carlson monotone cubic,
+  which never overshoots between nodes. Both are labelled by the function's name only. The TypeScript demo
+  renderer mirrors both.
+- Up to 6 functions, told apart by `LineStyle` (solid, dashed, dotted `0.5 3.5` with round caps, dash-dot).
+- `x_step`/`y_step` put ticks and grid at every step, with labels at the smallest multiple ×1, 2, 5, … that fits.
+  At most 200 steps per axis. Axis titles print upright at the arrow tips. Leaving out negative quadrants means
+  `x_min = 0` / `y_min = 0`, so no separate flag is needed.
+- **Deferred:** a per-axis unit length in mm. The coordinate kind is not physically sized yet (§5), so a millimetre
+  unit could not be honoured. It comes with the coordinate kind's physical-sizing golden update. Half-planes are
+  deferred to a later phase, as planned.
+- AI policy table: `hm_ai::figure_policy`. `chart` and `graph` are static, and so is a coordinate figure with any
+  through-points curve. `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
+  notice for the rest.

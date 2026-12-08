@@ -3,20 +3,126 @@
 use std::f64::consts::E;
 
 use crate::num::{hu, hu_or_pi, is_one, is_zero};
-use crate::{DiagramError, FunctionFamily};
+use crate::{DiagramError, Domain, FunctionFamily};
+
+const MAX_PIECES: usize = 6;
+const MAX_THROUGH: usize = 30;
+
+/// Bounds of a domain (`±∞` for a missing end).
+pub fn domain_bounds(d: &Domain) -> (f64, f64) {
+    (
+        d.from.map_or(f64::NEG_INFINITY, |e| e.value),
+        d.to.map_or(f64::INFINITY, |e| e.value),
+    )
+}
+
+/// True when `x` lies in the domain, honouring open ends.
+pub fn in_domain(d: &Domain, x: f64) -> bool {
+    let lo_ok = d
+        .from
+        .is_none_or(|e| if e.closed { x >= e.value } else { x > e.value });
+    let hi_ok =
+        d.to.is_none_or(|e| if e.closed { x <= e.value } else { x < e.value });
+    lo_ok && hi_ok
+}
+
+pub fn validate_domain(d: &Domain) -> Result<(), DiagramError> {
+    let (lo, hi) = domain_bounds(d);
+    let finite_ends = d.from.is_none_or(|e| e.value.is_finite()) && d.to.is_none_or(|e| e.value.is_finite());
+    if !finite_ends || hi <= lo {
+        return Err(DiagramError::InvalidRange);
+    }
+    Ok(())
+}
+
+/// Fritsch–Carlson slopes of the monotone cubic through `pts` (x strictly increasing).
+fn monotone_slopes(pts: &[[f64; 2]]) -> Vec<f64> {
+    let n = pts.len();
+    let d: Vec<f64> = pts
+        .windows(2)
+        .map(|w| (w[1][1] - w[0][1]) / (w[1][0] - w[0][0]))
+        .collect();
+    let mut m = vec![0.0; n];
+    m[0] = d[0];
+    m[n - 1] = d[n - 2];
+    for i in 1..n - 1 {
+        m[i] = if d[i - 1] * d[i] <= 0.0 {
+            0.0
+        } else {
+            let (w1, w2) = (
+                2.0 * (pts[i + 1][0] - pts[i][0]) + (pts[i][0] - pts[i - 1][0]),
+                (pts[i + 1][0] - pts[i][0]) + 2.0 * (pts[i][0] - pts[i - 1][0]),
+            );
+            (w1 + w2) / (w1 / d[i - 1] + w2 / d[i])
+        };
+    }
+    for i in 0..n - 1 {
+        if d[i] == 0.0 {
+            m[i] = 0.0;
+            m[i + 1] = 0.0;
+        }
+    }
+    m
+}
+
+fn through(pts: &[[f64; 2]], smooth: bool, x: f64) -> Option<f64> {
+    let n = pts.len();
+    if n < 2 || x < pts[0][0] || x > pts[n - 1][0] {
+        return None;
+    }
+    let i = pts.windows(2).position(|w| x <= w[1][0]).unwrap_or(n - 2);
+    let ([x0, y0], [x1, y1]) = (pts[i], pts[i + 1]);
+    let h = x1 - x0;
+    let t = (x - x0) / h;
+    if !smooth {
+        return Some(y0 + (y1 - y0) * t);
+    }
+    let m = monotone_slopes(pts);
+    let (t2, t3) = (t * t, t * t * t);
+    Some(
+        (2.0 * t3 - 3.0 * t2 + 1.0) * y0
+            + (t3 - 2.0 * t2 + t) * h * m[i]
+            + (-2.0 * t3 + 3.0 * t2) * y1
+            + (t3 - t2) * h * m[i + 1],
+    )
+}
 
 pub fn validate(f: &FunctionFamily) -> Result<(), DiagramError> {
     use FunctionFamily::*;
     let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
-    let ok = match *f {
-        Linear { m, b } => finite(&[m, b]),
-        Quadratic { a, b, c } => finite(&[a, b, c]),
-        Sqrt { a, h, k } | Abs { a, h, k } | Reciprocal { a, h, k } => finite(&[a, h, k]),
-        Sin { a, b, c, d } | Cos { a, b, c, d } => finite(&[a, b, c, d]),
-        Exp { base, a, h, k } | Log { base, a, h, k } => {
-            finite(&[base, a, h, k]) && base > 0.0 && (base - 1.0).abs() > 1e-12
+    let ok = match f {
+        Piecewise { pieces } => {
+            if pieces.is_empty() || pieces.len() > MAX_PIECES {
+                return Err(DiagramError::InvalidCount);
+            }
+            for piece in pieces {
+                if matches!(piece.family, Piecewise { .. }) {
+                    return Err(DiagramError::InvalidCount);
+                }
+                validate(&piece.family)?;
+                validate_domain(&piece.domain)?;
+            }
+            true
         }
+        ThroughPoints { points, .. } => {
+            if points.len() < 2 || points.len() > MAX_THROUGH {
+                return Err(DiagramError::InvalidCount);
+            }
+            points.iter().all(|q| finite(q)) && points.windows(2).all(|w| w[1][0] > w[0][0])
+        }
+        _ => true,
     };
+    let ok = ok
+        && match *f {
+            Linear { m, b } => finite(&[m, b]),
+            Quadratic { a, b, c } => finite(&[a, b, c]),
+            Sqrt { a, h, k } | Abs { a, h, k } | Reciprocal { a, h, k } => finite(&[a, h, k]),
+            Sin { a, b, c, d } | Cos { a, b, c, d } => finite(&[a, b, c, d]),
+            Exp { base, a, h, k } | Log { base, a, h, k } => {
+                finite(&[base, a, h, k]) && base > 0.0 && (base - 1.0).abs() > 1e-12
+            }
+            Piecewise { .. } | ThroughPoints { .. } => true,
+        };
     if ok {
         Ok(())
     } else {
@@ -26,6 +132,19 @@ pub fn validate(f: &FunctionFamily) -> Result<(), DiagramError> {
 
 /// Value at `x` (`None` outside the domain).
 pub fn eval(f: &FunctionFamily, x: f64) -> Option<f64> {
+    use FunctionFamily::*;
+    let y = match f {
+        Piecewise { pieces } => {
+            let piece = pieces.iter().find(|p| in_domain(&p.domain, x))?;
+            return eval(&piece.family, x);
+        }
+        ThroughPoints { points, smooth } => through(points, *smooth, x)?,
+        _ => return eval_basic(f, x),
+    };
+    y.is_finite().then_some(y)
+}
+
+fn eval_basic(f: &FunctionFamily, x: f64) -> Option<f64> {
     use FunctionFamily::*;
     let y = match *f {
         Linear { m, b } => m * x + b,
@@ -55,6 +174,7 @@ pub fn eval(f: &FunctionFamily, x: f64) -> Option<f64> {
             }
             a * t.ln() / base.ln() + k
         }
+        Piecewise { .. } | ThroughPoints { .. } => return None,
     };
     y.is_finite().then_some(y)
 }
@@ -70,6 +190,24 @@ pub fn intervals(f: &FunctionFamily, x0: f64, x1: f64, y0: f64, y1: f64) -> Vec<
             out.push((a, b));
         }
     };
+    match f {
+        Piecewise { pieces } => {
+            for piece in pieces {
+                let (lo, hi) = domain_bounds(&piece.domain);
+                for (a, b) in intervals(&piece.family, x0.max(lo), x1.min(hi), y0, y1) {
+                    push(a, b);
+                }
+            }
+            return out;
+        }
+        ThroughPoints { points, .. } => {
+            if let (Some(first), Some(last)) = (points.first(), points.last()) {
+                push(first[0], last[0]);
+            }
+            return out;
+        }
+        _ => {}
+    }
     match *f {
         Sqrt { h, .. } => push(h, x1),
         Reciprocal { a, h, k } => {
@@ -244,12 +382,20 @@ pub fn formula_rhs(f: &FunctionFamily) -> String {
             };
             scaled(a, &core, k, true)
         }
+        // Shown by name only (the pieces / points are in the task text).
+        Piecewise { .. } | ThroughPoints { .. } => String::new(),
     }
 }
 
 /// Full label: `f(x) = 2x − 3` (or `y = …` without a name).
 pub fn formula(name: &str, f: &FunctionFamily) -> String {
     let name = name.trim();
+    if matches!(
+        f,
+        FunctionFamily::Piecewise { .. } | FunctionFamily::ThroughPoints { .. }
+    ) {
+        return name.to_owned();
+    }
     if name.is_empty() {
         format!("y = {}", formula_rhs(f))
     } else {
@@ -261,6 +407,64 @@ pub fn formula(name: &str, f: &FunctionFamily) -> String {
 mod tests {
     use super::*;
     use FunctionFamily::*;
+
+    #[test]
+    fn monotone_cubic_has_no_fake_extrema() {
+        let pts = vec![[0.0, 0.0], [1.0, 2.0], [2.0, 2.0], [3.0, 5.0], [4.0, 1.0]];
+        let f = ThroughPoints {
+            points: pts.clone(),
+            smooth: true,
+        };
+        for w in pts.windows(2) {
+            let (lo, hi) = (w[0][1].min(w[1][1]), w[0][1].max(w[1][1]));
+            for i in 0..=50 {
+                let x = w[0][0] + (w[1][0] - w[0][0]) * f64::from(i) / 50.0;
+                let y = eval(&f, x).expect("inside");
+                assert!(
+                    y >= lo - 1e-9 && y <= hi + 1e-9,
+                    "x = {x}: {y} outside [{lo}; {hi}]"
+                );
+            }
+        }
+        for q in &pts {
+            assert!((eval(&f, q[0]).expect("node") - q[1]).abs() < 1e-12);
+        }
+        assert_eq!(eval(&f, 4.5), None);
+        let broken = ThroughPoints {
+            points: pts,
+            smooth: false,
+        };
+        assert_eq!(eval(&broken, 0.5), Some(1.0));
+    }
+
+    #[test]
+    fn piecewise_honours_open_ends() {
+        let d = |a: f64, ac: bool, b: f64, bc: bool| crate::Domain {
+            from: Some(crate::Endpoint { value: a, closed: ac }),
+            to: Some(crate::Endpoint { value: b, closed: bc }),
+        };
+        let f = Piecewise {
+            pieces: vec![
+                crate::Piece {
+                    family: Linear { m: 1.0, b: 0.0 },
+                    domain: d(-2.0, true, 1.0, false),
+                },
+                crate::Piece {
+                    family: Linear { m: 0.0, b: 5.0 },
+                    domain: d(1.0, true, 3.0, true),
+                },
+            ],
+        };
+        assert_eq!(eval(&f, 0.5), Some(0.5));
+        assert_eq!(eval(&f, 1.0), Some(5.0));
+        assert_eq!(eval(&f, -3.0), None);
+        assert_eq!(
+            intervals(&f, -10.0, 10.0, -10.0, 10.0),
+            vec![(-2.0, 1.0), (1.0, 3.0)]
+        );
+        assert_eq!(formula("f", &f), "f");
+        assert!(validate(&f).is_ok());
+    }
 
     #[test]
     fn formula_labels() {

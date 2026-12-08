@@ -29,6 +29,8 @@ fn plot(name: &str, family: FunctionFamily, dashed: bool) -> FunctionPlot {
         family,
         dashed,
         show_label: true,
+        domain: None,
+        line: None,
     }
 }
 
@@ -43,6 +45,7 @@ fn coord(functions: Vec<FunctionPlot>, range: [f64; 4], auto: bool) -> DiagramSp
         functions,
         points: Vec::new(),
         auto_key_points: auto,
+        ..Default::default()
     })
 }
 
@@ -664,9 +667,9 @@ fn invalid_inputs() {
         render(&coord(Vec::new(), [1.0, 1.0, 0.0, 1.0], false)),
         Err(DiagramError::InvalidRange)
     );
-    let four = vec![plot("f", FunctionFamily::Linear { m: 1.0, b: 0.0 }, false); 4];
+    let seven = vec![plot("f", FunctionFamily::Linear { m: 1.0, b: 0.0 }, false); 7];
     assert_eq!(
-        render(&coord(four, [-1.0, 1.0, -1.0, 1.0], false)),
+        render(&coord(seven, [-1.0, 1.0, -1.0, 1.0], false)),
         Err(DiagramError::InvalidCount)
     );
     let bad_log = vec![plot(

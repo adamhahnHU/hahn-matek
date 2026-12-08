@@ -115,9 +115,12 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
                 family: FunctionFamily::Linear { m: 2.0, b: -3.0 },
                 dashed: false,
                 show_label: true,
+                domain: None,
+                line: None,
             }],
             points: Vec::new(),
             auto_key_points: false,
+            ..Default::default()
         }),
         "triangle" => DiagramSpec::Triangle(TriangleSpec {
             template: TriangleTemplate::Right,

@@ -36,7 +36,7 @@ pub enum DiagramSpec {
 
 // ---------------------------------------------------------------- A. coordinate system
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct CoordinateSpec {
     pub x_min: f64,
@@ -47,12 +47,142 @@ pub struct CoordinateSpec {
     pub grid: bool,
     /// Integer tick labels on both axes.
     pub tick_labels: bool,
-    /// 1–3 functions.
+    /// 0–6 functions.
     pub functions: Vec<FunctionPlot>,
     /// Extra marked points (teacher-defined).
     pub points: Vec<MarkedPoint>,
     /// Automatically mark roots, vertices and pairwise intersections of the plotted functions.
     pub auto_key_points: bool,
+    /// Axis titles printed at the arrow tips instead of `x` / `y` (`idő (perc)`, `út (m)`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub x_title: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub y_title: String,
+    /// Tick (and grid) step per axis, labelled at every step when there is room; automatic when omitted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub x_step: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub y_step: Option<f64>,
+    /// Lines `a·x + b·y = c` (vertical ones included).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<CoordLine>>")]
+    pub lines: Vec<CoordLine>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<CoordSegment>>")]
+    pub segments: Vec<CoordSegment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<CoordPolygon>>")]
+    pub polygons: Vec<CoordPolygon>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<CoordCircle>>")]
+    pub circles: Vec<CoordCircle>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<CoordVector>>")]
+    pub vectors: Vec<CoordVector>,
+}
+
+/// Line pattern of a curve or object; tells up to six graphs apart in black and white.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    DashDot,
+}
+
+/// A restricted domain; a missing end is unbounded (`[4; +∞[`). Ends use the number line's [`Endpoint`]: a filled
+/// dot when `closed`, an empty one otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Domain {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from: Option<Endpoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub to: Option<Endpoint>,
+}
+
+/// One piece of a piecewise function.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Piece {
+    pub family: FunctionFamily,
+    pub domain: Domain,
+}
+
+/// Line `a·x + b·y = c`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordLine {
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    /// Name printed near the end of the line (`e`).
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub style: LineStyle,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordSegment {
+    pub from: [f64; 2],
+    pub to: [f64; 2],
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub style: LineStyle,
+    /// Dots at both ends.
+    #[serde(default)]
+    pub endpoints: bool,
+}
+
+/// Closed polygon (a triangle or quadrilateral on the grid), optionally hatched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordPolygon {
+    pub points: Vec<[f64; 2]>,
+    #[serde(default)]
+    pub hatch: bool,
+    /// Vertex names in point order (`A`, `B`, `C`); empty entries are not printed.
+    #[serde(default)]
+    pub vertex_labels: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordCircle {
+    pub center: [f64; 2],
+    pub r: f64,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub style: LineStyle,
+    /// Dot at the centre.
+    #[serde(default)]
+    pub show_center: bool,
+}
+
+/// Arrow from `from` (the origin when omitted) to `to`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct CoordVector {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from: Option<[f64; 2]>,
+    pub to: [f64; 2],
+    /// Name; printed with an arrow over it (`v` → v⃗).
+    #[serde(default)]
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -65,6 +195,14 @@ pub struct FunctionPlot {
     pub dashed: bool,
     /// Show the formula label (`f(x) = 2x − 3`) next to the curve.
     pub show_label: bool,
+    /// Restricted domain with endpoint dots (`f: [4; 8[ → ℝ`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub domain: Option<Domain>,
+    /// Line pattern; overrides `dashed` when given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub line: Option<LineStyle>,
 }
 
 /// Function templates; the teacher fills in coefficients (no formula typing, INV-01).
@@ -90,6 +228,11 @@ pub enum FunctionFamily {
     Exp { base: f64, a: f64, h: f64, k: f64 },
     /// `a·log_base(x − h) + k`
     Log { base: f64, a: f64, h: f64, k: f64 },
+    /// Szakaszonként megadott függvény: up to 6 pieces, each a non-piecewise family on its own domain.
+    Piecewise { pieces: Vec<Piece> },
+    /// A curve through 2–30 points with increasing x: a broken line, or a smooth monotone cubic (no fake extrema
+    /// between the points) when `smooth`.
+    ThroughPoints { points: Vec<[f64; 2]>, smooth: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

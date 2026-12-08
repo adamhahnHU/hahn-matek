@@ -1,6 +1,7 @@
 //! Sheet item ⇄ AI pipeline conversions (Group B mutation, Modellmegoldás).
 
 use hm_ai::composer::{CandidateSummary, ComposePreset, DocumentType, SearchBankArgs, truncate_statement};
+use hm_ai::figure_policy::{FigurePolicy, figure_policy};
 use hm_ai::pipeline::{
     AnswerSpaceForAi, DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
 };
@@ -33,7 +34,9 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
     for fig in &item.diagrams {
         match fig {
             Figure::Parametric { id, spec, .. } => {
-                if let Ok(spec) = serde_json::to_value(spec) {
+                if figure_policy(spec) == FigurePolicy::Static {
+                    has_static_figure = true;
+                } else if let Ok(spec) = serde_json::to_value(spec) {
                     diagrams.push(DiagramParams { id: id.clone(), spec });
                 }
             }

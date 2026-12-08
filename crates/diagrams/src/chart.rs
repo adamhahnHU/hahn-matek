@@ -10,7 +10,7 @@ use hm_math_core::stats;
 
 use crate::draw::{Fill, LabelPlacer, fill_region, vector_arrow};
 use crate::geom::{P, Rect, p};
-use crate::num::{c, hu, hu_dec};
+use crate::num::{c, fnv, hu, hu_dec};
 use crate::svg::{Anchor, GRID, Stroke, Svg, plain, text_metrics};
 use crate::{
     ChartBlank, ChartSpec, ChartType, DiagramError, HitKind, HitRegion, PieLabel, RenderOpts, RenderedDiagram,
@@ -191,12 +191,6 @@ fn rect_d(r: &Rect) -> String {
         c(r.x0),
         c(r.y1)
     )
-}
-
-fn fnv(s: &str) -> u32 {
-    s.bytes().fold(0x811c_9dc5u32, |h, b| {
-        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
-    })
 }
 
 /// One drawing pass: the SVG, the clickable regions and the alt text.
