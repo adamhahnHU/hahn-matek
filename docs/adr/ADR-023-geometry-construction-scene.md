@@ -1,0 +1,78 @@
+# ADR-023 — Plane geometry construction scene (`geometry` kind)
+
+Status: Accepted (2026-12-08). Part of ADR-021 (figure engine v2), Track A.4/A.5 of the expansion plan.
+
+## Context
+
+The teacher's geometry sheets (10. Geometria, Síkbeli számítások, Hasonlóság, Kör részei, érettségi geometry items)
+need compositions the `triangle` and `shape` (2D) templates cannot make: trapezoids with altitude and diagonal, a
+circle with an inscribed quadrilateral, a tangent from an external point, regular polygons with diagonals and
+vectors, a triangle cut by a parallel, map sketches with bearings. The danger is building a GeoGebra clone: a general
+constraint solver, free-form tools and endless edge cases.
+
+## Decision
+
+### 1. Object model: a construction DAG, not a constraint solver
+`GeometrySpec { points, objects, schematic, view? }`.
+
+- **Points** are evaluated in list order; each one is either free or defined from earlier points/objects:
+  `free(x, y)`, `midpoint(a, b)`, `on_segment(a, b, t)`, `on_circle(circle, angle)`, `intersection(o1, o2, which)`,
+  `foot(p, line)`, `rotate(p, center, degrees)`, `translate(p, vector)`, `regular_polygon_vertex(center, r, n, k)`.
+  A reference to a later or missing id is `unknown_reference`; a cycle is impossible by construction (forward
+  references are rejected) and reported as `construction_cycle`. An intersection that does not exist (parallel lines,
+  a line missing a circle) is `construction_failed` with the point's id, so the form can point at it.
+- **Objects** reference points by id: `segment`, `ray`, `line`, `polygon`, `circle` (centre + radius or through a
+  point), `arc`, `sector`, `vector`, `angle_mark` (1–3 arcs, optional label), `right_angle`, `equal_ticks`,
+  `parallel_marks`, `dimension` (brace or arrow line with label), `label`, `hatch(region)`.
+- **Style** per object: `main` (default), `thin`, `dashed` (auxiliary), `hidden` (construction only, not printed).
+- **`schematic: true`** prints a small "Az ábra nem méretarányos." note and lets labels contradict the drawn sizes
+  (most textbook figures are schematic). Metric presets (regular n-gon, given side lengths) set it to false.
+- Evaluation is pure `f64` with deterministic output rounding (ADR-021 §3). Hard limits: ≤ 60 points, ≤ 120 objects.
+
+Moving a free point updates every dependent point, which gives the "dynamic geometry" feel for the cases the teacher
+needs without a solver. Things the DAG cannot express (e.g. "a triangle with sides 5, 7 and angle 40° opposite 7")
+are handled by **presets that compute coordinates** in Rust and emit an ordinary scene.
+
+### 2. Presets
+Presets are Rust functions `preset(name, params) -> GeometrySpec`, each snapshot-tested, producing plain editable
+scenes: trapezoid with altitude and diagonal; isosceles trapezoid with angle arcs; circle with inscribed quadrilateral
+and diameter; tangent from an external point with radius and right angle; regular n-gon with diagonals; triangle cut
+by a parallel; house shape; parallelogram/rhombus with diagonals; map sketch (points, bearings, distances); vector
+presets (square, regular hexagon, parallelogram rule, triangle rule). After a preset is applied there is no link back
+to it: the scene is just data.
+
+### 3. Relation to the existing kinds
+`triangle` and `shape` (2D) stay unchanged (golden lock). Their forms get a one-way action "Szabad szerkesztésként
+folytatom" that converts the current spec into an equivalent `geometry` scene (tested: the converted scene's
+snapshot is reviewed against the original). There is no conversion back.
+
+### 4. Editing UX (Studio)
+- Canvas with the live print preview; free points can be dragged with snap to a grid (toggle); dependent points
+  show as not draggable.
+- A side list of objects with Hungarian names ("AB szakasz", "k kör", "α szög") and **text-labelled** show/delete
+  actions (SPEC §7.2: no icon-only mystery buttons).
+- A toolbar of the ten most used tools, each with a text label: Pont, Szakasz, Egyenes, Sokszög, Kör, Szög jelölése,
+  Derékszög, Felezőpont, Merőleges talppontja, Méretvonal. Further tools sit in a "További eszközök" menu.
+- Labels are edited in place; any label can be turned into a student blank (existing `blank_labels` behaviour).
+- Progressive disclosure: the form opens with the preset gallery; the full object list is folded until used.
+- Hit regions (ADR-021 §6) drive selection: points, objects and labels.
+
+### 5. AI variants
+Dynamic only for **labels and dimensions** (numbers printed on the figure) once the checker exists: it compares label
+numbers with the lengths and angles stated in the text. Point positions are not changed by the model. Metric presets
+can be re-run with new parameters by the pipeline itself.
+
+## Options considered
+
+| Option | For | Against |
+|---|---|---|
+| **Construction DAG + presets** (chosen) | deterministic, easy to validate, small; covers the corpus | some figures need a preset rather than direct construction |
+| General constraint solver (lengths, angles, tangency as constraints) | any figure from its description | large, numerically fragile, non-deterministic failures, hard to explain errors in Hungarian |
+| Free drawing (lines and labels without relations) | trivial | moving one point breaks the figure; no reuse for AI variants or dimension checks |
+| Embedding GeoGebra | very capable | online/large runtime, not print-clean B&W, breaks INV-04 |
+
+## Consequences
+- A new figure need usually means a new preset, not engine work.
+- Error messages can name the exact point or object that failed ("A P pont nem szerkeszthető meg: a két egyenes
+  párhuzamos.").
+- The scene format is also the target for imported Word drawings if a converter is ever written (gap analysis).

@@ -1,0 +1,114 @@
+# ADR-021 — Figure engine v2: more kinds without changing the old ones
+
+Status: Accepted (2026-12-08). Extends `hm-diagrams` (parametric SVG builders, ADR-001) and the AI figure rules of ADR-007/ADR-017. Plan:
+`docs/plans/2026-12-08-figure-engine-expansion-plan.md` (Track A, §0 ground rules, §1 foundation).
+
+## Context
+
+The teacher corpus review (`docs/research/2026-12-08-teacher-word-corpus-gap-analysis.md`) found the figures he
+uses most that the Diagram Studio cannot draw: statistical charts, graphs (graph theory), free plane-geometry
+compositions, vectors, more solids, probability trees, and richer coordinate systems (more functions, restricted
+domains, lines/circles/polygons, axis titles). Today `DiagramSpec` has five kinds (`coordinate`, `triangle`,
+`shape`, `venn`, `number_line`) and 42 `insta` snapshots. Saved figures live as spec JSON in problems, sheets, packs,
+drafts and AI logs, and they print through one chokepoint: an SVG string that Typst embeds and DOCX rasterizes.
+
+The expansion roughly doubles the engine. The main risk is not the new kinds but **changing what already prints**.
+
+## Decision
+
+### 1. Additive contracts only
+- `DiagramSpec` (`#[serde(tag = "kind")]`) gains new variants: `chart`, `graph`, `geometry`, `tree`, `revolution`.
+  Existing variants gain only optional fields with `#[serde(default, skip_serializing_if = …)]` and `#[ts(optional)]`.
+  Nothing is renamed, retyped or removed; every JSON written so far must deserialize and render unchanged.
+- `DiagramError` (`#[serde(tag = "code")]`) gains new codes (`too_many_objects`, `construction_cycle`,
+  `unknown_reference`, `invalid_data`, …). Each has a Hungarian text in the frontend copy. The frontend maps an
+  unknown code to the generic "Az ábrát nem sikerült megrajzolni" text, so an older UI never shows raw codes.
+- Every kind has `validate(&spec) -> Result<(), DiagramError>` that runs before rendering and enforces **hard
+  limits** (vertices, edges, objects, data points, ticks, construction depth). Limits are constants in the kind's
+  module and listed in its rustdoc.
+
+### 2. Golden lock
+- The existing 42 snapshots are the golden set. A commit that changes any of them is a **golden update**: it contains
+  nothing else, explains the visible change, and is reviewed with before/after renders.
+- A **legacy corpus test** (`crates/diagrams/tests/legacy.rs`) loads frozen spec JSON (`tests/legacy/*.json`: seed
+  pack figures, fixtures, one of every optional field combination of today) and checks that each deserializes,
+  renders, and that the SVG's SHA-256 matches the stored value.
+- A shared **SVG lint** (`tests/support/svg_lint.rs`, `roxmltree`) runs over every snapshot of every kind: explicit
+  `stroke`/`stroke-width` on shapes, colours only `#000`/`#fff`/`#a6a6a6`, no `class`/`style`/`opacity`/`filter`/
+  `<pattern>`, finite numbers, `viewBox` present and positive, all coordinates inside the `viewBox` (with tolerance
+  for text extents).
+
+### 3. Never panic, bounded, deterministic
+- A proptest per kind: any deserializable spec either renders or returns a `DiagramError`, never panics, and renders
+  in under 50 ms (release) / a generous bound in debug.
+- Output is deterministic: numbers are written with at most 2 decimals (existing `num::c`), iteration order is the
+  spec's order, automatic graph layout uses a fixed seed. Same spec → same bytes. Content hashes and dedup
+  (ADR-024) depend on this.
+
+### 4. Shared drawing primitives
+New kinds use shared builders in `draw.rs` (and the rich-label typesetter in `svg.rs`) instead of private copies:
+arrowheads, braces and dimension lines, equal-length ticks (exists), parallel marks, angle arcs with 1–3 arcs and
+bisector label placement, right-angle mark (exists), hatch fills for polygons/circles/sectors (the Venn clip-path +
+line technique generalized), and a deterministic label placer that scores candidate positions against placed labels,
+strokes and the frame.
+
+**B&W fill palette** (series and shaded regions, in this order): diagonal hatch, cross hatch, horizontal hatch,
+dotted, solid black, white (outline only). No colour ever, so the photocopier result equals the screen.
+
+**Rich labels**: labels stay canonical LaTeX in the spec. `svg.rs` renders a small, closed subset (italic variables,
+sub/superscripts — exist; new: `\vec{a}`, `\overrightarrow{AB}`, `\overline{AB}`, stacked simple fractions, `°`,
+`\sqrt{…}` with vinculum). Anything outside the subset prints as plain text through `hm-math-core`'s plain-text
+emitter (INV-02: one normalizer, no ad-hoc parsing in the UI or in a renderer).
+
+### 5. Physical sizing
+`RenderOpts { print_width_mm: Option<f64> }` and `render_with(spec, &opts)`. With a width, font sizes, stroke widths
+and dot radii are scaled so they print at a constant physical size (labels ≈ 10 pt, main stroke ≈ 0.45 mm, grid
+≈ 0.2 mm). `render(spec)` stays exactly as today and equals `render_with(spec, &RenderOpts::default())`.
+New kinds honour the width from day one; each of the five old kinds opts in later in its own golden-update commit.
+Exporters already resolve the figure width (`content.rs`) and pass it through.
+
+### 6. Hit regions
+`hit_regions(spec) -> Vec<HitRegion { id, kind, path }>` (path in viewBox units) and the IPC command
+`diagram_hit_regions`. It generalizes `venn_regions` for click-to-edit overlays (bars, vertices, points, regions,
+labels). `venn_regions` stays as a thin alias; `render_diagram`, `venn_regions` and `default_diagram` keep their
+signatures. Hit regions are never part of an export.
+
+### 7. Studio shell and demo mode
+- The tab strip becomes a gallery ("Milyen ábrát készítesz?") grouped by topic, with recently used kinds and
+  searchable presets. Each kind's form is a standalone Svelte component with props `{ spec, onChange }`, copy in
+  `i18n`, styling through tokens only, so the ongoing UI redesign can re-skin it without touching logic.
+- The TypeScript mock renderers are **not** extended to new kinds (they would duplicate and drift from Rust).
+  `cargo test` writes `apps/desktop/src/lib/diagrams/mock/samples/<kind>[-<preset>].svg` the way ts-rs writes
+  bindings; `verify.sh` fails if they are stale. In demo mode the new kinds show the sample with a "Bemutató mód"
+  badge. The five old kinds keep their mocks.
+
+### 8. AI variants: static until checked
+A kind is **dynamic** for AI variants (the model may return a changed spec) only once a deterministic consistency
+checker exists for it in `hm-math-core::verify` (numbers in the text vs. numbers in the spec) and its schema block is
+in `hm-ai/src/prompts.rs` — both in the same change. Until then the kind is **static**: the variant pipeline keeps the
+figure unchanged and shows the existing static-figure notice (`HU_STATIC_FIGURE`, "Az ábra nem frissült
+automatikusan — ellenőrizze a számokat!"), exactly as for raster figures today. Status per kind is a single table in
+`hm-ai` (`figure_policy(kind)`), tested.
+
+### 9. Packs
+Packs stay `hahnpack-v1`; new kinds are additive. An app that does not know a kind rejects that one problem with its
+existing clear warning (behaviour kept and tested).
+
+### 10. Definition of done per kind
+spec + `validate` + renderer + snapshots (default, presets, blank modes, edge cases) + SVG lint + proptest + Studio
+form + mock sample + Hungarian copy + alt text (`alt_hu`) + AI status (checker or explicit static) + export-gate
+fixture + ts-rs bindings. The milestone reviewer checks this list.
+
+## Options considered
+
+| Option | For | Against |
+|---|---|---|
+| **Additive variants in the existing `DiagramSpec`** (chosen) | one IPC surface, one export chokepoint, old JSON untouched | `spec.rs` and `lib.rs` grow; merge contention (one integrator per phase) |
+| A separate `DiagramSpecV2` enum with conversion | clean slate | two code paths, conversion bugs, every consumer changes |
+| Embedding an external geometry/plotting engine (GeoGebra, a JS plotting library) | many features at once | online or large runtime, not print-clean B&W, breaks INV-04 and the Rust-only render path |
+
+## Consequences
+- Old figures print byte-identically until a deliberate golden update.
+- Each new kind is an independent module (`chart.rs`, `graph.rs`, `geometry.rs`, …) that a subagent can own;
+  `spec.rs`, `lib.rs`, the `KINDS` list and `hu.ts` are integration points owned by one person per phase.
+- Demo mode shows real renderer output for new kinds, but not live edits.

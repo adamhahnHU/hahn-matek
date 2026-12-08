@@ -1,6 +1,6 @@
 # Plan — Figure engine expansion, érettségi-aware dedup, topic tree, text wrap, answer spaces
 
-- Date: 2026-12-08 · Status: **proposed, not started** · Input: `docs/research/2026-12-08-teacher-word-corpus-gap-analysis.md`
+- Date: 2026-12-08 · Status: **Phase 0 in progress** (ADR-021…027 written) · Input: `docs/research/2026-12-08-teacher-word-corpus-gap-analysis.md`
 - Goal: cover ~90 % of the teacher's usual tasks (the zip) with re-editable, print-clean figures and answer spaces,
   without changing anything that prints or imports correctly today.
 
@@ -505,5 +505,4 @@ Phase 5 ≈ 2–3.
 The P0/P1 importer fixes not listed here (tables, inline sub-parts, plain-text math, native Word drawings),
 multiple-choice and true/false as **content** blocks (only their answer spaces are here), and inline fill-in blanks
 in text. They are tracked in the gap analysis. The source-code and heading parts of the importer **are** included,
-because dedup and the topic tree depend on them. Recommendation: schedule the "no silent drop" warning for native
-Word drawings alongside Phase 1B, because it is cheap and protects against data loss.
+because dedup and the topic tree depend on them. The "no silent drop" warning for native Word drawings shipped on 2026-12-08 (ADR-012 note).

@@ -23,6 +23,13 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [015](ADR-015-app-service-layer-and-content-model.md) | Application service layer, dev bridge, content document model | Accepted |
 | [018](ADR-018-header-designer-and-document-types.md) | Header designer and custom document types | Accepted |
 | [019](ADR-019-answer-spaces-per-sub-part.md) | Answer spaces per sub-part and the answer-space editor | Accepted |
+| [021](ADR-021-figure-engine-v2.md) | Figure engine v2: new diagram kinds without changing the old ones | Accepted |
+| [022](ADR-022-statistics-and-chart-conventions.md) | Statistics module and chart conventions | Accepted (quartile method to confirm) |
+| [023](ADR-023-geometry-construction-scene.md) | Plane geometry construction scene | Accepted |
+| [024](ADR-024-erettsegi-paper-identity-dedup-merge.md) | Érettségi paper identity, source codes, duplicate detection and merge | Accepted |
+| [025](ADR-025-topic-tree.md) | Topic tree (témakörfa) | Accepted |
+| [026](ADR-026-text-wrap-around-figures.md) | Wrapping text around figures and images | Accepted (Typst technique after spike) |
+| [027](ADR-027-answer-spaces-v2.md) | Answer spaces v2: figure blanks, tables, choice/true-false, answer keys | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build
