@@ -485,6 +485,10 @@ impl AppService {
                 let a: SpecArgs = parse(args)?;
                 to_json(hm_diagrams::venn_regions(&a.spec))
             }
+            "diagram_hit_regions" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::hit_regions(&a.spec))
+            }
             "default_diagram" => {
                 let a: KindArgs = parse(args)?;
                 let spec = hm_diagrams::default_spec(&a.kind)

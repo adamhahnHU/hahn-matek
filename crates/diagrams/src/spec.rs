@@ -280,6 +280,37 @@ pub struct RenderedDiagram {
     pub alt_hu: String,
 }
 
+/// Render options (ADR-021 §5). `RenderOpts::default()` gives exactly the output of [`crate::render`].
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RenderOpts {
+    /// Printed width of the figure in millimetres. Kinds that support physical sizing scale fonts, strokes and dots
+    /// so they print at a constant size; the five original kinds ignore it until their reviewed opt-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub print_width_mm: Option<f64>,
+}
+
+/// What a clickable region of a rendered diagram stands for (Diagram Studio overlay; never exported).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum HitKind {
+    /// An area that can be shaded (Venn region). More kinds (bar, vertex, point, label) follow with the new figures.
+    Region,
+}
+
+/// Clickable region of a rendered diagram, in the SVG's own coordinates (ADR-021 §6).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct HitRegion {
+    /// Stable id within the spec (for Venn: the region ids of [`VennSpec::shaded`]).
+    pub id: String,
+    pub kind: HitKind,
+    /// SVG path data.
+    pub path: String,
+}
+
 /// Clickable elementary region of a Venn diagram (Diagram Studio click-to-shade overlay; not part of the export).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]

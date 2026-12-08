@@ -47,6 +47,7 @@ import type { VariantMode } from "../bindings/VariantMode";
 import type { VariantResult } from "../bindings/VariantResult";
 import type { WordImportResult } from "../bindings/WordImportResult";
 import type { VennRegion } from "../bindings/VennRegion";
+import type { HitRegion } from "../bindings/HitRegion";
 import type { Worksheet } from "../bindings/Worksheet";
 import type { WorksheetSummary } from "../bindings/WorksheetSummary";
 import { call, onEvent } from "./transport";
@@ -85,6 +86,8 @@ export const api = {
   // Diagrams
   renderDiagram: (spec: DiagramSpec) => call<RenderedDiagram>("render_diagram", { spec }),
   vennRegions: (spec: DiagramSpec) => call<VennRegion[]>("venn_regions", { spec }),
+  /** Click-to-edit regions of any diagram kind (generalizes `vennRegions`; ADR-021 §6). */
+  diagramHitRegions: (spec: DiagramSpec) => call<HitRegion[]>("diagram_hit_regions", { spec }),
   defaultDiagram: (kind: DiagramSpec["kind"]) => call<DiagramSpec>("default_diagram", { kind }),
   assetDataUrl: (path: string) => call<string>("asset_data_url", { path }),
   uploadImage: (path: string, altHu?: string) =>

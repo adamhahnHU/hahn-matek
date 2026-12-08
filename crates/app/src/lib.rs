@@ -30,6 +30,7 @@
 //! | `duplicate_worksheet` | `{ id }` | `Worksheet` |
 //! | `render_diagram` | `{ spec: DiagramSpec }` | `RenderedDiagram` |
 //! | `venn_regions` | `{ spec: DiagramSpec }` | `VennRegion[]` |
+//! | `diagram_hit_regions` | `{ spec: DiagramSpec }` | `HitRegion[]` (click-to-edit overlay; ADR-021 §6) |
 //! | `default_diagram` | `{ kind }` | `DiagramSpec` |
 //! | `asset_data_url` | `{ path }` | `string` (`data:` URL of an image under `assets/`) |
 //! | `export_pdf` | `{ request: ExportRequest }` | [`ExportResult`] |

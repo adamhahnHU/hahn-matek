@@ -223,6 +223,12 @@ async fn diagrams_and_normalizer() {
         rendered += 1;
     }
     assert!(rendered >= 3, "only {rendered} kinds rendered");
+    let venn = ok(&s, "default_diagram", json!({"kind": "venn"})).await;
+    let hits = ok(&s, "diagram_hit_regions", json!({"spec": venn})).await;
+    let old = ok(&s, "venn_regions", json!({"spec": venn})).await;
+    assert_eq!(hits.as_array().unwrap().len(), old.as_array().unwrap().len());
+    assert_eq!(hits[0]["kind"], json!("region"));
+    assert_eq!(hits[0]["id"], old[0]["id"]);
     assert_eq!(
         call(&s, "default_diagram", json!({"kind": "nincs"})).await,
         Err(CommandError::InvalidInput { field: "kind".into() })

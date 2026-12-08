@@ -222,6 +222,14 @@ describe("defaults and the demo renderer", () => {
     expect((diagramHandlers.venn_regions!({ spec: three }) as unknown[]).length).toBe(7);
   });
 
+  it("hit regions mirror the Venn regions in demo mode", () => {
+    const spec = defaultSpec("venn");
+    const hits = diagramHandlers.diagram_hit_regions!({ spec }) as { id: string; kind: string }[];
+    expect(hits.map((h) => h.id)).toEqual(["a", "b", "ab", "out"]);
+    expect(hits.every((h) => h.kind === "region")).toBe(true);
+    expect(diagramHandlers.diagram_hit_regions!({ spec: defaultSpec("triangle") })).toEqual([]);
+  });
+
   it("every function family renders", () => {
     for (const type of ["linear", "quadratic", "sqrt", "abs", "reciprocal", "sin", "cos", "exp", "log"] as const) {
       const base = defaultSpec("coordinate") as Extract<DiagramSpec, { kind: "coordinate" }>;

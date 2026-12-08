@@ -45,6 +45,29 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
     }
 }
 
+/// Renders with options (ADR-021 §5). With `RenderOpts::default()` this is exactly [`render`]. The five original
+/// kinds do not use `print_width_mm` yet: each opts in later in its own reviewed golden-update change.
+pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiagram, DiagramError> {
+    let _ = opts;
+    render(spec)
+}
+
+/// Clickable regions of a diagram for the Studio's click-to-edit overlay (ADR-021 §6). Generalizes
+/// [`venn_regions`]; kinds without editable regions return an empty list.
+pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {
+    match spec {
+        DiagramSpec::Venn(v) => venn::regions(v)
+            .into_iter()
+            .map(|r| HitRegion {
+                id: r.id,
+                kind: HitKind::Region,
+                path: r.path,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Clickable elementary regions of a Venn diagram (empty for other kinds).
 ///
 /// Ids follow [`VennSpec::shaded`]; `out` is included only when the universe is drawn. Paths are exact circle-arc

@@ -753,3 +753,33 @@ fn numbers_and_labels() {
     }
     assert!(render(&c).unwrap().svg.contains("(1,5; −2)"));
 }
+
+#[test]
+fn render_with_default_options_equals_render() {
+    // ADR-021 §5: the original kinds ignore the print width until their reviewed opt-in (golden lock).
+    for (name, spec) in cases() {
+        let plain = render(&spec).unwrap();
+        assert_eq!(
+            render_with(&spec, &RenderOpts::default()).unwrap(),
+            plain,
+            "{name}"
+        );
+        let sized = RenderOpts {
+            print_width_mm: Some(45.0),
+        };
+        assert_eq!(render_with(&spec, &sized).unwrap(), plain, "{name}");
+    }
+}
+
+#[test]
+fn hit_regions_generalize_venn_regions() {
+    for (name, spec) in cases() {
+        let old: Vec<(String, String)> = venn_regions(&spec).into_iter().map(|r| (r.id, r.path)).collect();
+        let new: Vec<(String, String)> = hit_regions(&spec)
+            .into_iter()
+            .inspect(|r| assert_eq!(r.kind, HitKind::Region, "{name}"))
+            .map(|r| (r.id, r.path))
+            .collect();
+        assert_eq!(new, old, "{name}");
+    }
+}

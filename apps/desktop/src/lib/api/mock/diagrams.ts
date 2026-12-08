@@ -5,6 +5,7 @@
  */
 import type { DiagramSpec } from "../../bindings/DiagramSpec";
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
+import type { HitRegion } from "../../bindings/HitRegion";
 import type { VennRegion } from "../../bindings/VennRegion";
 import { KINDS, defaultSpec, type DiagramKind } from "../../diagrams/model";
 import { renderCoordinate } from "../../diagrams/mock/coordinate";
@@ -39,5 +40,9 @@ export const diagramHandlers: Handlers = {
   venn_regions: (args): VennRegion[] => {
     const spec = args.spec as DiagramSpec;
     return spec.kind === "venn" ? vennRegions(spec) : [];
+  },
+  diagram_hit_regions: (args): HitRegion[] => {
+    const spec = args.spec as DiagramSpec;
+    return spec.kind === "venn" ? vennRegions(spec).map((r) => ({ id: r.id, kind: "region", path: r.path })) : [];
   },
 };
