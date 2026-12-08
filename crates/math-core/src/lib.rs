@@ -19,6 +19,7 @@ pub mod parser;
 pub mod plain;
 pub mod poly;
 pub mod solve;
+pub mod stats;
 pub mod symbols;
 pub mod text;
 pub mod typst;
