@@ -577,3 +577,112 @@ fn round_trip_through_our_docx_writer_preserves_every_formula() {
         res.problems.iter().map(|p| &p.label).collect::<Vec<_>>()
     );
 }
+
+// ------------------------------------------------------------------ native Word drawings (gap analysis 2026-12-08)
+
+const NS_WPS: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingShape";
+const NS_MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
+/// A DrawingML shape (`wps:wsp`) with a text box label, as Word 2010+ writes it, with a VML fallback.
+fn shape_drawing(label: &str) -> String {
+    format!(
+        r#"<w:r><mc:AlternateContent xmlns:mc="{NS_MC}"><mc:Choice Requires="wps"><w:drawing><wp:anchor><wp:extent cx="900000" cy="900000"/><wp:docPr id="7" name="Szövegdoboz 7"/><a:graphic><a:graphicData uri="{NS_WPS}"><wps:wsp xmlns:wps="{NS_WPS}"><wps:txbx><w:txbxContent><w:p><w:r><w:t>{label}</w:t></w:r></w:p></w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:70pt;height:70pt"><v:textbox><w:txbxContent><w:p><w:r><w:t>{label}</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>"#
+    )
+}
+
+/// A VML group of lines (the 2008–2012 papers draw coordinate grids and map sketches like this).
+fn vml_group() -> &'static str {
+    r#"<w:r><w:pict><v:group xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:80pt" coordsize="100,80"><v:line from="0,0" to="100,80"/><v:oval style="width:10pt;height:10pt"/></v:group></w:pict></w:r>"#
+}
+
+/// Word's horizontal rule — a separator, not a figure.
+fn vml_horizontal_rule() -> &'static str {
+    r##"<w:r><w:pict><v:rect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" style="width:0;height:1.5pt" o:hralign="center" o:hrstd="t" o:hr="t" fillcolor="#a0a0a0" stroked="f"/></w:pict></w:r>"##
+}
+
+#[test]
+fn native_word_drawings_are_reported_not_silently_dropped() {
+    use hm_export::docx_import::NATIVE_DRAWING_HU;
+    let mut docx = Docx {
+        body: [
+            p(&format!(
+                "{}{}",
+                r("1. Az ábrán a P és Q pont látható."),
+                shape_drawing("P")
+            )),
+            p(&format!(
+                "{}{}",
+                shape_drawing("→"),
+                r("2. Ábrázolja a függvényt!")
+            )),
+            p(vml_group()),
+            p(&r("3. Egyszerű feladat, elválasztóval.")),
+            p(vml_horizontal_rule()),
+            p(&r("4. Képes feladat.")),
+            p(&drawing("rIdImg1", "Kép")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 4, "{warnings:?}");
+    let has = |i: usize| problems[i].warnings_hu.iter().any(|w| w == NATIVE_DRAWING_HU);
+    assert!(
+        has(0),
+        "DrawingML shape + text box: {:?}",
+        problems[0].warnings_hu
+    );
+    assert_eq!(
+        problems[0]
+            .warnings_hu
+            .iter()
+            .filter(|w| *w == NATIVE_DRAWING_HU)
+            .count(),
+        1,
+        "reported once"
+    );
+    assert!(has(1), "VML group of lines");
+    assert!(!has(2), "a horizontal rule is not a figure");
+    assert!(!has(3), "an ordinary picture is not a native drawing");
+    assert_eq!(problems[3].diagrams.len(), 1);
+}
+
+#[test]
+fn drawing_in_the_preamble_is_reported_at_file_level() {
+    use hm_export::docx_import::NATIVE_DRAWING_HU;
+    let docx = Docx {
+        body: [
+            p(vml_group()),
+            p(&r("1. Első feladat.")),
+            p(&r("2. Második feladat.")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 2);
+    assert!(warnings.iter().any(|w| w == NATIVE_DRAWING_HU), "{warnings:?}");
+}
+
+#[test]
+fn shape_choice_with_picture_fallback_keeps_the_picture() {
+    use hm_export::docx_import::NATIVE_DRAWING_HU;
+    // Word 2010+: the shape group in `Choice`, a rendered picture of it in the VML `Fallback`.
+    let alt = format!(
+        r#"<w:r><mc:AlternateContent xmlns:mc="{NS_MC}"><mc:Choice Requires="wpg"><w:drawing><wp:anchor><wp:extent cx="900000" cy="900000"/><wp:docPr id="3" name="Csoport 3"/><a:graphic><a:graphicData uri="{NS_WPS}"><wps:wsp xmlns:wps="{NS_WPS}"/></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice><mc:Fallback><w:pict><v:shape style="width:70pt;height:70pt"><v:imagedata r:id="rIdImg1" o:title=""/></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>"#
+    );
+    let mut docx = Docx {
+        body: [p(&r("1. Ábrás feladat.")), p(&alt), p(&r("2. Másik."))].concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, _dir) = import(&docx);
+    assert_eq!(problems.len(), 2);
+    assert_eq!(problems[0].diagrams.len(), 1, "fallback picture kept");
+    assert!(
+        !problems[0].warnings_hu.iter().any(|w| w == NATIVE_DRAWING_HU),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+}

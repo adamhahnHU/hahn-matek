@@ -29,7 +29,7 @@ use roxmltree::{Document, Node};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use ns::{Ns, attr, child, descendant, is, on_off};
+use ns::{Ns, attr, child, descendant, in_ns, is, on_off};
 
 /// Warning for an equation object that could not be decoded (its preview image is imported instead).
 pub const EQUATION_FAILED_HU: &str = "Ezt a képletet nem sikerült beolvasni – érdemes újraírni.";
@@ -40,6 +40,9 @@ const NO_NUMBERING_HU: &str =
     "Nem találtunk számozott feladatokat, ezért az egész fájlt egy feladatként vettük át.";
 const PREAMBLE_HU: &str = "A fájl elején lévő szöveget (például a címet) nem vettük fel feladatként.";
 const TABLE_HU: &str = "A táblázatok tartalmát sima bekezdésekként vettük át.";
+/// A figure drawn with Word's own shapes (lines, arrows, text boxes, groups, charts) has no picture we could keep.
+pub const NATIVE_DRAWING_HU: &str = "Az eredeti fájlban Wordben rajzolt ábra (vonalak, alakzatok, szövegdobozok vagy \
+     diagram) volt, ezt nem tudtuk átvenni. Érdemes újrarajzolni az ábrakészítővel, vagy képként beilleszteni.";
 
 const MAX_XML: u64 = 64 << 20;
 const MAX_MEDIA: u64 = 32 << 20;
@@ -435,6 +438,8 @@ impl Walker<'_, '_> {
         };
         let mut items = Vec::new();
         self.inline_children(p, Fmt::default(), &mut items);
+        // Warnings carry no layout; keep them out of the way of label detection (`9.` after a drawn arrow).
+        items.sort_by_key(|i| matches!(i, Item::Warning(_)));
         Para { num, items }
     }
 
@@ -481,13 +486,25 @@ impl Walker<'_, '_> {
 
     fn alternate(&mut self, c: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
         let before = out.len();
+        let in_run = c.parent().is_some_and(|p| is(p, Ns::W, "r"));
+        let branch = |this: &mut Self, b: Node<'_, '_>, out: &mut Vec<Item>| {
+            if in_run {
+                this.run_content(b, fmt, out);
+            } else {
+                this.inline_children(b, fmt, out);
+            }
+        };
         if let Some(choice) = c.children().find(|n| n.tag_name().name() == "Choice") {
-            self.inline_children(choice, fmt, out);
+            branch(self, choice, out);
         }
-        if out.len() == before
-            && let Some(fb) = c.children().find(|n| n.tag_name().name() == "Fallback")
-        {
-            self.inline_children(fb, fmt, out);
+        // Only warnings so far (e.g. a shape drawing): the fallback may still hold a picture of the same content.
+        let only_warnings = out[before..].iter().all(|i| matches!(i, Item::Warning(_)));
+        if only_warnings && let Some(fb) = c.children().find(|n| n.tag_name().name() == "Fallback") {
+            let held: Vec<Item> = out.drain(before..).collect();
+            branch(self, fb, out);
+            if out.len() == before {
+                out.extend(held);
+            }
         }
     }
 
@@ -518,6 +535,12 @@ impl Walker<'_, '_> {
                 _ => {}
             }
         }
+        self.run_content(r, fmt, out);
+    }
+
+    /// The content elements of a run (text, breaks, pictures, equations). Also used for the `Choice`/`Fallback`
+    /// branches of an `mc:AlternateContent` that sits inside a run, where Word puts shapes and pictures.
+    fn run_content(&mut self, r: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
         for c in r.children().filter(Node::is_element) {
             if is(c, Ns::W, "t") {
                 self.text(c.text().unwrap_or_default(), fmt, out);
@@ -541,6 +564,9 @@ impl Walker<'_, '_> {
                 self.drawing(c, out);
             } else if is(c, Ns::W, "pict") {
                 self.vml_picture(c, out);
+                if vml_has_native_shapes(c) {
+                    out.push(Item::Warning(NATIVE_DRAWING_HU.into()));
+                }
             } else if is(c, Ns::W, "object") {
                 self.object(c, out);
             } else if is(c, Ns::M, "oMath") {
@@ -593,13 +619,21 @@ impl Walker<'_, '_> {
             .and_then(|e| e.attribute("cx"))
             .and_then(|cx| cx.parse::<f64>().ok())
             .map(emu_to_mm);
+        // Shapes drawn over or around a picture (arrows, text boxes with labels) are lost even when the picture is kept.
+        let native = drawing_has_native_content(d);
         for blip in d.descendants().filter(|n| is(*n, Ns::A, "blip")) {
             if let Some(rid) = attr(blip, Ns::R, "embed")
                 && let Some(item) = self.image(rid, alt.clone(), width_mm, out)
             {
                 out.push(item);
+                if native {
+                    out.push(Item::Warning(NATIVE_DRAWING_HU.into()));
+                }
                 return;
             }
+        }
+        if native {
+            out.push(Item::Warning(NATIVE_DRAWING_HU.into()));
         }
     }
 
@@ -693,6 +727,45 @@ impl Walker<'_, '_> {
         }
         Some(Item::Figure(id))
     }
+}
+
+/// A DrawingML drawing that shows something without being a picture: a shape (`wps:wsp`), group, drawing
+/// canvas, chart, SmartArt or ink. Matched by element name; these parts have several namespace versions.
+fn drawing_has_native_content(d: Node<'_, '_>) -> bool {
+    d.descendants().filter(Node::is_element).any(|n| {
+        let name = n.tag_name().name();
+        let uri = n.tag_name().namespace().unwrap_or_default();
+        matches!(name, "wsp" | "wgp" | "wpc" | "chart" | "relIds" | "contentPart")
+            && (uri.contains("wordprocessingShape")
+                || uri.contains("wordprocessingGroup")
+                || uri.contains("wordprocessingCanvas")
+                || uri.contains("drawingml/2006/chart")
+                || uri.contains("drawingml/2006/diagram")
+                || uri.contains("wordprocessingInk")
+                || uri.contains("2010/wordml"))
+    })
+}
+
+/// A VML picture (`w:pict`) made of drawn shapes rather than an embedded image. Word's horizontal rule
+/// (`v:rect o:hr="t"`) is a separator, not a figure, and is ignored.
+fn vml_has_native_shapes(p: Node<'_, '_>) -> bool {
+    p.descendants().filter(|n| in_ns(*n, Ns::V)).any(|n| {
+        let name = n.tag_name().name();
+        let horizontal_rule = n.attributes().any(|a| {
+            a.name() == "hr" && a.namespace().is_some_and(|u| Ns::O.uris().contains(&u)) && a.value() == "t"
+        });
+        if horizontal_rule {
+            return false;
+        }
+        match name {
+            "line" | "polyline" | "oval" | "rect" | "roundrect" | "arc" | "curve" | "group" | "textbox" => {
+                true
+            }
+            // A plain `v:shape` is a picture frame when it holds `v:imagedata` (already handled by the caller).
+            "shape" => descendant(n, Ns::V, "imagedata").is_none(),
+            _ => false,
+        }
+    })
 }
 
 fn emu_to_mm(emu: f64) -> f64 {
@@ -1418,8 +1491,15 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
             });
             result.warnings_hu.push(NO_NUMBERING_HU.into());
         }
-    } else if !splitter.preamble.is_empty() {
-        result.warnings_hu.push(PREAMBLE_HU.into());
+    } else {
+        if !splitter.preamble.is_empty() {
+            result.warnings_hu.push(PREAMBLE_HU.into());
+        }
+        for w in std::mem::take(&mut splitter.preamble_warnings) {
+            if !result.warnings_hu.contains(&w) {
+                result.warnings_hu.push(w);
+            }
+        }
     }
     if saw_table {
         result.warnings_hu.push(TABLE_HU.into());
