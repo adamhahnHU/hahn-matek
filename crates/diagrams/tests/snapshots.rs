@@ -783,3 +783,18 @@ fn hit_regions_generalize_venn_regions() {
         assert_eq!(new, old, "{name}");
     }
 }
+
+#[test]
+fn shared_primitives_gallery() {
+    // ADR-021 §4: arrows, parallel marks, 1–3 angle arcs, brace, dimension line, the six B&W fills, rich labels.
+    let svg = primitive_gallery_svg();
+    check("primitive_gallery", &svg);
+    assert_eq!(primitive_gallery_svg(), svg, "deterministic");
+    for needle in ["clip-path=\"url(#hmgallery-fill0)\"", "°", "√"] {
+        assert!(svg.contains(needle), "{needle}");
+    }
+    if let Ok(dir) = std::env::var("HM_DIAGRAMS_DUMP") {
+        std::fs::write(format!("{dir}/primitive_gallery.svg"), &svg).unwrap();
+    }
+    insta::assert_snapshot!("primitive_gallery", svg);
+}

@@ -52,6 +52,12 @@ pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiag
     render(spec)
 }
 
+/// Every shared drawing primitive on one sheet (snapshot suite and SVG lint only; not a diagram kind).
+#[doc(hidden)]
+pub fn primitive_gallery_svg() -> String {
+    draw::primitive_gallery().0
+}
+
 /// Clickable regions of a diagram for the Studio's click-to-edit overlay (ADR-021 §6). Generalizes
 /// [`venn_regions`]; kinds without editable regions return an empty list.
 pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {

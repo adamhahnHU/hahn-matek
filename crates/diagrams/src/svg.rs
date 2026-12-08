@@ -76,11 +76,22 @@ enum Script {
     Sup,
 }
 
+/// A line drawn over a span (rich labels, ADR-021 §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Over {
+    None,
+    /// `\vec{a}`, `\overrightarrow{AB}`: a line with a small arrowhead.
+    Arrow,
+    /// `\overline{AB}` and the vinculum of `\sqrt{…}`.
+    Bar,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Span {
     text: String,
     italic: bool,
     script: Script,
+    over: Over,
 }
 
 pub fn escape(s: &str) -> String {
@@ -102,18 +113,32 @@ pub fn escape(s: &str) -> String {
 /// Splits a chunk into letter runs / other runs and decides italics: a run of exactly one letter (except `π`) or
 /// an all-uppercase Latin run of up to 4 letters (point names like `AB`) is italic; words (`cm`, `sin`, `lg`) are upright.
 fn push_chunk(out: &mut Vec<Span>, chunk: &str, script: Script) {
+    push_chunk_over(out, chunk, script, Over::None);
+}
+
+fn push_chunk_over(out: &mut Vec<Span>, chunk: &str, script: Script, over: Over) {
     let mut run = String::new();
     let mut run_is_letter = false;
-    let flush = |out: &mut Vec<Span>, run: &mut String, letter: bool| {
+    // Text before the current run, to recognise a unit after a number ("30 m", "2 l"): upright, not a variable.
+    let mut before = String::new();
+    let flush = |out: &mut Vec<Span>, run: &mut String, letter: bool, before: &mut String| {
         if run.is_empty() {
             return;
         }
         let n = run.chars().count();
-        let italic =
-            letter && ((n == 1 && run != "π") || (n <= 4 && run.chars().all(|ch| ch.is_ascii_uppercase())));
+        let after_number = {
+            let t = before.trim_end_matches(' ');
+            t.len() < before.len() && t.ends_with(|ch: char| ch.is_ascii_digit())
+        };
+        let italic = letter
+            && !after_number
+            && ((n == 1 && run != "π") || (n <= 4 && run.chars().all(|ch| ch.is_ascii_uppercase())));
+        before.push_str(run);
         if let Some(last) = out.last_mut()
             && last.italic == italic
             && last.script == script
+            && last.over == over
+            && over == Over::None
         {
             last.text.push_str(run);
         } else {
@@ -121,6 +146,7 @@ fn push_chunk(out: &mut Vec<Span>, chunk: &str, script: Script) {
                 text: std::mem::take(run),
                 italic,
                 script,
+                over,
             });
         }
         run.clear();
@@ -128,12 +154,12 @@ fn push_chunk(out: &mut Vec<Span>, chunk: &str, script: Script) {
     for ch in chunk.chars() {
         let is_letter = ch.is_alphabetic();
         if !run.is_empty() && is_letter != run_is_letter {
-            flush(out, &mut run, run_is_letter);
+            flush(out, &mut run, run_is_letter, &mut before);
         }
         run_is_letter = is_letter;
         run.push(ch);
     }
-    flush(out, &mut run, run_is_letter);
+    flush(out, &mut run, run_is_letter, &mut before);
 }
 
 fn parse_label(s: &str) -> Vec<Span> {
@@ -143,6 +169,30 @@ fn parse_label(s: &str) -> Vec<Span> {
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
+        if ch == '\\'
+            && let Some((cmd, arg, next)) = command_at(&chars, i)
+        {
+            let decorated = match cmd.as_str() {
+                "vec" | "overrightarrow" => Some(("", Over::Arrow)),
+                "overline" => Some(("", Over::Bar)),
+                "sqrt" => Some(("√", Over::Bar)),
+                _ => None,
+            };
+            if let Some((sign, over)) = decorated {
+                push_chunk(&mut out, &std::mem::take(&mut base), Script::Base);
+                push_chunk(&mut out, sign, Script::Base);
+                push_chunk_over(&mut out, &arg, Script::Base, over);
+                i = next;
+                continue;
+            }
+        }
+        if ch == '^'
+            && let Some(next) = degree_at(&chars, i)
+        {
+            base.push('°');
+            i = next;
+            continue;
+        }
         if (ch == '_' || ch == '^') && i + 1 < chars.len() {
             let script = if ch == '_' { Script::Sub } else { Script::Sup };
             let (content, next) = if chars[i + 1] == '{' {
@@ -169,6 +219,35 @@ fn parse_label(s: &str) -> Vec<Span> {
     }
     push_chunk(&mut out, &base, Script::Base);
     out
+}
+
+/// `\name{arg}` starting at `i` (letters only in the name, no nesting in the argument): `(name, arg, index after)`.
+fn command_at(chars: &[char], i: usize) -> Option<(String, String, usize)> {
+    let mut j = i + 1;
+    while j < chars.len() && chars[j].is_ascii_alphabetic() {
+        j += 1;
+    }
+    if j == i + 1 || chars.get(j) != Some(&'{') {
+        return None;
+    }
+    let end = chars[j + 1..].iter().position(|&c| c == '}')? + j + 1;
+    let arg: String = chars[j + 1..end].iter().collect();
+    if arg.contains('{') {
+        return None;
+    }
+    Some((chars[i + 1..j].iter().collect(), arg, end + 1))
+}
+
+/// `^\circ` or `^{\circ}` at `i` (the degree sign): index after it.
+fn degree_at(chars: &[char], i: usize) -> Option<usize> {
+    let rest: String = chars[i..chars.len().min(i + 10)].iter().collect();
+    if rest.starts_with("^{\\circ}") {
+        Some(i + 9)
+    } else if rest.starts_with("^\\circ") {
+        Some(i + 6)
+    } else {
+        None
+    }
 }
 
 /// The label as plain text (markup removed), for alt texts.
@@ -199,6 +278,9 @@ pub fn text_metrics(label: &str, size: f64) -> (f64, f64, f64) {
             Script::Sub => desc = desc.max(0.42 * size),
             Script::Sup => asc = asc.max(0.95 * size),
             Script::Base => {}
+        }
+        if sp.over != Over::None {
+            asc = asc.max(1.0 * size);
         }
     }
     (w, asc, desc)
@@ -446,7 +528,21 @@ impl Svg {
             c(pos.y),
             c(size)
         );
-        for sp in parse_label(label) {
+        let spans = parse_label(label);
+        let (w_all, _, _) = text_metrics(label, size);
+        let mut x = match anchor {
+            Anchor::Start => pos.x,
+            Anchor::Middle => pos.x - w_all / 2.0,
+            Anchor::End => pos.x - w_all,
+        };
+        let mut overs: Vec<(f64, f64, Over)> = Vec::new();
+        for sp in spans {
+            let k = if sp.script == Script::Base { 1.0 } else { 0.7 };
+            let w = sp.text.chars().map(char_w).sum::<f64>() * size * k;
+            if sp.over != Over::None {
+                overs.push((x, x + w, sp.over));
+            }
+            x += w;
             let t = escape(&sp.text);
             let mut attrs = String::new();
             match sp.script {
@@ -468,6 +564,21 @@ impl Svg {
             }
         }
         self.body.push_str("</text>\n");
+        let y = pos.y - 0.86 * size;
+        for (x0, x1, over) in overs {
+            let (a, b) = (
+                p(x0 + 0.06 * size, y),
+                p(x1.max(x0 + 0.4 * size) - 0.02 * size, y),
+            );
+            self.line(a, b, &Stroke::solid(0.07 * size));
+            if over == Over::Arrow {
+                let h = 0.16 * size;
+                self.polyline(
+                    &[p(b.x - h, y - h * 0.7), b, p(b.x - h, y + h * 0.7)],
+                    &Stroke::solid(0.07 * size),
+                );
+            }
+        }
         rect
     }
 

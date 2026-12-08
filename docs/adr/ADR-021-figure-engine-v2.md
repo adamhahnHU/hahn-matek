@@ -61,7 +61,9 @@ dotted, solid black, white (outline only). No colour ever, so the photocopier re
 **Rich labels**: labels stay canonical LaTeX in the spec. `svg.rs` renders a small, closed subset (italic variables,
 sub/superscripts — exist; new: `\vec{a}`, `\overrightarrow{AB}`, `\overline{AB}`, stacked simple fractions, `°`,
 `\sqrt{…}` with vinculum). Anything outside the subset prints as plain text through `hm-math-core`'s plain-text
-emitter (INV-02: one normalizer, no ad-hoc parsing in the UI or in a renderer).
+emitter (INV-02: one normalizer, no ad-hoc parsing in the UI or in a renderer). A single letter right after a
+number and a space is a unit (`30 m`, `2 l`) and prints upright. *Phase 0 status:* `\vec`, `\overrightarrow`,
+`\overline`, `\sqrt` and `^\circ` are implemented; stacked fractions follow with the first kind that needs them.
 
 ### 5. Physical sizing
 `RenderOpts { print_width_mm: Option<f64> }` and `render_with(spec, &opts)`. With a width, font sizes, stroke widths
