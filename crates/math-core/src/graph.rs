@@ -109,7 +109,8 @@ impl std::error::Error for SequenceError {}
 /// largest ones (lowest index on ties). Edges are returned as `(a, b)` with `a < b`, sorted.
 pub fn havel_hakimi(seq: &[usize]) -> Result<Vec<(usize, usize)>, SequenceError> {
     let n = seq.len();
-    if seq.iter().sum::<usize>() % 2 == 1 {
+    // Parity from the odd degrees: summing could overflow on absurd input.
+    if seq.iter().filter(|d| *d % 2 == 1).count() % 2 == 1 {
         return Err(SequenceError::OddSum);
     }
     if let Some((vertex, &degree)) = seq.iter().enumerate().find(|(_, d)| **d >= n.max(1)) {
@@ -195,6 +196,11 @@ mod tests {
             Err(SequenceError::DegreeTooLarge { vertex: 3, degree: 4 })
         );
         assert_eq!(havel_hakimi(&[3, 3, 1, 1]), Err(SequenceError::NotGraphic));
+        // Absurd degrees do not overflow.
+        assert!(matches!(
+            havel_hakimi(&[usize::MAX - 1, usize::MAX - 1]),
+            Err(SequenceError::DegreeTooLarge { vertex: 0, .. })
+        ));
         assert!(SequenceError::NotGraphic.detail_hu().contains("hurokél"));
     }
 

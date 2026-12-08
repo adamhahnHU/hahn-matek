@@ -54,8 +54,12 @@ pub struct ProblemForAi {
     pub points: Option<u32>,
     /// Parametric diagrams attached to the problem: (figure id, `DiagramSpec` JSON).
     pub diagrams: Vec<DiagramParams>,
-    /// True if the problem has a raster figure that cannot be updated automatically.
+    /// True if the problem has a figure that cannot be updated automatically: a raster image, or a parametric
+    /// figure whose data the variant must not change (`figure_policy` = static).
     pub has_static_figure: bool,
+    /// Static parametric figures, sent read-only so that the variant stays consistent with the data they show.
+    #[serde(default)]
+    pub static_diagrams: Vec<DiagramParams>,
     /// The task's answer spaces that carry problem data (value table, coordinate ranges, short-answer unit), in the
     /// store's `AnswerSpace` JSON. Spaces without data (lines, grid, blank) are not listed.
     #[serde(default)]
@@ -557,8 +561,17 @@ fn problem_text(p: &ProblemForAi) -> String {
     for d in &p.diagrams {
         t.push_str(&format!("\nParametric diagram id `{}` spec:\n{}\n", d.id, d.spec));
     }
+    for d in &p.static_diagrams {
+        t.push_str(&format!(
+            "\nFixed figure id `{}` (read-only: it is not regenerated, do not return it) spec:\n{}\n",
+            d.id, d.spec
+        ));
+    }
     if p.has_static_figure {
-        t.push_str("\nThe problem also has a raster figure that cannot be changed: keep every quantity the figure shows.\n");
+        t.push_str(
+            "\nThe problem also has a figure that cannot be changed (a picture or a fixed figure above): keep every \
+             quantity the figure shows.\n",
+        );
     }
     t
 }

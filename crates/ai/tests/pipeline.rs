@@ -98,6 +98,7 @@ fn problem(marker: &str) -> ProblemForAi {
         points: Some(4),
         diagrams: Vec::new(),
         has_static_figure: false,
+        static_diagrams: Vec::new(),
         answer_spaces: Vec::new(),
     }
 }

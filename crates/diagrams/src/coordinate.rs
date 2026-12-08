@@ -5,7 +5,9 @@ use crate::functions::{domain_bounds, eval, formula, in_domain, intervals, valid
 use crate::geom::{P, Rect, clip_segment, p, simplify};
 use crate::num::{c, fnv, hu};
 use crate::svg::{Anchor, GRID, LABEL, SMALL, Stroke, Svg, plain, text_metrics, text_rect};
-use crate::{CoordinateSpec, DiagramError, Domain, FunctionFamily, FunctionPlot, LineStyle, RenderedDiagram};
+use crate::{
+    CoordinateSpec, DiagramError, Domain, Endpoint, FunctionFamily, FunctionPlot, LineStyle, RenderedDiagram,
+};
 
 const MAX_SPAN: f64 = 2000.0;
 const MAX_FUNCTIONS: usize = 6;
@@ -160,12 +162,25 @@ impl Part<'_> {
 /// The tighter of two domains at each end.
 fn narrow(inner: Domain, outer: Option<Domain>) -> Domain {
     let Some(o) = outer else { return inner };
+    // The intersection of the two domains: the tighter end wins; at equal ends an open end wins.
+    let pick = |a: Endpoint, b: Endpoint, b_tighter: bool| {
+        if a.value == b.value {
+            Endpoint {
+                value: a.value,
+                closed: a.closed && b.closed,
+            }
+        } else if b_tighter {
+            b
+        } else {
+            a
+        }
+    };
     let from = match (inner.from, o.from) {
-        (Some(a), Some(b)) => Some(if b.value > a.value { b } else { a }),
+        (Some(a), Some(b)) => Some(pick(a, b, b.value > a.value)),
         (a, b) => a.or(b),
     };
     let to = match (inner.to, o.to) {
-        (Some(a), Some(b)) => Some(if b.value < a.value { b } else { a }),
+        (Some(a), Some(b)) => Some(pick(a, b, b.value < a.value)),
         (a, b) => a.or(b),
     };
     Domain { from, to }
@@ -968,10 +983,19 @@ fn draw_objects(
         if clipped.len() < 3 {
             continue;
         }
-        let mut ring = clipped.clone();
-        ring.push(clipped[0]);
-        svg.polyline(&ring, &Stroke::solid(thin));
-        obs.add_polyline(&ring);
+        // Stroke only the real sides: a clipped polygon's cut along the plot border is not a side.
+        let mut ring = screen.clone();
+        ring.push(screen[0]);
+        let inside = screen.iter().all(|q| bounds.contains(*q));
+        let runs = if inside {
+            vec![ring]
+        } else {
+            clip_runs(&[ring], bounds)
+        };
+        for run in runs.iter().filter(|r| r.len() >= 2) {
+            svg.polyline(run, &Stroke::solid(thin));
+            obs.add_polyline(run);
+        }
         let n = screen.len() as f64;
         let centroid = screen.iter().fold(p(0.0, 0.0), |a, q| a + *q * (1.0 / n));
         for (q, name) in screen.iter().zip(&g.vertex_labels) {

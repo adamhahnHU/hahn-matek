@@ -270,6 +270,20 @@ async fn static_figure_gets_the_warning_and_is_never_green() {
 }
 
 #[tokio::test]
+async fn static_chart_gets_the_warning_and_keeps_its_data() {
+    let (s0, _d0) = svc();
+    let spec = ok(&s0, "default_diagram", json!({"kind": "chart"})).await;
+    let g = mock(json!({"a": "1", "b": "-7", "c": "12"}), json!(["3", "4"]), None).await;
+    let (s, _d) = ai_service(&g).await;
+    let item = sheet_item(json!([{"kind": "parametric", "id": "fig1", "spec": spec, "width_mm": 110.0}]));
+    let r = ok(&s, "mutate_item", json!({"item": item, "mode": "numbers_only"})).await;
+    assert_eq!(r["static_figure_warning"], true);
+    assert_eq!(r["diagrams_updated"], false);
+    assert_eq!(r["item"]["verification"]["status"], "manual_check");
+    assert_eq!(r["item"]["diagrams"][0]["spec"], spec, "chart data kept");
+}
+
+#[tokio::test]
 async fn ai_errors_map_to_stable_codes() {
     let (s, _d) = svc();
     let err = call(

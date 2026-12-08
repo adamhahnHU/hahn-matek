@@ -6,6 +6,7 @@
 <script lang="ts">
   import Search from "@lucide/svelte/icons/search";
 
+  import Button from "../components/Button.svelte";
   import { hu } from "../i18n/hu";
   import { filterGallery, recentKinds, type GalleryMatch, type PresetId } from "./gallery";
   import type { DiagramKind } from "./model";
@@ -31,6 +32,8 @@
   });
 </script>
 
+<!-- The tile is a composite picker control (thumbnail + name), like the answer-space picker; its visible text is
+     the accessible name, so it is not an icon-only button. -->
 {#snippet tile(m: GalleryMatch)}
   <li class="flex min-w-0 flex-col rounded-card border border-line bg-paper">
     <button
@@ -48,13 +51,7 @@
       <ul class="flex flex-col border-t border-line px-1 py-1" aria-label={fill(T.gallery.presetsOf, { kind: T.tabs[m.kind] })}>
         {#each m.presets as id (id)}
           <li>
-            <button
-              type="button"
-              class="w-full rounded-control px-2 py-1 text-left text-base text-primary underline-offset-2 hover:bg-desk hover:underline"
-              onclick={() => onPick(m.kind, id)}
-            >
-              {T.gallery.presets[id]}
-            </button>
+            <Button variant="ghost" label={T.gallery.presets[id]} onclick={() => onPick(m.kind, id)} />
           </li>
         {/each}
       </ul>

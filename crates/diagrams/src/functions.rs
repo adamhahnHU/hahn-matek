@@ -3,7 +3,7 @@
 use std::f64::consts::E;
 
 use crate::num::{hu, hu_or_pi, is_one, is_zero};
-use crate::{DiagramError, Domain, FunctionFamily};
+use crate::{DiagramError, Domain, FunctionFamily, Piece};
 
 const MAX_PIECES: usize = 6;
 const MAX_THROUGH: usize = 30;
@@ -101,6 +101,18 @@ pub fn validate(f: &FunctionFamily) -> Result<(), DiagramError> {
                 }
                 validate(&piece.family)?;
                 validate_domain(&piece.domain)?;
+            }
+            // The pieces of a function must not overlap; touching ends may share a point only if at most one
+            // of them is closed.
+            let mut order: Vec<&Piece> = pieces.iter().collect();
+            order.sort_by(|a, b| domain_bounds(&a.domain).0.total_cmp(&domain_bounds(&b.domain).0));
+            for w in order.windows(2) {
+                let (a_hi, b_lo) = (domain_bounds(&w[0].domain).1, domain_bounds(&w[1].domain).0);
+                let both_closed =
+                    w[0].domain.to.is_some_and(|e| e.closed) && w[1].domain.from.is_some_and(|e| e.closed);
+                if a_hi > b_lo || (a_hi == b_lo && both_closed) {
+                    return Err(DiagramError::InvalidRange);
+                }
             }
             true
         }
@@ -435,6 +447,34 @@ mod tests {
             smooth: false,
         };
         assert_eq!(eval(&broken, 0.5), Some(1.0));
+    }
+
+    #[test]
+    fn overlapping_pieces_are_rejected() {
+        let d = |a: f64, ac: bool, b: f64, bc: bool| crate::Domain {
+            from: Some(crate::Endpoint { value: a, closed: ac }),
+            to: Some(crate::Endpoint { value: b, closed: bc }),
+        };
+        let pw = |d1, d2| Piecewise {
+            pieces: vec![
+                crate::Piece {
+                    family: Linear { m: 1.0, b: 0.0 },
+                    domain: d1,
+                },
+                crate::Piece {
+                    family: Linear { m: 0.0, b: 5.0 },
+                    domain: d2,
+                },
+            ],
+        };
+        // [0; 2] and [1; 3] overlap on [1; 2]; listed in either order.
+        assert!(validate(&pw(d(0.0, true, 2.0, true), d(1.0, true, 3.0, true))).is_err());
+        assert!(validate(&pw(d(1.0, true, 3.0, true), d(0.0, true, 2.0, true))).is_err());
+        // Both closed at the shared end: two values at x = 2.
+        assert!(validate(&pw(d(0.0, true, 2.0, true), d(2.0, true, 3.0, true))).is_err());
+        // One open end: fine.
+        assert!(validate(&pw(d(0.0, true, 2.0, false), d(2.0, true, 3.0, true))).is_ok());
+        assert!(validate(&pw(d(0.0, true, 2.0, true), d(2.0, false, 3.0, true))).is_ok());
     }
 
     #[test]

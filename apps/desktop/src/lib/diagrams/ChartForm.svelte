@@ -122,7 +122,9 @@
             : s.chart === "box_plot"
               ? (s.raw.length ? s.raw : (s.five_number ?? []))
               : s.series.flatMap((x) => x.values);
-      const sc = suggestScale(values);
+      // Bars start at 0 (ADR-022 §3), so their own scale always contains 0.
+      const bars = axis === "y" && (s.chart === "bar" || s.chart === "grouped_bar" || s.chart === "histogram");
+      const sc = suggestScale(bars ? [0, ...values] : values);
       s[`${axis}_min`] = sc.min;
       s[`${axis}_max`] = sc.max;
       s[`${axis}_step`] = sc.step;

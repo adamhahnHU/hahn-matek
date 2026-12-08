@@ -30,14 +30,20 @@ pub(crate) const SECTION_ANSWER_HU: &str = "Ellenőrzés és szöveges válasz";
 /// A sheet item as handed to the AI pipelines.
 pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
     let mut diagrams = Vec::new();
+    let mut static_diagrams = Vec::new();
     let mut has_static_figure = false;
     for fig in &item.diagrams {
         match fig {
             Figure::Parametric { id, spec, .. } => {
-                if figure_policy(spec) == FigurePolicy::Static {
-                    has_static_figure = true;
-                } else if let Ok(spec) = serde_json::to_value(spec) {
-                    diagrams.push(DiagramParams { id: id.clone(), spec });
+                let is_static = figure_policy(spec) == FigurePolicy::Static;
+                has_static_figure |= is_static;
+                if let Ok(spec) = serde_json::to_value(spec) {
+                    let target = if is_static {
+                        &mut static_diagrams
+                    } else {
+                        &mut diagrams
+                    };
+                    target.push(DiagramParams { id: id.clone(), spec });
                 }
             }
             Figure::Asset { .. } => has_static_figure = true,
@@ -53,6 +59,7 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         points: item.points,
         diagrams,
         has_static_figure,
+        static_diagrams,
         answer_spaces: data_answer_spaces(item)
             .into_iter()
             .map(|(_, space)| space)
@@ -149,11 +156,14 @@ pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem
 /// Per-card „Másik változat” (Addendum B.2): the sheet copy with new content — same `id`, `origin_problem_id`,
 /// `pair_id`, points and metadata; parametric figures synced; `verification` set.
 pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> VariantResult {
-    let static_figure_warning = item.diagrams.iter().any(|f| matches!(f, Figure::Asset { .. }));
-    let has_parametric = item
-        .diagrams
-        .iter()
-        .any(|f| matches!(f, Figure::Parametric { .. }));
+    // Pictures and static parametric figures (chart, graph, curve through points) keep their content.
+    let static_figure_warning = item.diagrams.iter().any(|f| match f {
+        Figure::Asset { .. } => true,
+        Figure::Parametric { spec, .. } => figure_policy(spec) == FigurePolicy::Static,
+    });
+    let has_parametric = item.diagrams.iter().any(
+        |f| matches!(f, Figure::Parametric { spec, .. } if figure_policy(spec) == FigurePolicy::Dynamic),
+    );
     let (mut new_item, stale) = mutated_copy(item, outcome);
     if static_figure_warning && let Some(v) = new_item.verification.as_mut() {
         v.status = VerificationStatus::ManualCheck;

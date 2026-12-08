@@ -73,6 +73,8 @@ export const diagrams = {
       "Minden kategóriához tartozzon egy szám. Kördiagramnál az értékek ne legyenek negatívak, és az összegük legyen pozitív.",
     chartAxis:
       "A tengely eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
+    chartBarsFromZero:
+      "Az oszlopok mindig 0-tól indulnak, ezért a beosztásban szerepeljen a 0 is.",
     graphCount: "Egy gráfnak 1–20 csúcsa és legfeljebb 60 éle lehet.",
     graphData:
       "Minden csúcsnak legyen saját, egyedi neve, és minden él két meglévő csúcsot kössön össze.",

@@ -201,6 +201,14 @@ fn validation_errors() {
         bad(&|s| (s.y_min, s.y_max) = (Some(5.0), Some(1.0))),
         DiagramError::InvalidRange
     );
+    // Bars start at 0 (ADR-022 §3); a line chart may start higher.
+    assert_eq!(
+        bad(&|s| (s.y_min, s.y_max) = (Some(50.0), Some(100.0))),
+        DiagramError::InvalidRange
+    );
+    let mut line = base(ChartType::Line);
+    (line.y_min, line.y_max) = (Some(5.0), Some(30.0));
+    assert!(render(&DiagramSpec::Chart(line)).is_ok());
     assert_eq!(
         bad(&|s| {
             s.chart = ChartType::Pie;

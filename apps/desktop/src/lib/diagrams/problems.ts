@@ -86,8 +86,15 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
     case "chart": {
       if (reason === "invalid_count")
         return { message: P.chartCount, fields: ["data"] };
-      if (reason === "invalid_range")
+      if (reason === "invalid_range") {
+        const bars = spec.chart === "bar" || spec.chart === "grouped_bar" || spec.chart === "histogram";
+        const min = spec.y_min ?? 0;
+        const max = spec.y_max ?? 0;
+        const ordered = spec.y_max === undefined || spec.y_min === undefined || min < max;
+        if (bars && ordered && (min > 0 || max < 0))
+          return { message: P.chartBarsFromZero, fields: ["axis"] };
         return { message: P.chartAxis, fields: ["axis"] };
+      }
       return { message: P.chartData, fields: ["data"] };
     }
     case "graph": {

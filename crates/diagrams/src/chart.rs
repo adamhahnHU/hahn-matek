@@ -79,6 +79,14 @@ fn check_axis(min: Option<f64>, max: Option<f64>, step: Option<f64>) -> Result<(
 pub fn validate(spec: &ChartSpec) -> Result<(), DiagramError> {
     check_axis(spec.y_min, spec.y_max, spec.y_step)?;
     check_axis(spec.x_min, spec.x_max, spec.x_step)?;
+    // Bars always start at 0 (ADR-022 §3): the value axis must contain 0.
+    let bars = matches!(
+        spec.chart,
+        ChartType::Bar | ChartType::GroupedBar | ChartType::Histogram
+    );
+    if bars && (spec.y_min.is_some_and(|v| v > 0.0) || spec.y_max.is_some_and(|v| v < 0.0)) {
+        return Err(DiagramError::InvalidRange);
+    }
     let n = spec.categories.len();
     match spec.chart {
         ChartType::Bar | ChartType::GroupedBar | ChartType::Histogram | ChartType::Line | ChartType::Pie => {
@@ -369,6 +377,13 @@ fn category_chart(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
     value_axis(svg, &st, spec, ax, pw, &y);
     let base = y(clampf(0.0_f64, ax.0, ax.1));
     svg.line(p(0.0, base), p(pw + 6.0, base), &st.main);
+    // A line chart may start above 0; the value axis then shows a break mark (ADR-022 §3).
+    if ax.0 > 0.0 {
+        svg.polyline(
+            &[p(-4.0, -6.0), p(4.0, -9.0), p(-4.0, -12.0), p(4.0, -15.0)],
+            &st.thin,
+        );
+    }
 
     let drawn = spec.blank != ChartBlank::AxesOnly;
     let bars = spec.chart != ChartType::Line;
@@ -660,14 +675,14 @@ fn scatter(spec: &ChartSpec, w: f64, d: &mut Drawn) {
         svg.line(p(xx, 0.0), p(xx, 4.0), &st.thin);
         svg.text(p(xx, 6.0 + st.small), &hu(v), st.small, Anchor::Middle);
     }
-    // Axis break marks when an axis does not start at 0 (ADR-022 §3).
-    if xa.0 != 0.0 {
+    // Axis break marks when an axis starts above 0, i.e. a range was cut away (ADR-022 §3).
+    if xa.0 > 0.0 {
         svg.polyline(
             &[p(6.0, 4.0), p(9.0, -4.0), p(12.0, 4.0), p(15.0, -4.0)],
             &st.thin,
         );
     }
-    if ya.0 != 0.0 {
+    if ya.0 > 0.0 {
         svg.polyline(
             &[p(-4.0, -6.0), p(4.0, -9.0), p(-4.0, -12.0), p(4.0, -15.0)],
             &st.thin,
