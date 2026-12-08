@@ -32,6 +32,7 @@
 //! | `venn_regions` | `{ spec: DiagramSpec }` | `VennRegion[]` |
 //! | `diagram_hit_regions` | `{ spec: DiagramSpec }` | `HitRegion[]` (click-to-edit overlay; ADR-021 §6) |
 //! | `default_diagram` | `{ kind }` | `DiagramSpec` |
+//! | `graph_from_degrees` | `{ degrees: number[] }` (1–20 entries) | `DegreeSequenceResult` (Havel–Hakimi graph or why none exists) |
 //! | `asset_data_url` | `{ path }` | `string` (`data:` URL of an image under `assets/`) |
 //! | `export_pdf` | `{ request: ExportRequest }` | [`ExportResult`] |
 //! | `export_docx` | `{ request: ExportRequest }` | [`ExportResult`] |

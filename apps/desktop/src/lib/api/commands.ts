@@ -9,6 +9,7 @@ import type { AppStatus } from "../bindings/AppStatus";
 import type { ComposeRequest } from "../bindings/ComposeRequest";
 import type { ComposeResult } from "../bindings/ComposeResult";
 import type { ConnectionResult } from "../bindings/ConnectionResult";
+import type { DegreeSequenceResult } from "../bindings/DegreeSequenceResult";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { ExportRequest } from "../bindings/ExportRequest";
 import type { ExamDraft } from "../bindings/ExamDraft";
@@ -61,115 +62,190 @@ export const api = {
   deleteSource: (id: string) => call<null>("delete_source", { id }),
 
   // Feladatbank
-  searchProblems: (query: SearchQuery) => call<SearchPage>("search_problems", { query }),
+  searchProblems: (query: SearchQuery) =>
+    call<SearchPage>("search_problems", { query }),
   getProblem: (id: number) => call<Problem>("get_problem", { id }),
-  saveProblem: (input: ProblemInput) => call<SaveProblemResult>("save_problem", { input }),
+  saveProblem: (input: ProblemInput) =>
+    call<SaveProblemResult>("save_problem", { input }),
   deleteProblem: (id: number) => call<null>("delete_problem", { id }),
   facets: () => call<Facets>("facets"),
 
   // Math (single normalizer in Rust — never normalize in the UI, INV-02)
-  normalizeMath: (latex: string) => call<Normalized>("normalize_math", { latex }),
+  normalizeMath: (latex: string) =>
+    call<Normalized>("normalize_math", { latex }),
   /** Canonical math → readable plain text the teacher can edit (`-1/2`, `√2`). */
   mathPlainText: (latex: string) => call<string>("math_plain_text", { latex }),
   /** Typed plain text (`1/2`, `π`) → canonical math. */
   mathFromPlain: (text: string) => call<string>("math_from_plain", { text }),
-  normalizeDoc: (doc: JsonValue) => call<NormalizedDoc>("normalize_doc", { doc }),
+  normalizeDoc: (doc: JsonValue) =>
+    call<NormalizedDoc>("normalize_doc", { doc }),
 
   // Worksheets
   listWorksheets: () => call<WorksheetSummary[]>("list_worksheets"),
   getWorksheet: (id: number) => call<Worksheet>("get_worksheet", { id }),
   latestDraft: () => call<Worksheet | null>("latest_draft"),
-  saveWorksheet: (worksheet: Worksheet) => call<Worksheet>("save_worksheet", { worksheet }),
+  saveWorksheet: (worksheet: Worksheet) =>
+    call<Worksheet>("save_worksheet", { worksheet }),
   deleteWorksheet: (id: number) => call<null>("delete_worksheet", { id }),
-  duplicateWorksheet: (id: number) => call<Worksheet>("duplicate_worksheet", { id }),
+  duplicateWorksheet: (id: number) =>
+    call<Worksheet>("duplicate_worksheet", { id }),
 
   // Diagrams
-  renderDiagram: (spec: DiagramSpec) => call<RenderedDiagram>("render_diagram", { spec }),
-  vennRegions: (spec: DiagramSpec) => call<VennRegion[]>("venn_regions", { spec }),
+  renderDiagram: (spec: DiagramSpec) =>
+    call<RenderedDiagram>("render_diagram", { spec }),
+  vennRegions: (spec: DiagramSpec) =>
+    call<VennRegion[]>("venn_regions", { spec }),
   /** Click-to-edit regions of any diagram kind (generalizes `vennRegions`; ADR-021 §6). */
-  diagramHitRegions: (spec: DiagramSpec) => call<HitRegion[]>("diagram_hit_regions", { spec }),
-  defaultDiagram: (kind: DiagramSpec["kind"]) => call<DiagramSpec>("default_diagram", { kind }),
+  diagramHitRegions: (spec: DiagramSpec) =>
+    call<HitRegion[]>("diagram_hit_regions", { spec }),
+  defaultDiagram: (kind: DiagramSpec["kind"]) =>
+    call<DiagramSpec>("default_diagram", { kind }),
+  graphFromDegrees: (degrees: number[]) =>
+    call<DegreeSequenceResult>("graph_from_degrees", { degrees }),
   assetDataUrl: (path: string) => call<string>("asset_data_url", { path }),
   uploadImage: (path: string, altHu?: string) =>
-    call<import("../bindings/Figure").Figure>("upload_image", altHu ? { path, alt_hu: altHu } : { path }),
+    call<import("../bindings/Figure").Figure>(
+      "upload_image",
+      altHu ? { path, alt_hu: altHu } : { path },
+    ),
   uploadImageBytes: (fileName: string, bytesBase64: string, altHu?: string) =>
     call<import("../bindings/Figure").Figure>(
       "upload_image_bytes",
-      altHu ? { file_name: fileName, bytes_base64: bytesBase64, alt_hu: altHu } : { file_name: fileName, bytes_base64: bytesBase64 },
+      altHu
+        ? { file_name: fileName, bytes_base64: bytesBase64, alt_hu: altHu }
+        : { file_name: fileName, bytes_base64: bytesBase64 },
     ),
 
   // Export
-  exportPdf: (request: ExportRequest) => call<ExportResult>("export_pdf", { request }),
-  exportDocx: (request: ExportRequest) => call<ExportResult>("export_docx", { request }),
+  exportPdf: (request: ExportRequest) =>
+    call<ExportResult>("export_pdf", { request }),
+  exportDocx: (request: ExportRequest) =>
+    call<ExportResult>("export_docx", { request }),
   /** A4 page images of an export (150 dpi for the preview, 300 dpi for printing). */
-  renderPages: (request: ExportRequest, dpi?: number) => call<PagePreview>("render_pages", dpi ? { request, dpi } : { request }),
+  renderPages: (request: ExportRequest, dpi?: number) =>
+    call<PagePreview>("render_pages", dpi ? { request, dpi } : { request }),
 
   // Print preferences (Beállítások → Nyomtatás)
   getPrintPrefs: () => call<PrintPrefs>("get_print_prefs"),
-  savePrintPrefs: (prefs: PrintPrefs) => call<PrintPrefs>("save_print_prefs", { prefs }),
-
+  savePrintPrefs: (prefs: PrintPrefs) =>
+    call<PrintPrefs>("save_print_prefs", { prefs }),
 
   // AI
   getAiSettings: () => call<AiSettingsView>("get_ai_settings"),
-  saveAiSettings: (settings: AiSettings) => call<AiSettingsView>("save_ai_settings", { settings }),
+  saveAiSettings: (settings: AiSettings) =>
+    call<AiSettingsView>("save_ai_settings", { settings }),
   setApiKey: (provider: ProviderKind, key: string | null, host?: string) =>
-    call<AiSettingsView>("set_api_key", host ? { provider, key, host } : { provider, key }),
-  testAiConnection: (tier: Tier) => call<ConnectionResult>("test_ai_connection", { tier }),
+    call<AiSettingsView>(
+      "set_api_key",
+      host ? { provider, key, host } : { provider, key },
+    ),
+  testAiConnection: (tier: Tier) =>
+    call<ConnectionResult>("test_ai_connection", { tier }),
   /** Developer debug view: the last 200 AI calls, oldest first (no keys, headers or images). */
   aiDebugLog: () => call<AiCallRecord[]>("ai_debug_log"),
   aiDebugClear: () => call<null>("ai_debug_clear"),
-  generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
+  generateGroupB: (items: SheetItem[]) =>
+    call<GroupBResult>("generate_group_b", { items }),
   /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
-  generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),
+  generateGroup: (items: SheetItem[]) =>
+    call<GroupBResult>("generate_group", { items }),
   /** `force`: replace an official solution (the teacher confirmed, ADR-020). */
   generateModelSolution: (item: SheetItem, force = false) =>
-    call<ModelSolutionResult>("generate_model_solution", force ? { item, force } : { item }),
-  onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
+    call<ModelSolutionResult>(
+      "generate_model_solution",
+      force ? { item, force } : { item },
+    ),
+  onGroupBProgress: (cb: (p: Progress) => void) =>
+    onEvent<Progress>("group_b_progress", cb),
 
   // Telegram capture bridge (Phase 3)
   telegramStatus: () => call<TelegramStatus>("telegram_status"),
-  telegramSetToken: (token: string | null) => call<TelegramStatus>("telegram_set_token", { token }),
+  telegramSetToken: (token: string | null) =>
+    call<TelegramStatus>("telegram_set_token", { token }),
   telegramStartPairing: () => call<PairingInfo>("telegram_start_pairing"),
   telegramUnpair: () => call<TelegramStatus>("telegram_unpair"),
-  onTelegramStatus: (cb: (s: TelegramStatus) => void) => onEvent<TelegramStatus>("telegram_status", cb),
+  onTelegramStatus: (cb: (s: TelegramStatus) => void) =>
+    onEvent<TelegramStatus>("telegram_status", cb),
 
   // Beérkezett fotók (Capture Inbox)
-  listInbox: (includeDone = false) => call<InboxJob[]>("list_inbox", { include_done: includeDone }),
+  listInbox: (includeDone = false) =>
+    call<InboxJob[]>("list_inbox", { include_done: includeDone }),
   inboxDropPhoto: (fileName: string, bytesBase64: string) =>
-    call<InboxJob>("inbox_drop_photo", { file_name: fileName, bytes_base64: bytesBase64 }),
-  inboxRetry: (jobId: string) => call<InboxJob>("inbox_retry", { job_id: jobId }),
+    call<InboxJob>("inbox_drop_photo", {
+      file_name: fileName,
+      bytes_base64: bytesBase64,
+    }),
+  inboxRetry: (jobId: string) =>
+    call<InboxJob>("inbox_retry", { job_id: jobId }),
   inboxCommit: (jobId: string, input: ProblemInput, saveToBank: boolean) =>
-    call<InboxCommitResult>("inbox_commit", { job_id: jobId, input, save_to_bank: saveToBank }),
-  inboxDiscard: (jobId: string) => call<null>("inbox_discard", { job_id: jobId }),
-  onInboxChanged: (cb: () => void) => onEvent<unknown>("inbox_changed", () => cb()),
-  onInboxReady: (cb: (e: InboxReadyEvent) => void) => onEvent<InboxReadyEvent>("inbox_ready", cb),
+    call<InboxCommitResult>("inbox_commit", {
+      job_id: jobId,
+      input,
+      save_to_bank: saveToBank,
+    }),
+  inboxDiscard: (jobId: string) =>
+    call<null>("inbox_discard", { job_id: jobId }),
+  onInboxChanged: (cb: () => void) =>
+    onEvent<unknown>("inbox_changed", () => cb()),
+  onInboxReady: (cb: (e: InboxReadyEvent) => void) =>
+    onEvent<InboxReadyEvent>("inbox_ready", cb),
 
   // Importers
-  importPack: (path: string, onDuplicate: DuplicatePolicy = "skip") => call<ImportSummary>("import_pack", { path, on_duplicate: onDuplicate }),
+  importPack: (path: string, onDuplicate: DuplicatePolicy = "skip") =>
+    call<ImportSummary>("import_pack", { path, on_duplicate: onDuplicate }),
   previewPack: (path: string) => call<PackPreview>("preview_pack", { path }),
-  previewPackBytes: (fileName: string, bytesBase64: string) => call<PackPreview>("preview_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
-  importPackBytes: (fileName: string, bytesBase64: string, onDuplicate: DuplicatePolicy = "skip") =>
-    call<ImportSummary>("import_pack_bytes", { file_name: fileName, bytes_base64: bytesBase64, on_duplicate: onDuplicate }),
+  previewPackBytes: (fileName: string, bytesBase64: string) =>
+    call<PackPreview>("preview_pack_bytes", {
+      file_name: fileName,
+      bytes_base64: bytesBase64,
+    }),
+  importPackBytes: (
+    fileName: string,
+    bytesBase64: string,
+    onDuplicate: DuplicatePolicy = "skip",
+  ) =>
+    call<ImportSummary>("import_pack_bytes", {
+      file_name: fileName,
+      bytes_base64: bytesBase64,
+      on_duplicate: onDuplicate,
+    }),
   importWord: (path: string) => call<WordImportResult>("import_word", { path }),
   importWordBytes: (fileName: string, bytesBase64: string) =>
-    call<WordImportResult>("import_word_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
-  onImportProgress: (cb: (p: ImportProgress) => void) => onEvent<ImportProgress>("import_progress", cb),
+    call<WordImportResult>("import_word_bytes", {
+      file_name: fileName,
+      bytes_base64: bytesBase64,
+    }),
+  onImportProgress: (cb: (p: ImportProgress) => void) =>
+    onEvent<ImportProgress>("import_progress", cb),
 
   // Érettségi PDF import with the official scoring guide (ADR-020)
   erettsegiAnalyze: (feladatlapBase64: string, utmutatoBase64: string | null) =>
-    call<ExamDraft>("erettsegi_analyze", { feladatlap_base64: feladatlapBase64, utmutato_base64: utmutatoBase64 }),
+    call<ExamDraft>("erettsegi_analyze", {
+      feladatlap_base64: feladatlapBase64,
+      utmutato_base64: utmutatoBase64,
+    }),
   erettsegiSave: (draft: ExamDraft, onDuplicate: DuplicatePolicy = "skip") =>
     call<ImportSummary>("erettsegi_save", { draft, on_duplicate: onDuplicate }),
-  onErettsegiProgress: (cb: (p: ExamImportProgress) => void) => onEvent<ExamImportProgress>("erettsegi_progress", cb),
-  sourceGradingNotes: (id: string) => call<string | null>("source_grading_notes", { id }),
+  onErettsegiProgress: (cb: (p: ExamImportProgress) => void) =>
+    onEvent<ExamImportProgress>("erettsegi_progress", cb),
+  sourceGradingNotes: (id: string) =>
+    call<string | null>("source_grading_notes", { id }),
 
   // „Másik változat” (per-problem variants)
-  mutateItem: (item: SheetItem, mode: VariantMode) => call<VariantResult>("mutate_item", { item, mode }),
+  mutateItem: (item: SheetItem, mode: VariantMode) =>
+    call<VariantResult>("mutate_item", { item, mode }),
   saveItemToBank: (item: SheetItem, sourceId?: string | null) =>
-    call<SaveProblemResult>("save_item_to_bank", sourceId ? { item, source_id: sourceId } : { item }),
+    call<SaveProblemResult>(
+      "save_item_to_bank",
+      sourceId ? { item, source_id: sourceId } : { item },
+    ),
 
   // AI Feladatsor Összeállító
-  composeWorksheet: (request: ComposeRequest) => call<ComposeResult>("compose_worksheet", { request }),
+  composeWorksheet: (request: ComposeRequest) =>
+    call<ComposeResult>("compose_worksheet", { request }),
   composerSwap: (usedIds: number[], backupPoolIds: number[]) =>
-    call<SwapResult>("composer_swap", { used_ids: usedIds, backup_pool_ids: backupPoolIds }),
+    call<SwapResult>("composer_swap", {
+      used_ids: usedIds,
+      backup_pool_ids: backupPoolIds,
+    }),
 };

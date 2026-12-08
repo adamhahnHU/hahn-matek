@@ -306,3 +306,38 @@ pub struct PagePreview {
     pub file_name: String,
     pub elapsed_ms: u32,
 }
+
+// ------------------------------------------------------------------ diagram studio helpers (ADR-021)
+
+/// Answer of the "Fokszámsorozatból" graph preset: a simple graph with the given degrees, or why none exists
+/// (a teaching result, not an error; the Hungarian explanation is chosen by the UI).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "status", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DegreeSequenceResult {
+    /// Edges between vertex indices (Havel–Hakimi, deterministic).
+    Graph { edges: Vec<[u32; 2]> },
+    /// The degree sum is odd.
+    OddSum,
+    /// A degree is at least the vertex count.
+    DegreeTooLarge { degree: u32 },
+    /// Even sum, small degrees, but no simple graph exists.
+    NotGraphic,
+}
+
+impl DegreeSequenceResult {
+    pub fn from_sequence(seq: &[usize]) -> DegreeSequenceResult {
+        use hm_math_core::graph::{SequenceError, havel_hakimi};
+        let small = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        match havel_hakimi(seq) {
+            Ok(edges) => DegreeSequenceResult::Graph {
+                edges: edges.into_iter().map(|(a, b)| [small(a), small(b)]).collect(),
+            },
+            Err(SequenceError::OddSum) => DegreeSequenceResult::OddSum,
+            Err(SequenceError::DegreeTooLarge { degree, .. }) => DegreeSequenceResult::DegreeTooLarge {
+                degree: small(degree),
+            },
+            Err(SequenceError::NotGraphic) => DegreeSequenceResult::NotGraphic,
+        }
+    }
+}

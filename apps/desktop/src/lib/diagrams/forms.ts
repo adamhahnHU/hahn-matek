@@ -1,0 +1,183 @@
+/**
+ * Pure spec transformations behind the chart and graph forms (kept out of the components so they can be tested
+ * and so a re-skinned UI reuses them unchanged).
+ */
+import type { ChartType } from "../bindings/ChartType";
+import type { GraphEdge } from "../bindings/GraphEdge";
+import { hu } from "../i18n/hu";
+import type { SpecOf } from "./model";
+import { fill, parseHu } from "./num";
+
+export type ChartSpecT = SpecOf<"chart">;
+export type GraphSpecT = SpecOf<"graph">;
+
+export const CHART_TYPES: ChartType[] = [
+  "bar",
+  "grouped_bar",
+  "histogram",
+  "pie",
+  "line",
+  "scatter",
+  "box_plot",
+];
+export const MAX_CATEGORIES = 30;
+export const MAX_PIE = 12;
+export const MAX_SERIES = 3;
+export const MAX_POINTS = 60;
+export const MAX_VERTICES = 20;
+export const MAX_EDGES = 60;
+
+/** Chart types drawn from `categories` + `series`. */
+export function usesCategories(t: ChartType): boolean {
+  return t !== "scatter" && t !== "box_plot";
+}
+
+/** Chart types that take more than one series. */
+export function allowsSeries(t: ChartType): boolean {
+  return t === "bar" || t === "grouped_bar" || t === "line";
+}
+
+/** Switches the chart type, keeping the teacher's data where it still fits and seeding what the new type needs. */
+export function switchChartType(s: ChartSpecT, t: ChartType): ChartSpecT {
+  const next: ChartSpecT = structuredClone(s);
+  next.chart = t;
+  const n = next.categories.length;
+  if (usesCategories(t)) {
+    if (n === 0) {
+      next.categories = ["A", "B", "C"];
+      next.series = [{ name: "", values: [3, 5, 2] }];
+    }
+    if (next.series.length === 0)
+      next.series = [{ name: "", values: next.categories.map(() => 0) }];
+    if (!allowsSeries(t)) next.series = next.series.slice(0, 1);
+    if (t === "grouped_bar" && next.series.length < 2) {
+      next.series.push({
+        name: fill(hu.diagrams.chart.seriesNameN, { n: 2 }),
+        values: next.categories.map(() => 0),
+      });
+    }
+    if (t === "pie") {
+      next.categories = next.categories.slice(0, MAX_PIE);
+      next.series = next.series.map((x) => ({
+        ...x,
+        values: x.values.slice(0, MAX_PIE).map((v) => Math.abs(v)),
+      }));
+    }
+  }
+  if (t === "scatter" && next.points.length === 0) {
+    next.points = [
+      [1, 2],
+      [2, 3],
+      [3, 5],
+      [4, 4],
+    ];
+  }
+  if (t === "box_plot" && next.raw.length === 0 && !next.five_number) {
+    next.raw = [2, 3, 3, 5, 6, 7, 7, 8, 9, 12];
+  }
+  return next;
+}
+
+/** A "nice" value axis from 0 (or the data minimum when negative) to just above the maximum. */
+export function suggestScale(values: number[]): {
+  min: number;
+  max: number;
+  step: number;
+} {
+  const finite = values.filter(Number.isFinite);
+  const hi = Math.max(0, ...finite);
+  const lo = Math.min(0, ...finite);
+  const span = hi - lo || 1;
+  const raw = span / 5;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step =
+    ([1, 2, 5, 10].map((k) => k * mag).find((k) => k >= raw) ?? 10 * mag) || 1;
+  return {
+    min: Math.floor(lo / step) * step,
+    max: Math.ceil(hi / step) * step || step,
+    step,
+  };
+}
+
+/** Parses raw box-plot data typed as `3; 5; 7,5 8` (semicolons, spaces or line breaks). `null` when unreadable. */
+export function parseRaw(text: string): number[] | null {
+  const parts = text
+    .split(/[;\s]+/u)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const out: number[] = [];
+  for (const p of parts) {
+    const v = parseHu(p);
+    if (v === null) return null;
+    out.push(v);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- graphs
+
+/** Parses a degree sequence typed as `3, 3, 2` or `3 3 2`; `null` unless 1–20 non-negative integers. */
+export function parseDegrees(text: string): number[] | null {
+  const parts = text
+    .split(/[,;\s]+/u)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0 || parts.length > MAX_VERTICES) return null;
+  const out = parts.map((p) => (/^\d+$/u.test(p) ? Number(p) : NaN));
+  return out.every((v) => Number.isInteger(v) && v >= 0) ? out : null;
+}
+
+function sameEdge(e: GraphEdge, a: string, b: string): boolean {
+  return (e.a === a && e.b === b) || (!e.directed && e.a === b && e.b === a);
+}
+
+/** Click-two-vertices editing: removes an edge between `a` and `b` if there is one, otherwise adds it. */
+export function toggleEdge(s: GraphSpecT, a: string, b: string): GraphSpecT {
+  const next: GraphSpecT = structuredClone(s);
+  const i = next.edges.findIndex((e) => sameEdge(e, a, b));
+  if (i >= 0) next.edges.splice(i, 1);
+  else if (next.edges.length < MAX_EDGES)
+    next.edges.push({ a, b, label: "", directed: false, style: "solid" });
+  return next;
+}
+
+/** Renames a vertex and every edge end that refers to it. */
+export function renameVertex(
+  s: GraphSpecT,
+  index: number,
+  id: string,
+): GraphSpecT {
+  const next: GraphSpecT = structuredClone(s);
+  const v = next.vertices[index];
+  if (!v) return next;
+  const old = v.id;
+  v.id = id;
+  for (const e of next.edges) {
+    if (e.a === old) e.a = id;
+    if (e.b === old) e.b = id;
+  }
+  return next;
+}
+
+/** The first free single-letter (then numbered) vertex name. */
+export function nextVertexName(s: GraphSpecT): string {
+  const used = new Set(s.vertices.map((v) => v.id.trim()));
+  for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") if (!used.has(c)) return c;
+  let n = s.vertices.length + 1;
+  while (used.has(`v${n}`)) n++;
+  return `v${n}`;
+}
+
+/** Removes the last vertex and its edges. */
+export function removeLastVertex(s: GraphSpecT): GraphSpecT {
+  const next: GraphSpecT = structuredClone(s);
+  const v = next.vertices.pop();
+  if (v) next.edges = next.edges.filter((e) => e.a !== v.id && e.b !== v.id);
+  return next;
+}
+
+/** Vertex display name (label, or id when the label is empty). */
+export function vertexName(s: GraphSpecT, id: string): string {
+  const v = s.vertices.find((x) => x.id === id);
+  return v?.label.trim() || id;
+}

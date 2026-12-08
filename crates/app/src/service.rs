@@ -139,6 +139,11 @@ struct KindArgs {
 }
 
 #[derive(Deserialize)]
+struct DegreesArgs {
+    degrees: Vec<usize>,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PathArgs {
     path: String,
@@ -488,6 +493,16 @@ impl AppService {
             "diagram_hit_regions" => {
                 let a: SpecArgs = parse(args)?;
                 to_json(hm_diagrams::hit_regions(&a.spec))
+            }
+            "graph_from_degrees" => {
+                let a: DegreesArgs = parse(args)?;
+                // The graph kind draws at most 20 vertices.
+                if a.degrees.is_empty() || a.degrees.len() > 20 {
+                    return Err(CommandError::InvalidInput {
+                        field: "degrees".into(),
+                    });
+                }
+                to_json(crate::contracts::DegreeSequenceResult::from_sequence(&a.degrees))
             }
             "default_diagram" => {
                 let a: KindArgs = parse(args)?;

@@ -718,3 +718,22 @@ async fn startup_opens_fresh_and_existing_v4_db_and_reports_newer_schema() {
         Some(CommandError::SchemaTooNew)
     );
 }
+
+#[tokio::test]
+async fn graph_from_degrees_builds_or_explains() {
+    let (s, _dir) = svc();
+    let g = ok(&s, "graph_from_degrees", json!({"degrees": [2, 2, 2]})).await;
+    assert_eq!(g, json!({"status": "graph", "edges": [[0, 1], [0, 2], [1, 2]]}));
+    let odd = ok(&s, "graph_from_degrees", json!({"degrees": [3, 2, 2]})).await;
+    assert_eq!(odd, json!({"status": "odd_sum"}));
+    let big = ok(&s, "graph_from_degrees", json!({"degrees": [3, 1, 2]})).await;
+    assert_eq!(big, json!({"status": "degree_too_large", "degree": 3}));
+    let no = ok(&s, "graph_from_degrees", json!({"degrees": [3, 3, 1, 1]})).await;
+    assert_eq!(no, json!({"status": "not_graphic"}));
+    assert_eq!(
+        call(&s, "graph_from_degrees", json!({"degrees": []})).await,
+        Err(CommandError::InvalidInput {
+            field: "degrees".into()
+        })
+    );
+}

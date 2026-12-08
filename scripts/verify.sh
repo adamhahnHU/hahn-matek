@@ -28,6 +28,9 @@ if [ -n "${CI:-}" ]; then
   step "IPC bindings up to date"
   git diff --exit-code -- apps/desktop/src/lib/bindings
   test -z "$(git ls-files --others --exclude-standard -- apps/desktop/src/lib/bindings)"
+  # Demo-mode samples and gallery pictures are written by `cargo test` too (ADR-021 §7).
+  step "Diagram demo samples up to date"
+  git diff --exit-code -- apps/desktop/src/lib/diagrams/mock/samples.ts
 fi
 
 step "frontend typecheck"

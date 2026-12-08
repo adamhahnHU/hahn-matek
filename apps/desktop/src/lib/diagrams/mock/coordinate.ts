@@ -21,7 +21,9 @@ function niceStep(span: number): number {
   if (span <= 24) return 1;
   if (span <= 48) return 2;
   if (span <= 120) return 5;
-  return 10;
+  if (span <= 240) return 10;
+  if (span <= 600) return 50;
+  return 100;
 }
 
 function validFamily(f: FunctionFamily): boolean {
@@ -81,7 +83,8 @@ function crossings(g: (x: number) => number, x0: number, x1: number): number[] {
 export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
   const xr = s.x_max - s.x_min;
   const yr = s.y_max - s.y_min;
-  if (!(xr > 0 && yr > 0) || xr > 200 || yr > 200) fail("invalid_range");
+  // Same limit as the real renderer (`coordinate.rs` MAX_SPAN).
+  if (!(xr > 0 && yr > 0) || xr > 2000 || yr > 2000) fail("invalid_range");
   if (s.functions.length > 3) fail("invalid_count");
   if (!s.functions.every((f) => validFamily(f.family)))
     fail("invalid_dimension");

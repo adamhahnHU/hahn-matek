@@ -19,6 +19,8 @@ export const KINDS: DiagramKind[] = [
   "shape",
   "venn",
   "number_line",
+  "chart",
+  "graph",
 ];
 
 // ---------------------------------------------------------------- defaults

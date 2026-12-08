@@ -3,6 +3,7 @@
  * TypeScript stand-in for `crates/diagrams`; it follows the same contract (spec in, print-safe SVG out, stable
  * `{ code: "diagram", reason: { code } }` refusals) so the Diagram Studio behaves the same in the browser.
  */
+import type { DegreeSequenceResult } from "../../bindings/DegreeSequenceResult";
 import type { DiagramSpec } from "../../bindings/DiagramSpec";
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
 import type { HitRegion } from "../../bindings/HitRegion";
@@ -38,7 +39,38 @@ export function renderMock(spec: DiagramSpec): RenderedDiagram {
   }
 }
 
+/** Havel–Hakimi, mirroring `hm_math_core::graph::havel_hakimi` (demo mode only). */
+export function havelHakimi(seq: number[]): DegreeSequenceResult {
+  const n = seq.length;
+  if (seq.reduce((a, b) => a + b, 0) % 2 === 1) return { status: "odd_sum" };
+  const big = seq.find((d) => d >= Math.max(1, n));
+  if (big !== undefined) return { status: "degree_too_large", degree: big };
+  const rest = [...seq];
+  const edges: [number, number][] = [];
+  for (;;) {
+    const order = rest.map((_, i) => i).filter((i) => rest[i]! > 0);
+    if (order.length === 0) break;
+    order.sort((x, y) => rest[y]! - rest[x]! || x - y);
+    const v = order[0]!;
+    const d = rest[v]!;
+    if (d > order.length - 1) return { status: "not_graphic" };
+    rest[v] = 0;
+    for (const u of order.slice(1, d + 1)) {
+      rest[u]! -= 1;
+      edges.push([Math.min(u, v), Math.max(u, v)]);
+    }
+  }
+  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return { status: "graph", edges };
+}
+
 export const diagramHandlers: Handlers = {
+  graph_from_degrees: (args) => {
+    const degrees = args.degrees as number[];
+    if (!Array.isArray(degrees) || degrees.length === 0 || degrees.length > 20)
+      throw { code: "invalid_input", field: "degrees" };
+    return havelHakimi(degrees);
+  },
   default_diagram: (args) => {
     const kind = args.kind as DiagramKind;
     if (!KINDS.includes(kind)) throw { code: "invalid_args" };

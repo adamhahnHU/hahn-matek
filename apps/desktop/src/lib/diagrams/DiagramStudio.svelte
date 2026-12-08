@@ -1,11 +1,13 @@
 <!--
-  Parametric Diagram Studio (SPEC §5.4 pathway 3). Opened by `ui.openDiagramStudio({ initial, onSave })`:
-  five builder tabs, Hungarian form on the left, live print preview on the right. Rendering is done by the backend
+  Parametric Diagram Studio (SPEC §5.4 pathway 3). Opened by `ui.openDiagramStudio({ initial, onSave })`: a new
+  figure starts at the "Milyen ábrát készítesz?" gallery (plan §1.5); inside a kind the Hungarian form is on the left
+  and the live print preview on the right. Rendering is done by the backend
   (`api.renderDiagram`), debounced; the last good drawing stays visible while the data is being corrected.
 -->
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Dialog, Tabs } from "bits-ui";
+  import { Dialog } from "bits-ui";
+  import ArrowLeft from "@lucide/svelte/icons/arrow-left";
   import Blend from "@lucide/svelte/icons/blend";
   import ChartColumn from "@lucide/svelte/icons/chart-column";
   import ChartSpline from "@lucide/svelte/icons/chart-spline";
@@ -18,15 +20,22 @@
   import X from "@lucide/svelte/icons/x";
 
   import { api } from "../api/commands";
+  import { transportKind } from "../api/transport";
   import type { DiagramSpec } from "../bindings/DiagramSpec";
   import type { RenderedDiagram } from "../bindings/RenderedDiagram";
   import type { VennRegion } from "../bindings/VennRegion";
   import Button from "../components/Button.svelte";
   import { hu } from "../i18n/hu";
   import { ui, type DiagramStudioRequest } from "../state/ui.svelte";
+  import ChartForm from "./ChartForm.svelte";
   import CoordinateForm from "./CoordinateForm.svelte";
+  import { toggleEdge, vertexName } from "./forms";
+  import Gallery from "./Gallery.svelte";
+  import { PRESETS, rememberKind, type PresetId } from "./gallery";
+  import GraphForm from "./GraphForm.svelte";
   import { KINDS, defaultSpec, toggleRegion, type DiagramKind, type SpecOf } from "./model";
   import { regionName } from "./names";
+  import { fill } from "./num";
   import NumberLineForm from "./NumberLineForm.svelte";
   import Preview from "./Preview.svelte";
   import { describeProblem } from "./problems";
@@ -38,10 +47,15 @@
   const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork };
 
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
-  type Good = { rendered: RenderedDiagram; regions: VennRegion[] };
+  type Good = { rendered: RenderedDiagram; regions: VennRegion[]; points: { id: string; path: string }[] };
 
   let request = $state<DiagramStudioRequest | null>(null);
+  let view = $state<"gallery" | "editor">("gallery");
   let active: DiagramKind = $state("coordinate");
+  /** Remounts the form when a preset replaces the spec (forms keep local text state). */
+  let generation = $state(0);
+  let selectedVertex: string | null = $state(null);
+  const demo = transportKind() === "mock";
   let specs: Specs = $state({});
   let baselines: Partial<Record<DiagramKind, string>> = {};
   let lastGood: Partial<Record<DiagramKind, Good>> = $state({});
@@ -54,7 +68,7 @@
   const current = $derived(specs[active] as DiagramSpec | undefined);
   const good = $derived(lastGood[active] ?? null);
   const problem = $derived(renderError && current ? describeProblem(renderError, current) : null);
-  const canSave = $derived(!!current && !!good && !renderError);
+  const canSave = $derived(view === "editor" && !!current && !!good && !renderError);
 
   // A new request (re)initialises the studio; clearing `ui.diagramStudio` closes it.
   $effect(() => {
@@ -75,12 +89,36 @@
     lastGood = {};
     renderError = null;
     confirmDiscard = false;
+    selectedVertex = null;
     if (req.initial) {
       put(structuredClone($state.snapshot(req.initial) as DiagramSpec));
       active = req.initial.kind;
+      view = "editor";
     } else {
-      active = "coordinate";
-      ensure("coordinate");
+      view = "gallery";
+    }
+  }
+
+  function pick(kind: DiagramKind, preset?: PresetId) {
+    const p = preset ? PRESETS.find((x) => x.id === preset) : undefined;
+    if (p) put(p.build());
+    else ensure(kind);
+    rememberKind(kind);
+    active = kind;
+    renderError = null;
+    selectedVertex = null;
+    generation++;
+    view = "editor";
+  }
+
+  function clickVertex(id: string) {
+    const g = specs.graph;
+    if (!g) return;
+    if (selectedVertex === null) selectedVertex = id;
+    else if (selectedVertex === id) selectedVertex = null;
+    else {
+      specs.graph = toggleEdge($state.snapshot(g) as SpecOf<"graph">, selectedVertex, id);
+      selectedVertex = null;
     }
   }
 
@@ -98,13 +136,6 @@
       });
   }
 
-  function selectTab(value: string) {
-    const kind = value as DiagramKind;
-    ensure(kind);
-    active = kind;
-    renderError = null;
-  }
-
   // Debounced live render; stale responses are dropped.
   let seq = 0;
   $effect(() => {
@@ -116,8 +147,9 @@
       try {
         const rendered = await api.renderDiagram(snap);
         const regions = snap.kind === "venn" ? await api.vennRegions(snap) : [];
+        const points = snap.kind === "graph" && snap.blank === "none" ? await api.diagramHitRegions(snap) : [];
         if (my !== seq) return;
-        lastGood[snap.kind] = { rendered, regions };
+        lastGood[snap.kind] = { rendered, regions, points };
         renderError = null;
       } catch (err) {
         if (my === seq) renderError = err;
@@ -146,7 +178,7 @@
   }
 
   function save() {
-    if (!current || !canSave || !request) return;
+    if (view !== "editor" || !current || !canSave || !request) return;
     request.onSave($state.snapshot(current) as DiagramSpec);
     close();
   }
@@ -190,68 +222,79 @@
         <div class="ml-auto"><Button variant="ghost" icon={X} label={hu.actions.close} onclick={requestClose} /></div>
       </header>
 
-      <Tabs.Root value={active} onValueChange={selectTab} class="flex min-h-0 flex-1 flex-col">
-        <Tabs.List aria-label={T.tabsLabel} class="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-archive px-3">
-          {#each KINDS as kind (kind)}
-            {@const Icon = ICONS[kind]}
-            <Tabs.Trigger
-              value={kind}
-              class="-mb-px inline-flex h-12 items-center gap-2 border-b-[3px] px-3 text-base whitespace-nowrap transition-colors {active === kind
-                ? 'border-primary bg-paper font-semibold text-primary'
-                : 'border-transparent text-ink hover:bg-desk'}"
+      {#if view === "gallery"}
+        <Gallery onPick={pick} />
+      {:else}
+        {@const Icon = ICONS[active]}
+        <div class="flex shrink-0 items-center gap-3 border-b border-line bg-archive px-3 py-1.5">
+          <Button variant="ghost" icon={ArrowLeft} label={T.gallery.back} onclick={() => (view = "gallery")} />
+          <span class="h-5 border-l border-line-strong" aria-hidden="true"></span>
+          <h3 class="inline-flex items-center gap-2 text-lg font-semibold text-ink">
+            <Icon size={18} aria-hidden="true" />{T.tabs[active]}
+          </h3>
+        </div>
+        {#key `${active}:${generation}`}
+          <div class="grid min-h-0 flex-1 grid-cols-[minmax(500px,42%)_1fr] wide:grid-cols-[minmax(900px,48%)_1fr]">
+            <form
+              class="min-h-0 overflow-y-auto border-r border-line px-5 py-2"
+              aria-label={T.tabs[active]}
+              onsubmit={(e) => {
+                e.preventDefault();
+                save();
+              }}
             >
-              <Icon size={18} aria-hidden="true" />
-              <span>{T.tabs[kind]}</span>
-            </Tabs.Trigger>
-          {/each}
-        </Tabs.List>
-
-        {#each KINDS as kind (kind)}
-          <Tabs.Content value={kind} class="min-h-0 flex-1 outline-none {active === kind ? 'flex' : 'hidden'}">
-            {#if active === kind}
-              <div class="grid min-h-0 flex-1 grid-cols-[minmax(500px,42%)_1fr] wide:grid-cols-[minmax(900px,48%)_1fr]">
-                <form
-                  class="min-h-0 overflow-y-auto border-r border-line px-5 py-2"
-                  onsubmit={(e) => {
-                    e.preventDefault();
-                    save();
-                  }}
-                >
-                  <div class="grid grid-cols-1 gap-x-8 wide:grid-cols-2">
-                    {#if kind === "coordinate" && specs.coordinate}
-                      <CoordinateForm bind:spec={specs.coordinate} {problem} />
-                    {:else if kind === "triangle" && specs.triangle}
-                      <TriangleForm bind:spec={specs.triangle} {problem} />
-                    {:else if kind === "shape" && specs.shape}
-                      <ShapeForm bind:spec={specs.shape} {problem} />
-                    {:else if kind === "venn" && specs.venn}
-                      <VennForm bind:spec={specs.venn} {problem} />
-                    {:else if kind === "number_line" && specs.number_line}
-                      <NumberLineForm bind:spec={specs.number_line} {problem} />
-                    {/if}
-                  </div>
-                </form>
-                <section class="flex min-h-0 min-w-0 flex-col gap-3 bg-desk p-5" aria-label={T.preview.heading}>
-                  <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                    <h3 class="text-lg font-bold text-ink">{T.preview.heading}</h3>
-                    <span class="text-base text-ink-muted">{T.preview.printSafe}</span>
-                    <span class="ml-auto text-base text-ink-muted">{T.preview.printWidth}</span>
-                  </div>
-                  <Preview
-                    rendered={good?.rendered ?? null}
-                    regions={kind === "venn" ? (good?.regions ?? []) : []}
-                    shaded={specs.venn?.shaded ?? []}
-                    regionLabel={(id) => regionName(id, specs.venn?.set_labels ?? [], specs.venn?.set_count ?? 2)}
-                    onToggle={toggleShade}
-                    problem={problem?.message ?? null}
-                    {busy}
+              <div class="grid grid-cols-1 gap-x-8 wide:grid-cols-2">
+                {#if active === "coordinate" && specs.coordinate}
+                  <CoordinateForm bind:spec={specs.coordinate} {problem} />
+                {:else if active === "triangle" && specs.triangle}
+                  <TriangleForm bind:spec={specs.triangle} {problem} />
+                {:else if active === "shape" && specs.shape}
+                  <ShapeForm bind:spec={specs.shape} {problem} />
+                {:else if active === "venn" && specs.venn}
+                  <VennForm bind:spec={specs.venn} {problem} />
+                {:else if active === "number_line" && specs.number_line}
+                  <NumberLineForm bind:spec={specs.number_line} {problem} />
+                {:else if active === "chart" && specs.chart}
+                  <ChartForm spec={specs.chart} {problem} onChange={(next) => (specs.chart = next)} />
+                {:else if active === "graph" && specs.graph}
+                  <GraphForm
+                    spec={specs.graph}
+                    {problem}
+                    onChange={(next) => {
+                      specs.graph = next;
+                      selectedVertex = null;
+                    }}
                   />
-                </section>
+                {/if}
               </div>
-            {/if}
-          </Tabs.Content>
-        {/each}
-      </Tabs.Root>
+            </form>
+            <section class="flex min-h-0 min-w-0 flex-col gap-3 bg-desk p-5" aria-label={T.preview.heading}>
+              <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                <h3 class="text-lg font-bold text-ink">{T.preview.heading}</h3>
+                <span class="text-base text-ink-muted">{T.preview.printSafe}</span>
+                <span class="ml-auto text-base text-ink-muted">{T.preview.printWidth}</span>
+              </div>
+              <Preview
+                rendered={good?.rendered ?? null}
+                regions={active === "venn" ? (good?.regions ?? []) : []}
+                shaded={specs.venn?.shaded ?? []}
+                regionLabel={(id) => regionName(id, specs.venn?.set_labels ?? [], specs.venn?.set_count ?? 2)}
+                onToggle={toggleShade}
+                points={active === "graph" ? (good?.points ?? []) : []}
+                selected={selectedVertex ? `vertex:${selectedVertex}` : null}
+                pointLabel={(id) => fill(T.graph.clickVertex, { name: specs.graph ? vertexName(specs.graph, id.replace(/^vertex:/u, "")) : id })}
+                onPoint={(id) => clickVertex(id.replace(/^vertex:/u, ""))}
+                pointHint={selectedVertex && specs.graph
+                  ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
+                  : T.graph.edgesHint}
+                note={demo && (active === "chart" || active === "graph") ? T.gallery.demoSample : null}
+                problem={problem?.message ?? null}
+                {busy}
+              />
+            </section>
+          </div>
+        {/key}
+      {/if}
 
       <footer class="flex shrink-0 items-center gap-3 border-t border-line bg-paper px-5 py-3">
         {#if confirmDiscard}
