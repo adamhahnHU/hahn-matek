@@ -18,7 +18,14 @@ export const FAMILY_TYPES: FamilyType[] = [
   "cos",
   "exp",
   "log",
+  "piecewise",
+  "through_points",
 ];
+
+/** Families a piece of a piecewise function can have (no nesting, no point lists). */
+export const PIECE_TYPES: FamilyType[] = FAMILY_TYPES.filter(
+  (t) => t !== "piecewise" && t !== "through_points",
+);
 
 /** Coefficient keys in template order (`m·x + b` → `m`, `b`). Labels are exactly these letters. */
 export const FAMILY_FIELDS: Record<FamilyType, string[]> = {
@@ -329,7 +336,7 @@ export function evaluate(f: FunctionFamily, x: number): number {
   }
 }
 
-function inDomain(d: Domain, x: number): boolean {
+export function inDomain(d: Domain, x: number): boolean {
   const lo = !d.from || (d.from.closed ? x >= d.from.value : x > d.from.value);
   const hi = !d.to || (d.to.closed ? x <= d.to.value : x < d.to.value);
   return lo && hi;

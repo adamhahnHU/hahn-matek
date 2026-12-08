@@ -2,7 +2,7 @@
 import type { CoordinateSpec } from "../../bindings/CoordinateSpec";
 import type { FunctionFamily } from "../../bindings/FunctionFamily";
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
-import { evaluate, formulaSegs } from "../formula";
+import { evaluate, formulaSegs, inDomain } from "../formula";
 import { formatHu } from "../num";
 import {
   arrowHead,
@@ -148,6 +148,10 @@ export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
   const labels: string[] = [];
   s.functions.forEach((f, idx) => {
     const g = (x: number) => evaluate(f.family, x);
+    // Pieces of a piecewise function are separate strokes: no line across a jump.
+    const fam = f.family;
+    const piece = (x: number) => (fam.type === "piecewise" ? fam.pieces.findIndex((p) => inDomain(p.domain, x)) : 0);
+    let prevPiece = -1;
     const n = 900;
     let d = "";
     let pen = false;
@@ -157,7 +161,9 @@ export function renderCoordinate(s: CoordinateSpec): RenderedDiagram {
       const x = s.x_min + (xr * i) / n;
       const y = g(x);
       const ok = Number.isFinite(y) && y > s.y_min - yr && y < s.y_max + yr;
-      const jump = prev !== null && Math.abs(y - prev) > yr * 0.8;
+      const pc = piece(x);
+      const jump = (prev !== null && Math.abs(y - prev) > yr * 0.8) || pc !== prevPiece;
+      prevPiece = pc;
       if (!ok || jump) pen = false;
       if (ok) {
         d += `${pen ? "L" : "M"}${r2(X(x))} ${r2(Y(y))}`;

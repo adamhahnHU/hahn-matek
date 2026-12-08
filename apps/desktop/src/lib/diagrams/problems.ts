@@ -6,6 +6,7 @@ import type { CommandError } from "../bindings/CommandError";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
+import { coordinateProblem } from "./coordForms";
 import { SHAPES, sidesFromInputs, triangleProblem } from "./model";
 
 export interface Problem {
@@ -23,23 +24,8 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
   const reason = e.reason.code;
 
   switch (spec.kind) {
-    case "coordinate": {
-      if (reason === "invalid_count")
-        return { message: P.functionCount, fields: ["functions"] };
-      if (reason === "invalid_dimension")
-        return {
-          message: hu.diagrams.coordinate.baseHint,
-          fields: ["functions"],
-        };
-      const fields = [
-        ...(spec.x_min >= spec.x_max ? ["x"] : []),
-        ...(spec.y_min >= spec.y_max ? ["y"] : []),
-      ];
-      return {
-        message: P.coordinateRange,
-        fields: fields.length ? fields : ["x", "y"],
-      };
-    }
+    case "coordinate":
+      return coordinateProblem(spec, reason);
     case "triangle": {
       const sides = sidesFromInputs(spec.template, {
         a: spec.sides[0],

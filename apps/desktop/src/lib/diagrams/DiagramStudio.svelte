@@ -29,6 +29,7 @@
   import { ui, type DiagramStudioRequest } from "../state/ui.svelte";
   import ChartForm from "./ChartForm.svelte";
   import CoordinateForm from "./CoordinateForm.svelte";
+  import { usesDemoUnsupported } from "./coordForms";
   import { toggleEdge, vertexName } from "./forms";
   import Gallery from "./Gallery.svelte";
   import { PRESETS, rememberKind, type PresetId } from "./gallery";
@@ -56,6 +57,12 @@
   let generation = $state(0);
   let selectedVertex: string | null = $state(null);
   const demo = transportKind() === "mock";
+  const demoNote = $derived.by(() => {
+    if (!demo) return null;
+    if (active === "chart" || active === "graph") return T.gallery.demoSample;
+    if (active === "coordinate" && specs.coordinate && usesDemoUnsupported(specs.coordinate)) return T.gallery.demoPartial;
+    return null;
+  });
   let specs: Specs = $state({});
   let baselines: Partial<Record<DiagramKind, string>> = {};
   let lastGood: Partial<Record<DiagramKind, Good>> = $state({});
@@ -287,7 +294,7 @@
                 pointHint={selectedVertex && specs.graph
                   ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
                   : T.graph.edgesHint}
-                note={demo && (active === "chart" || active === "graph") ? T.gallery.demoSample : null}
+                note={demoNote}
                 problem={problem?.message ?? null}
                 {busy}
               />
