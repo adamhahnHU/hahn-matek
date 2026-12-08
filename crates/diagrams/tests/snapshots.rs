@@ -10,14 +10,14 @@
 //! - text content never contains a raw `&`/`<` (parsed text re-escaped equals the source) and every `<text>` anchor
 //!   lies inside the viewBox.
 //!
-//! Set `HM_DIAGRAMS_DUMP=<dir>` to also write every SVG to disk for visual inspection.
+//! Set `HM_DIAGRAMS_DUMP=<dir>` to also write every SVG to disk for visual inspection. The lint itself lives in
+//! `tests/support/mod.rs` and is shared by every kind (ADR-021 §2).
 
 #![allow(clippy::unwrap_used)]
 
 use hm_diagrams::*;
 
-const SHAPES: [&str; 7] = ["line", "path", "circle", "ellipse", "rect", "polygon", "polyline"];
-const COLORS: [&str; 4] = ["#000", "#fff", "none", "#a6a6a6"];
+mod support;
 
 fn s(v: &str) -> String {
     v.to_owned()
@@ -540,88 +540,8 @@ fn cases() -> Vec<(&'static str, DiagramSpec)> {
     v
 }
 
-fn attr_f(n: roxmltree::Node, a: &str) -> f64 {
-    n.attribute(a)
-        .unwrap_or_else(|| panic!("missing {a}"))
-        .trim_end_matches("px")
-        .parse()
-        .unwrap()
-}
-
 fn check(name: &str, svg: &str) {
-    for bad in [
-        " class=",
-        " style=",
-        "opacity",
-        "filter",
-        "<pattern",
-        "<style",
-        "<image",
-        "<foreignObject",
-        "NaN",
-        "inf",
-    ] {
-        assert!(!svg.contains(bad), "{name}: forbidden `{bad}`");
-    }
-    let doc = roxmltree::Document::parse(svg).unwrap_or_else(|e| panic!("{name}: not well-formed: {e}"));
-    let root = doc.root_element();
-    assert_eq!(root.tag_name().name(), "svg", "{name}");
-    let vb: Vec<f64> = root
-        .attribute("viewBox")
-        .unwrap()
-        .split(' ')
-        .map(|x| x.parse().unwrap())
-        .collect();
-    assert_eq!(vb.len(), 4, "{name}");
-    assert!(vb.iter().all(|x| x.is_finite()), "{name}");
-    assert!(
-        vb[2] > 0.0 && vb[3] > 0.0 && vb[2] < 2000.0 && vb[3] < 2000.0,
-        "{name}: viewBox {vb:?}"
-    );
-    assert!(root.attribute("width").unwrap().ends_with("px"), "{name}");
-    assert_eq!(attr_f(root, "width"), vb[2], "{name}");
-    assert_eq!(attr_f(root, "height"), vb[3], "{name}");
-    let mut texts = 0;
-    for n in doc.descendants().filter(|n| n.is_element()) {
-        let tag = n.tag_name().name();
-        if SHAPES.contains(&tag) {
-            assert!(n.attribute("stroke").is_some(), "{name}: <{tag}> without stroke");
-            assert!(
-                n.attribute("stroke-width").is_some(),
-                "{name}: <{tag}> without stroke-width"
-            );
-        }
-        for a in ["stroke", "fill"] {
-            if let Some(col) = n.attribute(a) {
-                assert!(COLORS.contains(&col), "{name}: color {col}");
-            }
-        }
-        if tag == "text" {
-            texts += 1;
-            let (x, y) = (attr_f(n, "x"), attr_f(n, "y"));
-            assert!(
-                x >= vb[0] && x <= vb[0] + vb[2] && y >= vb[1] && y <= vb[1] + vb[3],
-                "{name}: text outside"
-            );
-            assert!(
-                n.attribute("font-family")
-                    .unwrap()
-                    .starts_with("Libertinus Serif"),
-                "{name}"
-            );
-            assert_eq!(n.attribute("fill"), Some("#000"), "{name}");
-        }
-        for child in n.children().filter(|c| c.is_text()) {
-            let t = child.text().unwrap_or("");
-            let escaped = t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-            if !t.trim().is_empty() {
-                // The raw source must contain the escaped form, i.e. no unescaped entities.
-                assert!(svg.contains(&escaped), "{name}: unescaped text {t:?}");
-            }
-        }
-    }
-    // Every case labels something except pure shapes without labels.
-    let _ = texts;
+    support::lint_svg(name, svg);
 }
 
 #[test]
@@ -638,6 +558,7 @@ fn gate4_parametric_svg_snapshots() {
         if let Some(dir) = &dump {
             std::fs::write(format!("{dir}/{name}.svg"), &out.svg).unwrap();
         }
+        support::freeze_if_requested(&format!("case-{name}"), spec);
         insta::assert_snapshot!(*name, out.svg);
     }
 }

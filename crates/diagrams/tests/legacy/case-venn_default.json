@@ -1,0 +1,18 @@
+{
+  "spec": {
+    "kind": "venn",
+    "region_texts": {},
+    "set_count": 2,
+    "set_labels": [
+      "A",
+      "B",
+      "C"
+    ],
+    "shaded": [
+      "ab"
+    ],
+    "universe": true,
+    "universe_label": "H"
+  },
+  "svg_sha256": "5d10c519a144984acc6c452acbab132b827688bdcafe8bd0cf4496b701387a12"
+}

@@ -1,0 +1,23 @@
+{
+  "spec": {
+    "a": 8.0,
+    "angle_deg": 0.0,
+    "b": 0.0,
+    "c": 4.0,
+    "h": 3.0,
+    "kind": "shape",
+    "labels": {
+      "a": "a",
+      "b": "b",
+      "c": "c",
+      "d": "e",
+      "m": "m"
+    },
+    "r": 0.0,
+    "shape": "trapezoid",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "e83625492ec37b098509ebc6d688e65e6a61fc7ef0c14126eb92ae2b4ee344b6"
+}

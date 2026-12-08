@@ -1,0 +1,20 @@
+{
+  "spec": {
+    "a": 6.0,
+    "angle_deg": 0.0,
+    "b": 4.0,
+    "c": 0.0,
+    "h": 0.0,
+    "kind": "shape",
+    "labels": {
+      "a": "e",
+      "b": "f"
+    },
+    "r": 0.0,
+    "shape": "kite",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "05312420af5cceebf0eb5e45aa521a89b2fc7cda8bf048fea032c2bf629975c3"
+}

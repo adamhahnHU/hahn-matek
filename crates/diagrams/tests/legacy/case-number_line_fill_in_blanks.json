@@ -1,0 +1,28 @@
+{
+  "spec": {
+    "blank_labels": [
+      "tick:-2",
+      "tick:2,5",
+      "interval:0"
+    ],
+    "intervals": [
+      {
+        "from": {
+          "closed": false,
+          "value": -1.5
+        },
+        "label": "x = ?",
+        "to": {
+          "closed": true,
+          "value": 2.0
+        }
+      }
+    ],
+    "kind": "number_line",
+    "label_every": 2,
+    "max": 3.0,
+    "min": -3.0,
+    "step": 0.5
+  },
+  "svg_sha256": "5dfeae34a7827e56958923488eefb60a4f90f34c69a1bdc1d1cc385065290795"
+}

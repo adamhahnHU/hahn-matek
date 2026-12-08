@@ -1,0 +1,28 @@
+{
+  "spec": {
+    "auto_key_points": true,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "a": 2.0,
+          "base": 10.0,
+          "h": -1.0,
+          "k": 0.5,
+          "type": "log"
+        },
+        "name": "",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 10.0,
+    "x_min": -2.0,
+    "y_max": 4.0,
+    "y_min": -4.0
+  },
+  "svg_sha256": "01db73986458f64b3d0ee52d0f1c55a07eb54b1234bcd7fecd6edb15e4cb86f0"
+}

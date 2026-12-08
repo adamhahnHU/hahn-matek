@@ -30,13 +30,16 @@ The expansion roughly doubles the engine. The main risk is not the new kinds but
 ### 2. Golden lock
 - The existing 42 snapshots are the golden set. A commit that changes any of them is a **golden update**: it contains
   nothing else, explains the visible change, and is reviewed with before/after renders.
-- A **legacy corpus test** (`crates/diagrams/tests/legacy.rs`) loads frozen spec JSON (`tests/legacy/*.json`: seed
-  pack figures, fixtures, one of every optional field combination of today) and checks that each deserializes,
-  renders, and that the SVG's SHA-256 matches the stored value.
-- A shared **SVG lint** (`tests/support/svg_lint.rs`, `roxmltree`) runs over every snapshot of every kind: explicit
-  `stroke`/`stroke-width` on shapes, colours only `#000`/`#fff`/`#a6a6a6`, no `class`/`style`/`opacity`/`filter`/
-  `<pattern>`, finite numbers, `viewBox` present and positive, all coordinates inside the `viewBox` (with tolerance
-  for text extents).
+- A **legacy corpus test** (`crates/diagrams/tests/legacy.rs`) loads frozen spec JSON
+  (`tests/legacy/*.json`) and checks that each deserializes, renders, passes the lint, and that the SVG's SHA-256
+  matches the stored value.
+- A shared **SVG lint** (`crates/diagrams/tests/support/mod.rs`, `roxmltree`; moved out of the snapshot suite
+  unchanged) runs over every snapshot of every kind: well-formed XML, bounded positive `viewBox` equal to the px
+  size, explicit `stroke`/`stroke-width` on every shape, colours only `#000`/`#fff`/`none`/`#a6a6a6`, no
+  `class`/`style`/`opacity`/`filter`/`<pattern>`/`<image>`/`<foreignObject>`, no `NaN`/`inf`, escaped text, every
+  `<text>` anchor inside the `viewBox` in the Libertinus stack. New kinds call the same `lint_svg`.
+- The legacy corpus holds, at the start of v2: every snapshot case (42), every seed-pack figure (6) and every figure
+  of the AI fixture corpus (5). `HM_DIAGRAMS_BLESS=1` rewrites the hashes for a golden update.
 
 ### 3. Never panic, bounded, deterministic
 - A proptest per kind: any deserializable spec either renders or returns a `DiagramError`, never panics, and renders

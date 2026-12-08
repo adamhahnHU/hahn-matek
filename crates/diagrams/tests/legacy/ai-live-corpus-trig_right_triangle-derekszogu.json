@@ -1,0 +1,38 @@
+{
+  "spec": {
+    "altitude": null,
+    "angle_arcs": [
+      true,
+      false,
+      false
+    ],
+    "angle_labels": [
+      "α = 30°",
+      "",
+      ""
+    ],
+    "bisector": null,
+    "circumcircle": false,
+    "incircle": false,
+    "kind": "triangle",
+    "median": null,
+    "right_angle_mark": true,
+    "side_labels": [
+      "a",
+      "b",
+      "c = 10 cm"
+    ],
+    "sides": [
+      5.0,
+      8.66,
+      10.0
+    ],
+    "template": "right",
+    "vertex_labels": [
+      "A",
+      "B",
+      "C"
+    ]
+  },
+  "svg_sha256": "e3d0ff8c82490d8578b3e07478bf939c486fa234d6369852803e93a5709445af"
+}

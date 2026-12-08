@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "a": 4.0,
+    "angle_deg": 120.0,
+    "b": 3.0,
+    "c": 0.0,
+    "h": 0.0,
+    "kind": "shape",
+    "labels": {
+      "a": "a",
+      "b": "b",
+      "m": "m"
+    },
+    "r": 0.0,
+    "shape": "parallelogram",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "db0b2c7e14030c5ebc4ebe7ca06b597a1b14e77601b677e29ebd767ef1b1ceb5"
+}

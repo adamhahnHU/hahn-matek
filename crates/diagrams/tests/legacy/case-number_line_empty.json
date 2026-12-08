@@ -1,0 +1,11 @@
+{
+  "spec": {
+    "intervals": [],
+    "kind": "number_line",
+    "label_every": 1,
+    "max": 10.0,
+    "min": 0.0,
+    "step": 2.0
+  },
+  "svg_sha256": "68ee049e25c4bef864a9f8d0117b92d8a6c4fe8336cc0883d52d32a5f04b619b"
+}

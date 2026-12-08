@@ -1,0 +1,20 @@
+{
+  "spec": {
+    "a": 0.0,
+    "angle_deg": 0.0,
+    "b": 0.0,
+    "c": 0.0,
+    "h": 5.0,
+    "kind": "shape",
+    "labels": {
+      "m": "m",
+      "r": "r"
+    },
+    "r": 2.0,
+    "shape": "cylinder",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "ee5aefae22619784a51bc748f8ff4a3eb493c3fd7a3d49aafc6d8b4da4608f0a"
+}
