@@ -13,10 +13,8 @@ impl From<StoreError> for CommandError {
             StoreError::Pack(p) => CommandError::PackRejected {
                 message_hu: p.message_hu(),
             },
-            StoreError::Sqlite(_)
-            | StoreError::SchemaTooNew { .. }
-            | StoreError::Corrupt { .. }
-            | StoreError::Io(_) => CommandError::Storage,
+            StoreError::SchemaTooNew { .. } => CommandError::SchemaTooNew,
+            StoreError::Sqlite(_) | StoreError::Corrupt { .. } | StoreError::Io(_) => CommandError::Storage,
         }
     }
 }

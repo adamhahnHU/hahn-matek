@@ -208,7 +208,8 @@ impl Store {
                     coalesce(p.official_points, p.ajanlott_pontszam), p.source_ref, p.exam_part, p.exam_number,
                     (SELECT group_concat(t.name, char(31)) FROM problem_tags pt JOIN tags t ON t.id = pt.tag_id
                       WHERE pt.problem_id = p.id),
-                    p.content_doc, p.solution_doc IS NOT NULL, json_array_length(p.diagrams), {BADGE_COLS}
+                    p.content_doc, p.solution_doc IS NOT NULL, json_array_length(p.diagrams),
+                    p.scoring_guide IS NOT NULL, {BADGE_COLS}
              FROM problems p LEFT JOIN sources s ON s.id = p.source_id WHERE p.id IN ({marks})"
         );
         let mut stmt = self.conn.prepare(&sql)?;
@@ -230,7 +231,8 @@ impl Store {
                     content_doc: json_col(r, 12)?,
                     has_solution: r.get(13)?,
                     figure_count: r.get(14)?,
-                    source: badge_at(r, 15)?,
+                    has_official_solution: r.get(15)?,
+                    source: badge_at(r, 16)?,
                 })
             })?
             .map(|c| c.map(|c| (c.id, c)))

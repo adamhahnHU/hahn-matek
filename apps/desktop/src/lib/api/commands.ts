@@ -2,6 +2,7 @@
  * Typed wrappers for every IPC command (table in `crates/app/src/lib.rs`, ADR-015).
  * Types come from `../bindings` (generated from Rust by ts-rs — never edit those by hand).
  */
+import type { AiCallRecord } from "../bindings/AiCallRecord";
 import type { AiSettings } from "../bindings/AiSettings";
 import type { AiSettingsView } from "../bindings/AiSettingsView";
 import type { AppStatus } from "../bindings/AppStatus";
@@ -10,6 +11,8 @@ import type { ComposeResult } from "../bindings/ComposeResult";
 import type { ConnectionResult } from "../bindings/ConnectionResult";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { ExportRequest } from "../bindings/ExportRequest";
+import type { ExamDraft } from "../bindings/ExamDraft";
+import type { ExamImportProgress } from "../bindings/ExamImportProgress";
 import type { ExportResult } from "../bindings/ExportResult";
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { Facets } from "../bindings/Facets";
@@ -65,6 +68,10 @@ export const api = {
 
   // Math (single normalizer in Rust — never normalize in the UI, INV-02)
   normalizeMath: (latex: string) => call<Normalized>("normalize_math", { latex }),
+  /** Canonical math → readable plain text the teacher can edit (`-1/2`, `√2`). */
+  mathPlainText: (latex: string) => call<string>("math_plain_text", { latex }),
+  /** Typed plain text (`1/2`, `π`) → canonical math. */
+  mathFromPlain: (text: string) => call<string>("math_from_plain", { text }),
   normalizeDoc: (doc: JsonValue) => call<NormalizedDoc>("normalize_doc", { doc }),
 
   // Worksheets
@@ -80,6 +87,13 @@ export const api = {
   vennRegions: (spec: DiagramSpec) => call<VennRegion[]>("venn_regions", { spec }),
   defaultDiagram: (kind: DiagramSpec["kind"]) => call<DiagramSpec>("default_diagram", { kind }),
   assetDataUrl: (path: string) => call<string>("asset_data_url", { path }),
+  uploadImage: (path: string, altHu?: string) =>
+    call<import("../bindings/Figure").Figure>("upload_image", altHu ? { path, alt_hu: altHu } : { path }),
+  uploadImageBytes: (fileName: string, bytesBase64: string, altHu?: string) =>
+    call<import("../bindings/Figure").Figure>(
+      "upload_image_bytes",
+      altHu ? { file_name: fileName, bytes_base64: bytesBase64, alt_hu: altHu } : { file_name: fileName, bytes_base64: bytesBase64 },
+    ),
 
   // Export
   exportPdf: (request: ExportRequest) => call<ExportResult>("export_pdf", { request }),
@@ -98,10 +112,15 @@ export const api = {
   setApiKey: (provider: ProviderKind, key: string | null, host?: string) =>
     call<AiSettingsView>("set_api_key", host ? { provider, key, host } : { provider, key }),
   testAiConnection: (tier: Tier) => call<ConnectionResult>("test_ai_connection", { tier }),
+  /** Developer debug view: the last 200 AI calls, oldest first (no keys, headers or images). */
+  aiDebugLog: () => call<AiCallRecord[]>("ai_debug_log"),
+  aiDebugClear: () => call<null>("ai_debug_clear"),
   generateGroupB: (items: SheetItem[]) => call<GroupBResult>("generate_group_b", { items }),
   /** Generate a new version from the source version's items (same pipeline as `generateGroupB`). */
   generateGroup: (items: SheetItem[]) => call<GroupBResult>("generate_group", { items }),
-  generateModelSolution: (item: SheetItem) => call<ModelSolutionResult>("generate_model_solution", { item }),
+  /** `force`: replace an official solution (the teacher confirmed, ADR-020). */
+  generateModelSolution: (item: SheetItem, force = false) =>
+    call<ModelSolutionResult>("generate_model_solution", force ? { item, force } : { item }),
   onGroupBProgress: (cb: (p: Progress) => void) => onEvent<Progress>("group_b_progress", cb),
 
   // Telegram capture bridge (Phase 3)
@@ -132,6 +151,14 @@ export const api = {
   importWordBytes: (fileName: string, bytesBase64: string) =>
     call<WordImportResult>("import_word_bytes", { file_name: fileName, bytes_base64: bytesBase64 }),
   onImportProgress: (cb: (p: ImportProgress) => void) => onEvent<ImportProgress>("import_progress", cb),
+
+  // Érettségi PDF import with the official scoring guide (ADR-020)
+  erettsegiAnalyze: (feladatlapBase64: string, utmutatoBase64: string | null) =>
+    call<ExamDraft>("erettsegi_analyze", { feladatlap_base64: feladatlapBase64, utmutato_base64: utmutatoBase64 }),
+  erettsegiSave: (draft: ExamDraft, onDuplicate: DuplicatePolicy = "skip") =>
+    call<ImportSummary>("erettsegi_save", { draft, on_duplicate: onDuplicate }),
+  onErettsegiProgress: (cb: (p: ExamImportProgress) => void) => onEvent<ExamImportProgress>("erettsegi_progress", cb),
+  sourceGradingNotes: (id: string) => call<string | null>("source_grading_notes", { id }),
 
   // „Másik változat” (per-problem variants)
   mutateItem: (item: SheetItem, mode: VariantMode) => call<VariantResult>("mutate_item", { item, mode }),

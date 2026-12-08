@@ -52,6 +52,9 @@ export const common = {
     word_not_installed: "A régi .doc fájlok beolvasásához Microsoft Word kell. Nyisd meg a fájlt Wordben, mentsd el .docx formátumban, és azt töltsd be.",
     word_timeout: "A Word túl sokáig nem válaszolt. Zárd be a Wordöt, és próbáld újra.",
     composer_no_match: "Nem találtunk a kérésnek megfelelő feladatot a Feladatbankban. Fogalmazz általánosabban.",
+    pdf_unreadable: "Ezt a fájlt nem tudtuk PDF-ként megnyitni. Az Oktatási Hivatal honlapjáról letöltött feladatlapot válaszd.",
+    official_solution_exists: "Ehhez a feladathoz hivatalos megoldás tartozik, ezért nem készítettünk újat.",
+    schema_too_new: "Az adatbázis a Hahn-Matek egy újabb verziójával készült. Kérjük, indítsd el a legfrissebb verziót.",
   },
   actions: {
     close: "Bezárás",

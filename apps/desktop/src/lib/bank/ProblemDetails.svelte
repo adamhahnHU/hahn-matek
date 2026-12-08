@@ -11,6 +11,7 @@
 
   import Button from "../components/Button.svelte";
   import DocView from "../doc/DocView.svelte";
+  import GuideTable from "../erettsegi/GuideTable.svelte";
   import { hu } from "../i18n/hu";
   import { examDate } from "./format";
   import { bank } from "./store.svelte";
@@ -84,7 +85,21 @@
     </dl>
 
     <div class="mt-3">
-      {#if p.solution_doc}
+      {#if p.scoring_guide}
+        <Button
+          variant="secondary"
+          icon={solutionOpen ? ChevronUp : BookOpenCheck}
+          label={solutionOpen ? hu.bank.details.hideSolution : hu.bank.details.showSolution}
+          aria-expanded={solutionOpen}
+          onclick={toggleSolution}
+        />
+        {#if solutionOpen}
+          <section class="mt-3 border-l-2 border-primary pl-4" transition:slide={{ duration: 120 }} aria-label={hu.erettsegi.officialHeading}>
+            <h4 class="mb-2 text-sm font-bold tracking-caps text-primary uppercase">{hu.erettsegi.officialHeading}</h4>
+            <GuideTable guide={p.scoring_guide} figures={p.diagrams} variant="paper" />
+          </section>
+        {/if}
+      {:else if p.solution_doc}
         <Button
           variant="secondary"
           icon={solutionOpen ? ChevronUp : BookOpenCheck}
@@ -95,7 +110,7 @@
         {#if solutionOpen}
           <section class="mt-3 border-l-2 border-primary pl-4" transition:slide={{ duration: 120 }} aria-label={hu.bank.details.solutionHeading}>
             <h4 class="mb-1 text-sm font-bold tracking-caps text-primary uppercase">{hu.bank.details.solutionHeading}</h4>
-            <DocView doc={p.solution_doc} figures={p.diagrams} variant="paper" />
+            <DocView doc={p.solution_doc} figures={p.diagrams} variant="paper" normalizeSolution />
           </section>
         {/if}
       {:else}

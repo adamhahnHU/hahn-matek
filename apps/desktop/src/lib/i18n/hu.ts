@@ -8,6 +8,7 @@ import { common } from "./parts/common";
 import { composer, variant } from "./parts/composer";
 import { diagrams } from "./parts/diagrams";
 import { editor } from "./parts/editor";
+import { erettsegi } from "./parts/erettsegi";
 import { imports } from "./parts/imports";
 import { settings } from "./parts/settings";
 
@@ -22,4 +23,5 @@ export const hu = {
   imports,
   variant,
   composer,
+  erettsegi,
 } as const;

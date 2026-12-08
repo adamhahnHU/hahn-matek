@@ -159,3 +159,13 @@ Base URLs: `https://generativelanguage.googleapis.com`, `https://api.deepseek.co
   methods (`get_slot/set_slot/delete_slot`, `get_for/has_key_for/set_for`); `KeyStatus.host` (optional) and
   `set_api_key { host? }` are additive. The router selects the key by (provider, host); DeepSeek stays inactive until
   its key exists. Known limit: an OpenAI-compatible key stored before this change belongs to DeepSeek only.
+
+## Note 2026-11-30: parsing, DeepSeek effort, debug log (ADR-017)
+- Every structured answer goes through `schema::parse_model_json` (fence/prose stripping, LaTeX-in-JSON escape repair
+  before and after parsing) and `prune_undeclared` before local validation; one repair retry, then `bad_response`.
+- DeepSeek (`/models` lists effort levels `low`/`high`/`max`): `reasoning_effort` is sent for every `deepseek-*` model,
+  Low → `low`, Medium/High → `high`. `reasoning_content` is never parsed as the answer.
+- `Usage` gained `thinking_tokens` and `cached_input_tokens`; every round trip is recorded in an in-memory ring buffer
+  (`hm_ai::debug`, 200 records, no keys/headers/images) exposed as `ai_debug_log` / `ai_debug_clear`.
+- Observed: Gemini implicit caching almost never hits on the variant prompt (2.4k of 404k input tokens in the live
+  runs); DeepSeek prefix caching does (1.3k–6.9k tokens per call).

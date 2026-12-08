@@ -2,13 +2,13 @@
 
 use hm_ai::composer::{CandidateSummary, ComposePreset, DocumentType, SearchBankArgs, truncate_statement};
 use hm_ai::pipeline::{
-    DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
+    AnswerSpaceForAi, DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
 };
 use hm_math_core::doc;
 use hm_store::compose::CandidateFilter;
 use hm_store::model::{
-    ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem, SourceKind, Tipus,
-    VerificationStatus,
+    AnswerSpace, ExamLevel, ExamSession, Figure, ItemMeta, ItemVerification, Problem, SheetItem,
+    SolutionOrigin, SourceKind, Tipus, VerificationStatus,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -50,6 +50,87 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         points: item.points,
         diagrams,
         has_static_figure,
+        answer_spaces: data_answer_spaces(item)
+            .into_iter()
+            .map(|(_, space)| space)
+            .collect(),
+    }
+}
+
+// ------------------------------------------------------------------ answer spaces (ADR-017, ADR-019)
+
+/// Whether an answer space depends on the problem's numbers (and is therefore handed to the variant).
+fn has_problem_data(a: &AnswerSpace) -> bool {
+    match a {
+        AnswerSpace::ValueTable { .. } | AnswerSpace::Coordinate { .. } => true,
+        AnswerSpace::ShortAnswer { unit, .. } => unit.is_some(),
+        _ => false,
+    }
+}
+
+/// The item's answer blocks that carry problem data: (block index, what the pipeline sees).
+pub(crate) fn data_answer_spaces(item: &SheetItem) -> Vec<(usize, AnswerSpaceForAi)> {
+    item.answer_blocks()
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| has_problem_data(&b.space))
+        .filter_map(|(i, b)| {
+            let place = match b.part {
+                None => "after the whole task".to_string(),
+                Some(p) => format!("under sub-part {})", char::from(b'a' + p.min(25))),
+            };
+            Some((
+                i,
+                AnswerSpaceForAi {
+                    place,
+                    space: serde_json::to_value(&b.space).ok()?,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// Copies `widthMm` of every figure node in `original` onto the figure nodes with the same `ref` in `doc` (the
+/// Markdown-math round trip does not carry print widths).
+pub(crate) fn keep_figure_widths(doc: &mut Value, original: &Value) {
+    fn widths(v: &Value, out: &mut Vec<(String, Value)>) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figure")
+                    && let Some(attrs) = m.get("attrs")
+                    && let (Some(r), Some(w)) =
+                        (attrs.get("ref").and_then(Value::as_str), attrs.get("widthMm"))
+                    && !w.is_null()
+                {
+                    out.push((r.to_string(), w.clone()));
+                }
+                m.values().for_each(|c| widths(c, out));
+            }
+            Value::Array(a) => a.iter().for_each(|c| widths(c, out)),
+            _ => {}
+        }
+    }
+    fn apply(v: &mut Value, w: &[(String, Value)]) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figure")
+                    && let Some(Value::Object(attrs)) = m.get_mut("attrs")
+                    && let Some(r) = attrs.get("ref").and_then(Value::as_str).map(str::to_string)
+                    && let Some((_, width)) = w.iter().find(|(id, _)| *id == r)
+                {
+                    attrs.insert("widthMm".into(), width.clone());
+                }
+                m.values_mut().for_each(|c| apply(c, w));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, w)),
+            _ => {}
+        }
+    }
+    let mut w = Vec::new();
+    widths(original, &mut w);
+    if !w.is_empty() {
+        apply(doc, &w);
     }
 }
 
@@ -88,11 +169,17 @@ pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> Vari
 /// parametric figure could not be updated (kept as is, with the amber reason).
 fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool) {
     let a = base;
+    let data_blocks: Vec<usize> = data_answer_spaces(a).into_iter().map(|(i, _)| i).collect();
     let mut reasons_hu = outcome.reasons_hu;
     let mut diagram_stale = false;
+    let solution_present = outcome
+        .solution_md
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
     let diagrams =
         a.diagrams
             .iter()
+            .filter(|fig| !is_guide_figure(fig.id()))
             .map(|fig| match fig {
                 Figure::Parametric { id, spec, width_mm } => {
                     let updated = outcome.diagrams.iter().find(|d| &d.id == id).and_then(|d| {
@@ -122,12 +209,15 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
     } else {
         VerificationStatus::ManualCheck
     };
+    let mut content_doc = doc::from_markdown_math(&outcome.statement_md).doc;
+    keep_figure_widths(&mut content_doc, &a.content_doc);
     let item = SheetItem {
-        answer: None,
+        // The task keeps its answer spaces; those with problem data follow the new numbers below.
+        answers: a.answers.clone(),
         id: a.id.clone(),
         origin_problem_id: a.origin_problem_id,
         points: a.points,
-        content_doc: doc::from_markdown_math(&outcome.statement_md).doc,
+        content_doc,
         solution_doc: outcome
             .solution_md
             .as_deref()
@@ -141,7 +231,22 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
             attempts: outcome.attempts,
             family: outcome.family,
         }),
+        // A variant never inherits the official guide (its numbers changed, ADR-020).
+        scoring_guide: None,
+        solution_origin: solution_present.then_some(SolutionOrigin::Ai),
     };
+    // Updated answer spaces replace their blocks; one that does not deserialize keeps the original.
+    let mut item = item;
+    if let Some(blocks) = item.answers.as_mut() {
+        for (k, new) in outcome.answer_spaces.iter().enumerate() {
+            if let (Some(&i), Some(new)) = (data_blocks.get(k), new)
+                && let Ok(space) = serde_json::from_value::<AnswerSpace>(new.clone())
+                && let Some(block) = blocks.get_mut(i)
+            {
+                block.space = space;
+            }
+        }
+    }
     (item, diagram_stale)
 }
 
@@ -214,7 +319,7 @@ pub(crate) fn source_label(p: &Problem) -> Option<String> {
 /// Snapshot of a bank problem as a new group A item (mirrors the frontend's `itemFromProblem`).
 pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
     SheetItem {
-        answer: None,
+        answers: None,
         id: uuid::Uuid::now_v7().to_string(),
         origin_problem_id: Some(p.id),
         points: p.official_points.or(p.ajanlott_pontszam),
@@ -231,7 +336,14 @@ pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
         },
         pair_id: None,
         verification: None,
+        scoring_guide: p.scoring_guide.clone(),
+        solution_origin: p.solution_origin,
     }
+}
+
+/// Figures that belong to the official scoring guide only (ADR-020: ids start with `ut-`).
+pub(crate) fn is_guide_figure(id: &str) -> bool {
+    id.starts_with("ut-")
 }
 
 /// Compact `search_bank` candidate (model-facing only).
@@ -332,4 +444,38 @@ pub(crate) fn model_solution_doc(sol: &ModelSolution) -> Value {
     section(SECTION_STEPS_HU, &sol.steps_md);
     section(SECTION_ANSWER_HU, &sol.answer_md);
     json!({"type": "doc", "content": content})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_answer_spaces_with_problem_data_are_handed_over() {
+        assert!(!has_problem_data(&AnswerSpace::Lines { count: 3 }));
+        assert!(has_problem_data(&AnswerSpace::Coordinate {
+            x_min: -1,
+            x_max: 5,
+            y_min: -2,
+            y_max: 6
+        }));
+        let short = |unit: Option<&str>| AnswerSpace::ShortAnswer {
+            unit: unit.map(str::to_string),
+            label: None,
+            boxed: false,
+        };
+        assert!(has_problem_data(&short(Some("cm"))));
+        assert!(!has_problem_data(&short(None)));
+    }
+
+    #[test]
+    fn figure_widths_are_copied_by_ref() {
+        let original =
+            json!({"type": "doc", "content": [{"type": "figure", "attrs": {"ref": "f1", "widthMm": 55}}]});
+        let mut doc = json!({"type": "doc", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "x"}]},
+            {"type": "figure", "attrs": {"ref": "f1"}}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(doc["content"][1]["attrs"]["widthMm"], 55);
+    }
 }

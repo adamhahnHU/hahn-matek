@@ -17,6 +17,8 @@ pub struct AppState {
 }
 
 const STARTUP_ERROR_HU: &str = "A Hahn-Matek nem tudott elindulni. Ellenőrizze, hogy a felhasználói mappa írható-e, majd indítsa újra a programot.";
+const SCHEMA_TOO_NEW_HU: &str =
+    "Az adatbázis a Hahn-Matek egy újabb verziójával készült. Kérjük, indítsa el a legfrissebb verziót.";
 
 /// Starts the desktop application.
 pub fn run() {
@@ -35,9 +37,14 @@ pub fn run() {
             dirs.ensure()?;
             let service = match AppService::open(dirs.root()) {
                 Ok(s) => Arc::new(s),
-                Err(_) => {
+                Err(err) => {
+                    eprintln!("Hahn-Matek startup failed: {err:?}");
+                    let msg = match err {
+                        hm_app::CommandError::SchemaTooNew => SCHEMA_TOO_NEW_HU,
+                        _ => STARTUP_ERROR_HU,
+                    };
                     app.dialog()
-                        .message(STARTUP_ERROR_HU)
+                        .message(msg)
                         .title("Hahn-Matek")
                         .kind(MessageDialogKind::Error)
                         .blocking_show();

@@ -7,7 +7,8 @@
 #let hm-rule = 0.6pt
 #let hm-tall-limit = 248mm      // tasks taller than this may break across pages (A4 minus 2 × 20 mm, minus slack)
 #let hm-task-gap = 7mm          // between two tasks
-#let hm-head-gap = 3.2mm        // extra space between the task heading and the statement (on top of a normal line gap)
+#let hm-head-gap = 2.8mm        // between the task heading and the statement
+#let hm-divider = luma(78%)     // thin rule between tasks on the solution sheet
 
 #let hm-setup(two-columns: false, font-size: 11pt, page-numbers: true, body) = {
   set document(date: none)
@@ -22,14 +23,17 @@
   )
   set columns(gutter: 8mm)
   set text(font: "Libertinus Serif", size: font-size, lang: "hu", region: "HU")
-  set par(justify: true, leading: 0.6em, spacing: 0.75em)
+  // Narrow columns stay ragged-right: justified 85 mm lines open ugly word gaps.
+  set par(justify: not two-columns, leading: 0.6em, spacing: 0.75em)
   show math.equation: set text(font: "New Computer Modern Math")
   show math.equation.where(block: true): set block(above: 2mm, below: 2mm)
-  // Inline formulas never break across lines (e.g. `(x ∈ ℝ)` stays together).
-  show math.equation.where(block: false): it => box(it)
-  // Sub-parts a) b): consistent hanging indent, 1.8 mm between items.
-  set enum(indent: 1mm, body-indent: 2mm, spacing: 1.8mm, tight: false)
-  set list(indent: 1mm, body-indent: 2mm, spacing: 1.8mm)
+  // Keep short inline formulas together (e.g. `(x ∈ ℝ)`), while letting long equations wrap cleanly instead of clipping.
+  show math.equation.where(block: false): it => context {
+    if measure(it).width <= 65mm { box(it) } else { it }
+  }
+  // Sub-parts a) b): flush with the text, hanging indent, 1.8 mm between items.
+  set enum(indent: 0mm, body-indent: 2.4mm, spacing: 1.8mm, tight: false)
+  set list(indent: 0.6mm, body-indent: 2.4mm, spacing: 1.8mm)
   body
 }
 
@@ -39,7 +43,7 @@
 #let hm-fill(body) = box(width: 100%, height: 1.2em, stroke: (bottom: (paint: hm-faint, thickness: 0.6pt,
   dash: "dotted")), inset: (bottom: 1.5pt), align(bottom + left, body))
 
-// `Label: ………… suffix` — label, flexible dotted fill, optional suffix (e.g. `/ 40`).
+// `Label: ………… suffix` — used by the answer space of short answers.
 #let hm-field(label, value: none, suffix: none) = grid(
   columns: if suffix == none { (auto, 1fr) } else { (auto, 1fr, auto) },
   column-gutter: 1.5mm,
@@ -48,28 +52,61 @@
   ..if suffix == none { () } else { (suffix,) },
 )
 
-// A field that is plain text (e.g. `Csoport: A`, `Munkaidő: 45 perc`).
-#let hm-field-text(body) = box(height: 1.2em, align(bottom + left, body))
-
-// The header fields in a tidy grid of `cols` equal columns (cells may span 2 columns).
-#let hm-fields(cols, ..cells) = {
-  v(2mm)
-  grid(columns: (1fr,) * cols, column-gutter: 7mm, row-gutter: 3.2mm, align: bottom + left, ..cells)
+// One header cell (ADR-018 §3). `style`: "line" (label + dotted fill line), "box" (label + 8 mm rectangle; a
+// grade is a 10 mm square) or "text" (label + value as running text). `al` only matters for "text".
+#let hm-cell(style, label: none, value: none, suffix: none, bold: false, al: left, square: false) = {
+  let val = if value == none { [] } else if bold { strong[#value] } else { [#value] }
+  let cols = ()
+  let cells = ()
+  if style == "text" {
+    align(al, [#if label != none [#label ]#val#if suffix != none [ #suffix]])
+  } else {
+    if label != none { cols.push(auto); cells.push([#label]) }
+    if style == "line" {
+      cols.push(1fr)
+      cells.push(hm-fill(val))
+      if suffix != none { cols.push(auto); cells.push([#suffix]) }
+      grid(columns: cols, column-gutter: 1.5mm, align: bottom, ..cells)
+    } else if square {
+      cols.push(auto)
+      cells.push(box(width: 8mm, height: 8mm, stroke: hm-rule, align(center + horizon, val)))
+      grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
+    } else {
+      cols.push(1fr)
+      cells.push(box(width: 100%, height: 7mm, stroke: hm-rule, inset: (x: 2mm),
+        align(horizon, grid(columns: (1fr, auto), column-gutter: 1.5mm, val, if suffix == none { [] } else { suffix }))))
+      grid(columns: cols, column-gutter: 1.5mm, align: horizon, ..cells)
+    }
+  }
 }
 
-// Small muted line above the title (school / teacher).
-#let hm-top-line(left, right) = {
-  grid(columns: (1fr, auto), align: (left + bottom, right + bottom),
-    text(size: 9.5pt, fill: hm-muted, left), text(size: 9.5pt, fill: hm-muted, right))
-  v(1mm)
+// A row of header cells; `weights` become `fr` columns. `valign`: "horizon" when the row holds a box.
+#let hm-hrow(weights, valign, ..cells) = {
+  v(2.6mm)
+  grid(columns: weights.map(w => w * 1fr), column-gutter: 6mm, align: valign, ..cells.pos())
 }
 
-#let hm-title(title, subtitle) = {
+// The points table: heading row, `Max.` row, empty `Elért` row.
+#let hm-score-table(cw, heads, maxs) = {
+  v(2.6mm)
+  align(center, table(
+    columns: (15mm,) + (cw,) * heads.len(),
+    rows: (auto, auto, 8mm),
+    align: center + horizon,
+    stroke: 0.6pt,
+    inset: (x: 0.8mm, y: 1.4mm),
+    text(size: 0.9em)[], ..heads.map(h => text(size: 0.9em, strong(h))),
+    text(size: 0.9em)[Max.], ..maxs.map(m => text(size: 0.9em, m)),
+    text(size: 0.9em)[Elért], ..heads.map(_ => []),
+  ))
+}
+
+#let hm-title(title, subtitle, size: 16pt, al: center) = {
   v(2mm)
-  align(center, text(size: 16pt, weight: "bold", title))
+  align(al, text(size: size, weight: "bold", title))
   if subtitle != none {
     v(-1.2mm)
-    align(center, text(size: 12pt, style: "italic", subtitle))
+    align(al, text(size: size * 0.75, style: "italic", subtitle))
   }
 }
 
@@ -88,36 +125,66 @@
 #let hm-scorebox(points) = box(stroke: 0.6pt, inset: (x: 1.6mm, y: 1.1mm), baseline: 1.1mm,
   text(size: 0.95em)[#h(9mm)/ #str(points) p])
 
+// Muted source tag on the heading line of the solution sheet (`Sokszínű 10. • 145/8`).
+#let hm-source-tag(label) = text(size: 8.5pt, fill: hm-muted, label)
+
 // A task: bold heading (points on the same baseline), statement, answer space. Kept on one page
-// (`breakable: false`) unless it is taller than a page.
-#let hm-task(num, label, after: none, right: none, body) = {
+// (`breakable: false`) unless it is taller than a page, OR it is the first task and taller than the remaining space
+// under the header on Page 1 (preventing an empty first page with only the header).
+#let hm-task(num, label, after: none, right: none, meta: none, divider: false, body) = {
   v(hm-task-gap, weak: true)
-  let head = block(below: 0pt, above: 0pt, width: 100%, par(justify: false,
-    [#strong(label)#if after != none [ #after]#if right != none [#h(1fr)#right]]))
+  let head = block(below: 0pt, above: 0pt, width: 100%, sticky: true, par(justify: false,
+    [#strong(label)#if after != none [ #after]#if meta != none [#h(2.5mm)#meta]#if right != none [#h(1fr)#right]]))
   let content = {
+    // The rule travels with the task, so it is never left alone at the bottom of a page.
+    if divider {
+      block(above: 0pt, below: 3mm, sticky: true, line(length: 100%, stroke: 0.4pt + hm-divider))
+    }
     head
     v(hm-head-gap)
     body
   }
-  layout(size => {
-    let h = measure(content, width: size.width).height
-    if h > hm-tall-limit {
-      block(breakable: true, width: 100%, [#content#metadata(num) <hm-tall>])
-    } else {
-      block(breakable: false, width: 100%, content)
-    }
-  })
+  context {
+    let pos = here().position()
+    let avail = page.height - 20mm - pos.y
+    layout(size => {
+      let h = measure(content, width: size.width).height
+      if h > hm-tall-limit {
+        block(breakable: true, width: 100%, [#content#metadata(num) <hm-tall>])
+      } else if num == 1 and pos.page == 1 and h > avail {
+        block(breakable: true, width: 100%, content)
+      } else {
+        block(breakable: false, width: 100%, content)
+      }
+    })
+  }
 }
 
-#let hm-figure(path, width, alt) = align(center, block(above: 3mm, below: 3mm,
+#let hm-figure(path, width, alt, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   image(path, width: width, alt: alt)))
 
-#let hm-placeholder(width, height) = align(center, block(above: 3mm, below: 3mm,
+#let hm-placeholder(width, height, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
   width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
+
+// Teacher-authored table inside a problem or solution statement.
+#let hm-table(cols, ..cells) = block(above: 2.5mm, below: 2.5mm, width: 100%, table(
+  columns: (1fr,) * cols,
+  stroke: 0.6pt,
+  inset: (x: 2mm, y: 1.5mm),
+  align: left + horizon,
+  ..cells,
+))
 
 // ---------------------------------------------------------------- answer spaces
 
 #let hm-answer(body) = block(above: 3.5mm, below: 0pt, width: 100%, body)
+#let hm-part-gap = 4.2mm        // after an answer space inside a sub-part, before the next part (ADR-019)
+
+// An answer space printed inside a sub-part's list item (`a)` … then its room, then `b)`).
+#let hm-part-answer(body) = {
+  body
+  v(hm-part-gap)
+}
 
 // Dotted full-width lines, 8.5 mm apart.
 #let hm-lines(n) = hm-answer({
@@ -143,19 +210,80 @@
   ..cells,
 )))
 
-// `Válasz: …………… unit`, right-aligned.
-#let hm-short-answer(unit) = hm-answer(align(right, box(width: 85mm, grid(
-  columns: if unit == none { (auto, 1fr) } else { (auto, 1fr, auto) },
-  column-gutter: 1.5mm,
-  align: bottom,
-  [Válasz:], hm-fill([]),
-  ..if unit == none { () } else { (unit,) },
-))))
+// `Válasz: …………… unit`, right-aligned in an 85 mm area. `label` replaces `Válasz:` (e.g. `B =`); `boxed` frames it
+// like the result boxes of the érettségi (label left inside the frame, room to write, unit right).
+#let hm-short-answer(unit, label: none, boxed: false) = {
+  let row = grid(
+    columns: if unit == none { (auto, 1fr) } else { (auto, 1fr, auto) },
+    column-gutter: 1.5mm,
+    align: bottom,
+    if label == none [Válasz:] else { label }, hm-fill([]),
+    ..if unit == none { () } else { (unit,) },
+  )
+  // 85 mm, or the whole width in a narrow column (two columns, inside a sub-part).
+  hm-answer(layout(size => {
+    let w = if size.width < 90mm { size.width } else { 85mm }
+    align(right, if boxed {
+      box(width: w, stroke: 0.7pt, inset: (x: 2.6mm, top: 3.6mm, bottom: 2.4mm), row)
+    } else {
+      box(width: w, row)
+    })
+  }))
+}
 
 // ---------------------------------------------------------------- solutions sheet pieces
 
+// Source line under a task on the student sheet (only when the teacher asks for it).
 #let hm-source(label) = block(above: 2mm, below: 0pt, text(size: 8.5pt, fill: hm-muted, label))
-#let hm-statement(body) = block(width: 100%, inset: (left: 3mm), stroke: (left: 0.6pt + hm-muted),
-  text(size: 0.9em, body))
-#let hm-solution-label() = block(above: 3mm, below: 1.5mm, text(size: 0.9em, weight: "bold")[Megoldás:])
+// The statement on the solution sheet: slightly smaller, set off by a thin rule on the left.
+#let hm-statement(body) = block(width: 100%, above: 0pt, below: 0pt, inset: (left: 3.2mm, top: 0.4mm, bottom: 0.8mm),
+  stroke: (left: 0.8pt + hm-faint), text(size: 0.92em, body))
+#let hm-solution-label(official: false) = block(above: 3.4mm, below: 1.8mm, sticky: true, [
+  #text(weight: "bold")[Megoldás]#if official [#h(2mm)#text(size: 8.5pt, fill: hm-muted)[(hivatalos javítási útmutató)]]
+])
 #let hm-no-solution() = text(fill: hm-muted, style: "italic")[Ehhez a feladathoz még nincs megoldás.]
+
+// ---------------------------------------------------------------- official scoring guide (ADR-020)
+// The javítási-értékelési útmutató in the solution sheet's language: thin rules, points right-aligned, italic muted
+// notes, a heavier rule where a new "gondolati egység" starts, a closing `Összesen` row.
+
+// `a) második megoldás` above a table (kept with it).
+#let hm-guide-head(label, title, first: false) = block(above: if first { 1mm } else { 4mm }, below: 1.6mm, sticky: true, text(size: 0.95em)[
+  #if label != none { strong(label) }#if label != none and title != none [ ]#if title != none { emph(title) }])
+
+#let hm-guide-line = 0.4pt + hm-divider
+
+// rows: dictionaries `(content: [..], points: "2 pont", note: [..] | none, unit: bool)`.
+#let hm-guide-table(total: none, notes: true, ..rows) = {
+  let cells = ()
+  for (i, r) in rows.pos().enumerate() {
+    if i > 0 {
+      cells.push(table.hline(stroke: if r.unit { 1.1pt + hm-muted } else { hm-guide-line }))
+    }
+    cells.push(r.content)
+    cells.push(align(right, box(text(size: 0.95em, r.points))))
+    if notes {
+      cells.push(if r.note == none { [] } else { text(size: 0.85em, style: "italic", fill: hm-muted, r.note) })
+    }
+  }
+  if total != none {
+    cells.push(table.hline(stroke: 0.6pt))
+    cells.push(align(right, text(size: 0.95em)[Összesen:]))
+    cells.push(align(right, box(text(size: 0.95em, strong(str(total) + " pont")))))
+    if notes { cells.push([]) }
+  }
+  block(above: 0.8mm, below: 2mm, width: 100%, table(
+    columns: if notes { (1fr, 16mm, 34mm) } else { (1fr, 16mm) },
+    stroke: none,
+    inset: (x: 2mm, y: 1.5mm),
+    align: (x, y) => if x == 1 { right + top } else { left + top },
+    table.hline(stroke: 0.6pt),
+    table.vline(x: 1, stroke: hm-guide-line),
+    ..if notes { (table.vline(x: 2, stroke: hm-guide-line),) } else { () },
+    ..cells,
+    table.hline(stroke: 0.6pt),
+  ))
+}
+
+// `Megjegyzés: …` after a table.
+#let hm-guide-remark(body) = block(above: 1.2mm, below: 1.6mm, text(size: 0.9em)[#emph[Megjegyzés:] #body])

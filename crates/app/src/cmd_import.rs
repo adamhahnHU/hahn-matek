@@ -92,7 +92,7 @@ pub(crate) async fn dispatch(
     Some(result)
 }
 
-fn policy(p: Option<DuplicatePolicy>) -> pack::DuplicatePolicy {
+pub(crate) fn policy(p: Option<DuplicatePolicy>) -> pack::DuplicatePolicy {
     match p.unwrap_or_default() {
         DuplicatePolicy::Skip => pack::DuplicatePolicy::Skip,
         DuplicatePolicy::Update => pack::DuplicatePolicy::Update,
@@ -109,7 +109,7 @@ fn word_error(e: WordImportError) -> CommandError {
     }
 }
 
-fn decode_base64(s: &str, max: usize) -> Result<Vec<u8>, CommandError> {
+pub(crate) fn decode_base64(s: &str, max: usize) -> Result<Vec<u8>, CommandError> {
     if s.len() / 4 * 3 > max {
         return Err(CommandError::InvalidInput {
             field: "bytes_base64".into(),
@@ -123,10 +123,10 @@ fn decode_base64(s: &str, max: usize) -> Result<Vec<u8>, CommandError> {
 }
 
 /// A temporary file removed on drop.
-struct TempFile(PathBuf);
+pub(crate) struct TempFile(pub(crate) PathBuf);
 
 impl TempFile {
-    fn write(bytes: &[u8], ext: &str) -> Result<Self, CommandError> {
+    pub(crate) fn write(bytes: &[u8], ext: &str) -> Result<Self, CommandError> {
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -206,7 +206,7 @@ async fn import_pack_bytes(
     run_pack_import(svc, path, Some(tmp), policy(a.on_duplicate), events).await
 }
 
-async fn run_pack_import(
+pub(crate) async fn run_pack_import(
     svc: &AppService,
     path: PathBuf,
     keep_alive: Option<TempFile>,

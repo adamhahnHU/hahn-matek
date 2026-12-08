@@ -10,6 +10,7 @@ import { bankHandlers } from "./bank";
 import { captureHandlers } from "./capture";
 import { composerHandlers } from "./composer";
 import { diagramHandlers } from "./diagrams";
+import { erettsegiHandlers } from "./erettsegi";
 import { importHandlers } from "./imports";
 import { sheetHandlers } from "./sheet";
 
@@ -23,6 +24,7 @@ const handlers: Handlers = {
   ...captureHandlers,
   ...importHandlers,
   ...composerHandlers,
+  ...erettsegiHandlers,
 };
 
 export async function mockBackend(cmd: string, args: Args): Promise<unknown> {

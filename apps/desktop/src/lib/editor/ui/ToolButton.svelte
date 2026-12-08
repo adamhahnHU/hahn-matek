@@ -11,7 +11,7 @@
     title?: string;
     pressed?: boolean | undefined;
     disabled?: boolean;
-    variant?: "plain" | "primary";
+    variant?: "plain" | "primary" | "danger";
     onclick: () => void;
   }
 
@@ -20,18 +20,20 @@
 
 <button
   type="button"
-  class="inline-flex h-10 min-w-10 items-center gap-1.5 rounded-control border px-2.5 text-base whitespace-nowrap transition-colors disabled:opacity-45 {variant ===
+  class="inline-flex h-8 items-center gap-1 rounded-control border px-2 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-45 {variant ===
   'primary'
     ? 'border-primary bg-primary font-semibold text-on-primary hover:bg-primary-hover'
-    : pressed
-      ? 'border-primary bg-primary-subtle text-primary'
-      : 'border-transparent text-ink hover:border-line hover:bg-archive'}"
+    : variant === 'danger'
+      ? 'border-transparent text-danger hover:border-danger/30 hover:bg-danger/10'
+      : pressed
+        ? 'border-primary bg-primary-subtle font-semibold text-primary'
+        : 'border-transparent text-ink hover:border-line hover:bg-archive'}"
   aria-pressed={pressed}
   {title}
   {disabled}
   onmousedown={(e) => e.preventDefault()}
   {onclick}
 >
-  {#if Icon}<Icon size={17} aria-hidden={true} />{/if}
+  {#if Icon}<Icon size={15} aria-hidden={true} />{/if}
   <span>{label}</span>
 </button>

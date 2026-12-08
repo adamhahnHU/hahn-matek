@@ -1,0 +1,213 @@
+{
+  "doc_types": [
+    {
+      "id": "temazaro",
+      "name": "Témazáró dolgozat",
+      "file_code": "TZ",
+      "builtin": true,
+      "header": {
+        "title": {
+          "show": true,
+          "size": "medium",
+          "align": "center",
+          "show_subtitle": true
+        },
+        "rows": [
+          {
+            "cells": [
+              {
+                "id": "name",
+                "kind": "name",
+                "label": "Név:",
+                "style": "line",
+                "width": 7,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "class",
+                "kind": "class",
+                "label": "Osztály:",
+                "style": "line",
+                "width": 3,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "date",
+                "kind": "date",
+                "label": "Dátum:",
+                "style": "line",
+                "width": 4,
+                "align": "left",
+                "text": null
+              }
+            ],
+            "above_title": false
+          },
+          {
+            "cells": [
+              {
+                "id": "group",
+                "kind": "group",
+                "label": "Csoport:",
+                "style": "text",
+                "width": 4,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "score",
+                "kind": "score",
+                "label": "Pontszám:",
+                "style": "box",
+                "width": 6,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "grade",
+                "kind": "grade",
+                "label": "Jegy:",
+                "style": "box",
+                "width": 4,
+                "align": "right",
+                "text": null
+              }
+            ],
+            "above_title": false
+          }
+        ],
+        "rule_below": true
+      },
+      "default_answer": {
+        "kind": "lines",
+        "count": 6
+      },
+      "two_columns": false,
+      "number_style": null,
+      "points_placement": null
+    },
+    {
+      "id": "gyakorlo",
+      "name": "Gyakorló feladatsor",
+      "file_code": "GY",
+      "builtin": true,
+      "header": {
+        "title": {
+          "show": true,
+          "size": "medium",
+          "align": "center",
+          "show_subtitle": true
+        },
+        "rows": [
+          {
+            "cells": [
+              {
+                "id": "date",
+                "kind": "date",
+                "label": "Dátum:",
+                "style": "line",
+                "width": 4,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "spacer",
+                "kind": "spacer",
+                "label": "",
+                "style": "text",
+                "width": 6,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "total_points",
+                "kind": "total_points",
+                "label": "Összesen:",
+                "style": "text",
+                "width": 4,
+                "align": "right",
+                "text": null
+              }
+            ],
+            "above_title": false
+          }
+        ],
+        "rule_below": true
+      },
+      "default_answer": {
+        "kind": "none"
+      },
+      "two_columns": false,
+      "number_style": null,
+      "points_placement": null
+    },
+    {
+      "id": "ropdolgozat",
+      "name": "Röpdolgozat",
+      "file_code": "RD",
+      "builtin": true,
+      "header": {
+        "title": {
+          "show": true,
+          "size": "small",
+          "align": "left",
+          "show_subtitle": false
+        },
+        "rows": [
+          {
+            "cells": [
+              {
+                "id": "name",
+                "kind": "name",
+                "label": "Név:",
+                "style": "line",
+                "width": 6,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "class",
+                "kind": "class",
+                "label": "Osztály:",
+                "style": "line",
+                "width": 2,
+                "align": "left",
+                "text": null
+              },
+              {
+                "id": "score",
+                "kind": "score",
+                "label": "Pont:",
+                "style": "box",
+                "width": 4,
+                "align": "left",
+                "text": null
+              }
+            ],
+            "above_title": false
+          }
+        ],
+        "rule_below": true
+      },
+      "default_answer": {
+        "kind": "lines",
+        "count": 4
+      },
+      "two_columns": false,
+      "number_style": "number",
+      "points_placement": null
+    }
+  ],
+  "number_style": "feladat",
+  "points_placement": "right",
+  "show_source_on_student_sheet": false,
+  "font_size_pt": 11,
+  "school_name": "",
+  "teacher_name": "",
+  "time_minutes": 45,
+  "page_numbers": true,
+  "hide_answer_while_editing": true,
+  "compact_solution_statements": false
+}

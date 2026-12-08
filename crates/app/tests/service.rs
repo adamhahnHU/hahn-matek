@@ -230,6 +230,10 @@ async fn diagrams_and_normalizer() {
     let n = ok(&s, "normalize_math", json!({"latex": "tan x = 3.5"})).await;
     let out = n.to_string();
     assert!(out.contains("operatorname{tg}") && out.contains("3{,}5"), "{out}");
+    let p = ok(&s, "math_plain_text", json!({"latex": "-\\frac{1}{2}"})).await;
+    assert_eq!(p, json!("−1/2"));
+    let f = ok(&s, "math_from_plain", json!({"text": "−1/2"})).await;
+    assert_eq!(f, json!("-\\frac{1}{2}"));
     let d = ok(
         &s,
         "normalize_doc",
@@ -325,15 +329,6 @@ fn gemini_json(v: &Value) -> ResponseTemplate {
 
 fn responder(r: &Request) -> ResponseTemplate {
     let body = String::from_utf8_lossy(&r.body).into_owned();
-    if body.contains("STRUCTURAL DIDACTIC") {
-        return gemini_json(&json!({
-            "family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"},
-            "skill": "másodfokú egyenlet", "solution_type": "two distinct integer roots",
-            "geometric_constraints": [],
-            "claimed_invariants": {"integer_roots": true, "rational_roots": true, "real_solution_count": 2,
-                "positive_integer_quantities": false, "special_angles": false}
-        }));
-    }
     if body.contains("Modellmegoldás") {
         return gemini_json(&json!({
             "domain_md": null,
@@ -342,11 +337,17 @@ fn responder(r: &Request) -> ResponseTemplate {
             "answer_md": "Az egyenlet megoldásai: $x_1 = 2$ és $x_2 = 3$."
         }));
     }
+    // ADR-017 variant answer (one call per attempt).
     gemini_json(&json!({
+        "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "gyökök 3 és 4"},
+        "original": {"family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"}},
         "statement_md": "B változat: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!",
         "solution_md": "$x_1 = 3$, $x_2 = 4$",
-        "family": "quadratic_eq", "params": {"a": "1", "b": "-7", "c": "12"},
-        "claimed_solution": {"roots": ["3", "4"]}, "diagram_params": []
+        "final_answers": [{"label": "x_1", "value": "3"}, {"label": "x_2", "value": "4"}],
+        "checks": [{"relation": "3^2 - 7 \\cdot 3 + 12 = 0", "answer": "x_1"},
+                   {"relation": "4^2 - 7 \\cdot 4 + 12 = 0", "answer": "x_2"}],
+        "family_data": {"family": "quadratic_eq", "params": {"a": "1", "b": "-7", "c": "12"},
+            "claimed_solution": {"roots": ["3", "4"]}}
     }))
 }
 
@@ -400,8 +401,11 @@ async fn group_b_and_model_solution_against_mock() {
     assert_eq!(b[0]["pair_id"], "a1");
     assert_eq!(b[1]["pair_id"], "a2");
     assert_ne!(b[0]["id"], "a1");
-    let status = b[0]["verification"]["status"].as_str().unwrap();
-    assert!(status == "verified" || status == "manual_check");
+    assert_eq!(
+        b[0]["verification"]["status"], "verified",
+        "{}",
+        b[0]["verification"]
+    );
     assert!(res["parity"].is_object());
     {
         let ev = rec.0.lock().unwrap();
@@ -513,7 +517,7 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     assert_eq!(defaults["font_size_pt"], 11);
     assert_eq!(defaults["points_placement"], "right");
     assert_eq!(
-        defaults["temazaro"]["default_answer"],
+        defaults["doc_types"][0]["default_answer"],
         json!({"kind": "lines", "count": 6})
     );
 
@@ -521,14 +525,25 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     prefs["font_size_pt"] = json!(40);
     prefs["teacher_name"] = json!("  Kovács Éva  ");
     prefs["points_placement"] = json!("score_box");
-    prefs["temazaro"]["header_fields"] = json!(["grade", "name", "name", "teacher"]);
-    prefs["temazaro"]["default_answer"] = json!({"kind": "none"});
+    prefs["doc_types"][0]["header"]["rows"] = json!([{"cells": [
+        {"id": "x", "kind": "grade", "label": "Jegy:", "width": 3},
+        {"id": "x", "kind": "name", "label": "Név:", "width": 6},
+        {"id": "", "kind": "teacher", "label": "Tanár:", "style": "text", "width": 4}
+    ]}]);
+    prefs["doc_types"][0]["default_answer"] = json!({"kind": "none"});
     let saved = ok(&s, "save_print_prefs", json!({"prefs": prefs})).await;
     assert_eq!(saved["font_size_pt"], 13, "clamped");
     assert_eq!(saved["teacher_name"], "Kovács Éva");
-    assert_eq!(
-        saved["temazaro"]["header_fields"],
-        json!(["grade", "name", "teacher"])
+    let ids: Vec<&str> = saved["doc_types"][0]["header"]["rows"][0]["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 3);
+    assert!(
+        ids[0] != ids[1] && ids[1] != ids[2] && ids[0] != ids[2] && ids.iter().all(|i| !i.is_empty()),
+        "{ids:?}"
     );
     assert_eq!(ok(&s, "get_print_prefs", Value::Null).await, saved);
     assert_eq!(
@@ -551,7 +566,7 @@ async fn print_prefs_round_trip_and_reach_the_export() {
     let mut doc = String::new();
     std::io::Read::read_to_string(&mut z.by_name("word/document.xml").unwrap(), &mut doc).unwrap();
     let pos = |n: &str| doc.find(n).unwrap_or_else(|| panic!("missing {n}"));
-    assert!(pos("Érdemjegy: ") < pos("Név: ") && pos("Név: ") < pos("Tanár: Kovács Éva"));
+    assert!(pos("Jegy:") < pos("Név:") && pos("Név:") < pos("Kovács Éva"));
     assert!(doc.contains("/ 4 p"), "score box");
     // An empty second version is still a version: the first one is labelled A.
     assert_eq!(pdf["file_name"], "feladatlap_TZ_A.docx");
@@ -620,5 +635,80 @@ async fn render_pages_returns_png_data_urls_per_page() {
         )
         .await,
         Err(CommandError::ExportFailed)
+    );
+}
+
+#[tokio::test]
+async fn upload_image_bytes_stores_asset_and_returns_figure() {
+    let (s, _d) = svc();
+    let png_b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let fig = ok(
+        &s,
+        "upload_image_bytes",
+        json!({"file_name": "abra.png", "bytes_base64": png_b64}),
+    )
+    .await;
+    assert_eq!(fig["kind"], "asset");
+    let path = fig["path"].as_str().unwrap();
+    assert!(path.starts_with("uploads/") && path.ends_with(".png"), "{path}");
+    let url = ok(&s, "asset_data_url", json!({"path": path})).await;
+    assert!(url.as_str().unwrap().starts_with("data:image/png;base64,"));
+
+    assert!(
+        call(
+            &s,
+            "upload_image_bytes",
+            json!({"file_name": "bad.png", "bytes_base64": "bm90LWFuLWltYWdl"}),
+        )
+        .await
+        .is_err()
+    );
+}
+
+#[tokio::test]
+async fn hide_answer_while_editing_pref_defaults_true_and_round_trips() {
+    let (s, _d) = svc();
+    let mut prefs = ok(&s, "get_print_prefs", json!({})).await;
+    assert_eq!(prefs["hide_answer_while_editing"], true);
+    prefs["hide_answer_while_editing"] = json!(false);
+    let saved = ok(&s, "save_print_prefs", json!({"prefs": prefs})).await;
+    assert_eq!(saved["hide_answer_while_editing"], false);
+    assert_eq!(
+        ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+        false
+    );
+}
+
+#[tokio::test]
+async fn startup_opens_fresh_and_existing_v4_db_and_reports_newer_schema() {
+    let dir = tempfile::tempdir().unwrap();
+    // 1. Fresh install on disk initializes and seeds the starter bank.
+    {
+        let s = AppService::open(dir.path()).unwrap();
+        let status = ok(&s, "app_status", json!({})).await;
+        assert!(status["counts"]["problems"].as_i64().unwrap() > 0);
+        assert_eq!(
+            ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+            true
+        );
+    }
+    // 2. Re-opening the existing schema v4 database on disk succeeds cleanly.
+    {
+        let s = AppService::open(dir.path()).unwrap();
+        assert_eq!(
+            ok(&s, "get_print_prefs", json!({})).await["hide_answer_while_editing"],
+            true
+        );
+    }
+    // 3. A database created by a newer app version (SQLite header bytes 60..64 = user_version)
+    //    produces a dedicated SchemaTooNew error instead of a generic folder-permission failure.
+    let db_path = dir.path().join("matek.db");
+    let mut bytes = std::fs::read(&db_path).unwrap();
+    bytes[60..64].copy_from_slice(&99u32.to_be_bytes());
+    std::fs::write(&db_path, bytes).unwrap();
+    assert_eq!(
+        AppService::open(dir.path()).err(),
+        Some(CommandError::SchemaTooNew)
     );
 }

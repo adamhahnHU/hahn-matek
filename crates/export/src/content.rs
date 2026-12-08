@@ -3,13 +3,14 @@
 use std::collections::HashMap;
 
 use hm_diagrams::{DiagramError, DiagramSpec, RenderedDiagram};
-use hm_math_core::doc::{Block, DocError};
+use hm_math_core::doc::{Block, DocError, Inline, ListStyle};
 use hm_store::model::{
-    AnswerSpace, DocType, Figure, HeaderField, PointsPlacement, PrintPrefs, SheetItem, TaskNumberStyle,
-    Worksheet, group_label,
+    Figure, HeaderLayout, PointsPlacement, PrintPrefs, ScoringGuide, SheetItem, TaskNumberStyle, Worksheet,
+    group_label,
 };
 use serde_json::Value;
 
+use crate::answer::TaskAnswers;
 use crate::images::{self, ImageKind};
 use crate::page::DEFAULT_FIGURE_WIDTH_MM;
 use crate::{AssetSource, ExportError, ExportWarning, Variant, WarningCode};
@@ -47,8 +48,8 @@ pub(crate) struct Sheet {
     pub total_points: u32,
     pub tasks: Vec<Task>,
     pub two_columns: bool,
-    /// Header fields in print order (sheet override or the doc type's preference); `Group` only when labelled.
-    pub header_fields: Vec<HeaderField>,
+    /// The student-sheet header (sheet override or the document type's layout, ADR-018).
+    pub header: HeaderLayout,
     pub style: PrintStyle,
 }
 
@@ -79,6 +80,18 @@ impl PrintStyle {
         }
     }
 
+    /// The preferences with the document type's number style / points placement overrides applied.
+    pub fn from_prefs_for(p: &PrintPrefs, def: &hm_store::model::DocTypeDef) -> Self {
+        let mut s = Self::from_prefs(p);
+        if let Some(n) = def.number_style {
+            s.number_style = n;
+        }
+        if let Some(pp) = def.points_placement {
+            s.points_placement = pp;
+        }
+        s
+    }
+
     /// `1. feladat` / `1.` / `1)`.
     pub fn task_label(&self, number: u32) -> String {
         match self.number_style {
@@ -87,12 +100,6 @@ impl PrintStyle {
             TaskNumberStyle::Paren => format!("{number})"),
         }
     }
-}
-
-/// Header fields are laid out in up to 3 equal columns. The name field spans two columns when that costs no extra
-/// row (4 or 5 fields, …), so the grid stays balanced and compact.
-pub(crate) fn wide_name(field_count: usize) -> bool {
-    field_count > 3 && (field_count + 1).div_ceil(3) == field_count.div_ceil(3)
 }
 
 impl Sheet {
@@ -116,8 +123,104 @@ pub(crate) struct Task {
     pub source_label: Option<String>,
     /// Figures by id.
     pub figures: HashMap<String, ResolvedFigure>,
-    /// Student sheets only: the effective answer space (already clamped).
-    pub answer: Option<AnswerSpace>,
+    /// Student sheets only: the effective answer spaces, per sub-part and at the end (already clamped, ADR-019).
+    pub answers: TaskAnswers,
+    /// Solutions variant only: the official scoring guide (ADR-020); rendered instead of `solution`.
+    pub guide: Option<GuideView>,
+}
+
+/// The official scoring guide with every cell parsed into blocks (ADR-020).
+#[derive(Debug, Clone)]
+pub(crate) struct GuideView {
+    pub parts: Vec<GuidePartView>,
+    pub notes: Vec<Vec<Block>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuidePartView {
+    pub label: Option<String>,
+    pub total_points: u32,
+    pub solutions: Vec<GuideSolutionView>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuideSolutionView {
+    pub title: Option<String>,
+    pub rows: Vec<GuideRowView>,
+    pub remarks: Vec<Vec<Block>>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GuideRowView {
+    pub content: Vec<Block>,
+    pub points_text: String,
+    pub note: Vec<Block>,
+    pub unit_break: bool,
+}
+
+impl GuideView {
+    /// Every block list of the guide (figure references).
+    fn all_blocks(&self) -> Vec<&[Block]> {
+        let mut out: Vec<&[Block]> = self.notes.iter().map(Vec::as_slice).collect();
+        for p in &self.parts {
+            for s in &p.solutions {
+                for r in &s.rows {
+                    out.push(&r.content);
+                    out.push(&r.note);
+                }
+                out.extend(s.remarks.iter().map(Vec::as_slice));
+            }
+        }
+        out
+    }
+}
+
+/// Parses the guide's Markdown-math cells (ADR-020).
+fn guide_view(
+    g: &ScoringGuide,
+    number: u32,
+    engines: &Engines,
+    warnings: &mut Vec<ExportWarning>,
+) -> GuideView {
+    let mut md = |text: &str| -> Vec<Block> {
+        if text.trim().is_empty() {
+            return Vec::new();
+        }
+        let doc = hm_math_core::doc::from_markdown_math(text).doc;
+        parse_doc(&doc, number, engines, warnings)
+    };
+    GuideView {
+        parts: g
+            .parts
+            .iter()
+            .map(|p| GuidePartView {
+                label: p.label.as_deref().map(clean_text).filter(|l| !l.is_empty()),
+                total_points: p.total_points,
+                solutions: p
+                    .solutions
+                    .iter()
+                    .map(|s| GuideSolutionView {
+                        title: s.title.as_deref().map(clean_text).filter(|t| !t.is_empty()),
+                        rows: s
+                            .rows
+                            .iter()
+                            .map(|r| GuideRowView {
+                                content: md(&r.content_md),
+                                // Never wrapped: `1-1 pont` stays on one line in the narrow column.
+                                points_text: clean_text(&r.points_text)
+                                    .replace(' ', "\u{a0}")
+                                    .replace('-', "\u{2011}"),
+                                note: md(r.note_md.as_deref().unwrap_or_default()),
+                                unit_break: r.unit_break,
+                            })
+                            .collect(),
+                        remarks: s.remarks_md.iter().map(|m| md(m)).collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        notes: g.notes_md.iter().map(|m| md(m)).collect(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -174,29 +277,25 @@ pub(crate) fn prepare(
     let mut tasks = Vec::with_capacity(items.len());
     for (i, item) in items.iter().enumerate() {
         let number = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        let mut task = prepare_task(item, number, variant.solutions, assets, engines, warnings);
+        let mut task = prepare_task(
+            item,
+            number,
+            variant.solutions,
+            prefs.compact_solution_statements,
+            assets,
+            engines,
+            warnings,
+        );
         if !variant.solutions {
-            task.answer = crate::answer::resolve(item, ws, prefs);
+            let parts = sub_part_map(&task.body).count();
+            task.answers = crate::answer::resolve(item, ws, prefs, parts);
         }
         tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
-    let doc_prefs = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro,
-        DocType::Gyakorlo => &prefs.gyakorlo,
-    };
-    let fields = if ws.doc.header_fields.is_empty() {
-        &doc_prefs.header_fields
-    } else {
-        &ws.doc.header_fields
-    };
-    let mut header_fields: Vec<HeaderField> = Vec::with_capacity(fields.len());
-    for f in fields {
-        if header_fields.contains(f) || (*f == HeaderField::Group && label.is_none()) {
-            continue;
-        }
-        header_fields.push(*f);
-    }
+    let def = prefs.doc_type(&ws.doc_type);
+    let mut header = ws.doc.header_layout.clone().unwrap_or_else(|| def.header.clone());
+    header.sanitize();
     Ok(Sheet {
         title: clean_text(&ws.title),
         subtitle: clean_text(&ws.doc.subtitle),
@@ -205,9 +304,9 @@ pub(crate) fn prepare(
         solutions: variant.solutions,
         total_points,
         tasks,
-        two_columns: ws.doc.layout.two_columns || doc_prefs.two_columns,
-        header_fields,
-        style: PrintStyle::from_prefs(prefs),
+        two_columns: ws.doc.layout.two_columns || def.two_columns,
+        header,
+        style: PrintStyle::from_prefs_for(prefs, &def),
     })
 }
 
@@ -215,40 +314,49 @@ fn prepare_task(
     item: &SheetItem,
     number: u32,
     solutions: bool,
+    compact_solutions: bool,
     assets: &dyn AssetSource,
     engines: &Engines,
     warnings: &mut Vec<ExportWarning>,
 ) -> Task {
     let mut body = parse_doc(&item.content_doc, number, engines, warnings);
+    if solutions && compact_solutions {
+        body = compact_statement(&body);
+    }
+    // The official guide is parsed on both sheets: its figures must never be appended to the student's statement.
+    let guide = item
+        .scoring_guide
+        .as_ref()
+        .filter(|g| !g.is_empty())
+        .map(|g| guide_view(g, number, engines, warnings));
     let solution = if solutions {
         item.solution_doc
             .as_ref()
-            .map(|d| parse_doc(d, number, engines, warnings))
-            .filter(|b| !b.is_empty())
+            .map(|d| hm_math_core::doc::normalize_solution_blocks(parse_doc(d, number, engines, warnings)))
+            .filter(|b| !hm_math_core::doc::is_effectively_empty(b))
     } else {
         None
     };
 
-    let mut figures = HashMap::new();
-    for fig in &item.diagrams {
-        figures.insert(
-            fig.id().to_string(),
-            resolve_figure(fig, number, assets, engines, warnings),
-        );
-    }
-
-    // Figures attached to the task but not placed in its text are printed after the statement.
+    // Only resolve and export figures that are actually referenced in the document(s), matching on-screen preview:
+    // a figure deleted from the text must never ghost-reappear in the exported PDF/DOCX.
     let mut referenced = Vec::new();
     collect_figure_refs(&body, &mut referenced);
     if let Some(sol) = &solution {
         collect_figure_refs(sol, &mut referenced);
     }
+    if let Some(g) = &guide {
+        for blocks in g.all_blocks() {
+            collect_figure_refs(blocks, &mut referenced);
+        }
+    }
+    let mut figures = HashMap::new();
     for fig in &item.diagrams {
-        if !referenced.iter().any(|r| r == fig.id()) {
-            body.push(Block::Figure {
-                ref_id: fig.id().to_string(),
-                width_mm: None,
-            });
+        if referenced.iter().any(|r| r == fig.id()) {
+            figures.insert(
+                fig.id().to_string(),
+                resolve_figure(fig, number, assets, engines, warnings),
+            );
         }
     }
     // References to figures the task does not have.
@@ -282,8 +390,95 @@ fn prepare_task(
             .map(clean_text)
             .filter(|s| !s.is_empty()),
         figures,
-        answer: None,
+        answers: TaskAnswers::default(),
+        guide: if solutions { guide } else { None },
     }
+}
+
+/// Shortens a task statement for compact Modellmegoldás sheets: keeps the opening paragraph (or first sub-part line)
+/// without figures/tables and appends an ellipsis when content was omitted.
+fn compact_statement(blocks: &[Block]) -> Vec<Block> {
+    const MAX_CHARS: usize = 220;
+    let first_inlines: Option<(&[Inline], bool)> = blocks.iter().enumerate().find_map(|(idx, b)| match b {
+        Block::Paragraph(inlines) if !inlines.is_empty() => {
+            Some((inlines.as_slice(), idx + 1 < blocks.len()))
+        }
+        Block::OrderedList { items, .. } | Block::BulletList { items } => {
+            let first = items.first()?.iter().find_map(|ib| match ib {
+                Block::Paragraph(inlines) if !inlines.is_empty() => Some(inlines.as_slice()),
+                _ => None,
+            })?;
+            Some((first, items.len() > 1 || idx + 1 < blocks.len()))
+        }
+        _ => None,
+    });
+    let Some((inlines, has_more)) = first_inlines else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut chars = 0usize;
+    let mut truncated = false;
+    for inline in inlines {
+        match inline {
+            Inline::Text {
+                text,
+                bold,
+                italic,
+                underline,
+            } => {
+                let len = text.chars().count();
+                if chars + len <= MAX_CHARS {
+                    chars += len;
+                    out.push(Inline::Text {
+                        text: text.clone(),
+                        bold: *bold,
+                        italic: *italic,
+                        underline: *underline,
+                    });
+                } else {
+                    let keep = MAX_CHARS.saturating_sub(chars);
+                    let mut slice: String = text.chars().take(keep).collect();
+                    if let Some(pos) = slice.rfind(char::is_whitespace)
+                        && pos > keep / 2
+                    {
+                        slice.truncate(pos);
+                    }
+                    let slice = slice.trim_end().to_string();
+                    if !slice.is_empty() {
+                        out.push(Inline::Text {
+                            text: slice,
+                            bold: *bold,
+                            italic: *italic,
+                            underline: *underline,
+                        });
+                    }
+                    truncated = true;
+                    break;
+                }
+            }
+            Inline::Math { latex } => {
+                if chars + 12 > MAX_CHARS && !out.is_empty() {
+                    truncated = true;
+                    break;
+                }
+                chars += 12;
+                out.push(Inline::Math { latex: latex.clone() });
+            }
+            Inline::HardBreak => {
+                truncated = true;
+                break;
+            }
+        }
+    }
+    if truncated || has_more {
+        out.push(Inline::Text {
+            text: "…".to_string(),
+            bold: false,
+            italic: false,
+            underline: false,
+        });
+    }
+    vec![Block::Paragraph(out)]
 }
 
 fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<ExportWarning>) -> Vec<Block> {
@@ -300,6 +495,72 @@ fn parse_doc(doc: &Value, number: u32, engines: &Engines, warnings: &mut Vec<Exp
     }
 }
 
+/// How sub-parts (`a)`, `b)`, `c)`, `d)`, … — any count `N`) are laid out in a task statement (ADR-019).
+///
+/// Érettségi statements frequently place a context paragraph, table or figure between `b)` and `c)`, which splits the
+/// list into multiple top-level `OrderedList(LowerAlpha)` blocks (`start: 1` then `start: 3`). We collect **all** of
+/// them so every sub-part gets its answer space rather than capping at the first list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SubPartMap {
+    /// `(block_index, starting_part_index, item_count)` for every top-level `OrderedList(LowerAlpha)`.
+    AlphaLists(Vec<(usize, usize, usize)>),
+    /// Fallback when sub-parts are written as top-level `a) … / b) … / c) …` paragraphs: inclusive end block per part.
+    ParagraphEnds(Vec<usize>),
+    None,
+}
+
+impl SubPartMap {
+    pub(crate) fn count(&self) -> usize {
+        match self {
+            SubPartMap::AlphaLists(lists) => lists.iter().map(|(_, _, n)| *n).sum(),
+            SubPartMap::ParagraphEnds(ends) => ends.len(),
+            SubPartMap::None => 0,
+        }
+    }
+
+    /// When `block_idx` is one of the alpha sub-part lists, returns its starting part index (0-based).
+    pub(crate) fn alpha_list_offset(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::AlphaLists(lists) = self else {
+            return None;
+        };
+        lists
+            .iter()
+            .find_map(|&(idx, offset, _)| (idx == block_idx).then_some(offset))
+    }
+
+    /// When `block_idx` ends a paragraph-based sub-part, returns its 0-based part index.
+    pub(crate) fn paragraph_end_part(&self, block_idx: usize) -> Option<usize> {
+        let SubPartMap::ParagraphEnds(ends) = self else {
+            return None;
+        };
+        ends.iter().position(|&end| end == block_idx)
+    }
+}
+
+pub(crate) fn sub_part_map(blocks: &[Block]) -> SubPartMap {
+    let mut lists = Vec::new();
+    let mut offset = 0usize;
+    for (i, b) in blocks.iter().enumerate() {
+        if let Block::OrderedList {
+            style: ListStyle::LowerAlpha,
+            items,
+            ..
+        } = b
+            && !items.is_empty()
+        {
+            lists.push((i, offset, items.len()));
+            offset += items.len();
+        }
+    }
+    if !lists.is_empty() {
+        return SubPartMap::AlphaLists(lists);
+    }
+    if let Some(ends) = hm_math_core::doc::subpart_paragraph_end_indices(blocks) {
+        return SubPartMap::ParagraphEnds(ends);
+    }
+    SubPartMap::None
+}
+
 pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
     for b in blocks {
         match b {
@@ -311,6 +572,13 @@ pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
             Block::OrderedList { items, .. } | Block::BulletList { items } => {
                 for it in items {
                     collect_figure_refs(it, out);
+                }
+            }
+            Block::Table { rows } => {
+                for row in rows {
+                    for cell in &row.cells {
+                        collect_figure_refs(&cell.content, out);
+                    }
                 }
             }
             Block::Paragraph(_) | Block::MathDisplay { .. } => {}

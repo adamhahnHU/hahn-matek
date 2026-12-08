@@ -35,6 +35,8 @@ export function loadFigure(f: Figure): Promise<FigureImage | null> {
           width: r.width || null,
         };
       }
+      // Figures of an import draft (not yet saved) carry their image inline.
+      if (f.path.startsWith("data:image/")) return { src: f.path, alt: f.alt_hu, width: null };
       return { src: await api.assetDataUrl(f.path), alt: f.alt_hu, width: null };
     } catch {
       return null;

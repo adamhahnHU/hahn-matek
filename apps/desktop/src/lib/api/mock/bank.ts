@@ -17,6 +17,7 @@ import type { Problem } from "../../bindings/Problem";
 import type { ProblemCard } from "../../bindings/ProblemCard";
 import type { ProblemInput } from "../../bindings/ProblemInput";
 import type { ProviderKind } from "../../bindings/ProviderKind";
+import type { ScoringGuide } from "../../bindings/ScoringGuide";
 import type { SearchPage } from "../../bindings/SearchPage";
 import type { SearchQuery } from "../../bindings/SearchQuery";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
@@ -64,16 +65,20 @@ export function md(src: string): JsonValue {
     const lines = chunk.split("\n");
     const lead: string[] = [];
     const parts: string[][] = [];
+    let start = 1;
     for (const line of lines) {
-      if (/^[a-z]\)\s/.test(line)) parts.push([line.replace(/^[a-z]\)\s+/, "")]);
-      else if (parts.length) parts[parts.length - 1]!.push(line);
+      const m = /^([a-z])\)\s+/.exec(line);
+      if (m) {
+        if (parts.length === 0) start = m[1]!.charCodeAt(0) - 96;
+        parts.push([line.slice(m[0].length)]);
+      } else if (parts.length) parts[parts.length - 1]!.push(line);
       else lead.push(line);
     }
     if (lead.length) content.push(block(lead.join(" ")));
     if (parts.length) {
       content.push({
         type: "orderedList",
-        attrs: { start: 1, type: "a" },
+        attrs: { start, type: "a" },
         content: parts.map((p) => ({ type: "listItem", content: [block(p.join(" "))] })),
       });
     }
@@ -200,6 +205,7 @@ interface Seed {
   part?: ExamPart;
   num?: number;
   off?: number;
+  guide?: ScoringGuide;
 }
 
 const SEEDS: Seed[] = [
@@ -318,8 +324,70 @@ const SEEDS: Seed[] = [
     q: "Az $A(-2; 1)$, $B(4; 3)$ és $C(2; 7)$ pontok egy háromszög csúcsai.\na) Írja fel az $AB$ oldalegyenes egyenletét!\nb) Számítsa ki a háromszög $C$ csúcsnál lévő szögét!",
     sol: "a) $\\overrightarrow{AB} = (6; 2)$, normálvektor $(1; -3)$, így $x - 3y = -5$.\nb) $\\overrightarrow{CA} = (-4; -6)$, $\\overrightarrow{CB} = (2; -4)$, $\\cos\\gamma = \\frac{-8 + 24}{\\sqrt{52} \\cdot \\sqrt{20}} \\approx 0{,}496$, tehát $\\gamma \\approx 60{,}3^\\circ$." },
   { id: 1108, ev: 12, sz: "kozepszint", tem: "fuggvenyek_analizis", al: "Számtani sorozat", neh: 4, src: "erettsegi-2024-majus-kozep", ref: "2024. május II/17", part: "II/B.", num: 17, off: 17,
-    q: "Egy színház nézőterén az első sorban 18 szék van, és minden további sorban 2-vel több, mint az előtte lévőben.\na) Hány szék van a 15. sorban?\nb) Hány szék van összesen az első 15 sorban?\nc) Legalább hány sorra van szükség, ha legalább 1000 széket szeretnének elhelyezni?",
-    sol: "a) $a_{15} = 18 + 14 \\cdot 2 = 46$\nb) $S_{15} = \\frac{18 + 46}{2} \\cdot 15 = 480$\nc) $S_n = n^2 + 17n \\ge 1000$, ahonnan $n \\ge 24{,}5$, tehát legalább 25 sor kell." },
+    q: "Egy színház nézőterén az első sorban 18 szék van, és minden további sorban 2-vel több, mint az előtte lévőben.\na) Hány szék van a 15. sorban?\nb) Hány szék van összesen az első 15 sorban?\n\nA színház bővítésekor további sorokat alakítanak ki ugyanezzel a szabállyal.\nc) Legalább hány sorra van szükség, ha legalább 1000 széket szeretnének elhelyezni?\nd) Hány százalékkal több szék van a 25. sorban, mint az első sorban?",
+    sol: "a) $a_{15} = 18 + 14 \\cdot 2 = 46$\nb) $S_{15} = \\frac{18 + 46}{2} \\cdot 15 = 480$\nc) $S_n = n^2 + 17n \\ge 1000$, ahonnan $n \\ge 24{,}5$, tehát legalább 25 sor kell.\nd) $a_{25} = 66$, a növekedés $\\frac{66 - 18}{18} \\approx 266{,}7\\%$.",
+    guide: {
+      parts: [
+        {
+          label: "a)",
+          total_points: 3,
+          solutions: [
+            {
+              title: null,
+              rows: [
+                { content_md: "$a_1 = 18$, $d = 2$, így $a_{15} = a_1 + 14d = 18 + 28$", points: 2, points_text: "2 pont", note_md: "A számtani sorozat felismerése és a képlet helyes alkalmazása.", unit_break: false },
+                { content_md: "$a_{15} = 46$ szék van a 15. sorban.", points: 1, points_text: "1 pont", note_md: null, unit_break: false },
+              ],
+              remarks_md: [],
+            },
+          ],
+        },
+        {
+          label: "b)",
+          total_points: 4,
+          solutions: [
+            {
+              title: null,
+              rows: [
+                { content_md: "$S_{15} = \\frac{18 + 46}{2} \\cdot 15$", points: 2, points_text: "2 pont", note_md: null, unit_break: false },
+                { content_md: "$S_{15} = 480$ szék van összesen az első 15 sorban.", points: 2, points_text: "2 pont", note_md: null, unit_break: false },
+              ],
+              remarks_md: [],
+            },
+          ],
+        },
+        {
+          label: "c)",
+          total_points: 6,
+          solutions: [
+            {
+              title: null,
+              rows: [
+                { content_md: "$S_n = \\frac{2 \\cdot 18 + (n - 1) \\cdot 2}{2} \\cdot n = n^2 + 17n \\ge 1000$", points: 3, points_text: "3 pont", note_md: null, unit_break: false },
+                { content_md: "A másodfokú egyenlőtlenség pozitív gyöke $n \\approx 24{,}49$, így legalább 25 sor kell.", points: 3, points_text: "3 pont", note_md: "Próbálgatással igazolt helyes eredmény is teljes pontot ér.", unit_break: true },
+              ],
+              remarks_md: [],
+            },
+          ],
+        },
+        {
+          label: "d)",
+          total_points: 4,
+          solutions: [
+            {
+              title: null,
+              rows: [
+                { content_md: "$a_{25} = 18 + 24 \\cdot 2 = 66$", points: 2, points_text: "2 pont", note_md: null, unit_break: false },
+                { content_md: "$\\frac{66 - 18}{18} \\cdot 100\\% \\approx 266{,}7\\%$-kal több szék van.", points: 2, points_text: "2 pont", note_md: null, unit_break: false },
+              ],
+              remarks_md: [],
+            },
+          ],
+        },
+      ],
+      notes_md: [],
+    },
+  },
 ];
 
 function buildProblem(s: Seed, id = s.id): Problem {
@@ -345,6 +413,7 @@ function buildProblem(s: Seed, id = s.id): Problem {
     cimkek: s.tags ?? [],
     content_doc: content,
     solution_doc: s.sol ? md(s.sol) : null,
+    ...(s.guide ? { scoring_guide: s.guide } : {}),
     diagrams: s.figs ?? [],
     plain_text: plainText(content),
     // The Érettségi papers were imported first, so the newest-first default view opens on textbook problems.
@@ -410,6 +479,7 @@ export function toCard(db: Db, p: Problem): ProblemCard {
     content_doc: p.content_doc,
     has_solution: p.solution_doc != null,
     figure_count: p.diagrams.length,
+    has_official_solution: p.scoring_guide != null,
   };
 }
 
@@ -527,6 +597,8 @@ export const mockDb = db;
 export const mockAiKeyCount = (): number => keys.size;
 let ai = defaultAi();
 const keys = new Map<string, string>();
+const uploadedAssets = new Map<string, string>();
+let uploadSeq = 0;
 const DEEPSEEK_HOST = "api.deepseek.com";
 
 function hostOf(url: string): string {
@@ -643,16 +715,67 @@ export const bankHandlers: Handlers = {
   },
 
   normalize_math: (args) => ({ latex: args["latex"] as string, warnings: [] }),
+  math_plain_text: (args) =>
+    String(args["latex"] ?? "")
+      .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1/$2")
+      .replace(/\\sqrt\{([^{}]*)\}/g, "√$1")
+      .replace(/\\pi\s*/g, "π")
+      .replace(/\{,\}/g, ",")
+      .replace(/^-/, "−"),
+  math_from_plain: (args) =>
+    String(args["text"] ?? "")
+      .replace(/−/g, "-")
+      .replace(/(-?)(\d+|[a-z])\/(\d+|[a-z])/g, "$1\\frac{$2}{$3}")
+      .replace(/√(\d+|[a-z])/g, "\\sqrt{$1}")
+      .replace(/π/g, "\\pi "),
   normalize_doc: (args) => ({ doc: args["doc"] as JsonValue, warnings: [] }),
 
-  asset_data_url: (args) =>
-    String(args["path"] ?? "").startsWith("inbox/")
-      ? inboxPhotoDataUrl(String(args["path"]))
+  asset_data_url: (args) => {
+    const path = String(args["path"] ?? "");
+    const uploaded = uploadedAssets.get(path);
+    if (uploaded) return uploaded;
+    return path.startsWith("inbox/")
+      ? inboxPhotoDataUrl(path)
       : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150" width="200" height="150"><g fill="#fff" stroke="#111827" stroke-width="1.5">` +
-        `<rect x="60" y="5" width="35" height="35"/><rect x="25" y="40" width="35" height="35"/><rect x="60" y="40" width="35" height="35"/>` +
-        `<rect x="95" y="40" width="35" height="35"/><rect x="130" y="40" width="35" height="35"/><rect x="60" y="75" width="35" height="35"/></g></svg>`,
-    )}`,
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 150" width="200" height="150"><g fill="#fff" stroke="#111827" stroke-width="1.5">` +
+            `<rect x="60" y="5" width="35" height="35"/><rect x="25" y="40" width="35" height="35"/><rect x="60" y="40" width="35" height="35"/>` +
+            `<rect x="95" y="40" width="35" height="35"/><rect x="130" y="40" width="35" height="35"/><rect x="60" y="75" width="35" height="35"/></g></svg>`,
+        )}`;
+  },
+  upload_image: (args): Figure => {
+    const raw = String(args["path"] ?? "kep.png");
+    const name = raw.split(/[\\/]/).pop() ?? "kep.png";
+    const id = `upload-${++uploadSeq}`;
+    const path = `uploads/${id}.png`;
+    return { kind: "asset", id, path, mime: "image/png", alt_hu: (args["alt_hu"] as string | undefined) ?? name.replace(/\.[^.]+$/, ""), width_mm: 75 };
+  },
+  upload_image_bytes: (args): Figure => {
+    const fileName = String(args["file_name"] ?? "kep.png");
+    const b64 = String(args["bytes_base64"] ?? "").trim();
+    if (!b64) throw { code: "invalid_input", field: "bytes_base64" };
+    const ext = (fileName.split(".").pop() ?? "png").toLowerCase();
+    const mime =
+      ext === "jpg" || ext === "jpeg"
+        ? "image/jpeg"
+        : ext === "webp"
+          ? "image/webp"
+          : ext === "gif"
+            ? "image/gif"
+            : ext === "svg"
+              ? "image/svg+xml"
+              : "image/png";
+    const id = `upload-${++uploadSeq}`;
+    const path = `uploads/${id}.${ext === "jpeg" ? "jpg" : ext}`;
+    uploadedAssets.set(path, `data:${mime};base64,${b64}`);
+    return {
+      kind: "asset",
+      id,
+      path,
+      mime,
+      alt_hu: (args["alt_hu"] as string | undefined) ?? fileName.replace(/\.[^.]+$/, ""),
+      width_mm: 75,
+    };
+  },
 
   get_ai_settings: () => aiView(),
   save_ai_settings: (args) => {
@@ -674,4 +797,7 @@ export const bankHandlers: Handlers = {
     if (typeof navigator !== "undefined" && navigator.onLine === false) return "offline";
     return "ok";
   },
+  // Demo mode makes no AI calls, so the debug log is always empty.
+  ai_debug_log: (): unknown[] => [],
+  ai_debug_clear: (): null => null,
 };

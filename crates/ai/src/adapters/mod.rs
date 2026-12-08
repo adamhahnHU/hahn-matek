@@ -33,6 +33,45 @@ pub struct Call<'a> {
 pub struct RawAnswer {
     pub text: String,
     pub usage: Usage,
+    /// Vendor finish reason (`STOP`, `MAX_TOKENS`, `stop`, `length` …) for the debug log.
+    pub finish_reason: Option<String>,
+}
+
+fn n(v: &Value, p: &str) -> u64 {
+    v.pointer(p).and_then(Value::as_u64).unwrap_or(0)
+}
+
+/// Gemini `usageMetadata`: output = candidates + thoughts.
+pub(crate) fn gemini_usage(v: &Value) -> Usage {
+    let thoughts = n(v, "/usageMetadata/thoughtsTokenCount");
+    Usage {
+        input_tokens: n(v, "/usageMetadata/promptTokenCount"),
+        output_tokens: n(v, "/usageMetadata/candidatesTokenCount") + thoughts,
+        thinking_tokens: thoughts,
+        cached_input_tokens: n(v, "/usageMetadata/cachedContentTokenCount"),
+    }
+}
+
+/// Chat Completions `usage` (DeepSeek: `completion_tokens` already includes the reasoning tokens).
+pub(crate) fn openai_usage(v: &Value) -> Usage {
+    let cached =
+        n(v, "/usage/prompt_cache_hit_tokens").max(n(v, "/usage/prompt_tokens_details/cached_tokens"));
+    Usage {
+        input_tokens: n(v, "/usage/prompt_tokens"),
+        output_tokens: n(v, "/usage/completion_tokens"),
+        thinking_tokens: n(v, "/usage/completion_tokens_details/reasoning_tokens"),
+        cached_input_tokens: cached,
+    }
+}
+
+/// Anthropic Messages `usage`.
+pub(crate) fn anthropic_usage(v: &Value) -> Usage {
+    Usage {
+        input_tokens: n(v, "/usage/input_tokens") + n(v, "/usage/cache_read_input_tokens"),
+        output_tokens: n(v, "/usage/output_tokens"),
+        thinking_tokens: 0,
+        cached_input_tokens: n(v, "/usage/cache_read_input_tokens"),
+    }
 }
 
 /// One tool-calling round, fully resolved by the router.

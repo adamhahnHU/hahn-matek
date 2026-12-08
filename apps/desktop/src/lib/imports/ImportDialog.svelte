@@ -40,9 +40,11 @@
   } from "./imports-logic";
   import { acceptAttr, fromBrowserFile, pickNative, type ImportKind, type Picked } from "./pick";
   import StagedCard from "./StagedCard.svelte";
+  import ErettsegiImport from "../erettsegi/ErettsegiImport.svelte";
+  import GraduationCap from "@lucide/svelte/icons/graduation-cap";
 
   const t = hu.imports;
-  type Phase = "choose" | "pack" | "running" | "done" | "word";
+  type Phase = "choose" | "pack" | "running" | "done" | "word" | "erettsegi";
 
   let phase: Phase = $state("choose");
   let kind: ImportKind = $state("pack");
@@ -199,7 +201,7 @@
   const policyLabel: Record<DuplicatePolicy, string> = { skip: t.duplicates.skip, update: t.duplicates.update, keep_both: t.duplicates.keepBoth };
 </script>
 
-<Modal open={ui.importOpen} title={t.title} description={t.description} width="860px" onclose={close}>
+<Modal open={ui.importOpen} title={t.title} description={t.description} width={phase === "erettsegi" ? "1180px" : "860px"} onclose={close}>
   <input bind:this={fileInput} type="file" accept={acceptAttr(kind)} class="sr-only" tabindex="-1" aria-hidden="true" onchange={onBrowserFile} />
 
   <div class="flex min-h-[32rem] flex-col gap-4 px-5 py-4">
@@ -216,6 +218,10 @@
             <p class="text-base text-ink-muted">{opt.c.desc}</p>
           </div>
         {/each}
+        <div class="flex flex-col items-start gap-1.5 rounded-card border border-line p-3">
+          <Button variant="primary" icon={GraduationCap} label={hu.erettsegi.option.title} disabled={busy} onclick={() => ((error = null), (phase = "erettsegi"))} />
+          <p class="text-base text-ink-muted">{hu.erettsegi.option.desc}</p>
+        </div>
       </div>
       {#if busy}<p class="inline-flex items-center gap-2 text-base text-ink-muted" role="status"><LoaderCircle size={15} class="hm-spin" aria-hidden="true" />{t.reading}</p>{/if}
     {:else if phase === "pack"}
@@ -284,6 +290,8 @@
         </section>
       {/if}
       <div><Button variant="primary" label={t.closeAfter} onclick={close} /></div>
+    {:else if phase === "erettsegi"}
+      <ErettsegiImport onback={reset} onclose={close} />
     {:else if phase === "word"}
       <div class="flex flex-wrap items-center gap-2">
         <Button variant="ghost" icon={ArrowLeft} label={t.back} onclick={reset} />

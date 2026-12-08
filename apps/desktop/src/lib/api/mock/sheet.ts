@@ -14,7 +14,9 @@ import type { Worksheet } from "../../bindings/Worksheet";
 import type { WorksheetSummary } from "../../bindings/WorksheetSummary";
 import { fromApiVariant } from "../../editor/contract";
 import { resolveAnswer } from "../../editor/answer-space";
+import { singleSpace } from "../../editor/answer-parts";
 import { exportFileName, groupLabel, newId, totalPoints } from "../../editor/sheet-logic";
+import { effectiveLayout, hasKind, resolveDocType } from "../../settings/header-logic";
 import { defaultPrintPrefs } from "../../settings/print-logic";
 import type { Handlers } from "./index";
 
@@ -104,7 +106,7 @@ function sheetLines(req: ExportRequest): { title: string; lines: string[] } {
   const solutions = v.solutions;
   const title = (w.title || "Névtelen dolgozat") + (solutions ? " - Modellmegoldás" : "") + (label ? ` (${label} változat)` : "");
   const lines: string[] = [];
-  if (!solutions && w.doc_type === "temazaro")
+  if (!solutions && hasKind(effectiveLayout(w.doc.header_layout, prefs, w.doc_type), "name"))
     lines.push(`Név: ____________________   Osztály: ______   Dátum: ____________${label ? `   Csoport: ${label}` : ""}`, "");
   items.forEach((it, i) => {
     lines.push(`${i + 1}. feladat${it.points != null ? ` (${it.points} pont)` : ""}`);
@@ -157,7 +159,7 @@ function renderPageImages(req: ExportRequest, dpi: number): string[] {
   const { title } = sheetLines(req);
   text(title, 76, 20, true);
   y += 34;
-  if (!v.solutions && w.doc_type === "temazaro") {
+  if (!v.solutions && hasKind(effectiveLayout(w.doc.header_layout, prefs, w.doc_type), "name")) {
     text("Név: ____________________   Osztály: ______   Dátum: ____________", 76, 15);
     y += 30;
   }
@@ -177,7 +179,7 @@ function renderPageImages(req: ExportRequest, dpi: number): string[] {
         y += 21;
       }
     } else if (ctx) {
-      const a = resolveAnswer(it.answer, w.doc.default_answer, defaultPrintPrefs()[w.doc_type].default_answer);
+      const a = resolveAnswer(singleSpace(it.answers), w.doc.default_answer, resolveDocType(prefs, w.doc_type).default_answer);
       const c = ctx;
       c.strokeStyle = "#777";
       c.lineWidth = 1;

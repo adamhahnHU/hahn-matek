@@ -13,7 +13,10 @@
 
 pub mod adapters;
 pub mod composer;
+pub mod debug;
 pub mod error;
+pub mod exam_import;
+pub mod markdown;
 pub mod ocr;
 pub mod pipeline;
 pub mod prompts;
@@ -90,6 +93,16 @@ impl Task {
             Task::Ocr => Thinking::Low,
             Task::GroupBMutation | Task::Compose => Thinking::Medium,
             Task::ModelSolution => Thinking::High,
+        }
+    }
+
+    /// Stable code (debug log).
+    pub fn code(self) -> &'static str {
+        match self {
+            Task::Ocr => "ocr",
+            Task::GroupBMutation => "group_b_mutation",
+            Task::ModelSolution => "model_solution",
+            Task::Compose => "compose",
         }
     }
 
@@ -195,6 +208,10 @@ pub struct AiRequest {
     pub schema: Option<Value>,
     /// Overrides [`Task::default_thinking`].
     pub thinking: Option<Thinking>,
+    /// Stable id of the system prompt for the debug log (default: the task code).
+    pub prompt_id: Option<String>,
+    /// Pipeline attempt number for the debug log (variant retries).
+    pub attempt: Option<u8>,
 }
 
 impl AiRequest {
@@ -205,7 +222,19 @@ impl AiRequest {
             parts: Vec::new(),
             schema: None,
             thinking: None,
+            prompt_id: None,
+            attempt: None,
         }
+    }
+
+    pub fn prompt_id(mut self, id: impl Into<String>) -> Self {
+        self.prompt_id = Some(id.into());
+        self
+    }
+
+    pub fn attempt(mut self, attempt: u8) -> Self {
+        self.attempt = Some(attempt);
+        self
     }
 
     pub fn text(mut self, text: impl Into<String>) -> Self {
@@ -240,12 +269,32 @@ impl AiRequest {
     }
 }
 
-/// Token usage (summed over the repair retry, if any).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Token usage (summed over the repair retry, if any), from the vendor's usage fields.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
 pub struct Usage {
     pub input_tokens: u64,
     /// Includes thinking tokens where the provider reports them separately.
     pub output_tokens: u64,
+    /// Thinking/reasoning tokens (part of `output_tokens`): Gemini `thoughtsTokenCount`, DeepSeek
+    /// `completion_tokens_details.reasoning_tokens`.
+    #[serde(default)]
+    pub thinking_tokens: u64,
+    /// Prompt tokens served from the vendor's (implicit) cache (part of `input_tokens`).
+    #[serde(default)]
+    pub cached_input_tokens: u64,
+}
+
+impl Usage {
+    /// Field-wise sum (repair retries, multi-call pipelines).
+    pub fn add(&self, o: &Usage) -> Usage {
+        Usage {
+            input_tokens: self.input_tokens + o.input_tokens,
+            output_tokens: self.output_tokens + o.output_tokens,
+            thinking_tokens: self.thinking_tokens + o.thinking_tokens,
+            cached_input_tokens: self.cached_input_tokens + o.cached_input_tokens,
+        }
+    }
 }
 
 /// A successful answer.

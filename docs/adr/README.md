@@ -21,6 +21,8 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [013](ADR-013-visual-design-tokens.md) | Visual design system tokens ("Crisp Paper & Ink") | Accepted |
 | [014](ADR-014-verification-harness.md) | Verification harness, Stop hook and CI | Accepted |
 | [015](ADR-015-app-service-layer-and-content-model.md) | Application service layer, dev bridge, content document model | Accepted |
+| [018](ADR-018-header-designer-and-document-types.md) | Header designer and custom document types | Accepted |
+| [019](ADR-019-answer-spaces-per-sub-part.md) | Answer spaces per sub-part and the answer-space editor | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build

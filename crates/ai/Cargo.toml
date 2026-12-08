@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 hm-math-core.workspace = true
+hm-diagrams.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -63,6 +63,10 @@ class MathNodeView implements NodeView, MathViewHandle {
     }
   }
 
+  get display(): boolean {
+    return this.#display;
+  }
+
   pos(): number | undefined {
     return this.#getPos();
   }

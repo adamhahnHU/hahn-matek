@@ -9,11 +9,13 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use hm_math_core::doc::{Block, Inline, ListStyle};
-use hm_store::model::{AnswerSpace, HeaderField, PointsPlacement};
+use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
+use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement};
+
+use crate::header::{CellContent, RowView};
 
 use crate::answer;
-use crate::content::{Engines, FigureData, ResolvedFigure, Sheet, Task};
+use crate::content::{Engines, FigureData, GuideView, ResolvedFigure, Sheet, Task};
 use crate::page::{A4_WIDTH_MM, MARGIN_MM};
 
 pub(crate) const TEMPLATE: &str = include_str!("template.typ");
@@ -21,6 +23,8 @@ pub(crate) const TEMPLATE: &str = include_str!("template.typ");
 /// Width of one column in two-column mode (8 mm gutter).
 const TWO_COLUMN_WIDTH_MM: f64 = ((A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64 - 8.0) / 2.0;
 const ONE_COLUMN_WIDTH_MM: f64 = (A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64;
+/// Indent of a sub-part's text (label `a)` + `body-indent` of the template's `enum`), for answer areas inside it.
+const PART_INDENT_MM: f64 = 6.0;
 
 /// Elements that fell back after a failed compile, by emission index.
 #[derive(Debug, Default, Clone)]
@@ -130,63 +134,34 @@ fn document_title(sheet: &Sheet) -> String {
     }
 }
 
-/// One header field as Typst code (`None` = nothing to print, e.g. a total of 0 points).
-fn field_cell(sheet: &Sheet, f: HeaderField) -> Option<String> {
-    let st = &sheet.style;
-    let text = |s: &str| format!("text(size: 0.95em, {})", typst_str(s));
-    Some(match f {
-        HeaderField::Name => "hm-field([Név:])".to_string(),
-        HeaderField::Class => "hm-field([Osztály:])".to_string(),
-        HeaderField::Date => {
-            if sheet.date.is_empty() {
-                "hm-field([Dátum:])".to_string()
-            } else {
-                format!("hm-field([Dátum:], value: {})", text(&sheet.date))
-            }
-        }
-        HeaderField::Group => {
-            let l = sheet.group_label.as_ref()?;
-            format!("hm-field-text([Csoport: #strong({})])", typst_str(l))
-        }
-        HeaderField::Score => {
-            if sheet.total_points > 0 {
-                format!(
-                    "hm-field([Elért pontszám:], suffix: \"/ {}\")",
-                    sheet.total_points
-                )
-            } else {
-                "hm-field([Elért pontszám:])".to_string()
-            }
-        }
-        HeaderField::Grade => "hm-field([Érdemjegy:])".to_string(),
-        HeaderField::Time => {
-            if st.time_minutes > 0 {
-                format!("hm-field-text([Munkaidő: {} perc])", st.time_minutes)
-            } else {
-                "hm-field([Munkaidő:])".to_string()
-            }
-        }
-        HeaderField::School => {
-            if st.school_name.is_empty() {
-                "hm-field([Iskola:])".to_string()
-            } else {
-                format!("hm-field-text({})", typst_str(&st.school_name))
-            }
-        }
-        HeaderField::Teacher => {
-            if st.teacher_name.is_empty() {
-                "hm-field([Tanár:])".to_string()
-            } else {
-                format!("hm-field-text([Tanár: #{}])", typst_str(&st.teacher_name))
-            }
-        }
-        HeaderField::TotalPoints => {
-            if sheet.total_points == 0 {
-                return None;
-            }
-            format!("hm-field-text(hm-total({}))", sheet.total_points)
-        }
-    })
+/// One header cell as a call of `hm-cell`.
+fn typst_cell(c: &CellContent) -> String {
+    let CellContent::Field(f) = c else {
+        return "[]".to_string();
+    };
+    let style = match f.style {
+        CellStyle::Line => "line",
+        CellStyle::Box => "box",
+        CellStyle::Text => "text",
+    };
+    let opt = |name: &str, v: &Option<String>| {
+        v.as_ref()
+            .map(|t| format!(", {name}: {}", typst_str(t)))
+            .unwrap_or_default()
+    };
+    let al = match f.align {
+        HAlign::Left => "left",
+        HAlign::Center => "center",
+        HAlign::Right => "right",
+    };
+    format!(
+        "hm-cell(\"{style}\"{}{}{}, bold: {}, al: {al}, square: {})",
+        opt("label", &f.label),
+        opt("value", &f.value),
+        opt("suffix", &f.suffix),
+        f.strong,
+        f.square()
+    )
 }
 
 impl Gen<'_> {
@@ -215,29 +190,22 @@ impl Gen<'_> {
                 );
             }
         } else {
-            self.title_lines(sheet);
-            let cells: Vec<(HeaderField, String)> = sheet
-                .header_fields
-                .iter()
-                .filter_map(|f| field_cell(sheet, *f).map(|c| (*f, c)))
-                .collect();
-            if !cells.is_empty() {
-                let cols = cells.len().min(3);
-                let wide_name = crate::content::wide_name(cells.len());
-                let rendered: Vec<String> = cells
-                    .into_iter()
-                    .map(|(f, c)| {
-                        if wide_name && f == HeaderField::Name {
-                            format!("grid.cell(colspan: 2, {c})")
-                        } else {
-                            c
-                        }
-                    })
-                    .collect();
-                let _ = writeln!(self.out, "#hm-fields({cols}, {})", rendered.join(", "));
+            let rows = crate::header::rows(sheet, &sheet.header);
+            for r in rows.iter().filter(|r| r.above_title) {
+                self.header_row(sheet, r);
+            }
+            if sheet.header.title.show {
+                self.title_lines(sheet);
+            }
+            for r in rows.iter().filter(|r| !r.above_title) {
+                self.header_row(sheet, r);
             }
         }
-        self.out.push_str("#hm-header-rule()\n");
+        if sheet.solutions || sheet.header.rule_below {
+            self.out.push_str("#hm-header-rule()\n");
+        } else {
+            self.out.push_str("#v(4mm)\n");
+        }
         if parent_scope {
             self.out.push_str("]\n");
         }
@@ -254,7 +222,52 @@ impl Gen<'_> {
         } else {
             typst_str(&sheet.subtitle)
         };
-        let _ = writeln!(self.out, "#hm-title({}, {subtitle})", typst_str(&title));
+        let t = &sheet.header.title;
+        let subtitle = if t.show_subtitle {
+            subtitle
+        } else {
+            "none".to_string()
+        };
+        let al = if t.align == HAlign::Left { "left" } else { "center" };
+        let _ = writeln!(
+            self.out,
+            "#hm-title({}, {subtitle}, size: {}pt, al: {al})",
+            typst_str(&title),
+            t.size.points()
+        );
+    }
+
+    /// One header row as a grid of cells (ADR-018 §3).
+    fn header_row(&mut self, sheet: &Sheet, row: &RowView) {
+        if row.cells.iter().any(|(_, c)| *c == CellContent::ScoreTable) {
+            let cols = crate::header::score_table_columns(sheet);
+            let n = cols.first().map_or(1, Vec::len).max(1);
+            let cw = (11.0_f64).min((170.0 - 15.0) / n as f64);
+            for chunk in &cols {
+                let heads: Vec<String> = chunk.iter().map(|(h, _)| typst_str(h)).collect();
+                let maxs: Vec<String> = chunk.iter().map(|(_, m)| typst_str(m)).collect();
+                let _ = writeln!(
+                    self.out,
+                    "#hm-score-table({cw:.2}mm, ({},), ({},))",
+                    heads.join(", "),
+                    maxs.join(", ")
+                );
+            }
+            return;
+        }
+        let weights: Vec<String> = row.weights().iter().map(ToString::to_string).collect();
+        let has_box = row
+            .cells
+            .iter()
+            .any(|(_, c)| matches!(c, CellContent::Field(f) if f.style == CellStyle::Box));
+        let cells: Vec<String> = row.cells.iter().map(|(_, c)| typst_cell(c)).collect();
+        let _ = writeln!(
+            self.out,
+            "#hm-hrow(({},), {}, {})",
+            weights.join(", "),
+            if has_box { "horizon" } else { "bottom" },
+            cells.join(", ")
+        );
     }
 
     fn task(&mut self, sheet: &Sheet, task: &Task) {
@@ -278,46 +291,147 @@ impl Gen<'_> {
                 PointsPlacement::Hidden => {}
             }
         }
-        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
         if sheet.solutions {
             if let Some(label) = &task.source_label {
-                let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
+                let _ = write!(extra, ", meta: hm-source-tag({})", typst_str(label));
             }
+            if sheet.tasks.first().is_some_and(|t| t.number != task.number) {
+                extra.push_str(", divider: true");
+            }
+        }
+        let _ = writeln!(self.out, "\n#hm-task({}, {label}{extra})[", task.number);
+        if sheet.solutions {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
-            self.out.push_str("]\n#hm-solution-label()\n\n");
-            match &task.solution {
-                Some(sol) => self.blocks(sol, task),
-                None => self.out.push_str("#hm-no-solution()\n"),
+            let official = task.guide.is_some();
+            let _ = writeln!(self.out, "]\n#hm-solution-label(official: {official})\n");
+            match (&task.guide, &task.solution) {
+                (Some(guide), _) => self.guide(guide, task),
+                (None, Some(sol)) => self.blocks(sol, task),
+                (None, None) => self.out.push_str("#hm-no-solution()\n"),
             }
         } else {
-            self.blocks(&task.body, task);
+            self.student_body(task);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
                 let _ = writeln!(self.out, "#hm-source({})\n", typst_str(label));
             }
-            if let Some(space) = &task.answer {
-                self.answer(space);
+            for (i, space) in task.answers.end.iter().enumerate() {
+                let slot = if i == 0 { String::new() } else { format!("-{i}") };
+                self.answer(space, &slot, false, false);
             }
         }
         self.out.push_str("]\n");
     }
 
-    fn answer(&mut self, space: &AnswerSpace) {
+    /// The official scoring guide (ADR-020): per part / alternative a heading and a point table, then remarks.
+    fn guide(&mut self, guide: &GuideView, task: &Task) {
+        let mut first_head = true;
+        for part in &guide.parts {
+            let several = part.solutions.len() > 1;
+            for (i, sol) in part.solutions.iter().enumerate() {
+                // The part label heads its first table; alternatives repeat it with their title.
+                let label = (i == 0 || several).then_some(part.label.as_deref()).flatten();
+                let title = sol.title.as_deref();
+                if label.is_some() || title.is_some() {
+                    let opt = |v: Option<&str>| v.map_or_else(|| "none".to_string(), typst_str);
+                    let _ = writeln!(
+                        self.out,
+                        "#hm-guide-head({}, {}, first: {first_head})",
+                        opt(label),
+                        opt(title)
+                    );
+                    first_head = false;
+                }
+                let notes = sol.rows.iter().any(|r| !r.note.is_empty());
+                let total = if part.total_points > 0 {
+                    part.total_points.to_string()
+                } else {
+                    "none".to_string()
+                };
+                let _ = write!(self.out, "#hm-guide-table(total: {total}, notes: {notes}");
+                for row in &sol.rows {
+                    self.out.push_str(",\n  (content: [");
+                    self.blocks(&row.content, task);
+                    let _ = write!(self.out, "], points: {}, note: ", typst_str(&row.points_text));
+                    if row.note.is_empty() {
+                        self.out.push_str("none");
+                    } else {
+                        self.out.push('[');
+                        self.blocks(&row.note, task);
+                        self.out.push(']');
+                    }
+                    let _ = write!(self.out, ", unit: {})", row.unit_break);
+                }
+                self.out.push_str(")\n\n");
+                for remark in &sol.remarks {
+                    self.out.push_str("#hm-guide-remark[");
+                    self.blocks(remark, task);
+                    self.out.push_str("]\n");
+                }
+            }
+        }
+        for note in &guide.notes {
+            self.out.push_str("#hm-guide-remark[");
+            self.blocks(note, task);
+            self.out.push_str("]\n");
+        }
+    }
+
+    /// The statement on the student sheet: like [`Self::blocks`], but every sub-part (`a)`, `b)`, `c)`, `d)`, … —
+    /// even when split across multiple lists by intervening text/figures) gets its answer space right underneath.
+    fn student_body(&mut self, task: &Task) {
+        let has_part_answers = task.answers.parts.iter().any(Option::is_some);
+        let map = if has_part_answers {
+            crate::content::sub_part_map(&task.body)
+        } else {
+            crate::content::SubPartMap::None
+        };
+        let last_idx = task.body.len().saturating_sub(1);
+        for (i, b) in task.body.iter().enumerate() {
+            match b {
+                Block::OrderedList { style, start, items } if map.alpha_list_offset(i).is_some() => {
+                    let offset = map.alpha_list_offset(i).unwrap_or(0);
+                    self.ordered_list(*style, *start, items, task, Some((offset, i < last_idx)));
+                }
+                _ => {
+                    self.block(b, task);
+                    if let Some(part_idx) = map.paragraph_end_part(i)
+                        && let Some(space) = task.answers.part(part_idx)
+                    {
+                        let slot = part_slot_name(part_idx);
+                        self.answer(space, &slot, false, i < last_idx);
+                    }
+                }
+            }
+        }
+    }
+
+    /// One answer space. `slot` makes the generated file names unique within the task (`""`, `"a"`, `"-1"`);
+    /// `in_part` = printed inside a sub-part's list item (narrower); `gap` = a little room before the next part.
+    fn answer(&mut self, space: &AnswerSpace, slot: &str, in_part: bool, gap: bool) {
+        if matches!(space, AnswerSpace::None) {
+            return;
+        }
+        let width = if in_part {
+            self.column_width_mm - PART_INDENT_MM
+        } else {
+            self.column_width_mm
+        };
+        self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
             AnswerSpace::Lines { count } => {
-                let _ = writeln!(self.out, "\n#hm-lines({count})");
+                let _ = write!(self.out, "hm-lines({count})");
             }
             AnswerSpace::Blank { height_mm } => {
-                let _ = writeln!(self.out, "\n#hm-blank-space({height_mm}mm)");
+                let _ = write!(self.out, "hm-blank-space({height_mm}mm)");
             }
             AnswerSpace::Grid { height_mm } => {
-                let (svg, w, _) =
-                    answer::grid_svg(answer::grid_width_mm(self.column_width_mm), f64::from(*height_mm));
-                let path = format!("answer/{}-grid.svg", self.task);
-                let _ = writeln!(self.out, "\n#hm-grid-image({}, {w:.2}mm)", typst_str(&path));
+                let (svg, w, _) = answer::grid_svg(answer::grid_width_mm(width), f64::from(*height_mm));
+                let path = format!("answer/{}{slot}-grid.svg", self.task);
+                let _ = write!(self.out, "hm-grid-image({}, {w:.2}mm)", typst_str(&path));
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::Coordinate {
@@ -326,10 +440,9 @@ impl Gen<'_> {
                 y_min,
                 y_max,
             } => {
-                let (svg, w, _) =
-                    answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, self.column_width_mm);
-                let path = format!("answer/{}-coord.svg", self.task);
-                let _ = writeln!(self.out, "\n#hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                let (svg, w, _) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width);
+                let path = format!("answer/{}{slot}-coord.svg", self.task);
+                let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::ValueTable {
@@ -339,8 +452,8 @@ impl Gen<'_> {
             } => {
                 let cols = values.len() + 1;
                 // Value cells: at most 18 mm, narrower when many values share the column.
-                let cell = ((self.column_width_mm - 22.0) / values.len().max(1) as f64).clamp(8.0, 18.0);
-                let _ = write!(self.out, "\n#hm-value-table({cell:.2}mm");
+                let cell = ((width - 22.0) / values.len().max(1) as f64).clamp(8.0, 18.0);
+                let _ = write!(self.out, "hm-value-table({cell:.2}mm");
                 self.out.push_str(", [");
                 self.formula(header, false);
                 self.out.push(']');
@@ -355,13 +468,21 @@ impl Gen<'_> {
                 for _ in 1..cols {
                     self.out.push_str(", []");
                 }
-                self.out.push_str(")\n");
+                self.out.push(')');
             }
-            AnswerSpace::ShortAnswer { unit } => {
+            AnswerSpace::ShortAnswer { unit, label, boxed } => {
                 let unit = unit.as_deref().map_or_else(|| "none".to_string(), typst_str);
-                let _ = writeln!(self.out, "\n#hm-short-answer({unit})");
+                let _ = write!(self.out, "hm-short-answer({unit}");
+                if let Some(label) = label {
+                    let _ = write!(self.out, ", label: {}", typst_str(label));
+                }
+                if *boxed {
+                    self.out.push_str(", boxed: true");
+                }
+                self.out.push(')');
             }
         }
+        self.out.push_str(if gap { ")\n" } else { "\n" });
     }
 
     fn blocks(&mut self, blocks: &[Block], task: &Task) {
@@ -383,21 +504,7 @@ impl Gen<'_> {
                 self.out.push_str("\n\n");
             }
             Block::OrderedList { style, start, items } => {
-                let numbering = match style {
-                    ListStyle::LowerAlpha => "a)",
-                    ListStyle::Decimal => "1.",
-                };
-                let _ = write!(
-                    self.out,
-                    "#enum(numbering: \"{numbering}\", start: {}",
-                    (*start).max(1)
-                );
-                for item in items {
-                    self.out.push_str(", [\n");
-                    self.blocks(item, task);
-                    self.out.push(']');
-                }
-                self.out.push_str(")\n\n");
+                self.ordered_list(*style, *start, items, task, None);
             }
             Block::BulletList { items } => {
                 self.out.push_str("#list(");
@@ -411,13 +518,75 @@ impl Gen<'_> {
                 }
                 self.out.push_str(")\n\n");
             }
-            Block::Figure { ref_id, width_mm } => {
+            Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+            } => {
                 if let Some(fig) = task.figures.get(ref_id) {
-                    self.figure(ref_id, fig, *width_mm);
+                    self.figure(ref_id, fig, *width_mm, *align);
                 }
                 self.out.push_str("\n\n");
             }
+            Block::Table { rows } => {
+                self.doc_table(rows, task);
+            }
         }
+    }
+
+    fn doc_table(&mut self, rows: &[TableRow], task: &Task) {
+        let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
+        if cols == 0 {
+            return;
+        }
+        let _ = write!(self.out, "#hm-table({cols}");
+        for row in rows {
+            for c in 0..cols {
+                if let Some(cell) = row.cells.get(c) {
+                    if cell.header {
+                        self.out.push_str(", table.cell(fill: luma(94%))[#strong[");
+                        self.blocks(&cell.content, task);
+                        self.out.push_str("]]");
+                    } else {
+                        self.out.push_str(", [");
+                        self.blocks(&cell.content, task);
+                        self.out.push(']');
+                    }
+                } else {
+                    self.out.push_str(", []");
+                }
+            }
+        }
+        self.out.push_str(")\n\n");
+    }
+
+    /// `a)` / `1.` list. With `answers = Some((offset, has_more_after))`, item `k` gets part `offset + k`'s answer.
+    fn ordered_list(
+        &mut self,
+        style: ListStyle,
+        start: u32,
+        items: &[Vec<Block>],
+        task: &Task,
+        answers: Option<(usize, bool)>,
+    ) {
+        let numbering = match style {
+            ListStyle::LowerAlpha => "n => strong(numbering(\"a)\", n))",
+            ListStyle::Decimal => "\"1.\"",
+        };
+        let _ = write!(self.out, "#enum(numbering: {numbering}, start: {}", start.max(1));
+        for (k, item) in items.iter().enumerate() {
+            self.out.push_str(", [\n");
+            self.blocks(item, task);
+            if let Some((offset, has_more_after)) = answers {
+                let part_idx = offset + k;
+                if let Some(space) = task.answers.part(part_idx) {
+                    let slot = part_slot_name(part_idx);
+                    self.answer(space, &slot, true, k + 1 < items.len() || has_more_after);
+                }
+            }
+            self.out.push(']');
+        }
+        self.out.push_str(")\n\n");
     }
 
     fn inline(&mut self, i: &Inline) {
@@ -479,7 +648,7 @@ impl Gen<'_> {
         });
     }
 
-    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>) {
+    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>, align: FigureAlign) {
         let index = self.figures.len();
         let start = self.out.len();
         let width = width_override
@@ -487,6 +656,11 @@ impl Gen<'_> {
             .unwrap_or(fig.width_mm)
             .min(self.column_width_mm);
         let height = width * fig.aspect();
+        let alignment = match align {
+            FigureAlign::Left => "left",
+            FigureAlign::Center => "center",
+            FigureAlign::Right => "right",
+        };
         let placeholder = self.fallbacks.figures.contains(&index);
         let file = match (&fig.data, placeholder) {
             (_, true) | (FigureData::Placeholder, _) => None,
@@ -498,14 +672,17 @@ impl Gen<'_> {
                 let path = format!("fig/{}-{index}.{ext}", self.task);
                 let _ = write!(
                     self.out,
-                    "#hm-figure({}, {width:.2}mm, {})",
+                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment})",
                     typst_str(&path),
                     typst_str(&fig.alt)
                 );
                 self.files.push((path, bytes));
             }
             None => {
-                let _ = write!(self.out, "#hm-placeholder({width:.2}mm, {height:.2}mm)");
+                let _ = write!(
+                    self.out,
+                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment})"
+                );
             }
         }
         self.figures.push(Located {
@@ -514,6 +691,13 @@ impl Gen<'_> {
             what: id.to_string(),
         });
     }
+}
+
+fn part_slot_name(part_idx: usize) -> String {
+    u8::try_from(part_idx)
+        .ok()
+        .filter(|k| *k < 26)
+        .map_or_else(|| format!("p{part_idx}"), |k| char::from(b'a' + k).to_string())
 }
 
 #[cfg(test)]

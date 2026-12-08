@@ -6,6 +6,7 @@ import type { DocType } from "../bindings/DocType";
 import type { ExamSession } from "../bindings/ExamSession";
 import type { Figure } from "../bindings/Figure";
 import type { Problem } from "../bindings/Problem";
+import type { ScoringGuide } from "../bindings/ScoringGuide";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import type { SheetGroup } from "../bindings/SheetGroup";
 import type { SheetItem } from "../bindings/SheetItem";
@@ -69,7 +70,14 @@ export function toStoredDoc(doc: JsonValue): JsonValue {
     } else if (n.type === "figure" && n.attrs) {
       const attrs: Record<string, unknown> = { ref: n.attrs["ref"] };
       if (typeof n.attrs["widthMm"] === "number") attrs["widthMm"] = n.attrs["widthMm"];
+      if (n.attrs["align"] === "left" || n.attrs["align"] === "right") attrs["align"] = n.attrs["align"];
       out.attrs = attrs;
+    } else if ((n.type === "tableCell" || n.type === "tableHeader") && n.attrs) {
+      const attrs: Record<string, unknown> = {};
+      if (typeof n.attrs["colspan"] === "number" && n.attrs["colspan"] > 1) attrs["colspan"] = n.attrs["colspan"];
+      if (typeof n.attrs["rowspan"] === "number" && n.attrs["rowspan"] > 1) attrs["rowspan"] = n.attrs["rowspan"];
+      if (Object.keys(attrs).length > 0) out.attrs = attrs;
+      else delete out.attrs;
     }
     if (n.content) out.content = n.content.map(fix);
     return out;
@@ -259,7 +267,10 @@ export function itemFromProblem(p: Problem): SheetItem {
     },
     pair_id: null,
     verification: null,
-    answer: null,
+    answers: null,
+    // The official scoring guide travels with the copy (ADR-020).
+    ...(p.scoring_guide == null ? {} : { scoring_guide: plain<ScoringGuide>(p.scoring_guide) }),
+    ...(p.solution_origin == null ? {} : { solution_origin: p.solution_origin }),
   };
 }
 
@@ -282,7 +293,7 @@ export function blankItem(): SheetItem {
     },
     pair_id: null,
     verification: null,
-    answer: null,
+    answers: null,
   };
 }
 
@@ -295,7 +306,7 @@ export function newWorksheet(title = ""): Worksheet {
     layout: { two_columns: false },
     groups: [newGroup()],
     // Empty / null = follow the teacher's print preferences (Beállítások → Nyomtatás).
-    header_fields: [],
+    header_layout: null,
     default_answer: null,
     grading_footer: false,
   });
@@ -344,7 +355,7 @@ export function exportFileName(title: string, docType: DocType, variant: Variant
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^A-Za-z0-9]+/g, "_")
       .replace(/^_+|_+$/g, "")
-      .slice(0, 60) || (docType === "temazaro" ? "dolgozat" : "feladatsor");
+      .slice(0, 60) || (docType === "gyakorlo" ? "feladatsor" : "dolgozat");
   const parts = [base];
   if (variant.solutions) parts.push("megoldas");
   const label = groupLabel(variant.group, groupCount);

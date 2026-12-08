@@ -12,11 +12,15 @@
 //! orderedList  { attrs: { start: 1, type: "a"|"1" }, content: listItem[] }   "a" = sub-parts a) b) c)
 //! bulletList   { content: listItem[] }
 //! listItem     { content: Block[] }
-//! figure       { attrs: { ref: "<figure id>", widthMm?: number } }        refers to the owner's `diagrams[].id`
+//! figure       { attrs: { ref: "<figure id>", widthMm?: number, align?: "left"|"center"|"right" } }
+//! table        { content: tableRow[] }
+//! tableRow     { content: (tableHeader | tableCell)[] }
+//! tableHeader  { content: Block[] }
+//! tableCell    { content: Block[] }
 //! ```
 //! Markdown-math dialect (ADR-006): blank-line separated paragraphs, `**bold**`, `*italic*`, `$…$` inline math,
 //! `$$…$$` display math (own paragraph), lines starting `a) b) …` form a sub-part list, `1. 2. …` a numbered list,
-//! `- ` a bullet list, `![alt](diagram:<id>)` or `![alt](asset:<id>)` a figure reference (own paragraph).
+//! `- ` a bullet list, `| a | b |` pipe tables, `![alt](diagram:<id>)` or `![alt](asset:<id>)` a figure reference.
 //! A single newline inside a paragraph is a `hardBreak`; `\$` and `\*` are literal characters.
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +28,47 @@ use serde_json::{Value, json};
 
 use crate::NotationWarning;
 use crate::text::{Segment, normalize_prose, segments};
+
+/// Horizontal alignment of a figure block on the sheet / PDF / `.docx`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FigureAlign {
+    Left,
+    #[default]
+    Center,
+    Right,
+}
+
+impl FigureAlign {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Left => "left",
+            Self::Center => "center",
+            Self::Right => "right",
+        }
+    }
+
+    pub fn from_opt_str(s: Option<&str>) -> Self {
+        match s {
+            Some("left") => Self::Left,
+            Some("right") => Self::Right,
+            _ => Self::Center,
+        }
+    }
+}
+
+/// One cell inside a [`Block::Table`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TableCell {
+    pub header: bool,
+    pub content: Vec<Block>,
+}
+
+/// One row inside a [`Block::Table`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TableRow {
+    pub cells: Vec<TableCell>,
+}
 
 /// Typed block view of a document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +88,11 @@ pub enum Block {
     Figure {
         ref_id: String,
         width_mm: Option<f64>,
+        #[serde(default)]
+        align: FigureAlign,
+    },
+    Table {
+        rows: Vec<TableRow>,
     },
 }
 
@@ -136,6 +186,38 @@ fn parse_items(v: &Value) -> Result<Vec<Vec<Block>>, DocError> {
         .collect()
 }
 
+fn parse_table_rows(v: &Value) -> Result<Vec<TableRow>, DocError> {
+    content(v)?
+        .iter()
+        .map(|row| {
+            let rt = node_type(row)?;
+            if rt != "tableRow" {
+                return Err(DocError::UnknownNode(rt.to_string()));
+            }
+            let cells = content(row)?
+                .iter()
+                .map(|cell| {
+                    let ct = node_type(cell)?;
+                    let header = match ct {
+                        "tableHeader" => true,
+                        "tableCell" => false,
+                        other => return Err(DocError::UnknownNode(other.to_string())),
+                    };
+                    let blocks = content(cell)?
+                        .iter()
+                        .map(parse_block)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(TableCell {
+                        header,
+                        content: blocks,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(TableRow { cells })
+        })
+        .collect()
+}
+
 fn parse_block(v: &Value) -> Result<Block, DocError> {
     let t = node_type(v)?;
     match t {
@@ -169,8 +251,16 @@ fn parse_block(v: &Value) -> Result<Block, DocError> {
                 .ok_or_else(|| DocError::Malformed("figure without ref".into()))?
                 .to_string();
             let width_mm = attr(v, "widthMm").and_then(Value::as_f64);
-            Ok(Block::Figure { ref_id, width_mm })
+            let align = FigureAlign::from_opt_str(attr(v, "align").and_then(Value::as_str));
+            Ok(Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+            })
         }
+        "table" => Ok(Block::Table {
+            rows: parse_table_rows(v)?,
+        }),
         other => Err(DocError::UnknownNode(other.to_string())),
     }
 }
@@ -242,10 +332,43 @@ fn block_json(b: &Block) -> Value {
             json!({"type": "orderedList", "attrs": {"start": start, "type": t}, "content": items_json(items)})
         }
         Block::BulletList { items } => json!({"type": "bulletList", "content": items_json(items)}),
-        Block::Figure { ref_id, width_mm } => match width_mm {
-            Some(w) => json!({"type": "figure", "attrs": {"ref": ref_id, "widthMm": w}}),
-            None => json!({"type": "figure", "attrs": {"ref": ref_id}}),
-        },
+        Block::Figure {
+            ref_id,
+            width_mm,
+            align,
+        } => {
+            let mut attrs = serde_json::Map::new();
+            attrs.insert("ref".into(), Value::String(ref_id.clone()));
+            if let Some(w) = width_mm {
+                attrs.insert("widthMm".into(), json!(w));
+            }
+            if *align != FigureAlign::Center {
+                attrs.insert("align".into(), Value::String(align.as_str().into()));
+            }
+            json!({"type": "figure", "attrs": Value::Object(attrs)})
+        }
+        Block::Table { rows } => {
+            let row_vals: Vec<Value> = rows
+                .iter()
+                .map(|r| {
+                    let cell_vals: Vec<Value> = r
+                        .cells
+                        .iter()
+                        .map(|c| {
+                            let ty = if c.header { "tableHeader" } else { "tableCell" };
+                            let inner: Vec<Value> = if c.content.is_empty() {
+                                vec![json!({"type": "paragraph"})]
+                            } else {
+                                c.content.iter().map(block_json).collect()
+                            };
+                            json!({"type": ty, "content": inner})
+                        })
+                        .collect();
+                    json!({"type": "tableRow", "content": cell_vals})
+                })
+                .collect();
+            json!({"type": "table", "content": row_vals})
+        }
     }
 }
 
@@ -284,7 +407,8 @@ fn inline_json(i: &Inline) -> Value {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Marker {
-    Alpha,
+    /// `a)` … with the letter's position (a = 1), so a list resumed after a paragraph keeps its letters.
+    Alpha(u32),
     Decimal(u32),
     Bullet,
 }
@@ -293,7 +417,19 @@ enum Marker {
 fn list_marker(line: &str) -> Option<(Marker, usize)> {
     let b = line.as_bytes();
     if b.len() >= 3 && b[0].is_ascii_lowercase() && b[1] == b')' && b[2] == b' ' {
-        return Some((Marker::Alpha, 3));
+        return Some((Marker::Alpha(u32::from(b[0] - b'a') + 1), 3));
+    }
+    // Érettségi solutions often write `**a)** ...`
+    if b.len() >= 7
+        && b[0] == b'*'
+        && b[1] == b'*'
+        && b[2].is_ascii_lowercase()
+        && b[3] == b')'
+        && b[4] == b'*'
+        && b[5] == b'*'
+        && b[6] == b' '
+    {
+        return Some((Marker::Alpha(u32::from(b[2] - b'a') + 1), 7));
     }
     if b.len() >= 2 && (b[0] == b'-' || b[0] == b'*') && b[1] == b' ' {
         return Some((Marker::Bullet, 2));
@@ -304,6 +440,57 @@ fn list_marker(line: &str) -> Option<(Marker, usize)> {
         return Some((Marker::Decimal(n), digits + 2));
     }
     None
+}
+
+/// Splits a Markdown pipe-table line into trimmed cells without splitting on `|` inside `$...$` math or `\|`.
+fn split_table_row(line: &str) -> Option<Vec<String>> {
+    let trimmed = line.trim();
+    if !trimmed.starts_with('|') || !trimmed.ends_with('|') || trimmed.len() < 3 {
+        return None;
+    }
+    let inner = &trimmed[1..trimmed.len() - 1];
+    let mut cells = Vec::new();
+    let mut cur = String::new();
+    let mut in_math = false;
+    let chars: Vec<char> = inner.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '\\' && i + 1 < chars.len() {
+            if chars[i + 1] == '|' && !in_math {
+                cur.push('|');
+            } else {
+                cur.push(c);
+                cur.push(chars[i + 1]);
+            }
+            i += 2;
+            continue;
+        }
+        if c == '$' {
+            in_math = !in_math;
+            cur.push(c);
+            i += 1;
+            continue;
+        }
+        if c == '|' && !in_math {
+            cells.push(cur.trim().to_string());
+            cur.clear();
+            i += 1;
+            continue;
+        }
+        cur.push(c);
+        i += 1;
+    }
+    cells.push(cur.trim().to_string());
+    if cells.is_empty() { None } else { Some(cells) }
+}
+
+fn is_table_separator(cells: &[String]) -> bool {
+    !cells.is_empty()
+        && cells.iter().all(|c| {
+            let s = c.trim();
+            !s.is_empty() && s.chars().all(|ch| matches!(ch, '-' | ':' | ' ')) && s.contains('-')
+        })
 }
 
 /// `![alt](target)` alone on a line → figure ref.
@@ -477,9 +664,9 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             })
             .collect();
         blocks.push(match marker {
-            Marker::Alpha => Block::OrderedList {
+            Marker::Alpha(n) => Block::OrderedList {
                 style: ListStyle::LowerAlpha,
-                start: 1,
+                start: n,
                 items,
             },
             Marker::Decimal(n) => Block::OrderedList {
@@ -502,6 +689,64 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             flush_list(&mut b, &mut list, &mut blocks);
             k += 1;
             continue;
+        }
+        // pipe table: two or more consecutive `| ... |` lines
+        if para.is_empty()
+            && list.is_none()
+            && let Some(first_row) = split_table_row(trimmed)
+        {
+            let mut raw_rows: Vec<(usize, Vec<String>)> = vec![(off + lead, first_row)];
+            let mut j = k + 1;
+            while j < lines.len() {
+                let (joff, jraw) = lines[j];
+                let jtrim = jraw.trim();
+                if let Some(cells) = split_table_row(jtrim) {
+                    raw_rows.push((joff, cells));
+                    j += 1;
+                } else {
+                    break;
+                }
+            }
+            if raw_rows.len() >= 2 {
+                let has_sep = is_table_separator(&raw_rows[1].1);
+                let col_count = raw_rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(idx, _)| !(has_sep && *idx == 1))
+                    .map(|(_, (_, r))| r.len())
+                    .max()
+                    .unwrap_or(0);
+                if col_count > 0 {
+                    let mut rows = Vec::new();
+                    for (idx, (roff, mut cells)) in raw_rows.into_iter().enumerate() {
+                        if has_sep && idx == 1 {
+                            continue;
+                        }
+                        let header = has_sep && idx == 0;
+                        cells.resize(col_count, String::new());
+                        let parsed_cells = cells
+                            .into_iter()
+                            .map(|cell_text| {
+                                let mut cblocks = Vec::new();
+                                if !cell_text.is_empty() {
+                                    b.inlines(&[(roff, cell_text.as_str())], &mut cblocks);
+                                }
+                                if cblocks.is_empty() {
+                                    cblocks.push(Block::Paragraph(Vec::new()));
+                                }
+                                TableCell {
+                                    header,
+                                    content: cblocks,
+                                }
+                            })
+                            .collect();
+                        rows.push(TableRow { cells: parsed_cells });
+                    }
+                    blocks.push(Block::Table { rows });
+                    k = j;
+                    continue;
+                }
+            }
         }
         // display math block possibly spanning lines
         if trimmed.starts_with("$$") && para.is_empty() {
@@ -532,6 +777,7 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             blocks.push(Block::Figure {
                 ref_id: id,
                 width_mm: None,
+                align: FigureAlign::Center,
             });
             k += 1;
             continue;
@@ -541,7 +787,7 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
             let same_kind = |a: Marker, c: Marker| {
                 matches!(
                     (a, c),
-                    (Marker::Alpha, Marker::Alpha)
+                    (Marker::Alpha(_), Marker::Alpha(_))
                         | (Marker::Bullet, Marker::Bullet)
                         | (Marker::Decimal(_), Marker::Decimal(_))
                 )
@@ -657,7 +903,8 @@ fn block_md(b: &Block) -> String {
             .map(|(k, item)| {
                 let prefix = match style {
                     ListStyle::LowerAlpha => {
-                        let letter = char::from(b'a' + u8::try_from(k % 26).unwrap_or(0));
+                        let offset = start.saturating_sub(1) as usize + k;
+                        let letter = char::from(b'a' + u8::try_from(offset % 26).unwrap_or(0));
                         format!("{letter}) ")
                     }
                     ListStyle::Decimal => format!("{}. ", *start as usize + k),
@@ -678,6 +925,37 @@ fn block_md(b: &Block) -> String {
                 format!("![](diagram:{ref_id})")
             }
         }
+        Block::Table { rows } => {
+            if rows.is_empty() {
+                return String::new();
+            }
+            let cell_md = |c: &TableCell| -> String {
+                let s = c
+                    .content
+                    .iter()
+                    .map(|b| match b {
+                        Block::Paragraph(i) => inlines_md(i),
+                        other => block_md(other),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                s.replace('\n', " ")
+            };
+            let mut out = Vec::new();
+            let has_header = rows.first().is_some_and(|r| r.cells.iter().any(|c| c.header));
+            for (idx, row) in rows.iter().enumerate() {
+                let line = row.cells.iter().map(cell_md).collect::<Vec<_>>().join(" | ");
+                out.push(format!("| {line} |"));
+                if idx == 0 && has_header {
+                    let sep = (0..row.cells.len())
+                        .map(|_| "---")
+                        .collect::<Vec<_>>()
+                        .join(" | ");
+                    out.push(format!("| {sep} |"));
+                }
+            }
+            out.join("\n")
+        }
     }
 }
 
@@ -690,8 +968,203 @@ pub fn to_markdown_math(doc: &Value) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// generic walks
+// generic walks & structural helpers
 // ---------------------------------------------------------------------------------------------------------------
+
+/// Returns `true` when `blocks` contains no visible text, math, figures, or non-empty tables.
+pub fn is_effectively_empty(blocks: &[Block]) -> bool {
+    blocks.iter().all(|b| match b {
+        Block::Paragraph(inlines) => inlines.iter().all(|i| match i {
+            Inline::Text { text, .. } => text.trim().is_empty(),
+            Inline::HardBreak => true,
+            Inline::Math { latex } => latex.trim().is_empty(),
+        }),
+        Block::MathDisplay { latex } => latex.trim().is_empty(),
+        Block::OrderedList { items, .. } | Block::BulletList { items } => {
+            items.iter().all(|it| is_effectively_empty(it))
+        }
+        Block::Figure { .. } => false,
+        Block::Table { rows } => rows.is_empty(),
+    })
+}
+
+/// If `inlines` starts with a sub-part marker like `a) ` (plain or bold, with optional leading whitespace),
+/// returns `(letter_index 0..25, remaining_inlines)`.
+fn strip_subpart_prefix(inlines: &[Inline]) -> Option<(u8, Vec<Inline>)> {
+    let first = inlines.first()?;
+    let Inline::Text {
+        text,
+        bold,
+        italic,
+        underline,
+    } = first
+    else {
+        return None;
+    };
+    let trimmed = text.trim_start();
+    let b = trimmed.as_bytes();
+    if b.len() < 2 || !b[0].is_ascii_lowercase() || b[1] != b')' {
+        return None;
+    }
+    let letter = b[0] - b'a';
+    let after = &trimmed[2..];
+    // Either `a) ...` inside the same text node, or exact `a)` followed by another inline (space/math) or end.
+    if !after.is_empty() && !after.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let mut rest = Vec::with_capacity(inlines.len());
+    let after_trimmed = after.trim_start();
+    if !after_trimmed.is_empty() {
+        rest.push(Inline::Text {
+            text: after_trimmed.to_string(),
+            bold: *bold,
+            italic: *italic,
+            underline: *underline,
+        });
+    }
+    for (idx, item) in inlines.iter().skip(1).enumerate() {
+        if idx == 0
+            && rest.is_empty()
+            && let Inline::Text {
+                text: t,
+                bold: b2,
+                italic: i2,
+                underline: u2,
+            } = item
+        {
+            let t2 = t.trim_start();
+            if !t2.is_empty() {
+                rest.push(Inline::Text {
+                    text: t2.to_string(),
+                    bold: *b2,
+                    italic: *i2,
+                    underline: *u2,
+                });
+            }
+            continue;
+        }
+        rest.push(item.clone());
+    }
+    Some((letter, rest))
+}
+
+fn is_solution_closing_paragraph(inlines: &[Inline]) -> bool {
+    let Some(Inline::Text { text, .. }) = inlines.first() else {
+        return false;
+    };
+    let t = text.trim_start();
+    t.starts_with("Válasz:")
+        || t.starts_with("Ellenőrzés:")
+        || t.starts_with("Következtetés:")
+        || t.starts_with("Megjegyzés:")
+}
+
+/// Normalizes érettségi-style solution blocks so paragraph-based `**a)** ... / **b)** ... / **c)** ...` sections
+/// (including intervening display equations and continuation paragraphs) render as a single consistent
+/// `OrderedList(LowerAlpha)` — matching regular and AI-generated solutions. Trailing `Válasz:` / `Ellenőrzés:`
+/// summaries stay outside the list.
+pub fn normalize_solution_blocks(blocks: Vec<Block>) -> Vec<Block> {
+    // Only normalize when there is a sequential `a)`, `b)`... run at top level.
+    let mut starts: Vec<(usize, u8)> = Vec::new();
+    for (idx, b) in blocks.iter().enumerate() {
+        if let Block::Paragraph(inlines) = b
+            && let Some((letter, _)) = strip_subpart_prefix(inlines)
+        {
+            starts.push((idx, letter));
+        }
+    }
+    // Need at least `a)` and `b)` in order starting from `a)` (letter 0).
+    let first_a = starts.iter().position(|(_, l)| *l == 0);
+    let Some(pos) = first_a else {
+        return blocks;
+    };
+    let mut run: Vec<(usize, u8)> = Vec::new();
+    let mut expected = 0u8;
+    for &(idx, letter) in &starts[pos..] {
+        if letter == expected {
+            run.push((idx, letter));
+            expected = expected.saturating_add(1);
+        }
+    }
+    if run.len() < 2 {
+        return blocks;
+    }
+
+    let list_start = run[0].0;
+    let last_start = run[run.len() - 1].0;
+    // Find where the last sub-part ends (stop before a closing summary paragraph like `**Válasz:**`).
+    let mut list_end = blocks.len();
+    for (idx, blk) in blocks.iter().enumerate().skip(last_start + 1) {
+        if let Block::Paragraph(inlines) = blk
+            && is_solution_closing_paragraph(inlines)
+        {
+            list_end = idx;
+            break;
+        }
+    }
+
+    let mut out = Vec::with_capacity(blocks.len());
+    out.extend_from_slice(&blocks[..list_start]);
+
+    let mut items: Vec<Vec<Block>> = Vec::with_capacity(run.len());
+    for (r_idx, &(start_idx, _)) in run.iter().enumerate() {
+        let end_idx = if r_idx + 1 < run.len() {
+            run[r_idx + 1].0
+        } else {
+            list_end
+        };
+        let mut item_blocks = Vec::new();
+        if let Block::Paragraph(inlines) = &blocks[start_idx]
+            && let Some((_, rest)) = strip_subpart_prefix(inlines)
+            && !rest.is_empty()
+        {
+            item_blocks.push(Block::Paragraph(rest));
+        }
+        item_blocks.extend_from_slice(&blocks[start_idx + 1..end_idx]);
+        if item_blocks.is_empty() {
+            item_blocks.push(Block::Paragraph(Vec::new()));
+        }
+        items.push(item_blocks);
+    }
+
+    out.push(Block::OrderedList {
+        style: ListStyle::LowerAlpha,
+        start: 1,
+        items,
+    });
+    out.extend_from_slice(&blocks[list_end..]);
+    out
+}
+
+/// For tasks whose sub-parts (`a)`, `b)`, `c)`, `d)`, …) were written as plain/bold paragraphs rather than an
+/// `OrderedList(LowerAlpha)`, returns the inclusive end block index for each sub-part so per-subpart answer spaces
+/// can be placed right after every sub-part (any count `N >= 2`).
+pub fn subpart_paragraph_end_indices(blocks: &[Block]) -> Option<Vec<usize>> {
+    let mut run: Vec<usize> = Vec::new();
+    let mut expected = 0u8;
+    for (idx, b) in blocks.iter().enumerate() {
+        if let Block::Paragraph(inlines) = b
+            && let Some((letter, _)) = strip_subpart_prefix(inlines)
+            && letter == expected
+        {
+            run.push(idx);
+            expected = expected.saturating_add(1);
+        }
+    }
+    if run.len() < 2 {
+        return None;
+    }
+    let mut ends = Vec::with_capacity(run.len());
+    for i in 0..run.len() {
+        let end = if i + 1 < run.len() {
+            run[i + 1] - 1
+        } else {
+            blocks.len() - 1
+        };
+        ends.push(end);
+    }
+    Some(ends)
+}
 
 /// Normalizes every math node in a document (INV-02). Unknown node types are preserved.
 pub fn normalize_doc(doc: &Value) -> NormalizedDoc {
@@ -755,6 +1228,20 @@ fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
                 }
             }
             Block::Figure { .. } => {}
+            Block::Table { rows } => {
+                for row in rows {
+                    let cells: Vec<String> = row
+                        .cells
+                        .iter()
+                        .map(|c| {
+                            let mut inner = Vec::new();
+                            plain_blocks(&c.content, &mut inner);
+                            inner.join(" ")
+                        })
+                        .collect();
+                    out.push(cells.join(" | "));
+                }
+            }
         }
     }
 }
@@ -866,14 +1353,156 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         let n = from_markdown_math(MD);
         let blocks = parse(&n.doc).unwrap();
         assert_eq!(to_json(&blocks), n.doc);
-        let bad = json!({"type": "doc", "content": [{"type": "table"}]});
-        assert_eq!(parse(&bad), Err(DocError::UnknownNode("table".into())));
+        let bad = json!({"type": "doc", "content": [{"type": "blockquote"}]});
+        assert_eq!(parse(&bad), Err(DocError::UnknownNode("blockquote".into())));
         let lenient = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
             {"type": "text", "text": "x", "marks": [{"type": "highlight"}, {"type": "bold"}]}]}]});
         assert!(
             matches!(&parse(&lenient).unwrap()[0], Block::Paragraph(i) if matches!(&i[0], Inline::Text { bold: true, .. }))
         );
         assert_eq!(parse(&json!({"type": "paragraph"})), Err(DocError::NotADoc));
+    }
+
+    #[test]
+    fn table_json_and_markdown_round_trip() {
+        let md = "| $x$ | $|x|$ | Megjegyzés |\n| --- | --- | --- |\n| $-2.5$ | $2.5$ | pozitív |\n| $0$ | $0$ | nulla |";
+        let n = from_markdown_math(md);
+        let blocks = parse(&n.doc).unwrap();
+        assert_eq!(blocks.len(), 1);
+        let Block::Table { rows } = &blocks[0] else {
+            panic!("expected table, got {blocks:#?}");
+        };
+        assert_eq!(rows.len(), 3);
+        assert!(rows[0].cells.iter().all(|c| c.header));
+        assert!(rows[1].cells.iter().all(|c| !c.header));
+        assert_eq!(rows[0].cells.len(), 3);
+        // Math inside table cell was normalized (`2.5` -> `2{,}5`) and `|x|` stayed intact!
+        let text = plain_text(&n.doc);
+        assert!(text.contains("−2,5"), "{text}");
+        assert!(text.contains("|x|"), "{text}");
+        // Round-trip via JSON and Markdown-math
+        assert_eq!(to_json(&blocks), n.doc);
+        let md2 = to_markdown_math(&n.doc);
+        let n2 = from_markdown_math(&md2);
+        assert_eq!(n.doc, n2.doc, "{md2}");
+    }
+
+    #[test]
+    fn figure_align_round_trip() {
+        let d = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "a", "widthMm": 80.0, "align": "left"}},
+            {"type": "figure", "attrs": {"ref": "b", "align": "center"}},
+            {"type": "figure", "attrs": {"ref": "c", "align": "right"}}
+        ]});
+        let blocks = parse(&d).unwrap();
+        assert!(matches!(
+            &blocks[0],
+            Block::Figure {
+                align: FigureAlign::Left,
+                width_mm: Some(80.0),
+                ..
+            }
+        ));
+        assert!(matches!(
+            &blocks[1],
+            Block::Figure {
+                align: FigureAlign::Center,
+                ..
+            }
+        ));
+        assert!(matches!(
+            &blocks[2],
+            Block::Figure {
+                align: FigureAlign::Right,
+                ..
+            }
+        ));
+        let re = to_json(&blocks);
+        assert_eq!(re.pointer("/content/0/attrs/align").unwrap(), "left");
+        assert!(re.pointer("/content/1/attrs/align").is_none());
+        assert_eq!(re.pointer("/content/2/attrs/align").unwrap(), "right");
+    }
+
+    #[test]
+    fn normalize_erettsegi_solution_groups_subparts_and_keeps_valasz() {
+        let blocks = vec![
+            Block::Paragraph(vec![Inline::Text {
+                text: "a)".into(),
+                bold: true,
+                italic: false,
+                underline: false,
+            }]),
+            Block::MathDisplay {
+                latex: "V = 96\\pi".into(),
+            },
+            Block::Paragraph(vec![
+                Inline::Text {
+                    text: "b) ".into(),
+                    bold: true,
+                    italic: false,
+                    underline: false,
+                },
+                Inline::Text {
+                    text: "Szög számítása.".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                },
+            ]),
+            Block::Paragraph(vec![
+                Inline::Text {
+                    text: "c) ".into(),
+                    bold: true,
+                    italic: false,
+                    underline: false,
+                },
+                Inline::Text {
+                    text: "Arány.".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                },
+            ]),
+            Block::Paragraph(vec![
+                Inline::Text {
+                    text: "d) ".into(),
+                    bold: true,
+                    italic: false,
+                    underline: false,
+                },
+                Inline::Text {
+                    text: "Negyedik rész.".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                },
+            ]),
+            Block::Paragraph(vec![
+                Inline::Text {
+                    text: "Válasz: ".into(),
+                    bold: true,
+                    italic: false,
+                    underline: false,
+                },
+                Inline::Text {
+                    text: "kész.".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                },
+            ]),
+        ];
+        let norm = normalize_solution_blocks(blocks);
+        assert_eq!(norm.len(), 2, "{norm:#?}");
+        let Block::OrderedList { style, items, .. } = &norm[0] else {
+            panic!("expected OrderedList, got {norm:#?}");
+        };
+        assert_eq!(*style, ListStyle::LowerAlpha);
+        assert_eq!(items.len(), 4);
+        // Item a) starts directly with MathDisplay (no orphaned empty "a)" paragraph)
+        assert!(matches!(&items[0][0], Block::MathDisplay { .. }));
+        // Trailing Válasz paragraph stays outside the list
+        assert!(matches!(&norm[1], Block::Paragraph(_)));
     }
 
     #[test]
@@ -887,5 +1516,27 @@ b) Egy *téglalap* oldala 10cm.\n\n\
         );
         assert_eq!(n.doc.pointer("/content/0/type").unwrap(), "callout");
         assert_eq!(n.warnings.len(), 1);
+    }
+
+    #[test]
+    fn sub_parts_resumed_after_a_paragraph_keep_their_letters() {
+        let n = from_markdown_math(
+            "a) Első.
+
+Egy kis szöveg.
+
+c) Harmadik.
+d) Negyedik.",
+        );
+        let blocks = parse(&n.doc).unwrap();
+        assert!(matches!(&blocks[0], Block::OrderedList { start: 1, .. }));
+        assert!(matches!(
+            &blocks[2],
+            Block::OrderedList {
+                start: 3,
+                items,
+                ..
+            } if items.len() == 2
+        ));
     }
 }

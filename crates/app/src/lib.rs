@@ -19,6 +19,8 @@
 //! | `delete_problem` | `{ id }` | `null` |
 //! | `facets` | – | `Facets` |
 //! | `normalize_math` | `{ latex }` | `Normalized` |
+//! | `math_plain_text` | `{ latex }` | `string` (readable plain text, e.g. `−1/2`, `√2`; ADR-019) |
+//! | `math_from_plain` | `{ text }` | `string` (typed plain text → canonical math; ADR-019) |
 //! | `normalize_doc` | `{ doc }` | `NormalizedDoc` |
 //! | `list_worksheets` | – | `WorksheetSummary[]` |
 //! | `get_worksheet` | `{ id }` | `Worksheet` |
@@ -36,8 +38,10 @@
 //! | `save_ai_settings` | `{ settings: AiSettings }` | `AiSettingsView` |
 //! | `set_api_key` | `{ provider: ProviderKind, key: string \| null, host?: string }` | `AiSettingsView` |
 //! | `test_ai_connection` | `{ tier: Tier }` | `ConnectionResult` |
+//! | `ai_debug_log` | – | `AiCallRecord[]` (last 200 AI calls, oldest first; no keys/headers/images — developer debug view) |
+//! | `ai_debug_clear` | – | `null` |
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
-//! | `generate_model_solution` | `{ item: SheetItem }` | [`ModelSolutionResult`] |
+//! | `generate_model_solution` | `{ item: SheetItem, force?: bool }` (`official_solution_exists` when the item has the official guide and `force` is not set) | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
 //! | **Phase 3 — capture** (`cmd_capture.rs`) | | |
 //! | `telegram_status` | – | `TelegramStatus` |
@@ -65,17 +69,23 @@
 //! | **Phase 4 — composer** (`cmd_composer.rs`) | | |
 //! | `compose_worksheet` | `{ request: ComposeRequest }` | `ComposeResult` |
 //! | `composer_swap` | `{ used_ids: number[], backup_pool_ids: number[] }` (zero network) | `SwapResult` |
+//! | **Érettségi PDF import** (`cmd_erettsegi.rs`, ADR-020) | | |
+//! | `erettsegi_analyze` | `{ feladatlap_base64, utmutato_base64?: string \| null }` | `ExamDraft` — emits `erettsegi_progress` |
+//! | `erettsegi_save` | `{ draft: ExamDraft, on_duplicate?: DuplicatePolicy }` | `ImportSummary` |
+//! | `source_grading_notes` | `{ id }` | `string \| null` |
 //!
 //! No-argument commands accept `{}` or `null`; every other command rejects unknown or missing fields
 //! (`invalid_args`). Errors are [`CommandError`] JSON objects, e.g. `{"code":"not_found"}`.
 
 mod cmd_capture;
 mod cmd_composer;
+mod cmd_erettsegi;
 mod cmd_import;
 mod cmd_print;
 mod cmd_variant;
 pub mod contracts;
 mod convert;
+pub mod erettsegi;
 mod errors;
 mod service;
 
@@ -231,4 +241,13 @@ pub enum CommandError {
     /// The composer found nothing usable in the bank, even after relaxing filters.
     #[error("no matching problems")]
     ComposerNoMatch,
+    /// The file is not a readable PDF (or has no / too many pages) — Érettségi import (ADR-020).
+    #[error("pdf unreadable")]
+    PdfUnreadable,
+    /// The task already has the official solution; AI generation needs an explicit override (ADR-020).
+    #[error("official solution exists")]
+    OfficialSolutionExists,
+    /// The database was created by a newer Hahn-Matek version than this binary supports.
+    #[error("database schema too new")]
+    SchemaTooNew,
 }

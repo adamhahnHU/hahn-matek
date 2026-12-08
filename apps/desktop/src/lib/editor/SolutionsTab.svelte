@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+  import BookCheck from "@lucide/svelte/icons/book-check";
   import Pencil from "@lucide/svelte/icons/pencil";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Sparkles from "@lucide/svelte/icons/sparkles";
@@ -12,18 +13,22 @@
   import Button from "../components/Button.svelte";
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import DocView from "../doc/DocView.svelte";
+  import GuideTable from "../erettsegi/GuideTable.svelte";
   import { hu } from "../i18n/hu";
+  import { printPrefs } from "../state/print-prefs.svelte";
   import { sheet } from "../state/sheet.svelte";
   import { ai } from "./ai.svelte";
   import AiNotice from "./AiNotice.svelte";
   import EditableDoc from "./EditableDoc.svelte";
   import PaperHeader from "./PaperHeader.svelte";
+  import { isDocEmpty } from "./sheet-logic";
 
   const s = hu.editor.solutions;
   const group = $derived(sheet.solutionsGroup);
   const items = $derived(sheet.items(group));
-  const missing = $derived(items.filter((i) => i.solution_doc == null).length);
+  const missing = $derived(items.filter((i) => isDocEmpty(i.solution_doc) && i.scoring_guide == null).length);
   const reason = $derived(ai.unavailable);
+  const compactStatements = $derived(printPrefs.prefs.compact_solution_statements);
 </script>
 
 <div class="hm-sheet-width mb-4 flex flex-col gap-3">
@@ -36,6 +41,21 @@
         onchange={(v: string) => {
           sheet.stopEditing();
           sheet.solutionsGroup = Number(v);
+        }}
+      />
+    {/if}
+    {#if items.length > 0}
+      <SegmentedControl
+        label={s.statementSwitch}
+        value={compactStatements ? "compact" : "full"}
+        options={[
+          { value: "full", label: s.statementFull },
+          { value: "compact", label: s.statementCompact },
+        ]}
+        onchange={(v: string) => {
+          printPrefs.update((p) => {
+            p.compact_solution_statements = v === "compact";
+          });
         }}
       />
     {/if}
@@ -73,15 +93,40 @@
         {@const editingIt = sheet.isEditing(group, item.id, "solution_doc")}
         <article class="flex flex-col gap-2" data-hm-keep-editing={editingIt ? "" : undefined}>
           <header class="flex items-baseline gap-2">
-            <h3 class="font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
+            <h3 class="shrink-0 whitespace-nowrap font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
             {#if item.points != null}<span class="font-paper text-lg text-ink">({hu.editor.paper.points(item.points)})</span>{/if}
             {#if item.meta.source_label}<span class="ml-1 truncate text-sm text-ink-muted">{item.meta.source_label}</span>{/if}
           </header>
-          <div class="border-l-2 border-line pl-3 text-ink-muted">
-            <DocView doc={item.content_doc} figures={item.diagrams} variant="card" clamp={3} hideFigures />
+          <div class="border-l-2 border-line pl-3 {compactStatements ? 'text-ink-muted' : ''}">
+            <DocView
+              doc={item.content_doc}
+              figures={item.diagrams}
+              variant={compactStatements ? "card" : "paper"}
+              clamp={compactStatements ? 3 : 0}
+              hideFigures={compactStatements}
+            />
           </div>
 
-          {#if item.solution_doc == null && !editingIt}
+          {#if item.scoring_guide}
+            <div>
+              <p class="mb-1.5 inline-flex items-center gap-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase" title={hu.erettsegi.officialExistsHint}>
+                <BookCheck size={15} class="text-primary" aria-hidden="true" />{hu.erettsegi.officialHeading}
+              </p>
+              <GuideTable guide={item.scoring_guide} figures={item.diagrams} variant="paper" />
+            </div>
+            <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">
+              <Button
+                variant="ghost"
+                icon={busy ? LoaderCircle : RefreshCw}
+                label={hu.erettsegi.override}
+                title={reason ?? hu.erettsegi.officialExistsHint}
+                disabled={!!reason || busy}
+                onclick={() => {
+                  if (window.confirm(hu.erettsegi.overrideConfirm)) void ai.generateSolution(group, item.id, true);
+                }}
+              />
+            </div>
+          {:else if isDocEmpty(item.solution_doc) && !editingIt}
             <div class="flex flex-wrap items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5">
               {#if busy}
                 <span class="inline-flex items-center gap-2 text-base text-ink" role="status">
@@ -103,7 +148,7 @@
             </div>
           {:else}
             <div>
-              <p class="mb-1 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.solution}</p>
+              <p class="mb-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.solution}</p>
               <EditableDoc {group} {item} field="solution_doc" placeholder={s.missing} label="{s.solution} — {hu.editor.paper.task(i + 1)}" />
             </div>
             <div class="flex flex-wrap gap-1 border-t border-dashed border-line pt-2">

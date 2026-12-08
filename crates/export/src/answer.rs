@@ -4,7 +4,7 @@
 
 use std::fmt::Write as _;
 
-use hm_store::model::{AnswerSpace, DocType, PrintPrefs, SheetItem, Worksheet};
+use hm_store::model::{AnswerSpace, PrintPrefs, SheetItem, Worksheet};
 
 use crate::fonts::TEXT_FAMILY;
 
@@ -21,19 +21,68 @@ const MAX_HEIGHT_MM: u16 = 240;
 const MAX_AXIS: i8 = 20;
 const MAX_TABLE_VALUES: usize = 12;
 
-/// Answer space of `item`: its own setting → the sheet default → the doc type's default from the print preferences.
-/// The result is clamped to printable values; `None` when nothing should be printed.
-pub(crate) fn resolve(item: &SheetItem, ws: &Worksheet, prefs: &PrintPrefs) -> Option<AnswerSpace> {
-    let doc_default = match ws.doc_type {
-        DocType::Temazaro => &prefs.temazaro.default_answer,
-        DocType::Gyakorlo => &prefs.gyakorlo.default_answer,
+/// The answer spaces of one task, already clamped (ADR-019).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct TaskAnswers {
+    /// Under sub-part `i` (index = part; `a)` = 0). Only as long as the task has sub-parts.
+    pub parts: Vec<Option<AnswerSpace>>,
+    /// After the whole task, in print order: blocks of parts that no longer exist (in part order), then the end slot.
+    pub end: Vec<AnswerSpace>,
+}
+
+impl TaskAnswers {
+    /// The space printed under sub-part `i`, if any.
+    pub fn part(&self, i: usize) -> Option<&AnswerSpace> {
+        self.parts.get(i).and_then(Option::as_ref)
+    }
+}
+
+/// Answer spaces of `item` with `part_count` detected sub-parts: its own blocks → the sheet default → the doc type's
+/// default from the print preferences (the defaults always go after the whole task). At most one block per slot
+/// (the first wins); blocks of missing parts fall back to the end of the task.
+pub(crate) fn resolve(
+    item: &SheetItem,
+    ws: &Worksheet,
+    prefs: &PrintPrefs,
+    part_count: usize,
+) -> TaskAnswers {
+    let doc_default = &prefs.doc_type(&ws.doc_type).default_answer;
+    let mut out = TaskAnswers {
+        parts: vec![None; part_count],
+        end: Vec::new(),
     };
-    let space = item
-        .answer
-        .as_ref()
-        .or(ws.doc.default_answer.as_ref())
-        .unwrap_or(doc_default);
-    sanitize(space)
+    let Some(blocks) = item.answer_blocks() else {
+        let space = ws.doc.default_answer.as_ref().unwrap_or(doc_default);
+        out.end.extend(sanitize(space));
+        return out;
+    };
+    let mut seen_parts: Vec<u8> = Vec::new();
+    let mut orphans: Vec<(u8, AnswerSpace)> = Vec::new();
+    let mut end: Option<Option<AnswerSpace>> = None;
+    for b in blocks {
+        match b.part {
+            None => {
+                if end.is_none() {
+                    end = Some(sanitize(&b.space));
+                }
+            }
+            Some(p) => {
+                if seen_parts.contains(&p) {
+                    continue;
+                }
+                seen_parts.push(p);
+                let space = sanitize(&b.space);
+                match out.parts.get_mut(usize::from(p)) {
+                    Some(slot) => *slot = space,
+                    None => orphans.extend(space.map(|s| (p, s))),
+                }
+            }
+        }
+    }
+    orphans.sort_by_key(|(p, _)| *p);
+    out.end.extend(orphans.into_iter().map(|(_, s)| s));
+    out.end.extend(end.flatten());
+    out
 }
 
 /// Clamps an answer space to sane, printable values (`None` = print nothing).
@@ -85,12 +134,18 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
                 row_label: row_label.clone(),
             }
         }
-        AnswerSpace::ShortAnswer { unit } => AnswerSpace::ShortAnswer {
-            unit: unit
-                .as_deref()
-                .map(crate::content::clean_text)
-                .filter(|u| !u.is_empty()),
-        },
+        AnswerSpace::ShortAnswer { unit, label, boxed } => {
+            let clean = |s: &Option<String>| {
+                s.as_deref()
+                    .map(crate::content::clean_text)
+                    .filter(|u| !u.is_empty())
+            };
+            AnswerSpace::ShortAnswer {
+                unit: clean(unit),
+                label: clean(label),
+                boxed: *boxed,
+            }
+        }
     })
 }
 

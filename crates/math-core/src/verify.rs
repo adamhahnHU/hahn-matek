@@ -97,8 +97,13 @@ pub struct DifficultyProfile {
     pub magnitude: f64,
 }
 
+pub mod checks;
 mod families;
 mod util;
+
+pub use checks::{
+    COVERAGE_CODES, CheckReport, FinalAnswer, NumericCheck, evaluate_checks, evaluate_checks_with,
+};
 
 use families::EqKind;
 use util::{nullable_num_schema, num_schema, obj_schema, reason};
@@ -350,7 +355,7 @@ pub fn families() -> Vec<FamilyInfo> {
         },
         FamilyInfo {
             code: "generic",
-            description_en: "Anything not covered by another family. Never verified automatically (manual check required). If the problem is one equation, give params {equation, variable} and claimed_solution {solutions} so that a substitution check can still catch wrong answers.",
+            description_en: "Anything not covered by another family with ONE parameter set (multi-part problems, functions, sets, percentages, combinatorics, geometry beyond one right triangle …). No params: its correctness is established only by the numeric checks, so every final answer needs a check that recomputes it.",
             params_schema: json(serde_json::json!({"type": "object"})),
             solution_schema: json(serde_json::json!({"type": "object"})),
         },
@@ -435,6 +440,65 @@ pub fn lint_statement(segments: &[String]) -> Vec<FailReason> {
             ));
         }
     }
+    out
+}
+
+/// ADR-017 contract: the family verifier (when the family is known) **plus** the general recomputation channel.
+///
+/// * any family failure, false or unreadable check → `Fail` (retryable; the English details go back to the model);
+/// * every check true and every final answer covered (see [`checks`]) → `Pass` — also for `generic`, because each
+///   final answer was recomputed from concrete numbers;
+/// * otherwise (missing evidence only) → `Fail` with the coverage codes of [`COVERAGE_CODES`]; the pipeline retries a
+///   bounded number of times and then ships the draft amber („Kézi ellenőrzés javasolt”), never green.
+pub fn verify_variant(
+    candidate: &MutationCandidate,
+    invariants: &Invariants,
+    checks: &[NumericCheck],
+    answers: &[FinalAnswer],
+) -> Verdict {
+    combine_variant(verify(candidate, invariants), candidate, checks, answers)
+}
+
+/// The ADR-017 combination for an already computed family verdict (so test doubles can script the family part).
+/// A family `Pass` also covers final answers equal to a value of the (recomputed and accepted) claimed solution;
+/// `Unverifiable` (generic) contributes nothing.
+pub fn combine_variant(
+    family: Verdict,
+    candidate: &MutationCandidate,
+    checks: &[NumericCheck],
+    answers: &[FinalAnswer],
+) -> Verdict {
+    let (mut reasons, recomputed) = match family {
+        Verdict::Pass => (Vec::new(), claimed_values(&candidate.claimed_solution)),
+        Verdict::Unverifiable { .. } => (Vec::new(), Vec::new()),
+        Verdict::Fail { reasons } => (reasons, Vec::new()),
+    };
+    let report = evaluate_checks_with(checks, answers, &recomputed);
+    reasons.extend(report.hard);
+    reasons.extend(report.coverage);
+    if reasons.is_empty() {
+        Verdict::Pass
+    } else {
+        Verdict::Fail { reasons }
+    }
+}
+
+/// Every number in a claimed solution (strings and numbers at any depth).
+fn claimed_values(v: &Value) -> Vec<crate::eval::Value> {
+    let mut out = Vec::new();
+    fn walk(v: &Value, out: &mut Vec<crate::eval::Value>) {
+        match v {
+            Value::Array(a) => a.iter().for_each(|c| walk(c, out)),
+            Value::Object(m) => m.values().for_each(|c| walk(c, out)),
+            Value::String(_) | Value::Number(_) => {
+                if let Some(n) = util::parse_num(v) {
+                    out.push(n.v);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(v, &mut out);
     out
 }
 

@@ -13,6 +13,8 @@ export interface MathViewHandle {
   field: MathfieldElement | null;
   /** The text editor this formula lives in. */
   owner: Editor | null;
+  /** `true` for block `Kiemelt képlet`, `false` for inline `Képlet`. */
+  readonly display: boolean;
   /** Closes the live field; `restoreFocus` puts the text cursor next to the formula. */
   close(restoreFocus: boolean): void;
   open(template?: string): void;
@@ -25,11 +27,43 @@ export interface Marks {
   underline: boolean;
   orderedList: boolean;
   bulletList: boolean;
+  inTable: boolean;
+  tableHeader: boolean;
+  canDeleteRow: boolean;
+  canDeleteCol: boolean;
   canUndo: boolean;
   canRedo: boolean;
 }
 
-const NO_MARKS: Marks = { bold: false, italic: false, underline: false, orderedList: false, bulletList: false, canUndo: false, canRedo: false };
+const NO_MARKS: Marks = {
+  bold: false,
+  italic: false,
+  underline: false,
+  orderedList: false,
+  bulletList: false,
+  inTable: false,
+  tableHeader: false,
+  canDeleteRow: false,
+  canDeleteCol: false,
+  canUndo: false,
+  canRedo: false,
+};
+
+function currentTableInfo(e: Editor): { rows: number; cols: number; hasHeader: boolean } | null {
+  const from = e.state?.selection?.$from;
+  if (!from) return null;
+  for (let d = from.depth; d > 0; d--) {
+    const node = from.node(d);
+    if (node.type.name === "table") {
+      const rows = node.childCount;
+      const firstRow = rows > 0 ? node.child(0) : null;
+      const cols = firstRow ? firstRow.childCount : 0;
+      const hasHeader = !!firstRow && cols > 0 && firstRow.child(0).type.name === "tableHeader";
+      return { rows, cols, hasHeader };
+    }
+  }
+  return null;
+}
 
 class EditingController {
   editor: Editor | null = $state.raw(null);
@@ -38,7 +72,7 @@ class EditingController {
   marks: Marks = $state(NO_MARKS);
   /** True while the open formula field has the keyboard focus. */
   mathFocused = $state(false);
-  /** The teacher explicitly opened the formula tools (Képlet-eszközök). */
+  /** The teacher explicitly opened the formula tools (Jelek). */
   toolsOpen = $state(false);
   /** Remembered ribbon group. */
   ribbonGroup = $state("structures");
@@ -48,6 +82,8 @@ class EditingController {
   onCommit: (() => void) | null = null;
   /** Called by figure node views on click: re-open a parametric figure in the Diagram Studio. */
   onEditFigure: ((ref: string) => void) | null = null;
+  /** Called by the Eszköztár "Kép" button to pick, upload and insert an external image at cursor. */
+  onUploadImage: (() => void) | null = $state.raw(null);
 
   /** A ribbon insert waiting for the freshly created empty formula to open. */
   #pendingTemplate: string | null = null;
@@ -62,6 +98,11 @@ class EditingController {
       math: m ? { owner: m.owner, connected: !!m.field?.isConnected } : null,
       mathFocused: this.mathFocused,
     });
+  }
+
+  /** Whether the currently focused formula is display (`true`), inline (`false`), or none (`null`). */
+  get activeMathDisplay(): boolean | null {
+    return this.target === "math" && this.activeMath ? this.activeMath.display : null;
   }
 
   attach(editor: Editor): void {
@@ -95,6 +136,7 @@ class EditingController {
     this.#pendingTemplate = null;
     this.onCommit = null;
     this.onEditFigure = null;
+    this.onUploadImage = null;
     this.views.clear();
     this.marks = NO_MARKS;
   }
@@ -102,12 +144,17 @@ class EditingController {
   refresh(): void {
     const e = this.editor;
     if (!e) return;
+    const tbl = currentTableInfo(e);
     this.marks = {
       bold: e.isActive("bold"),
       italic: e.isActive("italic"),
       underline: e.isActive("underline"),
       orderedList: e.isActive("orderedList"),
       bulletList: e.isActive("bulletList"),
+      inTable: tbl !== null,
+      tableHeader: tbl?.hasHeader ?? false,
+      canDeleteRow: !!tbl && tbl.rows > 1,
+      canDeleteCol: !!tbl && tbl.cols > 1,
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
     };
@@ -144,15 +191,24 @@ class EditingController {
     this.newFormula(display, template);
   }
 
-  /** `[ + Képlet ]` / `[ + Kiemelt képlet ]`: inserts an empty formula at the cursor and opens it. */
+  /** `[ Képlet ]` / `[ Kiemelt képlet ]`: inserts an empty formula at the cursor and opens it. */
   newFormula(display: boolean, template?: string): void {
     const e = this.editor;
     if (!e) return;
+    // Display math is a block node; inside a table cell fall back to inline math so tables never break.
+    const actualDisplay = display && !this.marks.inTable;
+    if (!template && this.target === "math" && this.activeMath) {
+      if (this.activeMath.display === actualDisplay) {
+        this.activeMath.field?.focus();
+        return;
+      }
+      this.activeMath.close(true);
+    }
     this.#pendingTemplate = template ?? "";
     const ok = e
       .chain()
       .focus()
-      .insertContent({ type: display ? "mathDisplay" : "mathInline", attrs: { latex: "" } })
+      .insertContent({ type: actualDisplay ? "mathDisplay" : "mathInline", attrs: { latex: "" } })
       .run();
     if (!ok) this.#pendingTemplate = null;
   }
@@ -165,10 +221,51 @@ class EditingController {
   }
 
   /** Inserts a figure reference at the cursor of the open editor (returns false when no editor is open). */
-  insertFigure(ref: string): boolean {
+  insertFigure(ref: string, widthMm?: number | null): boolean {
     const e = this.editor;
     if (!e) return false;
-    return e.chain().focus().insertContent({ type: "figure", attrs: { ref } }).run();
+    this.activeMath?.close(false);
+    const attrs: Record<string, unknown> = { ref };
+    if (typeof widthMm === "number") attrs["widthMm"] = widthMm;
+    return e.chain().focus().insertContent({ type: "figure", attrs }).run();
+  }
+
+  /** Inserts a clean table and guarantees a trailing paragraph after it so the cursor never gets trapped. */
+  insertTable(rows: number, cols: number, withHeaderRow: boolean): void {
+    const e = this.editor;
+    if (!e) return;
+    this.activeMath?.close(false);
+    const r = Math.max(1, Math.min(12, Math.round(rows)));
+    const c = Math.max(1, Math.min(8, Math.round(cols)));
+    e.chain().focus().insertTable({ rows: r, cols: c, withHeaderRow }).run();
+    const doc = e.state.doc;
+    if (doc.lastChild?.type.name === "table") {
+      const endPos = doc.content.size;
+      const para = e.schema.nodes["paragraph"]?.create();
+      if (para) e.view.dispatch(e.state.tr.insert(endPos, para));
+    }
+    this.refresh();
+  }
+
+  /** Safe table editing commands from the contextual table bar. */
+  tableCommand(
+    action: "addRowAfter" | "deleteRow" | "addColumnAfter" | "deleteColumn" | "toggleHeaderRow" | "deleteTable",
+  ): void {
+    const e = this.editor;
+    if (!e) return;
+    this.activeMath?.close(false);
+    const tbl = currentTableInfo(e);
+    if (!tbl) return;
+    if (action === "deleteRow" && tbl.rows <= 1) return;
+    if (action === "deleteColumn" && tbl.cols <= 1) return;
+    const ch = e.chain().focus();
+    if (action === "addRowAfter") ch.addRowAfter().run();
+    else if (action === "deleteRow") ch.deleteRow().run();
+    else if (action === "addColumnAfter") ch.addColumnAfter().run();
+    else if (action === "deleteColumn") ch.deleteColumn().run();
+    else if (action === "toggleHeaderRow") ch.toggleHeaderRow().run();
+    else ch.deleteTable().run();
+    this.refresh();
   }
 
   command(name: "bold" | "italic" | "underline" | "orderedList" | "bulletList" | "undo" | "redo"): void {

@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use super::{Call, RawAnswer, RawTurn, ToolCtx, join_url, map_status, non_empty, parse_body, send};
 use crate::schema::to_gemini_schema;
 use crate::tools::{Message, ModelTurn, ToolCall, ToolChoice, ToolDecl, ToolResult, as_object};
-use crate::{AiError, GEMINI_MIN_MAX_OUTPUT_TOKENS, Part, Thinking, Usage};
+use crate::{AiError, GEMINI_MIN_MAX_OUTPUT_TOKENS, Part, Thinking};
 
 /// Sent explicitly on every call (model default; thinking tokens count toward it).
 pub const MAX_OUTPUT_TOKENS: u32 = 65_536;
@@ -67,6 +67,8 @@ pub struct GenerationConfig {
     pub response_json_schema: Option<Value>,
     pub max_output_tokens: u32,
     pub thinking_config: ThinkingConfig,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_resolution: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -94,6 +96,7 @@ impl From<Thinking> for ThinkingLevel {
 }
 
 pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
+    let has_images = call.parts.iter().any(|p| matches!(p, Part::Image { .. }));
     let parts = call
         .parts
         .iter()
@@ -114,6 +117,11 @@ pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
             None => (Some("application/json"), None, Some(s.clone())),
         },
     };
+    let media_resolution = if has_images && call.thinking == Thinking::Low {
+        Some("MEDIA_RESOLUTION_MEDIUM")
+    } else {
+        None
+    };
     GenerateContentRequest {
         system_instruction: Content {
             role: None,
@@ -133,6 +141,7 @@ pub fn build_request(call: &Call<'_>) -> GenerateContentRequest {
             thinking_config: ThinkingConfig {
                 thinking_level: call.thinking.into(),
             },
+            media_resolution,
         },
     }
 }
@@ -204,13 +213,13 @@ fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
     if text.trim().is_empty() {
         return Err(AiError::BadResponse);
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     Ok(RawAnswer {
         text,
-        usage: Usage {
-            input_tokens: n("/usageMetadata/promptTokenCount"),
-            output_tokens: n("/usageMetadata/candidatesTokenCount") + n("/usageMetadata/thoughtsTokenCount"),
-        },
+        usage: super::gemini_usage(v),
+        finish_reason: cand
+            .get("finishReason")
+            .and_then(Value::as_str)
+            .map(str::to_string),
     })
 }
 
@@ -326,6 +335,7 @@ pub fn build_tool_request(ctx: &ToolCtx<'_>) -> ToolGenerateRequest {
             thinking_config: ThinkingConfig {
                 thinking_level: ctx.thinking.into(),
             },
+            media_resolution: None,
         },
     }
 }
@@ -382,7 +392,11 @@ fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
                 .and_then(Value::as_str)
                 .ok_or(AiError::BadResponse)?;
             let args = match fc.get("args") {
-                Some(a @ Value::Object(_)) => a.clone(),
+                Some(a @ Value::Object(_)) => {
+                    let mut a = a.clone();
+                    crate::schema::repair_latex_controls(&mut a);
+                    a
+                }
                 None | Some(Value::Null) => json!({}),
                 Some(_) => return Err(AiError::BadResponse),
             };
@@ -406,17 +420,13 @@ fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
             text.push_str(t);
         }
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     non_empty(
         ModelTurn {
             text,
             calls,
             provider_content: Some(content),
         },
-        Usage {
-            input_tokens: n("/usageMetadata/promptTokenCount"),
-            output_tokens: n("/usageMetadata/candidatesTokenCount") + n("/usageMetadata/thoughtsTokenCount"),
-        },
+        super::gemini_usage(v),
     )
 }
 

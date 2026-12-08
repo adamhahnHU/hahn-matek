@@ -17,7 +17,7 @@ use super::{
 };
 use crate::schema::{schema_instruction, to_anthropic_schema};
 use crate::tools::{Message, ModelTurn, ToolCall, ToolChoice};
-use crate::{AiError, Part, Usage};
+use crate::{AiError, Part};
 
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
 pub const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
@@ -103,13 +103,10 @@ fn parse_response(v: &Value) -> Result<RawAnswer, AiError> {
     if text.trim().is_empty() {
         return Err(AiError::BadResponse);
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     Ok(RawAnswer {
         text,
-        usage: Usage {
-            input_tokens: n("/usage/input_tokens"),
-            output_tokens: n("/usage/output_tokens"),
-        },
+        usage: super::anthropic_usage(v),
+        finish_reason: v.get("stop_reason").and_then(Value::as_str).map(str::to_string),
     })
 }
 
@@ -246,17 +243,13 @@ fn parse_tool_response(v: &Value) -> Result<RawTurn, AiError> {
             _ => {}
         }
     }
-    let n = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
     non_empty(
         ModelTurn {
             text,
             calls,
             provider_content: Some(Value::Array(blocks)),
         },
-        Usage {
-            input_tokens: n("/usage/input_tokens"),
-            output_tokens: n("/usage/output_tokens"),
-        },
+        super::anthropic_usage(v),
     )
 }
 
