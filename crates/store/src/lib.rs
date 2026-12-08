@@ -17,6 +17,7 @@
 mod codes;
 pub mod compose;
 mod doctypes;
+pub mod exam_ref;
 pub mod inbox;
 mod migrations;
 pub mod model;

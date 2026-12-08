@@ -122,6 +122,19 @@ pub enum ExamLevel {
     Emelt,
 }
 
+/// Which paper of a session (ADR-024 §1): the main paper, the foreign-language (*idegen nyelvű*) paper, a
+/// *pótló* paper, or a sample paper (*mintafeladatsor*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ExamVariant {
+    #[default]
+    Fo,
+    Id,
+    Potlo,
+    Minta,
+}
+
 /// Part of an Érettségi paper. Serialized exactly as printed: `"I."`, `"II."`, `"II/A."`, `"II/B."`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export)]
