@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { diagramHandlers, havelHakimi } from "../api/mock/diagrams";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
-import { GALLERY, PRESETS, filterGallery, recentKinds, rememberKind, searchKey } from "./gallery";
+import {
+  GALLERY,
+  PRESETS,
+  filterGallery,
+  recentKinds,
+  rememberKind,
+  searchKey,
+} from "./gallery";
 import {
   parseDegrees,
   parseRaw,
@@ -53,8 +60,12 @@ describe("diagram gallery", () => {
   it("search is case- and accent-insensitive and matches presets", () => {
     expect(searchKey("Kördiagram")).toBe("kordiagram");
     const pie = filterGallery("kordiagram");
-    expect(pie).toEqual([{ id: "stats", items: [{ kind: "chart", presets: ["pie"] }] }]);
-    expect(filterGallery("halmaz").flatMap((g) => g.items.map((i) => i.kind))).toEqual(["venn", "number_line"]);
+    expect(pie).toEqual([
+      { id: "stats", items: [{ kind: "chart", presets: ["pie"] }] },
+    ]);
+    expect(
+      filterGallery("halmaz").flatMap((g) => g.items.map((i) => i.kind)),
+    ).toEqual(["venn", "number_line"]);
     expect(filterGallery("nincs ilyen ábra")).toEqual([]);
     expect(filterGallery("").length).toBe(GALLERY.length);
   });
@@ -62,7 +73,8 @@ describe("diagram gallery", () => {
   it("remembers the last three kinds, most recent first", () => {
     const st = memory();
     expect(recentKinds(st)).toEqual([]);
-    for (const k of ["venn", "chart", "graph", "chart", "triangle"] as const) rememberKind(k, st);
+    for (const k of ["venn", "chart", "graph", "chart", "triangle"] as const)
+      rememberKind(k, st);
     expect(recentKinds(st)).toEqual(["triangle", "chart", "graph"]);
     st.setItem("hm.diagramStudio.recent", "nem lista");
     expect(recentKinds(st)).toEqual([]);
@@ -77,12 +89,18 @@ describe("chart form logic", () => {
     const pie = switchChartType(grouped, "pie");
     expect(pie.series).toHaveLength(1);
     expect(pie.categories).toEqual(chart().categories);
-    expect(switchChartType(chart(), "scatter").points.length).toBeGreaterThan(0);
+    expect(switchChartType(chart(), "scatter").points.length).toBeGreaterThan(
+      0,
+    );
     expect(switchChartType(chart(), "box_plot").raw.length).toBeGreaterThan(0);
   });
 
   it("suggests a nice scale and parses raw data in Hungarian format", () => {
-    expect(suggestScale([12, 15, 9, 18, 14])).toEqual({ min: 0, max: 20, step: 5 });
+    expect(suggestScale([12, 15, 9, 18, 14])).toEqual({
+      min: 0,
+      max: 20,
+      step: 5,
+    });
     expect(suggestScale([-3, 7])).toEqual({ min: -4, max: 8, step: 2 });
     expect(parseRaw("3; 5; 7,5 8\n10")).toEqual([3, 5, 7.5, 8, 10]);
     expect(parseRaw("3; öt")).toBeNull();
@@ -93,7 +111,11 @@ describe("graph form logic", () => {
   it("toggles an edge by clicking two vertices", () => {
     const g = graph();
     const without = toggleEdge(g, "B", "A");
-    expect(without.edges.some((e) => (e.a === "A" && e.b === "B") || (e.a === "B" && e.b === "A"))).toBe(false);
+    expect(
+      without.edges.some(
+        (e) => (e.a === "A" && e.b === "B") || (e.a === "B" && e.b === "A"),
+      ),
+    ).toBe(false);
     const back = toggleEdge(without, "A", "B");
     expect(back.edges).toHaveLength(g.edges.length);
   });
@@ -102,7 +124,9 @@ describe("graph form logic", () => {
     const g = renameVertex(graph(), 0, "P");
     expect(g.vertices[0]!.id).toBe("P");
     expect(g.edges.filter((e) => e.a === "A" || e.b === "A")).toHaveLength(0);
-    expect(g.edges.filter((e) => e.a === "P" || e.b === "P").length).toBeGreaterThan(0);
+    expect(
+      g.edges.filter((e) => e.a === "P" || e.b === "P").length,
+    ).toBeGreaterThan(0);
     const smaller = removeLastVertex(graph());
     expect(smaller.edges.some((e) => e.a === "E" || e.b === "E")).toBe(false);
     expect(nextVertexName(graph())).toBe("F");
@@ -112,9 +136,19 @@ describe("graph form logic", () => {
     expect(parseDegrees("3, 3, 2 2;2")).toEqual([3, 3, 2, 2, 2]);
     expect(parseDegrees("3, -1")).toBeNull();
     expect(parseDegrees("2,5")).toEqual([2, 5]);
-    expect(havelHakimi([2, 2, 2])).toEqual({ status: "graph", edges: [[0, 1], [0, 2], [1, 2]] });
+    expect(havelHakimi([2, 2, 2])).toEqual({
+      status: "graph",
+      edges: [
+        [0, 1],
+        [0, 2],
+        [1, 2],
+      ],
+    });
     expect(havelHakimi([3, 2, 2])).toEqual({ status: "odd_sum" });
-    expect(havelHakimi([3, 1, 2])).toEqual({ status: "degree_too_large", degree: 3 });
+    expect(havelHakimi([3, 1, 2])).toEqual({
+      status: "degree_too_large",
+      degree: 3,
+    });
     expect(havelHakimi([3, 3, 1, 1])).toEqual({ status: "not_graphic" });
     const spec = { ...graph(), edges: [] } as DiagramSpec;
     expect(() => diagramHandlers.render_diagram!({ spec })).not.toThrow();

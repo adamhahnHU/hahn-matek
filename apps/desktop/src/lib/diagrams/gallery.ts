@@ -5,9 +5,14 @@
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { GraphEdge } from "../bindings/GraphEdge";
 import { hu } from "../i18n/hu";
-import { defaultSpec as anyDefault, type DiagramKind, type SpecOf } from "./model";
+import {
+  defaultSpec as anyDefault,
+  type DiagramKind,
+  type SpecOf,
+} from "./model";
 
-const defaultSpec = <K extends DiagramKind>(kind: K): SpecOf<K> => anyDefault(kind) as SpecOf<K>;
+const defaultSpec = <K extends DiagramKind>(kind: K): SpecOf<K> =>
+  anyDefault(kind) as SpecOf<K>;
 
 export type GroupId = keyof typeof hu.diagrams.gallery.groups;
 export type PresetId = keyof typeof hu.diagrams.gallery.presets;
