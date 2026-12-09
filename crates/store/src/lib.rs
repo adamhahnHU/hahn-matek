@@ -8,6 +8,9 @@
 //! - sources: [`Store::list_sources`], [`Store::get_source`], [`Store::save_source`], [`Store::delete_source`]
 //! - problems: [`Store::search`], [`Store::get_problem`], [`Store::save_problem`], [`Store::delete_problem`],
 //!   [`Store::facets`]
+//! - topic tree (ADR-025): [`Store::topic_tree`], [`Store::create_topic`], [`Store::rename_topic`],
+//!   [`Store::move_topic`], [`Store::merge_topics`], [`Store::delete_topic`], [`Store::undo_topic_change`],
+//!   [`Store::set_problem_topics`], [`Store::preview_topic_path`]
 //! - worksheets: [`Store::list_worksheets`], [`Store::get_worksheet`], [`Store::latest_draft`],
 //!   [`Store::save_worksheet`], [`Store::delete_worksheet`], [`Store::duplicate_worksheet`]
 //! - capture inbox: [`inbox`] (`ingest_inbox_batch`, `list_inbox_jobs`, …)
@@ -27,6 +30,7 @@ mod problems;
 pub mod search;
 pub mod seed;
 mod sources;
+pub mod topics;
 mod worksheets;
 
 use std::path::Path;
@@ -123,6 +127,7 @@ impl Store {
              PRAGMA busy_timeout = 5000;",
         )?;
         migrations::apply(&mut conn)?;
+        topics::ensure_seeded(&mut conn)?;
         Ok(Self { conn })
     }
 

@@ -166,7 +166,7 @@ fn migrations_reach_current_version() {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
     assert_eq!(v, SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 5);
+    assert_eq!(SCHEMA_VERSION, 6);
 }
 
 #[test]
@@ -564,6 +564,8 @@ fn input(source_id: Option<&str>, text: &str) -> ProblemInput {
         diagrams: vec![],
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     }
 }
 

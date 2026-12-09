@@ -7,6 +7,7 @@ import type { SourceBadge } from "./SourceBadge";
 import type { Szint } from "./Szint";
 import type { TemakorFo } from "./TemakorFo";
 import type { Tipus } from "./Tipus";
+import type { TopicRef } from "./TopicRef";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
@@ -37,4 +38,8 @@ scoring_guide?: ScoringGuide,
 /**
  * Where the solution comes from (`None` = unknown / legacy).
  */
-solution_origin?: SolutionOrigin, plain_text: string, created_at: string, updated_at: string, };
+solution_origin?: SolutionOrigin, 
+/**
+ * Topic tree nodes the problem sits under (ADR-025), primary first; its name is `temakor_al`.
+ */
+topics?: Array<TopicRef>, plain_text: string, created_at: string, updated_at: string, };

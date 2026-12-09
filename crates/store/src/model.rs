@@ -279,6 +279,10 @@ pub struct Problem {
     #[serde(default)]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+    /// Topic tree nodes the problem sits under (ADR-025), primary first; its name is `temakor_al`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::topics::TopicRef>>", optional)]
+    pub topics: Vec<crate::topics::TopicRef>,
     pub plain_text: String,
     pub created_at: String,
     pub updated_at: String,
@@ -320,6 +324,16 @@ pub struct ProblemInput {
     #[serde(default)]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+    /// Topic tree nodes, primary first (ADR-025). Must belong to `temakor_fo`'s branch. Takes precedence over
+    /// `topic_path`; when both are absent the primary node follows `temakor_al` (found or created).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub topic_ids: Option<Vec<i32>>,
+    /// A path of topic names below the branch root (an imported heading path or a pack `topic_path`), resolved
+    /// against the tree with the anchor rules of ADR-025 §2; missing nodes are created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub topic_path: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -389,6 +403,9 @@ pub struct SearchQuery {
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
     pub exam_part: Option<ExamPart>,
+    /// Topic tree node (ADR-025); its whole subtree matches.
+    #[ts(optional)]
+    pub topic_id: Option<i32>,
     pub offset: u32,
     /// Page size (default 100 when 0).
     pub limit: u32,

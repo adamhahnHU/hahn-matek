@@ -55,6 +55,17 @@
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem, force?: bool }` (`official_solution_exists` when the item has the official guide and `force` is not set) | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
+//! | **Topic tree** (`cmd_topics.rs`, ADR-025) | | |
+//! | `topic_tree` | `{ query?: SearchQuery }` | `TopicNode[]` (all nodes; counts of bank problems matching `query`, its `topic_id` ignored) |
+//! | `create_topic` | `{ parent_id, name, grade_hint? }` | `TopicNode` |
+//! | `rename_topic` | `{ id, name }` | `TopicNode` (not roots; `temakor_al` of problems follows) |
+//! | `move_topic` | `{ id, parent_id, index? }` (also reorders; same branch only) | `null` |
+//! | `merge_topics` | `{ from, into }` (`from` must be a custom node) | `null` |
+//! | `delete_topic` | `{ id, move_problems_to? }` (required when problems sit in the subtree; no anchors inside) | `null` |
+//! | `undo_topic_change` | – | `TopicChangeKind \| null` |
+//! | `can_undo_topic_change` | – | `boolean` |
+//! | `set_problem_topics` | `{ problem_id, topic_ids }` (primary first, same branch) | `TopicRef[]` |
+//! | `preview_topic_path` | `{ temakor_fo, path: string[] }` | `TopicPathPreview` (import review; writes nothing) |
 //! | **Phase 3 — capture** (`cmd_capture.rs`) | | |
 //! | `telegram_status` | – | `TelegramStatus` |
 //! | `telegram_set_token` | `{ token: string \| null }` (validated with `getMe`; `null` forgets token + pairing) | `TelegramStatus` |
@@ -94,6 +105,7 @@ mod cmd_composer;
 mod cmd_erettsegi;
 mod cmd_import;
 mod cmd_print;
+mod cmd_topics;
 mod cmd_variant;
 pub mod contracts;
 mod convert;

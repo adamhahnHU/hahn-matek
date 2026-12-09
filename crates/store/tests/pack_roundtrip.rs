@@ -334,6 +334,8 @@ fn dedup_rules_update_keep_local_and_hash_duplicates() {
         diagrams: p.diagrams.clone(),
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     };
     store.save_problem(&input).unwrap();
 
@@ -487,6 +489,8 @@ fn edited_bank_and_v2(dir: &Path, store: &mut Store) -> (PathBuf, i32) {
         diagrams: p.diagrams.clone(),
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     };
     store.save_problem(&input).unwrap();
     let mut v2 = ten_problems();
@@ -816,6 +820,8 @@ fn official_paper_absorbs_an_earlier_teacher_copy() {
             diagrams: vec![],
             scoring_guide: None,
             solution_origin: None,
+            topic_ids: None,
+            topic_path: None,
         })
         .unwrap()
         .problem

@@ -287,6 +287,13 @@ pub(crate) fn insert_prepared(
         what: "problem id out of range".into(),
     })?;
     set_tags(conn, id, &p.tags)?;
+    crate::topics::sync_problem(
+        conn,
+        id,
+        i.temakor_fo,
+        i.temakor_al.as_deref(),
+        crate::topics::Assign::from_input(i),
+    )?;
     Ok(id)
 }
 
@@ -337,7 +344,14 @@ pub(crate) fn update_prepared(
     if n == 0 {
         return Err(StoreError::NotFound);
     }
-    set_tags(conn, id, &p.tags)
+    set_tags(conn, id, &p.tags)?;
+    crate::topics::sync_problem(
+        conn,
+        id,
+        i.temakor_fo,
+        i.temakor_al.as_deref(),
+        crate::topics::Assign::from_input(i),
+    )
 }
 
 /// Replaces a problem's tag set (only touches the relation — and so the FTS row — when it changed).
@@ -478,10 +492,12 @@ pub(crate) fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
                 merged_into: r.get(24)?,
                 source: badge_at(r, 25)?,
                 cimkek: Vec::new(),
+                topics: Vec::new(),
             })
         })
         .map_err(map_row_err)?;
     problem.cimkek = load_tags(conn, id)?;
+    problem.topics = crate::topics::problem_topic_refs(conn, id)?;
     Ok(problem)
 }
 

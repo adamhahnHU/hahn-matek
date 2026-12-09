@@ -395,6 +395,9 @@ impl AppService {
                 if let Some(r) = crate::cmd_erettsegi::dispatch(self, cmd, &args, events).await {
                     return r;
                 }
+                if let Some(r) = crate::cmd_topics::dispatch(self, cmd, &args) {
+                    return r;
+                }
                 self.call_sync(cmd, args)
             }
         }

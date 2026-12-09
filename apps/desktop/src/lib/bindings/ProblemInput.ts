@@ -22,4 +22,14 @@ exam_paper?: string, cimkek: Array<string>, content_doc: JsonValue, solution_doc
 /**
  * Official scoring guide (ADR-020).
  */
-scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, };
+scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, 
+/**
+ * Topic tree nodes, primary first (ADR-025). Must belong to `temakor_fo`'s branch. Takes precedence over
+ * `topic_path`; when both are absent the primary node follows `temakor_al` (found or created).
+ */
+topic_ids?: Array<number>, 
+/**
+ * A path of topic names below the branch root (an imported heading path or a pack `topic_path`), resolved
+ * against the tree with the anchor rules of ADR-025 §2; missing nodes are created.
+ */
+topic_path?: Array<string>, };

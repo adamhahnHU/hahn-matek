@@ -58,6 +58,8 @@ fn input(text: &str) -> ProblemInput {
         diagrams: vec![],
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     }
 }
 

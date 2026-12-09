@@ -107,6 +107,8 @@ fn save_item_to_bank(svc: &AppService, args: Value) -> Result<Value, CommandErro
         diagrams: it.diagrams,
         scoring_guide: it.scoring_guide,
         solution_origin: it.solution_origin,
+        topic_ids: None,
+        topic_path: None,
     };
     to_json(store.save_problem(&input)?)
 }

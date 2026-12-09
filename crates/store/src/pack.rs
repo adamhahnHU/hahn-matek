@@ -704,6 +704,8 @@ impl LineCtx<'_, '_> {
             diagrams: figures,
             scoring_guide: guide,
             solution_origin: p.solution_origin,
+            topic_ids: None,
+            topic_path: None,
         };
         let prepared = match prepare(self.conn, &input) {
             Ok(v) => v,
