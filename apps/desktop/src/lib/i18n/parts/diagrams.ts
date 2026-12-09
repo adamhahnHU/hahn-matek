@@ -153,6 +153,13 @@ export const diagrams = {
     },
     dataGroup: "Adatok",
     dataHint: "Soronként egy kategória és a hozzá tartozó szám.",
+    fromProblem: "Adatok a feladatból",
+    fromProblemTable:
+      "A feladat szövegében van egy táblázat ({n} kategóriával) – átveheted az adatait.",
+    fromProblemList:
+      "A feladat szövegében van egy {n} számból álló adatsor – átveheted.",
+    fromProblemDone:
+      "Átvettem a feladat adatait. Nézd át őket, mielőtt beilleszted az ábrát!",
     category: "Kategória",
     categoryN: "{n}. kategória",
     seriesName: "Adatsor neve",

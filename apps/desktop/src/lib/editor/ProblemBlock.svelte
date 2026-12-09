@@ -103,6 +103,7 @@
     const wasEditing = editingThis;
     ui.openDiagramStudio({
       initial: null,
+      context: item.content_doc,
       onSave: (raw: DiagramSpec) => {
         const spec = plain<DiagramSpec>(raw);
         const fig = { kind: "parametric" as const, id: newId(), spec, width_mm: null };

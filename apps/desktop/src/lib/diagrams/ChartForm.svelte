@@ -5,6 +5,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Plus from "@lucide/svelte/icons/plus";
+  import ClipboardPaste from "@lucide/svelte/icons/clipboard-paste";
   import Trash2 from "@lucide/svelte/icons/trash-2";
 
   import type { ChartBlank } from "../bindings/ChartBlank";
@@ -25,6 +26,7 @@
     MAX_POINTS,
     MAX_SERIES,
     allowsSeries,
+    fiveNumber,
     fillAt,
     fillCount,
     parseRaw,
@@ -39,14 +41,31 @@
   import NumberField from "./NumberField.svelte";
   import { fill, formatHu } from "./num";
   import type { Problem } from "./problems";
+  import { applyProblemData, fitsChart, type ProblemData } from "./fromProblem";
 
   interface Props {
     spec: ChartSpecT;
     problem: Problem | null;
     onChange: (next: ChartSpecT) => void;
+    /** Data found in the problem text, offered as "Adatok a feladatból". */
+    source?: ProblemData | null;
   }
 
-  let { spec, problem, onChange }: Props = $props();
+  let { spec, problem, onChange, source = null }: Props = $props();
+  const offer = $derived(source && fitsChart(spec, source) ? source : null);
+  let taken = $state(false);
+
+  function takeFromProblem() {
+    if (!offer) return;
+    const next: ChartSpecT = structuredClone($state.snapshot(spec) as ChartSpecT);
+    applyProblemData(next, $state.snapshot(offer) as ProblemData);
+    if (next.chart === "box_plot") {
+      rawText = formatRaw(next.raw);
+      rawProblem = false;
+    }
+    onChange(next);
+    taken = true;
+  }
   const T = hu.diagrams.chart;
   const BLANKS: readonly ChartBlank[] = ["none", "axes_only", "values_hidden"];
   const uid = $props.id();
@@ -108,9 +127,7 @@
   function setBoxMode(mode: "raw" | "summary") {
     if (mode === "summary") {
       patch((s) => {
-        const sorted = [...s.raw].sort((a, b) => a - b);
-        const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))] ?? 0;
-        s.five_number = sorted.length ? [q(0), q(0.25), q(0.5), q(0.75), q(1)] : [0, 2, 5, 7, 10];
+        s.five_number = fiveNumber(s.raw) ?? [0, 2, 5, 7, 10];
         s.raw = [];
       });
     } else {
@@ -158,6 +175,18 @@
     items={CHART_TYPES.map((t) => ({ value: t, label: T.types[t] }))}
     onchange={(v) => onChange(switchChartType($state.snapshot(spec) as ChartSpecT, v as ChartType))}
   />
+  {#if offer}
+    <div class="flex flex-wrap items-center gap-3">
+      <Button variant="secondary" icon={ClipboardPaste} label={T.fromProblem} onclick={takeFromProblem} />
+      <span class="text-base text-ink-muted" role="status">
+        {taken
+          ? T.fromProblemDone
+          : offer.kind === "table"
+            ? fill(T.fromProblemTable, { n: offer.categories.length })
+            : fill(T.fromProblemList, { n: offer.values.length })}
+      </span>
+    </div>
+  {/if}
 </Group>
 
 {#if cats}

@@ -120,6 +120,25 @@ export function removeFill(s: ChartSpecT, i: number): void {
   if (s.fills.length === 0) delete s.fills;
 }
 
+/**
+ * Minimum, alsó kvartilis, medián, felső kvartilis, maximum by the school (half-median) method of ADR-022 §1 —
+ * the same rule as `hm_math_core::stats`: for an odd count the median belongs to neither half.
+ */
+export function fiveNumber(
+  values: number[],
+): [number, number, number, number, number] | null {
+  const s = [...values].sort((a, b) => a - b);
+  if (s.length === 0) return null;
+  const median = (xs: number[]) => {
+    const m = Math.floor(xs.length / 2);
+    return xs.length % 2 ? xs[m]! : (xs[m - 1]! + xs[m]!) / 2;
+  };
+  const half = Math.floor(s.length / 2);
+  const lower = s.length > 1 ? s.slice(0, half) : s;
+  const upper = s.length > 1 ? s.slice(s.length - half) : s;
+  return [s[0]!, median(lower), median(s), median(upper), s[s.length - 1]!];
+}
+
 /** A "nice" value axis from 0 (or the data minimum when negative) to just above the maximum. */
 export function suggestScale(values: number[]): {
   min: number;

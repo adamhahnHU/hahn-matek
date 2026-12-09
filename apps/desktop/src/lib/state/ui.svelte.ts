@@ -16,6 +16,8 @@ export interface DiagramStudioRequest {
   /** Existing spec to re-edit; `null` = new diagram (the studio starts on its first tab). */
   initial: DiagramSpec | null;
   onSave: (spec: DiagramSpec) => void;
+  /** The problem's statement, so a chart can take its data from it ("Adatok a feladatból"). */
+  context?: unknown;
 }
 
 let nextToast = 1;
@@ -27,7 +29,14 @@ class UiState {
   splitRatio = $state(50);
   settingsOpen = $state(false);
   /** Which settings section to open on (e.g. "sources" for "+ Új könyv"). */
-  settingsSection: "ai" | "telegram" | "sources" | "print" | "doctypes" | "debug" | "about" = $state("ai");
+  settingsSection:
+    | "ai"
+    | "telegram"
+    | "sources"
+    | "print"
+    | "doctypes"
+    | "debug"
+    | "about" = $state("ai");
   worksheetsDrawerOpen = $state(false);
   /** Importálás dialog. */
   importOpen = $state(false);

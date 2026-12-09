@@ -28,6 +28,7 @@
   import { hu } from "../i18n/hu";
   import { ui, type DiagramStudioRequest } from "../state/ui.svelte";
   import ChartForm from "./ChartForm.svelte";
+  import { findProblemData } from "./fromProblem";
   import CoordinateForm from "./CoordinateForm.svelte";
   import { usesDemoUnsupported } from "./coordForms";
   import { toggleEdge, vertexName } from "./forms";
@@ -72,6 +73,7 @@
   let keepButton: HTMLDivElement | undefined = $state();
 
   const editing = $derived(!!request?.initial);
+  const problemData = $derived(findProblemData(request?.context));
   const current = $derived(specs[active] as DiagramSpec | undefined);
   const good = $derived(lastGood[active] ?? null);
   const problem = $derived(renderError && current ? describeProblem(renderError, current) : null);
@@ -198,8 +200,8 @@
   onMount(() => {
     if (import.meta.env.DEV) {
       const w = window as unknown as Record<string, unknown>;
-      w.__openDiagramStudio = (initial: DiagramSpec | null = null) =>
-        ui.openDiagramStudio({ initial, onSave: (spec) => (w.__lastDiagram = spec) });
+      w.__openDiagramStudio = (initial: DiagramSpec | null = null, context: unknown = null) =>
+        ui.openDiagramStudio({ initial, context, onSave: (spec) => (w.__lastDiagram = spec) });
     }
   });
 </script>
@@ -262,7 +264,12 @@
                 {:else if active === "number_line" && specs.number_line}
                   <NumberLineForm bind:spec={specs.number_line} {problem} />
                 {:else if active === "chart" && specs.chart}
-                  <ChartForm spec={specs.chart} {problem} onChange={(next) => (specs.chart = next)} />
+                  <ChartForm
+                    spec={specs.chart}
+                    {problem}
+                    source={problemData}
+                    onChange={(next) => (specs.chart = next)}
+                  />
                 {:else if active === "graph" && specs.graph}
                   <GraphForm
                     spec={specs.graph}

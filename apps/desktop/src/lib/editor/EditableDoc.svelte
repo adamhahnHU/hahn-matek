@@ -76,6 +76,7 @@
     const id = item.id;
     ui.openDiagramStudio({
       initial: fig.spec,
+      context: item.content_doc,
       onSave: (spec) => sheet.replaceFigure(group, id, { ...fig, spec: plain<typeof fig.spec>(spec) }),
     });
   }
