@@ -19,7 +19,7 @@ constraint solver, free-form tools and endless edge cases.
   `free(x, y)`, `midpoint(a, b)`, `on_segment(a, b, t)`, `on_circle(circle, angle)`, `intersection(o1, o2, which)`,
   `foot(p, line)`, `rotate(p, center, degrees)`, `translate(p, vector)`, `regular_polygon_vertex(center, r, n, k)`.
   A reference to a later or missing id is `unknown_reference`; a cycle is impossible by construction (forward
-  references are rejected) and reported as `construction_cycle`. An intersection that does not exist (parallel lines,
+  references are rejected), so it needs no error code of its own. An intersection that does not exist (parallel lines,
   a line missing a circle) is `construction_failed` with the point's id, so the form can point at it.
 - **Objects** reference points by id: `segment`, `ray`, `line`, `polygon`, `circle` (centre + radius or through a
   point), `arc`, `sector`, `vector`, `angle_mark` (1–3 arcs, optional label), `right_angle`, `equal_ticks`,
@@ -93,3 +93,11 @@ can be re-run with new parameters by the pipeline itself.
   into scene coordinates for dragging. Hit regions are `point:<id>` and `object:<index>` (`HitKind::Object`).
 - Limits: 60 points and 120 objects. Ids must be unique across points and objects.
 - `schematic: true` prints "Az ábra nem méretarányos." under the figure and adds the same sentence to the alt text.
+- Presets live in `hm_diagrams::presets` (`GeometryPreset`, `geometry_preset`, `regular_polygon(3–12)`). `cargo test`
+  writes them to `apps/desktop/src/lib/diagrams/geometryPresets.ts`, so the gallery works without the backend. The
+  Rust functions remain the source of truth, and `verify.sh` fails when the file is stale.
+- `to_geometry` (IPC `diagram_to_geometry`) converts a triangle (all templates, with altitude, median, bisector,
+  circumcircle, incircle and blanks) or a plane quadrilateral. Solids are refused with `invalid_data`. Converted ids
+  keep the triangle kind's blank ids (`side_a`, `angle_b`); vertex blanks map to the point ids.
+- Label placement: each label tries several anchors (along a segment: the middle, then a third of the way from
+  either end). Ticks, parallel marks, right-angle marks and stroke crossings reserve their space.

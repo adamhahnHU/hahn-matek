@@ -11,6 +11,8 @@ import type { ComposeResult } from "../bindings/ComposeResult";
 import type { ConnectionResult } from "../bindings/ConnectionResult";
 import type { DegreeSequenceResult } from "../bindings/DegreeSequenceResult";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
+import type { GeometryFrame } from "../bindings/GeometryFrame";
+import type { GeometrySpec } from "../bindings/GeometrySpec";
 import type { ExportRequest } from "../bindings/ExportRequest";
 import type { ExamDraft } from "../bindings/ExamDraft";
 import type { ExamImportProgress } from "../bindings/ExamImportProgress";
@@ -119,6 +121,12 @@ export const api = {
   /** Click-to-edit regions of any diagram kind (generalizes `vennRegions`; ADR-021 §6). */
   diagramHitRegions: (spec: DiagramSpec) =>
     call<HitRegion[]>("diagram_hit_regions", { spec }),
+  /** Scene → SVG transform of a geometry figure (for dragging points); `null` for other kinds (ADR-023). */
+  geometryFrame: (spec: DiagramSpec) =>
+    call<GeometryFrame | null>("geometry_frame", { spec }),
+  /** "Szabad szerkesztésként folytatom": a triangle or plane quadrilateral as an editable geometry scene. */
+  diagramToGeometry: (spec: DiagramSpec) =>
+    call<GeometrySpec>("diagram_to_geometry", { spec }),
   defaultDiagram: (kind: DiagramSpec["kind"]) =>
     call<DiagramSpec>("default_diagram", { kind }),
   graphFromDegrees: (degrees: number[]) =>

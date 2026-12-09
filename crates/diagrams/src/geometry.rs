@@ -538,7 +538,8 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
         }
     };
     // Object labels are placed after all strokes are known: (anchor, preferred direction, gap, text, blank).
-    let mut labels: Vec<(P, P, f64, String, bool)> = Vec::new();
+    // Each label: candidate anchors `(at, preferred direction)` in order of preference, gap, text, blank.
+    let mut labels: Vec<PendingLabel> = Vec::new();
     // Circle names: (centre, radius, text, blank), placed anywhere along the outline.
     let mut circle_labels: Vec<(P, f64, String, bool)> = Vec::new();
 
@@ -586,7 +587,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 if has_label {
                     let n = (b - a).norm().perp();
                     let n = if n.dot(a.mid(b) - centroid) < 0.0 { -n } else { n };
-                    labels.push((a.mid(b), n, 3.0, label.to_owned(), blank));
+                    labels.push((along(a, b, n), 3.0, label.to_owned(), blank));
                 }
                 regions.push(hit_band(&[a, b]));
             }
@@ -603,7 +604,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                     block_stroke(&mut placer, u, v);
                     if has_label {
                         let end = v + (u - v).norm() * 10.0;
-                        labels.push((end, (v - u).norm().perp(), 4.0, label.to_owned(), blank));
+                        labels.push((vec![(end, (v - u).norm().perp())], 4.0, label.to_owned(), blank));
                     }
                     regions.push(hit_band(&[u, v]));
                 }
@@ -619,7 +620,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 }
                 if has_label {
                     let m = poly.iter().fold(p(0.0, 0.0), |acc, q| acc + *q) * (1.0 / poly.len() as f64);
-                    labels.push((m, p(0.0, 0.0), 0.0, label.to_owned(), blank));
+                    labels.push((vec![(m, p(0.0, 0.0))], 0.0, label.to_owned(), blank));
                 }
                 let mut ring = poly.clone();
                 ring.push(poly[0]);
@@ -659,7 +660,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 }
                 if has_label {
                     let mid = arc[arc.len() / 2];
-                    labels.push((mid, (mid - pts[k0]).norm(), 3.0, label.to_owned(), blank));
+                    labels.push((vec![(mid, (mid - pts[k0]).norm())], 3.0, label.to_owned(), blank));
                 }
                 regions.push(hit_band(&arc));
             }
@@ -674,7 +675,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 if has_label {
                     // Left of the direction of travel as seen on paper.
                     let n = -(b - a).norm().perp();
-                    labels.push((a.mid(b), n, 3.0, label.to_owned(), blank));
+                    labels.push((along(a, b, n), 3.0, label.to_owned(), blank));
                 }
                 regions.push(hit_band(&[a, b]));
             }
@@ -703,7 +704,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 if !label.is_empty() || blank {
                     let bis = draw::bisector_dir(v, u, w);
                     let reach = r + 3.0 * f64::from(arcs.saturating_sub(1)) + 3.0;
-                    labels.push((v + bis * reach, bis, 1.0, label.to_owned(), blank));
+                    labels.push((vec![(v + bis * reach, bis)], 1.0, label.to_owned(), blank));
                 }
             }
             GeoShape::RightAngle { .. } => {
@@ -712,12 +713,16 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                     return Err(failed(&object_ref(spec, i), Cf::Degenerate));
                 }
                 draw::right_angle_mark(&mut svg, v, u - v, w - v, 10.0);
+                block_mark(&mut placer, v + draw::bisector_dir(v, u, w) * 3.0);
+                block_mark(&mut placer, v);
             }
             GeoShape::EqualTicks { count, .. } => {
                 draw::equal_ticks(&mut svg, at(0), at(1), usize::from(*count));
+                block_mark(&mut placer, at(0).mid(at(1)));
             }
             GeoShape::ParallelMarks { count, .. } => {
                 draw::parallel_marks(&mut svg, at(0), at(1), usize::from(*count));
+                block_mark(&mut placer, at(0).mid(at(1)));
             }
             GeoShape::Dimension { kind, flip, .. } => {
                 let (a, b) = (at(0), at(1));
@@ -773,6 +778,12 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
     }
 
     // Pass 4: dots, then point names (widest free direction), then object labels.
+    // Where three or more strokes meet (diagonals crossing) a label would read as the point's name.
+    for (i, dirs) in incident.iter().enumerate() {
+        if dirs.len() >= 3 {
+            block_mark(&mut placer, pts[i]);
+        }
+    }
     for (i, q) in spec.points.iter().enumerate() {
         if q.dot && visible[i] {
             svg.dot(pts[i], 2.2);
@@ -822,15 +833,22 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
             svg.text_centered(ctr, text, LABEL);
         }
     }
-    for (at, pref, gap, text, blank) in &labels {
+    for (anchors, gap, text, blank) in &labels {
+        let Some(&(at, pref)) = anchors.first() else {
+            continue;
+        };
         if pref.len() < 1e-9 {
             if *blank {
-                svg.blank_at(*at, svg::blank_prefix(text), LABEL);
+                svg.blank_at(at, svg::blank_prefix(text), LABEL);
             } else {
-                placer.block(svg.text_centered(*at, text, LABEL));
+                placer.block(svg.text_centered(at, text, LABEL));
             }
+        } else if *blank {
+            let ctr = placer.place_any(anchors, *gap, &blank_stand_in(text), LABEL);
+            svg.blank_at(ctr, svg::blank_prefix(text), LABEL);
         } else {
-            put_label(&mut svg, &mut placer, *at, *pref, *gap, text, *blank);
+            let ctr = placer.place_any(anchors, *gap, text, LABEL);
+            svg.text_centered(ctr, text, LABEL);
         }
     }
     for (i, q) in pts.iter().enumerate() {
@@ -868,6 +886,28 @@ fn svg_bottom(pts: &[P], visible: &[bool], clip: &Rect) -> f64 {
 }
 
 /// A label (or the student's blank) next to `at`, placed by the collision-avoiding placer.
+/// A label waiting for placement: candidate anchors `(at, preferred direction)`, gap, text, blank.
+type PendingLabel = (Vec<(P, P)>, f64, String, bool);
+
+/// Label anchors along a segment: the middle first, then a third of the way from either end, on side `n` first.
+fn along(a: P, b: P, n: P) -> Vec<(P, P)> {
+    [0.5, 0.32, 0.68]
+        .iter()
+        .map(|&t| (a.lerp(b, t), n))
+        .chain([(a.mid(b), -n)])
+        .collect()
+}
+
+/// Keeps labels off a tick or parallel mark drawn at `m`.
+fn block_mark(placer: &mut LabelPlacer, m: P) {
+    placer.block(Rect {
+        x0: m.x - 6.0,
+        y0: m.y - 6.0,
+        x1: m.x + 6.0,
+        y1: m.y + 6.0,
+    });
+}
+
 fn put_label(svg: &mut Svg, placer: &mut LabelPlacer, at: P, pref: P, gap: f64, text: &str, blank: bool) {
     if blank {
         let ctr = placer.place(at, pref, gap, &blank_stand_in(text), LABEL);

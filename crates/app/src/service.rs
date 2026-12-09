@@ -544,6 +544,14 @@ impl AppService {
                 let a: SpecArgs = parse(args)?;
                 to_json(hm_diagrams::hit_regions(&a.spec))
             }
+            "geometry_frame" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::geometry_frame(&a.spec))
+            }
+            "diagram_to_geometry" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::to_geometry(&a.spec)?)
+            }
             "graph_from_degrees" => {
                 let a: DegreesArgs = parse(args)?;
                 // The graph kind draws at most 20 vertices.

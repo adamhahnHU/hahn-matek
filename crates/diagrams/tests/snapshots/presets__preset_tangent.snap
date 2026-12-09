@@ -1,0 +1,21 @@
+---
+source: crates/diagrams/tests/presets.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="309px" height="196px" viewBox="-139 -120 309 196">
+<rect x="-139" y="-120" width="309" height="196" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="-62.14" cy="0" r="69.04" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="162.66" y1="12.04" x2="-131.73" y2="-100.53" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-62.14" y1="0" x2="-37.48" y2="-64.49" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-62.14" y1="0" x2="131.18" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<path d="M-41.05,-55.15 A10,10 0 0 0 -28.14,-60.92" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="-35.64" cy="-60.38" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="-62.14" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="131.18" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="-72.12" y="11.97" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+<text x="141.16" y="-1.77" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
+<text x="-44.49" y="-75.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="-118.48" y="-51.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">k</tspan></text>
+<text x="-118.16" y="-102.91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">e</tspan></text>
+<text x="-58.32" y="-30.4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">r</tspan></text>
+</svg>

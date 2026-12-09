@@ -3,8 +3,10 @@
  * first and a search over kind, group and preset names. Presets are pure spec builders on top of `defaultSpec`.
  */
 import type { DiagramSpec } from "../bindings/DiagramSpec";
+import type { GeometryPreset } from "../bindings/GeometryPreset";
 import type { GraphEdge } from "../bindings/GraphEdge";
 import { hu } from "../i18n/hu";
+import { GEOMETRY_PRESETS } from "./geometryPresets";
 import {
   defaultSpec as anyDefault,
   type DiagramKind,
@@ -270,6 +272,15 @@ export const PRESETS: {
       ],
     }),
   },
+  // Geometry scenes come from the Rust presets (generated file, ADR-023 §2); keys match `GeometryPreset`.
+  ...(Object.keys(GEOMETRY_PRESETS) as GeometryPreset[]).map((id) => ({
+    id,
+    kind: "geometry" as const,
+    build: (): DiagramSpec => ({
+      kind: "geometry",
+      ...structuredClone(GEOMETRY_PRESETS[id]),
+    }),
+  })),
 ];
 
 export function cycleEdges(ids: string[]): GraphEdge[] {

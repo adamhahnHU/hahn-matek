@@ -61,7 +61,7 @@ fn index_letter(spec: &TriangleSpec, i: usize) -> String {
     }
 }
 
-fn circumcenter(a: P, b: P, c: P) -> (P, f64) {
+pub(crate) fn circumcenter(a: P, b: P, c: P) -> (P, f64) {
     let d = 2.0 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
     let (a2, b2, c2) = (a.dot(a), b.dot(b), c.dot(c));
     let ux = (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d;
@@ -70,7 +70,7 @@ fn circumcenter(a: P, b: P, c: P) -> (P, f64) {
     (o, o.dist(a))
 }
 
-fn incircle(v: &[P; 3]) -> (P, f64) {
+pub(crate) fn incircle(v: &[P; 3]) -> (P, f64) {
     let la = v[1].dist(v[2]);
     let lb = v[0].dist(v[2]);
     let lc = v[0].dist(v[1]);
@@ -81,7 +81,7 @@ fn incircle(v: &[P; 3]) -> (P, f64) {
 }
 
 /// Vertex positions (screen coordinates, before scaling) with the base side horizontal at the bottom.
-fn layout(t: TriangleTemplate, [a, b, c]: [f64; 3]) -> [P; 3] {
+pub(crate) fn layout(t: TriangleTemplate, [a, b, c]: [f64; 3]) -> [P; 3] {
     let cx = (c * c + b * b - a * a) / (2.0 * c);
     let cy = (b * b - cx * cx).max(0.0).sqrt();
     let v = [p(0.0, 0.0), p(c, 0.0), p(cx, -cy)];

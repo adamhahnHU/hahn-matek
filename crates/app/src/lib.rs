@@ -39,6 +39,8 @@
 //! | `render_diagram` | `{ spec: DiagramSpec }` | `RenderedDiagram` |
 //! | `venn_regions` | `{ spec: DiagramSpec }` | `VennRegion[]` |
 //! | `diagram_hit_regions` | `{ spec: DiagramSpec }` | `HitRegion[]` (click-to-edit overlay; ADR-021 §6) |
+//! | `geometry_frame` | `{ spec: DiagramSpec }` | `GeometryFrame \| null` (scene → SVG transform for dragging points; ADR-023) |
+//! | `diagram_to_geometry` | `{ spec: DiagramSpec }` (triangle or plane quadrilateral) | `GeometrySpec` ("Szabad szerkesztésként folytatom"; other kinds: `diagram` / `invalid_data`) |
 //! | `default_diagram` | `{ kind }` | `DiagramSpec` |
 //! | `graph_from_degrees` | `{ degrees: number[] }` (1–20 entries) | `DegreeSequenceResult` (Havel–Hakimi graph or why none exists) |
 //! | `asset_data_url` | `{ path }` | `string` (`data:` URL of an image under `assets/`) |

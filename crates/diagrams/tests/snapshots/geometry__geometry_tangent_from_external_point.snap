@@ -14,7 +14,7 @@ expression: out.svg
 <circle cx="131.18" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
 <text x="-62.61" y="11.51" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
 <text x="141.42" y="7.4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
-<text x="-13.42" y="-77.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="-11.36" y="-81.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
 <text x="-115.65" y="-58.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">k</tspan></text>
 <text x="-44.17" y="-34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">r</tspan></text>
 </svg>

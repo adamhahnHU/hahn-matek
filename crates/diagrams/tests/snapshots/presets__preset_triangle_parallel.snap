@@ -1,0 +1,21 @@
+---
+source: crates/diagrams/tests/presets.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="306px" height="236px" viewBox="-153 -105 306 236">
+<rect x="-153" y="-105" width="306" height="236" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-131.18" y1="81.99" x2="131.18" y2="81.99" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="131.18" y1="81.99" x2="-26.24" y2="-81.99" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-26.24" y1="-81.99" x2="-131.18" y2="81.99" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-68.21" y1="-16.4" x2="36.73" y2="-16.4" fill="none" stroke="#000" stroke-width="1.6"/>
+<polyline points="-1.5,85.49 2,81.99 -1.5,78.49" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-17.24,-12.9 -13.74,-16.4 -17.24,-19.9" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="-141.52" y="92.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="141.67" y="91.56" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="-27.35" y="-88.2" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-77.04" y="-20.13" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
+<text x="45.56" y="-20.13" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">Q</tspan></text>
+<text x="-15.7" y="102.78" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">12 cm</text>
+<text x="-27.11" y="-3.78" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="0" y="121.55" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">Az ábra nem méretarányos.</text>
+</svg>

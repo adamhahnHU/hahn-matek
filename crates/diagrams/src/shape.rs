@@ -87,9 +87,10 @@ fn vertex_labels(svg: &mut Svg, v: &[P], ctr: P, count: usize) {
 
 // ------------------------------------------------------------------ 2D
 
-fn quad(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
+/// The quadrilateral's vertices A, B, C, D in model units (y down), before fitting.
+pub(crate) fn quad_model(spec: &ShapeSpec) -> Result<[P; 4], DiagramError> {
     let (a, b) = (spec.a, spec.b);
-    let model: [P; 4] = match spec.shape {
+    Ok(match spec.shape {
         ShapeKind::Rectangle => {
             positive(&[a, b])?;
             [p(0.0, 0.0), p(a, 0.0), p(a, -b), p(0.0, -b)]
@@ -117,7 +118,11 @@ fn quad(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
                 p(-b / 2.0, -0.7 * a),
             ]
         }
-    };
+    })
+}
+
+fn quad(spec: &ShapeSpec, svg: &mut Svg) -> Result<(), DiagramError> {
+    let model = quad_model(spec)?;
     let tf = fit(&model);
     let v = model.map(&tf);
     let ctr = centroid(&v);

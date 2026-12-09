@@ -271,6 +271,20 @@ async fn diagrams_and_normalizer() {
     assert_eq!(hits.as_array().unwrap().len(), old.as_array().unwrap().len());
     assert_eq!(hits[0]["kind"], json!("region"));
     assert_eq!(hits[0]["id"], old[0]["id"]);
+    // Geometry (ADR-023): the frame for dragging, and triangles converted to editable scenes.
+    let geo = ok(&s, "default_diagram", json!({"kind": "geometry"})).await;
+    let frame = ok(&s, "geometry_frame", json!({"spec": geo})).await;
+    assert!(frame["scale"].as_f64().unwrap() > 0.0, "{frame}");
+    assert_eq!(ok(&s, "geometry_frame", json!({"spec": venn})).await, json!(null));
+    let tri = ok(&s, "default_diagram", json!({"kind": "triangle"})).await;
+    let scene = ok(&s, "diagram_to_geometry", json!({"spec": tri})).await;
+    let wrapped = json!({"kind": "geometry", "points": scene["points"], "objects": scene["objects"], "schematic": false});
+    let r = ok(&s, "render_diagram", json!({"spec": wrapped})).await;
+    assert!(r["svg"].as_str().unwrap().contains("<svg"));
+    assert!(matches!(
+        call(&s, "diagram_to_geometry", json!({"spec": venn})).await,
+        Err(CommandError::Diagram { .. })
+    ));
     assert_eq!(
         call(&s, "default_diagram", json!({"kind": "nincs"})).await,
         Err(CommandError::InvalidInput { field: "kind".into() })

@@ -1,0 +1,22 @@
+---
+source: crates/diagrams/tests/presets.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="300px" height="292px" viewBox="-150 -142 300 292">
+<rect x="-150" y="-142" width="300" height="292" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="0" cy="0" r="131.18" fill="none" stroke="#000" stroke-width="1.6"/>
+<polygon points="-123.27,44.87 44.87,123.27 123.27,-44.87 -55.44,-118.89" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="-123.27" y1="44.87" x2="123.27" y2="-44.87" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<path d="M51.21,109.68 A15,15 0 0 0 31.27,116.93" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<path d="M-61.18,-105.03 A15,15 0 0 0 -41.58,-113.15" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<path d="M-62.33,-102.26 A18,18 0 0 0 -38.81,-112" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="0" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="4.72" y="16.49" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+<text x="-138.23" y="55.79" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="49.05" y="139.86" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="138.23" y="-45.59" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-60.16" y="-125.18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="100.28" y="-95.18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">k</tspan></text>
+<text x="35.69" y="103.17" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">β</tspan></text>
+<text x="-44.01" y="-86.2" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">δ</tspan></text>
+</svg>

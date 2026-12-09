@@ -94,4 +94,9 @@ export const diagramHandlers: Handlers = {
         }))
       : [];
   },
+  // Demo mode shows a fixed sample picture for geometry, so there is nothing to drag or convert.
+  geometry_frame: () => null,
+  diagram_to_geometry: () => {
+    throw { code: "not_implemented" };
+  },
 };

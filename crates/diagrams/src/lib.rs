@@ -17,6 +17,7 @@ mod geometry;
 mod graph;
 mod num;
 mod number_line;
+mod presets;
 mod shape;
 pub mod spec;
 mod svg;
@@ -25,6 +26,7 @@ mod venn;
 
 use std::collections::BTreeMap;
 
+pub use presets::{GeometryPreset, converts_to_geometry, geometry_preset, regular_polygon, to_geometry};
 pub use spec::*;
 
 /// Hungarian formula label of a function plot, e.g. `f(x) = 2x − 3` (plain Unicode, for UI lists and alt texts).
@@ -109,81 +111,6 @@ pub fn venn_regions(spec: &DiagramSpec) -> Vec<VennRegion> {
     match spec {
         DiagramSpec::Venn(v) => venn::regions(v),
         _ => Vec::new(),
-    }
-}
-
-fn free(id: &str, x: f64, y: f64) -> GeoPoint {
-    GeoPoint {
-        id: id.into(),
-        def: PointDef::Free { x, y },
-        label: None,
-        dot: false,
-    }
-}
-
-fn obj(id: &str, shape: GeoShape, style: GeoStyle, label: &str) -> GeoObject {
-    GeoObject {
-        id: id.into(),
-        shape,
-        style,
-        label: label.into(),
-    }
-}
-
-/// Trapezoid ABCD with the altitude from D (foot T) and the diagonal AC: the Studio's starting scene.
-fn default_geometry() -> GeometrySpec {
-    let s = |v: &str| v.to_owned();
-    GeometrySpec {
-        points: vec![
-            free("A", 0.0, 0.0),
-            free("B", 8.0, 0.0),
-            free("C", 6.0, 3.5),
-            free("D", 2.0, 3.5),
-            GeoPoint {
-                id: "T".into(),
-                def: PointDef::Foot {
-                    p: s("D"),
-                    line: s("ab"),
-                },
-                label: None,
-                dot: false,
-            },
-        ],
-        objects: vec![
-            obj(
-                "ab",
-                GeoShape::Segment { a: s("A"), b: s("B") },
-                GeoStyle::Hidden,
-                "",
-            ),
-            obj(
-                "",
-                GeoShape::Polygon {
-                    points: vec![s("A"), s("B"), s("C"), s("D")],
-                },
-                GeoStyle::Main,
-                "",
-            ),
-            obj(
-                "",
-                GeoShape::Segment { a: s("D"), b: s("T") },
-                GeoStyle::Dashed,
-                "m",
-            ),
-            obj(
-                "",
-                GeoShape::RightAngle {
-                    vertex: s("T"),
-                    from: s("D"),
-                    to: s("B"),
-                },
-                GeoStyle::Main,
-                "",
-            ),
-            obj("", GeoShape::Segment { a: s("A"), b: s("C") }, GeoStyle::Thin, ""),
-        ],
-        schematic: true,
-        blank_labels: None,
     }
 }
 
@@ -326,7 +253,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             blank: GraphBlank::None,
             positions_mm: false,
         }),
-        "geometry" => DiagramSpec::Geometry(default_geometry()),
+        "geometry" => DiagramSpec::Geometry(geometry_preset(GeometryPreset::Trapezoid)),
         _ => return None,
     })
 }

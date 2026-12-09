@@ -2,8 +2,8 @@
 source: crates/diagrams/tests/geometry.rs
 expression: out.svg
 ---
-<svg xmlns="http://www.w3.org/2000/svg" width="304px" height="275px" viewBox="-152 -136 304 275">
-<rect x="-152" y="-136" width="304" height="275" fill="#fff" stroke="none" stroke-width="0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="309px" height="276px" viewBox="-157 -136 309 276">
+<rect x="-157" y="-136" width="309" height="276" fill="#fff" stroke="none" stroke-width="0"/>
 <polygon points="-131.18,0 -65.59,113.61 65.59,113.61 131.18,0 65.59,-113.61 -65.59,-113.61" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
 <line x1="0" y1="0" x2="-124.14" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="-131.18,0 -122.38,-3.34 -122.38,3.34" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
@@ -11,8 +11,8 @@ expression: out.svg
 <polygon points="-65.59,113.61 -64.09,104.31 -58.29,107.66" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
 <circle cx="0" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
 <text x="10.28" y="-0.83" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
-<text x="-140.28" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
-<text x="-71.85" y="129.55" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="-145.08" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="-62.49" y="130.28" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
 <text x="71.85" y="129.55" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="140.28" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
 <text x="71.85" y="-119.35" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>

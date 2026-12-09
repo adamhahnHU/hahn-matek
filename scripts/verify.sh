@@ -30,7 +30,8 @@ if [ -n "${CI:-}" ]; then
   test -z "$(git ls-files --others --exclude-standard -- apps/desktop/src/lib/bindings)"
   # Demo-mode samples and gallery pictures are written by `cargo test` too (ADR-021 §7).
   step "Diagram demo samples up to date"
-  git diff --exit-code -- apps/desktop/src/lib/diagrams/mock/samples.ts
+  git diff --exit-code -- apps/desktop/src/lib/diagrams/mock/samples.ts apps/desktop/src/lib/diagrams/geometryPresets.ts
+  test -z "$(git ls-files --others --exclude-standard -- apps/desktop/src/lib/diagrams/geometryPresets.ts)"
 fi
 
 step "frontend typecheck"
