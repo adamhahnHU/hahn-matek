@@ -469,10 +469,6 @@ impl VennLayout {
     }
 }
 
-fn is_false(b: &bool) -> bool {
-    !*b
-}
-
 // ---------------------------------------------------------------- E. number line
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
