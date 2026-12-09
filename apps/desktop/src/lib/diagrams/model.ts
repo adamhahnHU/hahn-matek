@@ -10,6 +10,7 @@ import type { ShapeKind } from "../bindings/ShapeKind";
 import type { ShapeSpec } from "../bindings/ShapeSpec";
 import type { TriangleTemplate } from "../bindings/TriangleTemplate";
 import { formatHu } from "./num";
+import { coinTwice } from "./treeForms";
 
 export type DiagramKind = DiagramSpec["kind"];
 export type SpecOf<K extends DiagramKind> = Extract<DiagramSpec, { kind: K }>;
@@ -23,6 +24,7 @@ export const KINDS: DiagramKind[] = [
   "chart",
   "graph",
   "geometry",
+  "tree",
 ];
 
 // ---------------------------------------------------------------- defaults
@@ -118,6 +120,8 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
       };
     case "geometry":
       return defaultGeometry();
+    case "tree":
+      return coinTwice();
     case "graph":
       return {
         kind,

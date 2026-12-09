@@ -14,6 +14,7 @@
   import Check from "@lucide/svelte/icons/check";
   import ChartNetwork from "@lucide/svelte/icons/chart-network";
   import DraftingCompass from "@lucide/svelte/icons/drafting-compass";
+  import GitFork from "@lucide/svelte/icons/git-fork";
   import Cuboid from "@lucide/svelte/icons/cuboid";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
   import RulerDimensionLine from "@lucide/svelte/icons/ruler-dimension-line";
@@ -46,14 +47,15 @@
   import Preview from "./Preview.svelte";
   import { describeProblem } from "./problems";
   import ShapeForm from "./ShapeForm.svelte";
+  import TreeForm from "./TreeForm.svelte";
   import TriangleForm from "./TriangleForm.svelte";
   import VennForm from "./VennForm.svelte";
 
   const T = hu.diagrams;
-  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork, geometry: DraftingCompass };
+  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork, geometry: DraftingCompass, tree: GitFork };
 
-  /** Default print widths (the renderers' defaults: charts 110 mm, geometry 80 mm, graphs and the rest 70 mm). */
-  const PRINT_MM: Partial<Record<DiagramKind, number>> = { chart: 110, geometry: 80 };
+  /** Default print widths (the renderers' defaults: charts 110 mm, trees 100 mm, geometry 80 mm, graphs and the rest 70 mm). */
+  const PRINT_MM: Partial<Record<DiagramKind, number>> = { chart: 110, geometry: 80, tree: 100 };
 
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
   type Good = {
@@ -78,7 +80,7 @@
   const demo = $derived(!!request && transportKind() === "mock");
   const demoNote = $derived.by(() => {
     if (!demo) return null;
-    if (active === "chart" || active === "graph" || active === "geometry") return T.gallery.demoSample;
+    if (active === "chart" || active === "graph" || active === "geometry" || active === "tree") return T.gallery.demoSample;
     if (active === "coordinate" && specs.coordinate && usesDemoUnsupported(specs.coordinate)) return T.gallery.demoPartial;
     if (active === "shape" && specs.shape) {
       if (DEMO_SAMPLE_SHAPES.includes(specs.shape.shape)) return T.gallery.demoSample;
@@ -378,6 +380,8 @@
                       selectedVertex = null;
                     }}
                   />
+                {:else if active === "tree" && specs.tree}
+                  <TreeForm spec={specs.tree} {problem} onChange={(next) => (specs.tree = next)} />
                 {:else if active === "geometry" && specs.geometry}
                   <GeometryForm
                     spec={specs.geometry}

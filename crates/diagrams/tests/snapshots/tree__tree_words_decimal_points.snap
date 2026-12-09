@@ -1,0 +1,41 @@
+---
+source: crates/diagrams/tests/tree.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="377px" height="178px" viewBox="-22 -12 377 178">
+<rect x="-22" y="-12" width="377" height="178" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="11.98" y1="67.56" x2="84.66" y2="22.44" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="115.07" y1="12.15" x2="175.11" y2="2.85" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="115.07" y1="17.85" x2="180.7" y2="28.01" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="18.19" y1="75" x2="83.77" y2="75" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="109.48" y1="73.01" x2="175.11" y2="62.85" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="109.48" y1="76.99" x2="180.7" y2="88.01" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="11.98" y1="82.44" x2="84.66" y2="127.56" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="111.61" y1="132.68" x2="175.11" y2="122.85" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="111.61" y1="137.32" x2="180.7" y2="148.01" fill="none" stroke="#000" stroke-width="1.51"/>
+<text x="0" y="79.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">Start</text>
+<text x="96.64" y="19.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">piros</text>
+<text x="193.54" y="4.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">piros</text>
+<text x="193.54" y="34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">kék</text>
+<text x="96.64" y="79.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">kék</text>
+<text x="193.54" y="64.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">piros</text>
+<text x="193.54" y="94.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">kék</text>
+<text x="96.64" y="139.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">zöld</text>
+<text x="193.54" y="124.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">piros</text>
+<text x="193.54" y="154.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000">kék</text>
+<text x="49.82" y="34.07" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,5</text>
+<text x="142.65" y="2.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,4</text>
+<text x="151.37" y="37.12" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,6</text>
+<text x="56.05" y="70.42" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,3</text>
+<text x="142.65" y="62.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,4</text>
+<text x="151.37" y="97.12" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,6</text>
+<text x="49.82" y="123.75" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,2</text>
+<text x="163.04" y="137.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,4</text>
+<text x="151.37" y="157.12" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">0,6</text>
+<text x="223.5" y="4.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(piros, piros) = 0,2</text>
+<text x="223.5" y="34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(piros, kék) = 0,3</text>
+<text x="223.5" y="64.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(kék, piros) = 0,12</text>
+<text x="223.5" y="94.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(kék, kék) = 0,18</text>
+<text x="223.5" y="124.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(zöld, piros) = 0,08</text>
+<text x="223.5" y="154.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">P</tspan>(zöld, kék) = 0,12</text>
+</svg>

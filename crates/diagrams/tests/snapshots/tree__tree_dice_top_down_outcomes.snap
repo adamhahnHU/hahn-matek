@@ -1,0 +1,58 @@
+---
+source: crates/diagrams/tests/tree.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="356px" height="238px" viewBox="-20 -9 356 238">
+<rect x="-20" y="-9" width="356" height="238" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="153.39" y1="3.07" x2="74.3" y2="56.19" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="61.96" y1="68.78" x2="28.3" y2="116.69" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="19.59" y1="133.33" x2="2.98" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="25.54" y1="133.33" x2="42.15" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="73.43" y1="68.78" x2="107.09" y2="116.69" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="109.85" y1="133.33" x2="93.24" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="115.81" y1="133.33" x2="132.42" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="162.54" y1="3.07" x2="241.63" y2="56.19" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="242.49" y1="68.78" x2="208.83" y2="116.69" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="200.12" y1="133.33" x2="183.51" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="206.07" y1="133.33" x2="222.68" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="253.96" y1="68.78" x2="287.62" y2="116.69" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="290.38" y1="133.33" x2="273.77" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="296.34" y1="133.33" x2="312.95" y2="180.61" fill="none" stroke="#000" stroke-width="1.51"/>
+<circle cx="157.96" cy="0" r="2.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="67.7" y="65.14" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="22.57" y="129.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="0" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="45.13" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="112.83" y="129.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="90.26" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="135.4" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="248.23" y="65.14" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="203.09" y="129.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="180.53" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="225.66" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="293.36" y="129.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="270.79" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="315.92" y="193.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">N</tspan></text>
+<text x="98.59" y="28.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="30.41" y="93.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="-3.18" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="48.31" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="104.99" y="93.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="87.08" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="138.58" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="217.34" y="28.61" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="210.94" y="93.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="177.35" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="228.84" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="285.51" y="93.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="267.61" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">1/6</text>
+<text x="319.1" y="161.57" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="11.5" text-anchor="middle" fill="#000">5/6</text>
+<text x="0" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">HHH</tspan></text>
+<text x="45.13" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">HHN</tspan></text>
+<text x="90.26" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">HNH</tspan></text>
+<text x="135.4" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">HNN</tspan></text>
+<text x="180.53" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">NHH</tspan></text>
+<text x="225.66" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">NHN</tspan></text>
+<text x="270.79" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">NNH</tspan></text>
+<text x="315.92" y="219.72" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">NNN</tspan></text>
+</svg>

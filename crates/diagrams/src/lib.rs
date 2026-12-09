@@ -21,6 +21,7 @@ mod presets;
 mod shape;
 pub mod spec;
 mod svg;
+mod tree;
 mod triangle;
 mod venn;
 
@@ -51,6 +52,7 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
         DiagramSpec::Chart(s) => chart::render(s, &RenderOpts::default()),
         DiagramSpec::Graph(s) => graph::render(s, &RenderOpts::default()),
         DiagramSpec::Geometry(s) => geometry::render(s, &RenderOpts::default()),
+        DiagramSpec::Tree(s) => tree::render(s, &RenderOpts::default()),
     }
 }
 
@@ -61,6 +63,7 @@ pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiag
         DiagramSpec::Chart(s) => chart::render(s, opts),
         DiagramSpec::Graph(s) => graph::render(s, opts),
         DiagramSpec::Geometry(s) => geometry::render(s, opts),
+        DiagramSpec::Tree(s) => tree::render(s, opts),
         _ => render(spec),
     }
 }
@@ -86,6 +89,7 @@ pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {
         DiagramSpec::Chart(s) => chart::hit_regions(s, &RenderOpts::default()),
         DiagramSpec::Graph(s) => graph::hit_regions(s, &RenderOpts::default()),
         DiagramSpec::Geometry(s) => geometry::hit_regions(s, &RenderOpts::default()),
+        DiagramSpec::Tree(s) => tree::hit_regions(s, &RenderOpts::default()),
         _ => Vec::new(),
     }
 }
@@ -120,7 +124,7 @@ fn strings<const N: usize>(v: [&str; N]) -> [String; N] {
 }
 
 /// A sensible starting spec for each Diagram Studio tab (`coordinate`, `triangle`, `shape`, `venn`, `number_line`,
-/// `chart`, `graph`).
+/// `chart`, `graph`, `geometry`, `tree`).
 pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
     Some(match kind {
         "coordinate" => DiagramSpec::Coordinate(CoordinateSpec {
@@ -267,6 +271,22 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             positions_mm: false,
         }),
         "geometry" => DiagramSpec::Geometry(geometry_preset(GeometryPreset::Trapezoid)),
+        "tree" => {
+            let coin = |label: &str, children: Vec<TreeNode>| TreeNode {
+                label: label.into(),
+                prob: "0,5".into(),
+                children,
+                result: String::new(),
+            };
+            let level2 = || vec![coin("F", Vec::new()), coin("I", Vec::new())];
+            DiagramSpec::Tree(TreeSpec {
+                root: String::new(),
+                branches: vec![coin("F", level2()), coin("I", level2())],
+                orientation: TreeOrientation::LeftToRight,
+                show_outcomes: false,
+                show_product: true,
+            })
+        }
         _ => return None,
     })
 }

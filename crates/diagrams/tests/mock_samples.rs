@@ -32,10 +32,10 @@ fn solid_samples() -> Vec<(ShapeSpec, &'static str)> {
 }
 
 /// Kinds without a TypeScript mock renderer.
-const NEW_KINDS: [&str; 3] = ["chart", "graph", "geometry"];
+const NEW_KINDS: [&str; 4] = ["chart", "graph", "geometry", "tree"];
 
 /// Every kind, for the Studio gallery's sample pictures.
-const ALL_KINDS: [&str; 8] = [
+const ALL_KINDS: [&str; 9] = [
     "coordinate",
     "triangle",
     "shape",
@@ -44,6 +44,7 @@ const ALL_KINDS: [&str; 8] = [
     "chart",
     "graph",
     "geometry",
+    "tree",
 ];
 
 #[test]

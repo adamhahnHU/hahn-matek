@@ -26,6 +26,7 @@ export const diagrams = {
     chart: "Statisztikai diagramok",
     graph: "Gráfok",
     geometry: "Síkgeometriai szerkesztés",
+    tree: "Valószínűségi fa",
   },
   tabsLabel: "Ábratípus",
 
@@ -91,6 +92,10 @@ export const diagrams = {
       "A tengely eleje legyen kisebb a végénél, a lépésköz pedig pozitív szám.",
     chartBarsFromZero:
       "Az oszlopok mindig 0-tól indulnak, ezért a beosztásban szerepeljen a 0 is.",
+    treeCount:
+      "Egy valószínűségi fának 1–4 szintje lehet, egy pontból legfeljebb 6 ág indulhat, és legfeljebb 64 vége lehet.",
+    treeData:
+      "A feliratok legyenek rövidebbek: a kimenetek neve legfeljebb 40, a valószínűségek legfeljebb 16 karakter lehet.",
     graphCount: "Egy gráfnak 1–20 csúcsa és legfeljebb 60 éle lehet.",
     graphData:
       "Minden csúcsnak legyen saját, egyedi neve, és minden él két meglévő csúcsot kössön össze.",
@@ -145,6 +150,7 @@ export const diagrams = {
       sets: "Halmazok és számegyenes",
       stats: "Statisztika",
       graphs: "Gráfok",
+      probability: "Valószínűség",
     },
     presets: {
       linear: "Lineáris függvény",
@@ -161,6 +167,9 @@ export const diagrams = {
       graphCycle: "Kör (6 csúcs)",
       graphComplete: "Teljes gráf (5 csúcs)",
       roadMap: "Úthálózat távolságokkal",
+      treeCoin: "Pénzfeldobás kétszer",
+      treeBalls: "Golyóhúzás visszatevés nélkül",
+      treeDice: "Kockadobás: hatos / nem hatos, háromszor",
       trapezoid: "Trapéz magassággal és átlóval",
       isosceles_trapezoid: "Húrtrapéz egyenlő szárakkal",
       inscribed_quadrilateral: "Húrnégyszög körbe írva",
@@ -272,6 +281,38 @@ export const diagrams = {
       axes_only: "Üres kör – a diák rajzolja be a körcikkeket",
       values_hidden: "Az értékek helyén üres keret – a diák olvassa le őket",
     },
+  },
+
+  tree: {
+    presetsGroup: "Kész minták",
+    levelsGroup: "Szintek",
+    levelsHint:
+      "Az új szint minden ág végére felveszi az első szint ágait. Utána minden ág nevét és valószínűségét átírhatod.",
+    levels: "Szintek száma: {n}",
+    addLevel: "Szint hozzáadása",
+    removeLevel: "Utolsó szint törlése",
+    maxLevels: "Legfeljebb 4 szint és 64 vég lehet.",
+    branchesGroup: "Ágak",
+    branchesHint:
+      "A valószínűséget úgy írd, ahogy a lapon is látszik: 0,3 vagy 1/6 vagy p. A tizedespont vesszővé alakul.",
+    rootLabel: "A fa kezdőpontjának felirata (üresen hagyva pont)",
+    outcomeHeader: "Kimenet neve",
+    probHeader: "Valószínűség",
+    nodeName: "{path} ág neve",
+    nodeProb: "{path} ág valószínűsége",
+    addBranch: "Ág hozzáadása",
+    addBranchTo: "Ág hozzáadása a(z) {path} ághoz",
+    addFirstBranch: "Ág hozzáadása a kezdőponthoz",
+    removeNode: "Törlés",
+    removeNodeNamed: "{path} ág törlése az alágaival együtt",
+    maxBranches: "Egy pontból legfeljebb 6 ág indulhat.",
+    lookGroup: "Megjelenés",
+    orientation: "Irány",
+    orientations: { left_to_right: "Balról jobbra", top_down: "Fentről lefelé" },
+    showOutcomes: "A végeken a kimenet neve (pl. FF)",
+    showProduct: "A végeken a valószínűség szorzata (pl. P(FF) = 0,09)",
+    showProductHint:
+      "Számokból kiszámolom a szorzatot, betűkből (p, q) összeírom.",
   },
 
   graph: {

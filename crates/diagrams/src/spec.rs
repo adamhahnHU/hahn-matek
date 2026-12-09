@@ -34,6 +34,8 @@ pub enum DiagramSpec {
     Graph(GraphSpec),
     /// H. Szabad geometriai szerkesztés (ADR-023)
     Geometry(GeometrySpec),
+    /// I. Valószínűségi fa (ADR-021 Notes A.8)
+    Tree(TreeSpec),
 }
 
 // ---------------------------------------------------------------- A. coordinate system
@@ -1048,6 +1050,62 @@ pub(crate) fn is_blank(list: Option<&Vec<String>>, id: &str) -> bool {
     list.is_some_and(|l| l.iter().any(|x| x.trim() == id))
 }
 
+// ---------------------------------------------------------------- I. probability tree (ADR-021 Notes A.8)
+
+/// One node of a probability tree: the outcome it stands for, the probability on the edge leading into it, and its
+/// own branches. Probabilities are free text (`0,3`, `1/6`, `p`); a point instead of the decimal comma is accepted
+/// and printed as a comma.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TreeNode {
+    /// Printed at the node (`F`, `piros`, `6_1`); may be empty.
+    #[serde(default)]
+    pub label: String,
+    /// Printed on the edge into this node.
+    #[serde(default)]
+    pub prob: String,
+    /// At most 6 branches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<TreeNode>>")]
+    pub children: Vec<TreeNode>,
+    /// For a leaf with the product column on: replaces the computed product (`0,09`, `p · q`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub result: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TreeOrientation {
+    /// Root on the left, leaves on the right.
+    #[default]
+    LeftToRight,
+    /// Root on top, leaves at the bottom.
+    TopDown,
+}
+
+/// I. Probability tree: 1–4 levels, at most 6 branches per node and 64 leaves. The first level is `branches`
+/// (the children of the start); deeper levels are nested `children`. A uniform tree (coin tossed twice) is just
+/// the same branches repeated under every node.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct TreeSpec {
+    /// Printed at the start of the tree (`Start`); empty draws a small dot.
+    #[serde(default)]
+    pub root: String,
+    pub branches: Vec<TreeNode>,
+    #[serde(default)]
+    pub orientation: TreeOrientation,
+    /// Prints the outcome of every leaf (`FF`) next to it. Implied by `show_product`.
+    #[serde(default)]
+    pub show_outcomes: bool,
+    /// Prints `P(FF) = 0,09` next to every leaf: the product of the edge labels on its path (a number when they
+    /// are all numbers, else the labels joined with `·`), or the leaf's own `result`.
+    #[serde(default)]
+    pub show_product: bool,
+}
+
 // ---------------------------------------------------------------- outputs
 
 /// A rendered diagram: print-safe black-and-white SVG.
@@ -1085,7 +1143,7 @@ pub enum HitKind {
     /// A pie sector (`sector:<category>`).
     Sector,
     /// A data point (`point:<series>:<index>`), a graph vertex (`vertex:<id>`) or a geometry point
-    /// (`point:<id>`).
+    /// (`point:<id>`) or a probability-tree node (`node:<i>.<j>…`, child indices from the root).
     Point,
     /// A drawn geometry object (`object:<index in GeometrySpec::objects>`).
     Object,

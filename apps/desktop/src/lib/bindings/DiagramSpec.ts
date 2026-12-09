@@ -5,10 +5,11 @@ import type { GeometrySpec } from "./GeometrySpec";
 import type { GraphSpec } from "./GraphSpec";
 import type { NumberLineSpec } from "./NumberLineSpec";
 import type { ShapeSpec } from "./ShapeSpec";
+import type { TreeSpec } from "./TreeSpec";
 import type { TriangleSpec } from "./TriangleSpec";
 import type { VennSpec } from "./VennSpec";
 
 /**
  * One parametric diagram (tagged by `kind`).
  */
-export type DiagramSpec = { "kind": "coordinate" } & CoordinateSpec | { "kind": "triangle" } & TriangleSpec | { "kind": "shape" } & ShapeSpec | { "kind": "venn" } & VennSpec | { "kind": "number_line" } & NumberLineSpec | { "kind": "chart" } & ChartSpec | { "kind": "graph" } & GraphSpec | { "kind": "geometry" } & GeometrySpec;
+export type DiagramSpec = { "kind": "coordinate" } & CoordinateSpec | { "kind": "triangle" } & TriangleSpec | { "kind": "shape" } & ShapeSpec | { "kind": "venn" } & VennSpec | { "kind": "number_line" } & NumberLineSpec | { "kind": "chart" } & ChartSpec | { "kind": "graph" } & GraphSpec | { "kind": "geometry" } & GeometrySpec | { "kind": "tree" } & TreeSpec;

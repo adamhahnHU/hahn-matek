@@ -46,6 +46,9 @@ export function renderMock(spec: DiagramSpec): RenderedDiagram {
     case "geometry":
       if (!SAMPLES.geometry) throw { code: "render_failed" };
       return SAMPLES.geometry;
+    case "tree":
+      if (!SAMPLES.tree) throw { code: "render_failed" };
+      return SAMPLES.tree;
   }
 }
 
