@@ -220,6 +220,67 @@ export function renameVertex(
   return next;
 }
 
+/** Centre of a vertex hit region (`M x,y m-r,0 a…`, as `graph.rs` draws it), in the drawing's units. */
+export function pointCentre(path: string): [number, number] | null {
+  const m = /^M\s*(-?[\d.]+)[,\s]+(-?[\d.]+)/u.exec(path);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * Moves vertex `id` by (dx, dy) drawing units (y down, as on screen). Every vertex is first pinned where it is
+ * drawn now (the "Megadott helyeken" layout), so the rest of the graph keeps its shape; the drawing is then
+ * refitted to the print width.
+ */
+export function moveVertex(
+  s: GraphSpecT,
+  points: { id: string; path: string }[],
+  id: string,
+  dx: number,
+  dy: number,
+): GraphSpecT {
+  const next: GraphSpecT = structuredClone(s);
+  const drawn = new Map(
+    points.map((p) => [p.id.replace(/^vertex:/u, ""), pointCentre(p.path)]),
+  );
+  if (next.vertices.some((v) => !drawn.get(v.id.trim()))) return next;
+  for (const v of next.vertices) {
+    const [x, y] = drawn.get(v.id.trim())!;
+    const moved = v.id.trim() === id;
+    v.pos = [round1(x + (moved ? dx : 0)), round1(-(y + (moved ? dy : 0)))];
+  }
+  next.layout = "manual";
+  return next;
+}
+
+/** Adds a vertex; in the "Megadott helyeken" layout it goes to the right of the others, at their mean height. */
+export function addVertex(s: GraphSpecT): GraphSpecT {
+  const next: GraphSpecT = structuredClone(s);
+  const v: GraphSpecT["vertices"][number] = {
+    id: nextVertexName(next),
+    label: "",
+  };
+  const placed = next.vertices
+    .map((u) => u.pos)
+    .filter((p): p is [number, number] => !!p);
+  if (
+    next.layout === "manual" &&
+    placed.length > 0 &&
+    placed.length === next.vertices.length
+  ) {
+    const xs = placed.map((p) => p[0]);
+    const span = Math.max(...xs) - Math.min(...xs);
+    const gap = placed.length > 1 && span > 0 ? span / (placed.length - 1) : 60;
+    v.pos = [
+      round1(Math.max(...xs) + gap),
+      round1(placed.reduce((a, p) => a + p[1], 0) / placed.length),
+    ];
+  }
+  next.vertices.push(v);
+  return next;
+}
+
 /** The first free single-letter (then numbered) vertex name. */
 export function nextVertexName(s: GraphSpecT): string {
   const used = new Set(s.vertices.map((v) => v.id.trim()));

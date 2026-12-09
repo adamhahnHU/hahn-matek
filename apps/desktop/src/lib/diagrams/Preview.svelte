@@ -24,6 +24,8 @@
     selected?: string | null;
     pointLabel?: (id: string) => string;
     onPoint?: (id: string) => void;
+    /** Drags a point by (dx, dy) in the drawing's units; without it points can only be clicked. */
+    onMove?: (id: string, dx: number, dy: number) => void;
     /** Help line under the drawing while points are clickable. */
     pointHint?: string;
     /** A note above the drawing (demo-mode sample). */
@@ -42,6 +44,7 @@
     selected = null,
     pointLabel = (id: string) => id,
     onPoint = () => {},
+    onMove,
     pointHint = "",
     note = null,
   }: Props = $props();
@@ -56,10 +59,50 @@
   const interactive = $derived(regions.length > 0 && !problem);
   const pointsActive = $derived(points.length > 0 && !problem);
 
+  // Dragging a point: a press that travels more than a few pixels is a drag (the point follows the pointer and the
+  // move is applied on release), a shorter one is a click.
+  const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  let drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null = $state(null);
+
+  function toDrawing(e: PointerEvent): [number, number] {
+    const svg = (e.currentTarget as SVGElement).ownerSVGElement;
+    const m = svg?.getScreenCTM()?.inverse();
+    if (!svg || !m) return [e.clientX, e.clientY];
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+    return [p.x, p.y];
+  }
+
+  function onDown(e: PointerEvent, id: string) {
+    if (!onMove || e.button !== 0) return;
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const [x, y] = toDrawing(e);
+    drag = { id, x0: x, y0: y, dx: 0, dy: 0, moved: false };
+  }
+
+  function onDragMove(e: PointerEvent) {
+    if (!drag) return;
+    const [x, y] = toDrawing(e);
+    drag.dx = x - drag.x0;
+    drag.dy = y - drag.y0;
+    if (Math.hypot(drag.dx, drag.dy) * scale > 4) drag.moved = true;
+  }
+
+  function onUp(id: string) {
+    const d = drag;
+    drag = null;
+    if (d?.moved && onMove) onMove(id, d.dx, d.dy);
+    else onPoint(id);
+  }
+
   function onPointKey(e: KeyboardEvent, id: string) {
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onPoint(id);
+    } else if (onMove && e.key in ARROWS) {
+      e.preventDefault();
+      const [x, y] = ARROWS[e.key]!;
+      const step = (e.shiftKey ? 40 : 10) / scale;
+      onMove(id, x * step, y * step);
     }
   }
 
@@ -121,7 +164,13 @@
                   tabindex="0"
                   aria-pressed={selected === pt.id}
                   aria-label={pointLabel(pt.id)}
-                  onclick={() => onPoint(pt.id)}
+                  class:dragging={drag?.id === pt.id && drag.moved}
+                  transform={drag?.id === pt.id && drag.moved ? `translate(${drag.dx} ${drag.dy})` : undefined}
+                  onclick={onMove ? undefined : () => onPoint(pt.id)}
+                  onpointerdown={(e) => onDown(e, pt.id)}
+                  onpointermove={onDragMove}
+                  onpointerup={() => drag && onUp(pt.id)}
+                  onpointercancel={() => (drag = null)}
                   onkeydown={(e) => onPointKey(e, pt.id)}
                 />
               {/each}
@@ -193,6 +242,10 @@
     stroke: var(--color-primary);
     stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
+  }
+  .point.dragging {
+    cursor: grabbing;
+    fill: color-mix(in srgb, var(--color-primary) 30%, transparent);
   }
   .point:focus-visible {
     stroke: var(--color-focus);

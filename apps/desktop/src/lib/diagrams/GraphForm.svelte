@@ -20,7 +20,7 @@
   import {
     MAX_EDGES,
     MAX_VERTICES,
-    nextVertexName,
+    addVertex,
     parseDegrees,
     removeLastVertex,
     renameVertex,
@@ -155,7 +155,7 @@
       icon={Plus}
       label={T.addVertex}
       disabled={spec.vertices.length >= MAX_VERTICES}
-      onclick={() => patch((s) => s.vertices.push({ id: nextVertexName(s), label: "" }))}
+      onclick={() => onChange(addVertex($state.snapshot(spec) as GraphSpecT))}
     />
     <Button
       variant="ghost"

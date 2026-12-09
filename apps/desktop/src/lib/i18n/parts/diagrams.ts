@@ -261,7 +261,7 @@ export const diagrams = {
     maxVertices: "Legfeljebb 20 csúcs lehet.",
     edgesGroup: "Élek",
     edgesHint:
-      "Az előnézetben két csúcsra kattintva is behúzhatsz vagy törölhetsz egy élt.",
+      "Az előnézetben két csúcsra kattintva is behúzhatsz vagy törölhetsz egy élt; egy csúcsot odébb is húzhatsz.",
     edgeN: "{n}. él",
     from: "Honnan",
     to: "Hová",
@@ -289,7 +289,7 @@ export const diagrams = {
     verticesOnly: "Csak a csúcsok (a diák húzza be az éleket)",
     pickSecond: "Most kattints a másik csúcsra: {name}–?",
     clickVertex:
-      "{name} csúcs: kattints rá, majd egy másik csúcsra az él behúzásához vagy törléséhez",
+      "{name} csúcs: kattints rá, majd egy másik csúcsra az él behúzásához vagy törléséhez; a nyilakkal odébb tolhatod",
   },
 
   coordinate: {

@@ -31,7 +31,7 @@
   import { findProblemData } from "./fromProblem";
   import CoordinateForm from "./CoordinateForm.svelte";
   import { usesDemoUnsupported } from "./coordForms";
-  import { toggleEdge, vertexName } from "./forms";
+  import { moveVertex, toggleEdge, vertexName } from "./forms";
   import Gallery from "./Gallery.svelte";
   import { PRESETS, rememberKind, type PresetId } from "./gallery";
   import GraphForm from "./GraphForm.svelte";
@@ -298,6 +298,11 @@
                 selected={selectedVertex ? `vertex:${selectedVertex}` : null}
                 pointLabel={(id) => fill(T.graph.clickVertex, { name: specs.graph ? vertexName(specs.graph, id.replace(/^vertex:/u, "")) : id })}
                 onPoint={(id) => clickVertex(id.replace(/^vertex:/u, ""))}
+                onMove={(id, dx, dy) => {
+                  if (!specs.graph || !good) return;
+                  selectedVertex = null;
+                  specs.graph = moveVertex($state.snapshot(specs.graph) as SpecOf<"graph">, good.points, id.replace(/^vertex:/u, ""), dx, dy);
+                }}
                 pointHint={selectedVertex && specs.graph
                   ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
                   : T.graph.edgesHint}

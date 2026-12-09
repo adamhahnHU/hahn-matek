@@ -11,6 +11,9 @@ import {
   searchKey,
 } from "./gallery";
 import {
+  addVertex,
+  moveVertex,
+  pointCentre,
   fillAt,
   fillCount,
   parseDegrees,
@@ -130,6 +133,46 @@ describe("chart fills", () => {
     setFill(s, 2, "solid");
     expect(switchChartType(s, "bar").fills).toBeUndefined();
     expect(fillCount(switchChartType(s, "line"))).toBe(0);
+  });
+});
+
+describe("dragging graph vertices", () => {
+  const circle = (x: number, y: number) =>
+    `M${x},${y} m-8,0 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 Z`;
+  const pts = [
+    { id: "vertex:A", path: circle(0, -50) },
+    { id: "vertex:B", path: circle(43.3, 25) },
+    { id: "vertex:C", path: circle(-43.3, 25) },
+  ];
+  const tri = (): GraphSpecT => ({
+    ...graph(),
+    vertices: ["A", "B", "C"].map((id) => ({ id, label: "" })),
+  });
+
+  it("reads the centre of a hit region", () => {
+    expect(pointCentre(circle(-12.5, 7))).toEqual([-12.5, 7]);
+    expect(pointCentre("Z")).toBeNull();
+  });
+
+  it("pins every vertex where it is drawn and moves the dragged one (y up in the spec)", () => {
+    const s = moveVertex(tri(), pts, "B", 10, -5);
+    expect(s.layout).toBe("manual");
+    expect(s.vertices.map((v) => v.pos)).toEqual([
+      [0, 50],
+      [53.3, -20],
+      [-43.3, -25],
+    ]);
+  });
+
+  it("leaves the graph alone when a vertex has no drawn place", () => {
+    const s = moveVertex(tri(), pts.slice(0, 2), "A", 5, 5);
+    expect(s.layout).not.toBe("manual");
+  });
+
+  it("puts a new vertex to the right of a manual layout", () => {
+    const s = addVertex(moveVertex(tri(), pts, "A", 0, 0));
+    expect(s.vertices.at(-1)).toEqual({ id: "D", label: "", pos: [86.6, 0] });
+    expect(addVertex(tri()).vertices.at(-1)).toEqual({ id: "D", label: "" });
   });
 });
 
