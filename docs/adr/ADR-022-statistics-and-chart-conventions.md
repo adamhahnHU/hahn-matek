@@ -69,3 +69,25 @@ sum to 100 %, the labels stay honest (no fudging), and the checker compares unro
   chart tasks become "dynamic" only through this module (ADR-021 §8).
 - The quartile convention is a single function; amending it (if a scoring guide disagrees) changes every consumer at
   once and is caught by the official-answer tests.
+
+## Notes
+
+### Quartile check against official scoring guides (2026-12-09)
+The "to confirm" item of §1 was checked against the published középszint and emelt szint papers and scoring guides of
+2024 May, 2024 October, 2025 May, 2025 October and 2026 May (the first NAT 2020 exam years). The oktatas.hu and
+educatio.hu servers refuse connections from the build environment, so copies on matektanarok.hu, cdn.penzcentrum.hu
+and mateking.hu were used. Every item that asks for quartiles computed from raw data matches the half-median method,
+and each is now a test (`stats::tests::quartiles_match_the_official_scoring_guides`):
+
+| Paper | Data | Official min; Q1; median; Q3; max |
+|---|---|---|
+| 2025 May, középszint, 8. | 14 flat prices (million Ft) | 50; 55; 75; 110; 145 |
+| 2025 October, középszint, 15. a) | 14 heights (cm) | 153; 162; 168; 174; 177 |
+| 2024 October, középszint, 17. d) | 32 scores from a frequency table | 0; 3; 4; 6; 7 |
+
+These rule out the interpolating methods: for the 2025 May data, Excel's QUARTILE.INC gives Q3 = 105 and
+QUARTILE.EXC gives 111,25. All three items have an even count, however. The other quartile items in these papers
+either read the values off a finished box plot (2026 May, 6.) or state them (2025 May emelt, 4. c)). So the
+odd-count rule (the median belongs to neither half) is still not confirmed by an official answer. It stays as
+decided in §1, the method Hungarian textbooks teach. When a scoring guide with an odd-count quartile item appears,
+add it to the test, and amend this ADR if it disagrees.

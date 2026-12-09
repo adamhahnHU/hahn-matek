@@ -224,6 +224,43 @@ mod tests {
         assert_eq!(qs.q3, rat(3, 1));
     }
 
+    /// Official answers from published scoring guides (javítási-értékelési útmutató), ADR-022 §1.
+    #[test]
+    fn quartiles_match_the_official_scoring_guides() {
+        let five = |v: &[f64]| {
+            let f = five_number(&q(v)).unwrap();
+            (f.min, f.q1, f.median, f.q3, f.max)
+        };
+        let r = |n: i64| rat(n, 1);
+        // 2025. május, középszint, 8.: 14 lakás ára (millió Ft) → 50; 55; 75; 110; 145.
+        // (Interpolating methods give a different Q3, e.g. 105 or 111,25.)
+        let flats = [
+            50.0, 50.0, 55.0, 55.0, 55.0, 70.0, 70.0, 80.0, 80.0, 90.0, 110.0, 115.0, 130.0, 145.0,
+        ];
+        assert_eq!(five(&flats), (r(50), r(55), r(75), r(110), r(145)));
+        // 2025. október, középszint, 15. a): 14 lány magassága (cm) → 153; 162; 168; 174; 177.
+        let heights = [
+            153.0, 156.0, 160.0, 162.0, 162.0, 164.0, 167.0, 169.0, 169.0, 172.0, 174.0, 174.0, 175.0, 177.0,
+        ];
+        assert_eq!(five(&heights), (r(153), r(162), r(168), r(174), r(177)));
+        // 2024. október, középszint, 17. d): 32 csapat pontszáma gyakorisági táblázatból → 0; 3; 4; 6; 7.
+        let freq = [
+            (0.0, 2),
+            (1.0, 3),
+            (3.0, 4),
+            (4.0, 10),
+            (5.0, 2),
+            (6.0, 8),
+            (7.0, 3),
+        ];
+        let points: Vec<f64> = freq
+            .iter()
+            .flat_map(|&(x, k)| std::iter::repeat_n(x, k))
+            .collect();
+        assert_eq!(points.len(), 32);
+        assert_eq!(five(&points), (r(0), r(3), r(4), r(6), r(7)));
+    }
+
     #[test]
     fn quartiles_odd_count_excludes_the_median() {
         let qs = quartiles(&q(&[7.0, 1.0, 3.0, 5.0, 2.0, 6.0, 4.0])).unwrap();
