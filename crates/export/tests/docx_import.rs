@@ -235,13 +235,9 @@ fn word_auto_numbering_splits_problems_and_sub_parts() {
             .iter()
             .any(|b| b["type"] == "bulletList")
     );
-    // The bold title is a section heading now (ADR-025 §3), not a stray preamble.
+    // The bold title is taken as a heading (ADR-025 §3), but a worksheet title never becomes a topic.
     assert!(!warnings.iter().any(|w| w.contains("címet")), "{warnings:?}");
-    assert!(
-        problems
-            .iter()
-            .all(|p| p.heading_path == ["Témazáró dolgozat – 10.B"])
-    );
+    assert!(problems.iter().all(|p| p.heading_path.is_empty()));
 }
 
 #[test]
@@ -874,7 +870,10 @@ fn file_topic_and_grade_helpers() {
     );
     assert_eq!(file_topic("02. Sorozatok.doc").as_deref(), Some("Sorozatok"));
     assert_eq!(file_topic("Függvények.docx").as_deref(), Some("Függvények"));
-    assert_eq!(file_topic("2023 május.docx").as_deref(), Some("2023 május"));
+    // Dates and worksheet names are not topics.
+    assert_eq!(file_topic("2023 május.docx"), None);
+    assert_eq!(file_topic("dolgozat.docx"), None);
+    assert_eq!(file_topic("10B_temazaro_masodfoku.docx"), None);
     assert_eq!(file_topic("12.docx"), None);
     for folder in ["9.évfolyam", "9. évfolyam", "9.evf"] {
         let path = std::path::PathBuf::from(format!("/tanar/{folder}/Halmazok.docx"));

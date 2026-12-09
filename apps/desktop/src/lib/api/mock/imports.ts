@@ -65,6 +65,7 @@ function staged(name: string): WordImportResult {
     problems: [
       {
         label: "1.",
+        topic_path: ["Másodfokú egyenletek és egyenlőtlenségek", "Gyakorló feladatok"],
         content_doc: md(
           "Oldd meg a valós számok halmazán: $x^2 - 5x + 6 = 0$.",
         ),
@@ -97,6 +98,7 @@ function staged(name: string): WordImportResult {
       },
       {
         label: "2. feladat",
+        topic_path: ["Másodfokú egyenletek és egyenlőtlenségek", "Gyakorló feladatok"],
         content_doc: md(
           "Egy téglalap két oldalának aránya $3 : 5$, kerülete $48 \\text{ cm}$. Mekkora a területe?",
         ),
@@ -109,6 +111,7 @@ function staged(name: string): WordImportResult {
       },
       {
         label: "3.",
+        topic_path: ["Oszthatóság"],
         content_doc: md(
           "Ábrázold a $f(x) = |x - 2| + 1$ függvényt, és add meg az értékkészletét!",
         ),

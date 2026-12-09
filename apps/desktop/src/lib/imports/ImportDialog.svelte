@@ -15,6 +15,8 @@
   import type { ImportSummary } from "../bindings/ImportSummary";
   import type { PackPreview } from "../bindings/PackPreview";
   import type { TemakorFo } from "../bindings/TemakorFo";
+  import type { TopicNode } from "../bindings/TopicNode";
+  import type { TopicPathPreview } from "../bindings/TopicPathPreview";
   import { bank } from "../bank/store.svelte";
   import SourceSelect from "../capture/SourceSelect.svelte";
   import Button from "../components/Button.svelte";
@@ -33,6 +35,8 @@
     packHasWork,
     progressPercent,
     rowsFromResult,
+    gradeHint,
+    pathKey,
     selectedRows,
     setAll,
     sourceExists,
@@ -65,6 +69,12 @@
   let grade = $state(10);
   let branch: TemakorFo = $state("szamelmelet_algebra");
   let saving = $state(false);
+  /** Topic tree for the review's picker, and where each heading path lands (keyed by branch + path). */
+  let topicNodes: TopicNode[] = $state([]);
+  let topicPreviews: Record<string, TopicPathPreview> = $state({});
+  /** Preview requests already sent (not reactive, so the effect below does not re-ask while one is in flight). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- must not trigger the effect that fills it
+  const previewAsked = new Set<string>();
   let wordSummary: string | null = $state(null);
 
   const chosen = $derived(rows.filter((r) => r.include && r.status !== "saved"));
@@ -86,6 +96,8 @@
     wordWarnings = [];
     wordSummary = null;
     sourceId = DEFAULT_SOURCE_ID;
+    topicPreviews = {};
+    previewAsked.clear();
   }
 
   onMount(() => {
@@ -119,6 +131,29 @@
     }
   }
 
+  async function loadTopics(): Promise<void> {
+    try {
+      topicNodes = await api.topicTree();
+    } catch {
+      topicNodes = [];
+    }
+  }
+
+  // Where each distinct heading path lands under the chosen branch (asked once per branch + path).
+  $effect(() => {
+    if (phase !== "word") return;
+    const b = branch;
+    for (const path of new Set(rows.filter((r) => r.topic_path.length).map((r) => pathKey(r.topic_path)))) {
+      const key = `${b}\u001e${path}`;
+      if (previewAsked.has(key)) continue;
+      previewAsked.add(key);
+      api
+        .previewTopicPath(b, path.split("\u001f"))
+        .then((p) => (topicPreviews = { ...topicPreviews, [key]: p }))
+        .catch(() => {});
+    }
+  });
+
   async function handle(p: Picked): Promise<void> {
     picked = p;
     busy = true;
@@ -131,6 +166,8 @@
       } else {
         const r = p.kind === "path" ? await api.importWord(p.path) : await api.importWordBytes(p.name, p.base64);
         rows = rowsFromResult(r);
+        grade = gradeHint(r) ?? grade;
+        void loadTopics();
         wordWarnings = r.warnings_hu;
         phase = "word";
         for (const row of rows) void checkDuplicates(row.key);
@@ -368,6 +405,9 @@
           {#each rows as row, i (row.key)}
             <li><StagedCard
                 {row}
+                {branch}
+                topics={topicNodes}
+                topicPreview={row.topic_path.length ? (topicPreviews[`${branch}\u001e${pathKey(row.topic_path)}`] ?? null) : null}
                 onupdate={(patch) => {
                   rows[i] = { ...row, ...patch };
                   if ("paper" in patch) void checkDuplicates(row.key);

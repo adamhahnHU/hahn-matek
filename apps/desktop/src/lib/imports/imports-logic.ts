@@ -8,6 +8,7 @@ import type { ProblemInput } from "../bindings/ProblemInput";
 import type { Source } from "../bindings/Source";
 import type { StagedProblem } from "../bindings/StagedProblem";
 import type { TemakorFo } from "../bindings/TemakorFo";
+import type { TopicPathPreview } from "../bindings/TopicPathPreview";
 import type { WordImportResult } from "../bindings/WordImportResult";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import { emptyDoc, plain } from "../editor/sheet-logic";
@@ -67,6 +68,22 @@ export interface StagedRow {
   paper: string | null;
   /** Bank problems this one duplicates, strongest first (ADR-024 §5); filled in after staging. */
   dupes: DuplicateMatch[];
+  /** Where the file's own structure puts it (file topic, then section headings), below the NAT branch (ADR-025). */
+  topic_path: string[];
+  /** Topic chosen by hand in the review ("Másik témakör…"); only valid for `topic_branch`. */
+  topic_ids: number[] | null;
+  topic_branch: TemakorFo | null;
+}
+
+/** Cache key of a heading path. */
+export const pathKey = (path: readonly string[]): string => path.join("\u001f");
+
+/** Display segments of where a staged problem lands: below the branch root, new topics marked. */
+export function topicSegments(preview: TopicPathPreview | null | undefined): { name: string; isNew: boolean }[] {
+  if (!preview) return [];
+  const created = preview.steps.filter((s) => s !== "existing").length;
+  const below = preview.path.slice(1);
+  return below.map((name, i) => ({ name, isNew: i >= below.length - created }));
 }
 
 /** More than one plausible paper (mirrors `ExamRef::needs_confirmation`): the teacher must choose. */
@@ -96,6 +113,9 @@ export function rowsFromResult(r: WordImportResult): StagedRow[] {
     exam_ref: p.exam_ref ?? null,
     paper: initialPaper(p.exam_ref),
     dupes: [],
+    topic_path: [...(p.topic_path ?? [])],
+    topic_ids: null,
+    topic_branch: null,
   }));
 }
 
@@ -141,7 +161,19 @@ export function inputFromStaged(
     solution_doc:
       row.solution_doc == null ? null : plain<JsonValue>(row.solution_doc),
     diagrams: plain<Figure[]>(row.diagrams),
+    ...(row.topic_ids?.length && row.topic_branch === d.temakor_fo
+      ? { topic_ids: [...row.topic_ids] }
+      : row.topic_path.length
+        ? { topic_path: [...row.topic_path] }
+        : {}),
   };
+}
+
+/** The school year the file's folder names (`9.évfolyam`), when every problem agrees. */
+export function gradeHint(r: WordImportResult): number | null {
+  const hints = new Set(r.problems.map((p) => p.grade_hint ?? null));
+  const [only] = [...hints];
+  return hints.size === 1 && only != null ? only : null;
 }
 
 /** The suggested home of imported old tests; created on approval when the teacher has no such source yet. */

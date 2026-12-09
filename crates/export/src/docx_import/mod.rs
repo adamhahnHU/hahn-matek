@@ -137,7 +137,7 @@ pub fn file_topic(file_name: &str) -> Option<String> {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ");
-    (cleaned.chars().any(char::is_alphabetic)).then_some(cleaned)
+    (cleaned.chars().any(char::is_alphabetic) && !is_sheet_title(&cleaned)).then_some(cleaned)
 }
 
 /// School year from a folder name on the path: `9.évfolyam`, `9. évfolyam`, `9.evf`, `10. osztály` → 9 / 10.
@@ -1518,6 +1518,48 @@ fn heading_shape(para: &Para) -> Option<HeadingShape> {
     })
 }
 
+/// Titles of a test or worksheet rather than a topic (also applied to file names): kind of paper, class, group, date or name line.
+pub(crate) fn is_sheet_title(text: &str) -> bool {
+    let folded = hm_math_core::fold(text);
+    const WORDS: &[&str] = &[
+        "dolgozat",
+        "temazaro",
+        "feladatlap",
+        "felmero",
+        "zarthelyi",
+        "szamonkeres",
+        "gyakorlolap",
+        "hazi feladat",
+        "csoport",
+        "osztaly",
+        "nev:",
+        "datum",
+    ];
+    if WORDS.iter().any(|w| folded.contains(w)) {
+        return true;
+    }
+    // A class code ("10.B", "9. c") or a school year ("2024/25", "2025.").
+    let tokens: Vec<&str> = folded.split_whitespace().collect();
+    let class_code = |t: &str, next: Option<&&str>| {
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        if !(1..=2).contains(&digits) {
+            return false;
+        }
+        let rest = &t[digits..];
+        let letter = |s: &str| s.chars().count() == 1 && s.chars().all(|c| c.is_ascii_lowercase());
+        rest.strip_prefix('.')
+            .is_some_and(|r| letter(r) || (r.is_empty() && next.is_some_and(|n| letter(n))))
+    };
+    let year = |t: &str| {
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        digits == 4 && t[..4].starts_with("20")
+    };
+    tokens
+        .iter()
+        .enumerate()
+        .any(|(i, t)| class_code(t, tokens.get(i + 1)) || year(t))
+}
+
 fn is_blank(p: &Para) -> bool {
     p.items.iter().all(|i| match i {
         Item::Text { text, .. } => text.trim().is_empty(),
@@ -1564,6 +1606,10 @@ impl Splitter<'_> {
     }
 
     fn apply_heading(&mut self, h: HeadingShape) {
+        // A worksheet title ("Témazáró dolgozat – 10.B") is not a topic: it is dropped like before, not recorded.
+        if is_sheet_title(&h.text) {
+            return;
+        }
         let top = self.headings.last().map_or(0, |e| e.rank);
         let rank = match h.how {
             HeadingHow::Style(l) => l,
@@ -1936,6 +1982,30 @@ fn finish_problem(b: Building, figures: &HashMap<String, Figure>) -> ImportedPro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheet_titles_are_not_topics() {
+        for t in [
+            "Témazáró dolgozat – 10.B",
+            "Röpdolgozat",
+            "A csoport",
+            "9. c osztály",
+            "Felmérő 2024/25",
+            "Név:",
+            "11.A",
+        ] {
+            assert!(is_sheet_title(t), "{t}");
+        }
+        for t in [
+            "Halmazok",
+            "Mértani sorozat",
+            "Logikai szita",
+            "Szöveges feladatok",
+            "Pitagorasz-tétel",
+        ] {
+            assert!(!is_sheet_title(t), "{t}");
+        }
+    }
 
     #[test]
     fn typed_labels() {

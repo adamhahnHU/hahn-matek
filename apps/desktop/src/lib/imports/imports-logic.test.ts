@@ -18,6 +18,8 @@ import {
   selectedRows,
   setAll,
   sourceExists,
+  gradeHint,
+  topicSegments,
 } from "./imports-logic";
 
 const preview = (over: Partial<PackPreview> = {}): PackPreview => ({
@@ -200,5 +202,58 @@ describe("coded labels (érettségi papers)", () => {
       exam_number: null,
     });
     expect(undecided.exam_paper).toBeUndefined();
+  });
+});
+
+describe("topic paths in the import review (ADR-025)", () => {
+  const staged = (topic_path: string[], grade_hint?: number) => ({
+    label: "1.",
+    content_doc: { type: "doc", content: [] },
+    solution_doc: null,
+    diagrams: [],
+    points: null,
+    warnings_hu: [],
+    topic_path,
+    ...(grade_hint ? { grade_hint } : {}),
+  });
+  const opts = { source_id: null, evfolyam: 9, temakor_fo: "gondolkodasi_modszerek" as const, fileName: "x.docx" };
+
+  it("passes the heading path on, unless the teacher picked a topic for the same branch", () => {
+    const row = rowsFromResult({ file_name: "x.docx", warnings_hu: [], problems: [staged(["Halmazok", "Intervallumok"])] })[0]!;
+    expect(inputFromStaged(row, opts)).toMatchObject({ topic_path: ["Halmazok", "Intervallumok"] });
+    expect(inputFromStaged(row, opts)).not.toHaveProperty("topic_ids");
+    const picked = { ...row, topic_ids: [7], topic_branch: "gondolkodasi_modszerek" as const };
+    expect(inputFromStaged(picked, opts)).toMatchObject({ topic_ids: [7] });
+    expect(inputFromStaged(picked, opts)).not.toHaveProperty("topic_path");
+    // A pick made under another branch no longer applies.
+    expect(inputFromStaged({ ...picked, topic_branch: "geometria" }, opts)).toMatchObject({
+      topic_path: ["Halmazok", "Intervallumok"],
+    });
+    const none = rowsFromResult({ file_name: "x.docx", warnings_hu: [], problems: [staged([])] })[0]!;
+    expect(inputFromStaged(none, opts)).not.toHaveProperty("topic_path");
+  });
+
+  it("marks the topics that the save will create", () => {
+    expect(
+      topicSegments({
+        path: ["Gondolkodási módszerek", "Venn-ábrák", "Logikai szita"],
+        node_id: null,
+        steps: ["synonym"],
+      }),
+    ).toEqual([
+      { name: "Venn-ábrák", isNew: false },
+      { name: "Logikai szita", isNew: true },
+    ]);
+    expect(topicSegments({ path: ["Geometria", "Hasonlóság"], node_id: 3, steps: ["existing"] })).toEqual([
+      { name: "Hasonlóság", isNew: false },
+    ]);
+    expect(topicSegments(null)).toEqual([]);
+  });
+
+  it("takes the school year from the folder only when every problem agrees", () => {
+    const r = (a?: number, b?: number) => ({ file_name: "x.docx", warnings_hu: [], problems: [staged([], a), staged([], b)] });
+    expect(gradeHint(r(9, 9))).toBe(9);
+    expect(gradeHint(r(9, 10))).toBeNull();
+    expect(gradeHint(r())).toBeNull();
   });
 });

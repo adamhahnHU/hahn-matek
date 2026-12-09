@@ -4,21 +4,40 @@
   import CopyCheck from "@lucide/svelte/icons/copy-check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
+  import FolderTree from "@lucide/svelte/icons/folder-tree";
+
+  import Button from "../components/Button.svelte";
   import Checkbox from "../components/Checkbox.svelte";
+  import TopicPicker from "../topics/TopicPicker.svelte";
+  import { pathOf } from "../topics/tree";
+  import type { TemakorFo } from "../bindings/TemakorFo";
+  import type { TopicNode } from "../bindings/TopicNode";
+  import type { TopicPathPreview } from "../bindings/TopicPathPreview";
   import Select from "../components/Select.svelte";
   import DocEditor from "../capture/DocEditor.svelte";
   import DocFigure from "../doc/DocFigure.svelte";
   import { parsePoints } from "../editor/sheet-logic";
   import { hu } from "../i18n/hu";
   import { stagedDuplicateText } from "../bank/dedup-logic";
-  import type { StagedRow } from "./imports-logic";
+  import { topicSegments, type StagedRow } from "./imports-logic";
 
   interface Props {
     row: StagedRow;
     onupdate: (patch: Partial<StagedRow>) => void;
+    /** The NAT branch chosen for the import. */
+    branch: TemakorFo;
+    /** Where `row.topic_path` lands under `branch` (null while loading or without a path). */
+    topicPreview: TopicPathPreview | null;
+    /** The topic tree, for the picker. */
+    topics: TopicNode[];
   }
 
-  let { row, onupdate }: Props = $props();
+  let { row, onupdate, branch, topicPreview, topics }: Props = $props();
+  let picking = $state(false);
+  const byHand = $derived(row.topic_ids?.length && row.topic_branch === branch ? row.topic_ids : null);
+  const segments = $derived(
+    byHand ? pathOf(topics, byHand[0]!).slice(1).map((name) => ({ name, isNew: false })) : topicSegments(topicPreview),
+  );
   const t = hu.imports.staged;
   let pointsText = $state("");
   const ref = $derived(row.exam_ref);
@@ -95,6 +114,36 @@
         <CircleHelp size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{t.examAmbiguous}</span>
       </p>
     {/if}
+  {/if}
+
+  <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-base text-ink">
+    <FolderTree size={15} class="shrink-0 text-ink-muted" aria-hidden="true" />
+    <span class="font-semibold">{t.topic}:</span>
+    {#if segments.length === 0}
+      <span class="text-ink-muted">{t.topicNone}</span>
+    {:else}
+      <span class="min-w-0">
+        {#each segments as seg, i (i)}{#if i > 0}<span class="px-1 text-ink-muted" aria-hidden="true">›</span>{/if}<span>{seg.name}</span>{#if seg.isNew}<span class="ml-1 text-sm text-ink-muted" title={t.topicNewHint}>({t.topicNew})</span>{/if}{/each}
+      </span>
+    {/if}
+    {#if byHand}<span class="text-sm text-ink-muted">({t.topicByHand})</span>{/if}
+    {#if row.status !== "saved"}
+      <span class="ml-auto flex gap-2">
+        {#if byHand}<Button variant="ghost" label={t.topicReset} onclick={() => onupdate({ topic_ids: null, topic_branch: null })} />{/if}
+        <Button variant="ghost" label={picking ? t.topicDone : t.topicChange} aria-expanded={picking} onclick={() => (picking = !picking)} />
+      </span>
+    {/if}
+  </div>
+  {#if picking}
+    <div class="mt-2">
+      <TopicPicker
+        nodes={topics}
+        {branch}
+        value={byHand ? [byHand[0]!] : topicPreview?.node_id != null ? [topicPreview.node_id] : []}
+        label={t.topicPickerLabel}
+        onchange={(ids) => onupdate({ topic_ids: ids.slice(0, 1), topic_branch: branch })}
+      />
+    </div>
   {/if}
 
   {#if dupeText}
