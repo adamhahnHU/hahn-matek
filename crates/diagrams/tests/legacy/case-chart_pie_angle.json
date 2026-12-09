@@ -1,0 +1,34 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "busz",
+      "villamos",
+      "gyalog",
+      "kerékpár",
+      "autó"
+    ],
+    "chart": "pie",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "angle",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "",
+        "values": [
+          12.0,
+          8.0,
+          6.0,
+          3.0,
+          1.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "",
+    "y_title": "darab"
+  },
+  "svg_sha256": "419d470e3d1bef3709828581054fcd925ce842f4140d602e1a30decc64f0be7a"
+}

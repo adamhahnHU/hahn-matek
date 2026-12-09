@@ -1,0 +1,47 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "points": [
+            [
+              0.0,
+              0.0
+            ],
+            [
+              10.0,
+              300.0
+            ],
+            [
+              15.0,
+              300.0
+            ],
+            [
+              25.0,
+              600.0
+            ]
+          ],
+          "smooth": false,
+          "type": "through_points"
+        },
+        "name": "",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 30.0,
+    "x_min": 0.0,
+    "x_step": 5.0,
+    "x_title": "idő (perc)",
+    "y_max": 600.0,
+    "y_min": 0.0,
+    "y_step": 100.0,
+    "y_title": "út (m)"
+  },
+  "svg_sha256": "c8c7bfe55eea61afbbf0a13123d2f327ffa154005c2d114fee78f8868106967c"
+}

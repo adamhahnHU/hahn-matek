@@ -1,0 +1,51 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "circles": [
+      {
+        "center": [
+          2.0,
+          0.0
+        ],
+        "label": "",
+        "r": 2.5,
+        "show_center": false,
+        "style": "dotted"
+      }
+    ],
+    "functions": [],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "polygons": [
+      {
+        "hatch": true,
+        "points": [
+          [
+            -2.0,
+            -2.0
+          ],
+          [
+            5.0,
+            -2.0
+          ],
+          [
+            5.0,
+            2.0
+          ],
+          [
+            -2.0,
+            2.0
+          ]
+        ],
+        "vertex_labels": []
+      }
+    ],
+    "tick_labels": true,
+    "x_max": 3.0,
+    "x_min": -3.0,
+    "y_max": 3.0,
+    "y_min": -3.0
+  },
+  "svg_sha256": "407328555b9e274d4995ae5400495976fdc470be417d3d29b80f36930d032453"
+}

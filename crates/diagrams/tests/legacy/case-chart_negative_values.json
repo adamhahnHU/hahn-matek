@@ -1,0 +1,32 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "jan.",
+      "febr.",
+      "márc.",
+      "ápr."
+    ],
+    "chart": "bar",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "",
+        "values": [
+          -3.5,
+          -1.0,
+          4.0,
+          9.5
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "",
+    "y_title": "°C"
+  },
+  "svg_sha256": "5568577d80f4ed99c5583b3aa0ca5e5ad78024069b46d6153033f24459ab34a2"
+}

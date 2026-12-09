@@ -1,0 +1,36 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "domain": {
+          "from": {
+            "closed": true,
+            "value": -2.0
+          },
+          "to": {
+            "closed": false,
+            "value": 4.0
+          }
+        },
+        "family": {
+          "b": 1.0,
+          "m": 0.5,
+          "type": "linear"
+        },
+        "name": "f",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 5.0,
+    "x_min": -5.0,
+    "y_max": 5.0,
+    "y_min": -3.0
+  },
+  "svg_sha256": "ce1a7c6cf03ab4b4e4f002f89c1432ffe4ea37d8021cdd866bfbb622b10f596e"
+}

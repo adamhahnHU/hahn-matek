@@ -1,0 +1,44 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4 vagy több"
+    ],
+    "chart": "grouped_bar",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "nők",
+        "values": [
+          4.0,
+          9.0,
+          7.0,
+          3.0,
+          1.0
+        ]
+      },
+      {
+        "name": "férfiak",
+        "values": [
+          6.0,
+          5.0,
+          8.0,
+          4.0,
+          2.0
+        ]
+      }
+    ],
+    "value_labels": false,
+    "x_title": "elfogyasztott kávé (csésze/nap)",
+    "y_title": "fő"
+  },
+  "svg_sha256": "c5245191d6ed6f3a0d77a717ea89f98248aaecf6f7d4daf746d2553f25ab1377"
+}

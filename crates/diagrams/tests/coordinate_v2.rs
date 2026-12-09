@@ -223,6 +223,7 @@ fn coordinate_v2_snapshots() {
         let ds = DiagramSpec::Coordinate(spec);
         let out = render(&ds).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         support::lint_svg(name, &out.svg);
+        support::freeze_if_requested(&format!("case-{name}"), &ds);
         assert_eq!(render(&ds).unwrap(), out, "{name}: deterministic");
         if let Some(dir) = &dump {
             std::fs::write(format!("{dir}/{name}.svg"), &out.svg).unwrap();

@@ -1,0 +1,44 @@
+{
+  "spec": {
+    "blank": "axes_only",
+    "categories": [
+      "hétfő",
+      "kedd",
+      "szerda",
+      "csütörtök",
+      "péntek"
+    ],
+    "chart": "box_plot",
+    "five_number": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "Eladott kifli",
+        "values": [
+          12.0,
+          15.0,
+          9.0,
+          18.0,
+          14.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "dobott pont",
+    "y_max": 20.0,
+    "y_min": 0.0,
+    "y_step": 2.0,
+    "y_title": "darab"
+  },
+  "svg_sha256": "13490e6a45a905437d5450f7799da3b6bb9be9aeb223ce03dee83de258b1e2ab"
+}

@@ -1,0 +1,76 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "C",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "D",
+        "b": "E",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "E",
+        "b": "A",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "A",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "circle",
+    "show_degrees": false,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "A",
+        "label": ""
+      },
+      {
+        "id": "B",
+        "label": ""
+      },
+      {
+        "id": "C",
+        "label": ""
+      },
+      {
+        "id": "D",
+        "label": ""
+      },
+      {
+        "id": "E",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "dde9f1695c99ec680299c75750c4ca3f2290f6300c6606eaa3610ae1f46393a9"
+}

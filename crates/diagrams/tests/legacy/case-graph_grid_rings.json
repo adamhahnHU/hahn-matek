@@ -1,0 +1,120 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "1",
+        "b": "2",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "2",
+        "b": "3",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "4",
+        "b": "5",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "5",
+        "b": "6",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "7",
+        "b": "8",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "8",
+        "b": "9",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "1",
+        "b": "4",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "4",
+        "b": "7",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "3",
+        "b": "6",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "6",
+        "b": "9",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "grid",
+    "show_degrees": false,
+    "vertex_style": "ring_label",
+    "vertices": [
+      {
+        "id": "1",
+        "label": ""
+      },
+      {
+        "id": "2",
+        "label": ""
+      },
+      {
+        "id": "3",
+        "label": ""
+      },
+      {
+        "id": "4",
+        "label": ""
+      },
+      {
+        "id": "5",
+        "label": ""
+      },
+      {
+        "id": "6",
+        "label": ""
+      },
+      {
+        "id": "7",
+        "label": ""
+      },
+      {
+        "id": "8",
+        "label": ""
+      },
+      {
+        "id": "9",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "64ab51102720317d9e823cf6d572f4f8c8b2067607c3797fc8c28bf10e9b4c38"
+}

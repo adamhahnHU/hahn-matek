@@ -1,0 +1,44 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "2019",
+      "2020",
+      "2021",
+      "2022",
+      "2023"
+    ],
+    "chart": "line",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "A bolt",
+        "values": [
+          120.0,
+          135.0,
+          128.0,
+          150.0,
+          162.0
+        ]
+      },
+      {
+        "name": "B bolt",
+        "values": [
+          90.0,
+          110.0,
+          140.0,
+          138.0,
+          145.0
+        ]
+      }
+    ],
+    "value_labels": false,
+    "x_title": "",
+    "y_title": "eladott cukor (kg)"
+  },
+  "svg_sha256": "beff098440ef775269d7798da24712be329e6d1428e96de4c447d429a8deeab3"
+}

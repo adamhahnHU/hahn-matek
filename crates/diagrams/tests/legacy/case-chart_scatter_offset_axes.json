@@ -1,0 +1,59 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "hétfő",
+      "kedd",
+      "szerda",
+      "csütörtök",
+      "péntek"
+    ],
+    "chart": "scatter",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [
+      [
+        18.0,
+        54.0
+      ],
+      [
+        20.0,
+        60.0
+      ],
+      [
+        22.0,
+        63.0
+      ],
+      [
+        25.0,
+        71.0
+      ],
+      [
+        27.0,
+        74.0
+      ],
+      [
+        30.0,
+        82.0
+      ]
+    ],
+    "raw": [],
+    "series": [
+      {
+        "name": "Eladott kifli",
+        "values": [
+          12.0,
+          15.0,
+          9.0,
+          18.0,
+          14.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "hőmérséklet (°C)",
+    "y_title": "eladott fagylalt (adag)"
+  },
+  "svg_sha256": "081ac3a39fd0944382d42a23266eaffe7687c69a6b2e1a647dc86b1261007b35"
+}

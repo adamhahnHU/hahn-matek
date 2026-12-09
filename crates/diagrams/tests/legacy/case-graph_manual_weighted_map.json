@@ -1,0 +1,82 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "12 km",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "directed": false,
+        "label": "9 km",
+        "style": "solid"
+      },
+      {
+        "a": "A",
+        "b": "D",
+        "directed": false,
+        "label": "8 km",
+        "style": "dashed"
+      },
+      {
+        "a": "E",
+        "b": "B",
+        "directed": false,
+        "label": "7 km",
+        "style": "bold"
+      }
+    ],
+    "kind": "graph",
+    "layout": "manual",
+    "show_degrees": false,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "A",
+        "label": "Alsófalu",
+        "pos": [
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "id": "B",
+        "label": "Bükkös",
+        "pos": [
+          4.0,
+          1.0
+        ]
+      },
+      {
+        "id": "C",
+        "label": "Cserfa",
+        "pos": [
+          6.0,
+          -2.0
+        ]
+      },
+      {
+        "id": "D",
+        "label": "Dombos",
+        "pos": [
+          2.0,
+          -3.0
+        ]
+      },
+      {
+        "id": "E",
+        "label": "Erdőszél",
+        "pos": [
+          1.5,
+          3.0
+        ]
+      }
+    ]
+  },
+  "svg_sha256": "a2e70a7203161693a457c3e65cdee37585815bd179fec421aeae3d9150855262"
+}

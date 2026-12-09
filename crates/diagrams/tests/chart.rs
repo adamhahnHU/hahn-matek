@@ -137,6 +137,7 @@ fn chart_snapshots() {
         let ds = DiagramSpec::Chart(spec);
         let out = render(&ds).unwrap_or_else(|e| panic!("{name}: {e:?}"));
         support::lint_svg(name, &out.svg);
+        support::freeze_if_requested(&format!("case-{name}"), &ds);
         assert!(!out.alt_hu.trim().is_empty(), "{name}");
         assert_eq!(render(&ds).unwrap(), out, "{name}: deterministic");
         if let Some(dir) = &dump {
