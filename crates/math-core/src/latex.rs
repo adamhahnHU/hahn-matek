@@ -171,7 +171,13 @@ fn node_str(node: &Node) -> String {
             None => format!("\\sqrt{}", braced(body)),
         },
         Kind::Scripts { base, sub, sup } => {
-            let mut s = node_str(base);
+            // A scripted base (`x^a` that gets a second `^`) is braced, so re-parsing yields the same tree
+            // (otherwise `{}_{}^{}^{}` would regroup and normalization would not be idempotent).
+            let mut s = if matches!(base.kind, Kind::Scripts { .. }) {
+                format!("{{{}}}", node_str(base))
+            } else {
+                node_str(base)
+            };
             if let Some(sub) = sub {
                 s.push('_');
                 s.push_str(&script_arg(sub));
