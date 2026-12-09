@@ -6,6 +6,7 @@
   import Bug from "@lucide/svelte/icons/bug";
   import BookOpen from "@lucide/svelte/icons/book-open";
   import FileText from "@lucide/svelte/icons/file-text";
+  import FolderTree from "@lucide/svelte/icons/folder-tree";
   import Info from "@lucide/svelte/icons/info";
   import Printer from "@lucide/svelte/icons/printer";
   import Send from "@lucide/svelte/icons/send";
@@ -23,12 +24,14 @@
   import PrintSection from "./PrintSection.svelte";
   import TelegramSection from "../capture/TelegramSection.svelte";
   import SourcesSection from "./SourcesSection.svelte";
+  import TopicsSection from "./TopicsSection.svelte";
 
   const s = hu.settings;
   const sections = [
     { id: "ai", label: s.nav.ai, icon: Sparkles },
     { id: "telegram", label: s.nav.telegram, icon: Send },
     { id: "sources", label: s.nav.sources, icon: BookOpen },
+    { id: "topics", label: s.nav.topics, icon: FolderTree },
     { id: "print", label: s.nav.print, icon: Printer },
     { id: "doctypes", label: s.nav.docTypes, icon: FileText },
     { id: "debug", label: s.nav.debug, icon: Bug },
@@ -74,6 +77,8 @@
             <TelegramSection />
           {:else if ui.settingsSection === "sources"}
             <SourcesSection />
+          {:else if ui.settingsSection === "topics"}
+            <TopicsSection />
           {:else if ui.settingsSection === "print"}
             <PrintSection />
           {:else if ui.settingsSection === "doctypes"}

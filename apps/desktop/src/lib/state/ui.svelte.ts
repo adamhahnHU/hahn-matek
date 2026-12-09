@@ -33,6 +33,7 @@ class UiState {
     | "ai"
     | "telegram"
     | "sources"
+    | "topics"
     | "print"
     | "doctypes"
     | "debug"

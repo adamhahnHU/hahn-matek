@@ -485,6 +485,12 @@ export function toCard(db: Db, p: Problem): ProblemCard {
 
 const SESSION_ORDER = { majus: 0, oktober: 1, februar: 2 } as const;
 
+/** Filled by `topics.ts` (avoids a circular import): topic-subtree match and a problem's topic paths. */
+export const topicHooks: {
+  matches?: (problemId: number, topicId: number) => boolean;
+  refs?: (problemId: number) => import("../../bindings/TopicRef").TopicRef[];
+} = {};
+
 /** Mock `search_problems`: same filter/scope/ordering rules as `Store::search` (ADR-005 Addendum A). */
 export function searchDb(db: Db, q: SearchQuery): SearchPage {
   const terms = q.text ? fold(q.text).split(/[^\p{L}\p{N}]+/u).filter(Boolean) : [];
@@ -505,6 +511,7 @@ export function searchDb(db: Db, q: SearchQuery): SearchPage {
     if (q.exam_session && s?.exam_session !== q.exam_session) continue;
     if (q.exam_level && s?.exam_level !== q.exam_level) continue;
     if (q.exam_part && p.exam_part !== q.exam_part) continue;
+    if (q.topic_id != null && topicHooks.matches && !topicHooks.matches(p.id, q.topic_id)) continue;
     if (terms.length) {
       const hay = db.haystack.get(p.id) ?? "";
       if (!terms.every((t) => hay.includes(t))) continue;
@@ -677,7 +684,10 @@ export const bankHandlers: Handlers = {
   },
 
   search_problems: (args) => searchDb(db, args["query"] as SearchQuery),
-  get_problem: (args) => db.problems.get(args["id"] as number) ?? notFound(),
+  get_problem: (args) => {
+    const p = db.problems.get(args["id"] as number) ?? notFound();
+    return { ...p, topics: topicHooks.refs?.(p.id) ?? [] };
+  },
   save_problem: (args) => {
     const input = args["input"] as ProblemInput;
     const id = input.id ?? db.nextId++;

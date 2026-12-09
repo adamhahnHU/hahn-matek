@@ -6,6 +6,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import ChevronsRight from "@lucide/svelte/icons/chevrons-right";
   import Eraser from "@lucide/svelte/icons/eraser";
+  import FolderTree from "@lucide/svelte/icons/folder-tree";
   import FunnelX from "@lucide/svelte/icons/funnel-x";
   import Maximize2 from "@lucide/svelte/icons/maximize-2";
   import Minimize2 from "@lucide/svelte/icons/minimize-2";
@@ -30,6 +31,7 @@
   import FilterPanel from "./FilterPanel.svelte";
   import { clearAll, clearFilter, paperTitle, withScope } from "./filters";
   import ProblemList from "./ProblemList.svelte";
+  import TopicTreeFilter from "./TopicTreeFilter.svelte";
   import { bank } from "./store.svelte";
 
   const b = hu.bank;
@@ -169,6 +171,13 @@
       aria-expanded={filtersOpen}
       onclick={() => (bank.filtersOpen = !filtersOpen)}
     />
+    <Button
+      variant="ghost"
+      icon={bank.topicsOpen ? ChevronUp : FolderTree}
+      label={hu.topics.filter.toggleOpen}
+      aria-expanded={bank.topicsOpen}
+      onclick={() => (bank.topicsOpen = !bank.topicsOpen)}
+    />
     {#if bank.active.length}
       <span class="ml-1 text-sm text-ink-muted">{b.filters.summary}</span>
       {#each bank.active as a (a.key)}
@@ -190,6 +199,12 @@
       <Button variant="secondary" icon={Upload} label={b.actions.import} onclick={() => (ui.importOpen = true)} />
     </div>
   </div>
+
+  {#if bank.topicsOpen}
+    <div class="shrink-0 px-4 pt-1.5 pb-1" transition:slide={{ duration: 120 }}>
+      <TopicTreeFilter />
+    </div>
+  {/if}
 
   {#if paper}
     <div class="shrink-0 px-4 pt-1.5 pb-0.5">
