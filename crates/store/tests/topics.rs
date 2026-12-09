@@ -365,3 +365,29 @@ fn merge_carries_topic_links_and_split_gives_them_back() {
     store.split_merge(other).unwrap();
     assert_eq!(store.get_problem(keep).unwrap().topics.len(), 1);
 }
+
+#[test]
+fn composer_candidates_filter_by_topic_subtree() {
+    use hm_store::compose::CandidateFilter;
+    let mut store = Store::open_in_memory().unwrap();
+    let fo = TemakorFo::GondolkodasiModszerek;
+    let a = save(&mut store, &input("venn egy", fo, Some("Venn-ábrák")));
+    save(&mut store, &input("perm kettő", fo, Some("Permutáció")));
+    let t = tree(&store);
+    let venn = node(&t, "Venn-ábrák").id;
+    let hits = store
+        .compose_candidates(&CandidateFilter {
+            topic_id: Some(venn),
+            limit: 20,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(hits.iter().map(|p| p.id).collect::<Vec<_>>(), vec![a]);
+    let all = store
+        .compose_candidates(&CandidateFilter {
+            limit: 20,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(all.len(), 2);
+}

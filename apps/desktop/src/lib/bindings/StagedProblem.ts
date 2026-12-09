@@ -26,4 +26,13 @@ warnings_hu: Array<string>,
 /**
  * The érettségi paper and problem a coded label (`3/050528/7.)`) cites, with candidates (ADR-024 §2).
  */
-exam_ref?: ExamRef, };
+exam_ref?: ExamRef, 
+/**
+ * Where the file's own structure puts the problem: the file's main topic first, then the section headings,
+ * all below the NAT branch (ADR-025 §3). Empty when the file has no structure.
+ */
+topic_path?: Array<string>, 
+/**
+ * School year from the folder name (`9.évfolyam`), when the full path was known.
+ */
+grade_hint?: number, };

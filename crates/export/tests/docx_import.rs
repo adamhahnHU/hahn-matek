@@ -13,7 +13,8 @@ mod common;
 use std::io::Write;
 
 use hm_export::docx_import::{
-    EQUATION_FAILED_HU, ImportedProblem, WordImportError, import_docx_bytes, import_word_bytes, mtef, ole,
+    EQUATION_FAILED_HU, ImportedProblem, WordImportError, file_topic, grade_from_folder, import_docx_bytes,
+    import_word_bytes, mtef, ole,
 };
 use hm_store::model::Figure;
 use serde_json::Value;
@@ -234,7 +235,13 @@ fn word_auto_numbering_splits_problems_and_sub_parts() {
             .iter()
             .any(|b| b["type"] == "bulletList")
     );
-    assert!(warnings.iter().any(|w| w.contains("címet")), "{warnings:?}");
+    // The bold title is a section heading now (ADR-025 §3), not a stray preamble.
+    assert!(!warnings.iter().any(|w| w.contains("címet")), "{warnings:?}");
+    assert!(
+        problems
+            .iter()
+            .all(|p| p.heading_path == ["Témazáró dolgozat – 10.B"])
+    );
 }
 
 #[test]
@@ -743,4 +750,143 @@ fn shape_choice_with_picture_fallback_keeps_the_picture() {
         "{:?}",
         problems[0].warnings_hu
     );
+}
+
+// ---------------------------------------------------------------- section headings (ADR-025 §3)
+
+fn styled(style: &str, text: &str) -> String {
+    format!(
+        r#"<w:p><w:pPr><w:pStyle w:val="{style}"/></w:pPr>{}</w:p>"#,
+        r(text)
+    )
+}
+
+#[test]
+fn headings_become_a_path_and_are_not_glued_to_the_previous_problem() {
+    let body = [
+        styled("Heading1", "Halmazok"),
+        p(&r("1. Add meg az A halmaz elemeit.")),
+        p(&bold("Intervallumok:")),
+        p(&r("2. Írd fel intervallumként.")),
+        p(&format!("{}{}", bold("II. "), bold("Mértani sorozat"))),
+        p(&r("3. Mennyi a hányados?")),
+        p(&r("Megoldás: 2")),
+        styled("Cmsor2", "Összegképlet"),
+        p(&r("4. Számítsd ki az összeget.")),
+        styled("Heading1", "Függvények"),
+        p(&r("5. Ábrázold.")),
+    ]
+    .concat();
+    let (problems, _w, _d) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    assert_eq!(problems.len(), 5, "{problems:#?}");
+    let paths: Vec<_> = problems.iter().map(|p| p.heading_path.join(" > ")).collect();
+    assert_eq!(
+        paths,
+        [
+            "Halmazok",
+            "Halmazok > Intervallumok",
+            "Halmazok > Mértani sorozat",
+            "Halmazok > Összegképlet",
+            "Függvények"
+        ]
+    );
+    for pr in &problems {
+        let t = text(&pr.content_doc);
+        assert!(
+            !t.contains("Intervallumok") && !t.contains("Mértani") && !t.contains("Függvények"),
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn roman_headings_replace_each_other() {
+    let body = [
+        p(&r("I. Halmazok")),
+        p(&r("1. Egy.")),
+        p(&r("II. Sorozatok")),
+        p(&r("2. Kettő.")),
+    ]
+    .concat();
+    let (problems, _w, _d) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    assert_eq!(problems[0].heading_path, ["Halmazok"]);
+    assert_eq!(problems[1].heading_path, ["Sorozatok"]);
+}
+
+#[test]
+fn labels_and_statement_text_are_never_headings() {
+    let body = [
+        p(&bold("3.")),
+        p(&r("Egy kocka éle 3 cm.")),
+        p(&bold("2. feladat")),
+        p(&r("Oldd meg.")),
+        p(&bold("4/0610/5.)")),
+        p(&r("Számítsd ki.")),
+        // emphasis inside a statement, followed by more statement text
+        p(&r("6. Olvasd el a szöveget.")),
+        p(&bold("Fontos megjegyzés")),
+        p(&r("Ez még ugyanennek a feladatnak a része.")),
+        // bold sentence, maths and long text
+        p(&bold("Számítsd ki az értékét!")),
+        p(&r("7. Következő.")),
+        p(&bold("x = 5 + 3")),
+        p(&r("8. Következő.")),
+        p(&bold(&"Nagyon hosszú félkövér sor ".repeat(4))),
+        p(&r("9. Következő.")),
+        p(&r("Szöveg sima betűvel")),
+        p(&r("10. Következő.")),
+    ]
+    .concat();
+    let (problems, _w, _d) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    assert!(
+        problems.iter().all(|p| p.heading_path.is_empty()),
+        "{problems:#?}"
+    );
+    let six = problems.iter().find(|p| p.label == "6.").unwrap();
+    assert!(text(&six.content_doc).contains("Fontos megjegyzés"));
+    assert!(text(&six.content_doc).contains("ugyanennek"));
+}
+
+#[test]
+fn underlined_heading_before_a_problem_counts() {
+    let u = r#"<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>Logikai szita</w:t></w:r>"#;
+    let (problems, _w, _d) = import(&Docx {
+        body: [p(u), p(&r("1. Egy."))].concat(),
+        ..Default::default()
+    });
+    assert_eq!(problems[0].heading_path, ["Logikai szita"]);
+}
+
+#[test]
+fn file_topic_and_grade_helpers() {
+    assert_eq!(
+        file_topic("1Halmazok, logika, százalékszámítás.docx").as_deref(),
+        Some("Halmazok, logika, százalékszámítás")
+    );
+    assert_eq!(file_topic("02. Sorozatok.doc").as_deref(), Some("Sorozatok"));
+    assert_eq!(file_topic("Függvények.docx").as_deref(), Some("Függvények"));
+    assert_eq!(file_topic("2023 május.docx").as_deref(), Some("2023 május"));
+    assert_eq!(file_topic("12.docx"), None);
+    for folder in ["9.évfolyam", "9. évfolyam", "9.evf"] {
+        let path = std::path::PathBuf::from(format!("/tanar/{folder}/Halmazok.docx"));
+        assert_eq!(grade_from_folder(&path), Some(9), "{folder}");
+    }
+    assert_eq!(
+        grade_from_folder(std::path::Path::new("/tanar/12. évfolyam/x/a.docx")),
+        Some(12)
+    );
+    assert_eq!(
+        grade_from_folder(std::path::Path::new("/tanar/anyagok/a.docx")),
+        None
+    );
+    assert_eq!(grade_from_folder(std::path::Path::new("a.docx")), None);
 }

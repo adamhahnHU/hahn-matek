@@ -391,6 +391,7 @@ pub(crate) fn candidate_filter(a: &SearchBankArgs) -> CandidateFilter {
         exam_year_max: a.exam_year_max,
         exam_part: a.exam_part.as_deref().and_then(from_code),
         keywords: a.keywords.clone(),
+        topic_id: None,
         limit: u32::try_from(a.limit).unwrap_or(35),
     }
 }

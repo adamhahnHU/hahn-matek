@@ -179,6 +179,9 @@ struct PackProblem {
     szint: Szint,
     temakor_fo: TemakorFo,
     temakor_al: Option<String>,
+    /// Position in the topic tree below the `temakor_fo` branch (ADR-025 §5).
+    #[serde(default)]
+    topic_path: Vec<String>,
     nehezseg: u8,
     tipus: Tipus,
     source_ref: Option<String>,
@@ -705,7 +708,7 @@ impl LineCtx<'_, '_> {
             scoring_guide: guide,
             solution_origin: p.solution_origin,
             topic_ids: None,
-            topic_path: None,
+            topic_path: (!p.topic_path.is_empty()).then(|| p.topic_path.clone()),
         };
         let prepared = match prepare(self.conn, &input) {
             Ok(v) => v,
