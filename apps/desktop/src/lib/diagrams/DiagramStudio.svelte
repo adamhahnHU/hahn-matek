@@ -272,7 +272,7 @@
 
   function toggleShade(id: string) {
     const v = specs.venn;
-    if (v) v.shaded = toggleRegion(v.shaded, id, v.set_count);
+    if (v) v.shaded = toggleRegion(v.shaded, id, v.set_count, v.layout ?? "standard");
   }
 
   onMount(() => {

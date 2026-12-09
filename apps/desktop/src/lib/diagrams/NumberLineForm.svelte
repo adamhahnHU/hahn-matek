@@ -1,5 +1,5 @@
 <!--
-  Builder E: number line with 1–2 intervals. Endpoint style is an explicit choice (● zárt / ○ nyílt); the caption
+  Builder E: number line with up to 4 interval rows, single marked points and an axis-only student variant. Endpoint style is an explicit choice (● zárt / ○ nyílt); the caption
   follows the endpoints (`−2 ≤ x < 5`) until the teacher edits it.
 -->
 <script lang="ts">
@@ -54,6 +54,27 @@
   function add() {
     spec.intervals.push(nextInterval(spec.intervals, spec.min, spec.max));
     custom.push(false);
+  }
+
+  const MAX_INTERVALS = 4;
+  const MAX_POINTS = 12;
+
+  function addPoint() {
+    const taken = new Set((spec.points ?? []).map((q) => q.value));
+    let value = Math.round((spec.min + spec.max) / 2 / spec.step) * spec.step;
+    while (taken.has(value) && value < spec.max) value += spec.step;
+    spec.points = [...(spec.points ?? []), { value, closed: true, label: "" }];
+  }
+
+  function removePoint(i: number) {
+    const next = (spec.points ?? []).filter((_, k) => k !== i);
+    if (next.length) spec.points = next;
+    else delete spec.points;
+  }
+
+  function setAxisOnly(on: boolean) {
+    if (on) spec.blank = "axis_only";
+    else delete spec.blank;
   }
 
   function remove(i: number) {
@@ -128,9 +149,36 @@
     </div>
   {/each}
   <div class="flex items-center gap-3">
-    <Button icon={Plus} label={T.addInterval} disabled={spec.intervals.length >= 2} onclick={add} />
-    {#if spec.intervals.length >= 2}<span class="text-base text-ink-muted">{T.maxIntervals}</span>{/if}
+    <Button icon={Plus} label={T.addInterval} disabled={spec.intervals.length >= MAX_INTERVALS} onclick={add} />
+    {#if spec.intervals.length >= MAX_INTERVALS}<span class="text-base text-ink-muted">{T.maxIntervals}</span>{/if}
   </div>
+</Group>
+
+<Group legend={T.pointsGroup} hint={T.pointsHint} wide problem={has("points") ? (problem?.message ?? null) : null}>
+  {#each spec.points ?? [] as q, i (i)}
+    <div class="flex flex-col gap-3 rounded-card border border-line bg-paper p-3">
+      <div class="flex items-center justify-between gap-3">
+        <span class="text-base font-bold text-ink">{fill(T.pointTitle, { n: i + 1 })}</span>
+        <Button variant="ghost" icon={Trash2} label={T.removePoint} aria-label={fill(T.removePointNamed, { n: i + 1 })} onclick={() => removePoint(i)} />
+      </div>
+      <div class="flex flex-wrap items-end gap-3">
+        <NumberField label={T.value} bind:value={q.value} class="w-28" step={0.5} />
+        <div class="flex flex-col gap-1">
+          <span class="text-base font-semibold text-ink">{T.pointStyle}</span>
+          <SegmentedControl label={T.pointStyle} options={styles} value={q.closed ? "closed" : "open"} onchange={(v) => (q.closed = v === "closed")} />
+        </div>
+        <TextField label={T.pointLabel} bind:value={() => q.label ?? "", (v) => (q.label = v)} maxlength={12} class="min-w-40 flex-1" />
+      </div>
+    </div>
+  {/each}
+  <div class="flex items-center gap-3">
+    <Button icon={Plus} label={T.addPoint} disabled={(spec.points?.length ?? 0) >= MAX_POINTS} onclick={addPoint} />
+    {#if (spec.points?.length ?? 0) >= MAX_POINTS}<span class="text-base text-ink-muted">{T.maxPoints}</span>{/if}
+  </div>
+</Group>
+
+<Group legend={T.blankGroup} hint={spec.blank === "axis_only" ? T.axisOnlyHint : undefined}>
+  <Checkbox label={T.axisOnly} checked={spec.blank === "axis_only"} onchange={setAxisOnly} />
 </Group>
 
 <StudentBlanks {spec} />

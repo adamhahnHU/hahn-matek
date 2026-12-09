@@ -369,6 +369,38 @@ pub struct VennSpec {
     pub shaded: Vec<String>,
     /// Optional text written into regions (elements or counts), keyed by region id.
     pub region_texts: BTreeMap<String, String>,
+    /// Arrangement of the sets (A.7). Omitted = `standard` (overlapping circles).
+    #[serde(default, skip_serializing_if = "VennLayout::is_standard")]
+    #[ts(optional, as = "Option<VennLayout>")]
+    pub layout: VennLayout,
+    /// Print each set name in a box.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(optional, as = "Option<bool>")]
+    pub boxed_names: bool,
+}
+
+/// Arrangement of the sets of a Venn diagram. Regions that cannot exist in a layout are absent (`venn_regions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum VennLayout {
+    /// Overlapping circles, every combination exists.
+    #[default]
+    Standard,
+    /// B inside A (B ⊂ A); with three sets the chain C ⊂ B ⊂ A. Regions: `a`, `ab` (, `abc`).
+    Nested,
+    /// Separate circles without common elements. Regions: `a`, `b` (, `c`).
+    Disjoint,
+}
+
+impl VennLayout {
+    pub(crate) fn is_standard(&self) -> bool {
+        *self == VennLayout::Standard
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 // ---------------------------------------------------------------- E. number line
@@ -382,13 +414,48 @@ pub struct NumberLineSpec {
     pub step: f64,
     /// Label every n-th tick (1 = all).
     pub label_every: u32,
-    /// 1–2 intervals.
+    /// 0–4 intervals, stacked in rows over the shared axis (first interval = lowest row).
     pub intervals: Vec<IntervalSpec>,
     /// Fill-in figure (2026-11-30): ids `tick:<value>` (e.g. `tick:-2`, `tick:2.5`) print that tick's number as an
     /// empty box; `interval:<k>` (0-based) does the same for an interval caption.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub blank_labels: Option<Vec<String>>,
+    /// Single marked points on the axis (A.7), at most 12.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<NumberLinePoint>>")]
+    pub points: Vec<NumberLinePoint>,
+    /// Student-draws variant (A.7): `axis_only` prints just the axis; intervals and points are left out.
+    #[serde(default, skip_serializing_if = "NumberLineBlank::is_none")]
+    #[ts(optional, as = "Option<NumberLineBlank>")]
+    pub blank: NumberLineBlank,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum NumberLineBlank {
+    #[default]
+    None,
+    AxisOnly,
+}
+
+impl NumberLineBlank {
+    pub(crate) fn is_none(&self) -> bool {
+        *self == NumberLineBlank::None
+    }
+}
+
+/// A single marked point on the number line: filled (`closed`) or empty dot with an optional label above it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NumberLinePoint {
+    pub value: f64,
+    #[serde(default = "yes")]
+    pub closed: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(optional, as = "Option<String>")]
+    pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

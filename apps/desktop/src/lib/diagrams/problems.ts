@@ -63,7 +63,9 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
       };
     case "number_line": {
       if (reason === "invalid_count")
-        return { message: P.intervalCount, fields: ["intervals"] };
+        return spec.points && spec.points.length > 12
+          ? { message: P.pointCount, fields: ["points"] }
+          : { message: P.intervalCount, fields: ["intervals"] };
       if (spec.min >= spec.max || !(spec.step > 0))
         return { message: P.numberLineRange, fields: ["axis"] };
       const bad = spec.intervals.flatMap((iv, i) =>

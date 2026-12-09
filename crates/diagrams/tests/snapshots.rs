@@ -91,6 +91,8 @@ fn venn(n: u8, universe: bool, shaded: &[&str], texts: &[(&str, &str)]) -> Diagr
         universe_label: s("H"),
         shaded: shaded.iter().map(|x| s(x)).collect(),
         region_texts: texts.iter().map(|(k, v)| (s(k), s(v))).collect(),
+        layout: VennLayout::Standard,
+        boxed_names: false,
     })
 }
 
@@ -106,6 +108,8 @@ fn nl(min: f64, max: f64, step: f64, every: u32, intervals: Vec<IntervalSpec>) -
         label_every: every,
         intervals,
         blank_labels: None,
+        points: Vec::new(),
+        blank: NumberLineBlank::None,
     })
 }
 
@@ -707,9 +711,10 @@ fn invalid_inputs() {
         render(&nl(5.0, 1.0, 1.0, 1, Vec::new())),
         Err(DiagramError::InvalidRange)
     );
-    let three = vec![iv(None, None, ""), iv(None, None, ""), iv(None, None, "")];
+    // A.7: up to four rows are allowed now, five are too many.
+    let five = vec![iv(None, None, ""); 5];
     assert_eq!(
-        render(&nl(0.0, 10.0, 1.0, 1, three)),
+        render(&nl(0.0, 10.0, 1.0, 1, five)),
         Err(DiagramError::InvalidCount)
     );
     assert_eq!(

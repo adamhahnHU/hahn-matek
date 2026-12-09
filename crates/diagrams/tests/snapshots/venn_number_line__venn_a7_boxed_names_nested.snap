@@ -1,0 +1,25 @@
+---
+source: crates/diagrams/tests/venn_number_line.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="362px" height="246px" viewBox="-181 -123 362 246">
+<rect x="-181" y="-123" width="362" height="246" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hm7b4b8bd8-in0"><circle cx="0" cy="0" r="96" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm7b4b8bd8-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-96,0 A96,96 0 1 0 96,0 A96,96 0 1 0 -96,0 Z"/></clipPath>
+<clipPath id="hm7b4b8bd8-in1"><circle cx="30" cy="0" r="50" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm7b4b8bd8-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-20,0 A50,50 0 1 0 80,0 A50,50 0 1 0 -20,0 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hm7b4b8bd8-out0)"><g clip-path="url(#hm7b4b8bd8-out1)">
+<path d="M-172,-110 L-168,-114 M-172,-104 L-162,-114 M-172,-98 L-156,-114 M-172,-92 L-150,-114 M-172,-86 L-144,-114 M-172,-80 L-138,-114 M-172,-74 L-132,-114 M-172,-68 L-126,-114 M-172,-62 L-120,-114 M-172,-56 L-114,-114 M-172,-50 L-108,-114 M-172,-44 L-102,-114 M-172,-38 L-96,-114 M-172,-32 L-90,-114 M-172,-26 L-84,-114 M-172,-20 L-78,-114 M-172,-14 L-72,-114 M-172,-8 L-66,-114 M-172,-2 L-60,-114 M-172,4 L-54,-114 M-172,10 L-48,-114 M-172,16 L-42,-114 M-172,22 L-36,-114 M-172,28 L-30,-114 M-172,34 L-24,-114 M-172,40 L-18,-114 M-172,46 L-12,-114 M-172,52 L-6,-114 M-172,58 L0,-114 M-172,64 L6,-114 M-172,70 L12,-114 M-172,76 L18,-114 M-172,82 L24,-114 M-172,88 L30,-114 M-172,94 L36,-114 M-172,100 L42,-114 M-172,106 L48,-114 M-172,112 L54,-114 M-168,114 L60,-114 M-162,114 L66,-114 M-156,114 L72,-114 M-150,114 L78,-114 M-144,114 L84,-114 M-138,114 L90,-114 M-132,114 L96,-114 M-126,114 L102,-114 M-120,114 L108,-114 M-114,114 L114,-114 M-108,114 L120,-114 M-102,114 L126,-114 M-96,114 L132,-114 M-90,114 L138,-114 M-84,114 L144,-114 M-78,114 L150,-114 M-72,114 L156,-114 M-66,114 L162,-114 M-60,114 L168,-114 M-54,114 L172,-112 M-48,114 L172,-106 M-42,114 L172,-100 M-36,114 L172,-94 M-30,114 L172,-88 M-24,114 L172,-82 M-18,114 L172,-76 M-12,114 L172,-70 M-6,114 L172,-64 M0,114 L172,-58 M6,114 L172,-52 M12,114 L172,-46 M18,114 L172,-40 M24,114 L172,-34 M30,114 L172,-28 M36,114 L172,-22 M42,114 L172,-16 M48,114 L172,-10 M54,114 L172,-4 M60,114 L172,2 M66,114 L172,8 M72,114 L172,14 M78,114 L172,20 M84,114 L172,26 M90,114 L172,32 M96,114 L172,38 M102,114 L172,44 M108,114 L172,50 M114,114 L172,56 M120,114 L172,62 M126,114 L172,68 M132,114 L172,74 M138,114 L172,80 M144,114 L172,86 M150,114 L172,92 M156,114 L172,98 M162,114 L172,104 M168,114 L172,110" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g>
+<circle cx="0" cy="0" r="96" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="30" cy="0" r="50" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-170" y="-112" width="340" height="224" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-163" y="-104.9" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="-161" y="-91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">H</tspan></text>
+<rect x="-90.83" y="-91.17" width="19.56" height="23.64" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="-81.05" y="-75.27" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<rect x="20.22" y="-76.94" width="19.56" height="23.64" fill="#fff" stroke="#000" stroke-width="1.2"/>
+<text x="30" y="-61.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+</svg>

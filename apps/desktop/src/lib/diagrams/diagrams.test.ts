@@ -373,3 +373,41 @@ describe("named-only families (piecewise, through points)", () => {
     expect(() => diagramHandlers.render_diagram!({ spec })).not.toThrow();
   });
 });
+
+describe("A.7: Venn layouts and number line extensions (demo renderer)", () => {
+  const render = (spec: DiagramSpec) => diagramHandlers.render_diagram!({ spec }) as { svg: string };
+
+  it("lists only the regions that exist in the layout", () => {
+    expect(regionIds(2, true, "nested")).toEqual(["a", "ab", "out"]);
+    expect(regionIds(3, false, "nested")).toEqual(["a", "ab", "abc"]);
+    expect(regionIds(2, true, "disjoint")).toEqual(["a", "b", "out"]);
+    expect(regionIds(3, true)).toHaveLength(8);
+    expect(pruneRegions(["b", "ab"], 2, true, "nested")).toEqual(["ab"]);
+    expect(toggleRegion([], "ab", 2, "nested")).toEqual(["ab"]);
+  });
+
+  it("draws every layout and boxed names", () => {
+    for (const layout of ["standard", "nested", "disjoint"] as const) {
+      for (const n of [2, 3]) {
+        const spec = { ...defaultSpec("venn"), set_count: n, layout, boxed_names: true } as DiagramSpec;
+        expect(render(spec).svg).toContain("<rect");
+      }
+    }
+  });
+
+  it("stacks four intervals, marks points and can hide everything but the axis", () => {
+    const iv = (a: number, b: number) => ({ from: { value: a, closed: true }, to: { value: b, closed: false }, label: "" });
+    const intervals = [iv(-3, 1), iv(-2, 2), iv(0, 3), iv(1, 4)];
+    const base = {
+      ...defaultSpec("number_line"),
+      intervals,
+      points: [{ value: 0, closed: false, label: "P" }],
+    } as DiagramSpec;
+    const full = render(base).svg;
+    expect(full).toContain(">P<");
+    const only = render({ ...base, blank: "axis_only" } as DiagramSpec).svg;
+    expect(only).not.toContain(">P<");
+    expect(only.length).toBeLessThan(full.length);
+    expect(() => render({ ...base, intervals: [...intervals, iv(0, 1)] } as DiagramSpec)).toThrow();
+  });
+});

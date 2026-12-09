@@ -4,6 +4,7 @@
  */
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
 import type { VennRegion } from "../../bindings/VennRegion";
+import type { VennLayout } from "../../bindings/VennLayout";
 import type { VennSpec } from "../../bindings/VennSpec";
 import { regionIds } from "../model";
 import { doc, fail, r2, text, type Box } from "./svg";
@@ -16,7 +17,61 @@ interface Circle {
 
 const LETTERS = ["a", "b", "c"];
 
-function layout(n: number): { circles: Circle[]; frame: Box; labelAt: [number, number][] } {
+function layout(n: number, kind: VennLayout = "standard"): { circles: Circle[]; frame: Box; labelAt: [number, number][] } {
+  if (kind === "nested") {
+    return n === 2
+      ? {
+          circles: [
+            { x: 0, y: 0, r: 118 },
+            { x: 36, y: 0, r: 60 },
+          ],
+          frame: { minX: -210, minY: -135, maxX: 210, maxY: 135 },
+          labelAt: [
+            [-120, -108],
+            [36, -80],
+          ],
+        }
+      : {
+          circles: [
+            { x: 0, y: 8, r: 150 },
+            { x: 0, y: 44, r: 94 },
+            { x: 0, y: 92, r: 40 },
+          ],
+          frame: { minX: -200, minY: -160, maxX: 200, maxY: 172 },
+          labelAt: [
+            [-120, -108],
+            [0, -66],
+            [0, 40],
+          ],
+        };
+  }
+  if (kind === "disjoint") {
+    return n === 2
+      ? {
+          circles: [
+            { x: -90, y: 0, r: 72 },
+            { x: 90, y: 0, r: 72 },
+          ],
+          frame: { minX: -210, minY: -135, maxX: 210, maxY: 135 },
+          labelAt: [
+            [-90, -92],
+            [90, -92],
+          ],
+        }
+      : {
+          circles: [
+            { x: -100, y: -62, r: 70 },
+            { x: 100, y: -62, r: 70 },
+            { x: 0, y: 80, r: 70 },
+          ],
+          frame: { minX: -200, minY: -160, maxX: 200, maxY: 172 },
+          labelAt: [
+            [-100, -142],
+            [100, -142],
+            [0, 164],
+          ],
+        };
+  }
   if (n === 2) {
     return {
       circles: [
@@ -73,7 +128,7 @@ function arcs(circles: Circle[]): Arc[] {
       ts.push(base - half, base + half);
     });
     const sorted = ts.map((t) => (t + 2 * Math.PI) % (2 * Math.PI)).sort((p, q) => p - q);
-    if (sorted.length === 0) sorted.push(0);
+    if (sorted.length === 0) sorted.push(0, Math.PI);
     sorted.forEach((t0, k) => {
       const t1 = k + 1 < sorted.length ? (sorted[k + 1] as number) : (sorted[0] as number) + 2 * Math.PI;
       const tm = (t0 + t1) / 2;
@@ -127,36 +182,43 @@ function check(s: VennSpec): void {
 
 export function vennRegions(s: VennSpec): VennRegion[] {
   check(s);
-  const { circles, frame } = layout(s.set_count);
+  const { circles, frame } = layout(s.set_count, s.layout);
   const list = arcs(circles);
-  return regionIds(s.set_count, s.universe).map((id) => {
+  return regionIds(s.set_count, s.universe, s.layout).map((id) => {
     if (id !== "out") return { id, path: outline(list, id) };
     const rect = `M${frame.minX} ${frame.minY} H${frame.maxX} V${frame.maxY} H${frame.minX} Z`;
     return { id, path: `${rect} ${outline(list, "out")}` };
   });
 }
 
-/** Rough label anchor: centroid of grid samples inside the region. */
+/** Label anchor: the grid sample inside the region that is farthest from every outline. */
 function anchor(circles: Circle[], frame: Box, id: string): [number, number] {
   if (id === "out") return [frame.maxX - 34, frame.maxY - 22];
-  let sx = 0;
-  let sy = 0;
-  let n = 0;
-  for (let x = frame.minX; x <= frame.maxX; x += 6) {
-    for (let y = frame.minY; y <= frame.maxY; y += 6) {
-      if (regionOf(circles, x, y) === id) {
-        sx += x;
-        sy += y;
-        n++;
+  let best: [number, number] = [0, 0];
+  let bestD = -1;
+  for (let x = frame.minX; x <= frame.maxX; x += 4) {
+    for (let y = frame.minY; y <= frame.maxY; y += 4) {
+      if (regionOf(circles, x, y) !== id) continue;
+      const d = Math.min(...circles.map((c) => Math.abs(Math.hypot(x - c.x, y - c.y) - c.r)));
+      if (d > bestD) {
+        bestD = d;
+        best = [x, y];
       }
     }
   }
-  return n ? [sx / n, sy / n] : [0, 0];
+  return best;
+}
+
+/** Region text shrinks (down to 10 px) when it is wider than the circle part it sits in. */
+function fitSize(t: string, room: number): number {
+  let size = 16;
+  while (size > 10 && t.length * size * 0.55 > room) size -= 1;
+  return size;
 }
 
 export function renderVenn(s: VennSpec): RenderedDiagram {
   check(s);
-  const { circles, frame, labelAt } = layout(s.set_count);
+  const { circles, frame, labelAt } = layout(s.set_count, s.layout);
   const regions = vennRegions(s);
   const out: string[] = [];
   const defs = `<pattern id="hm-hatch" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#000" stroke-width="1.2"/></pattern>`;
@@ -172,14 +234,22 @@ export function renderVenn(s: VennSpec): RenderedDiagram {
   circles.forEach((c, i) => {
     out.push(`<circle cx="${c.x}" cy="${c.y}" r="${c.r}" fill="none" stroke="#000" stroke-width="2"/>`);
     const [lx, ly] = labelAt[i] ?? [0, 0];
-    out.push(text({ x: lx, y: ly }, s.set_labels[i] ?? "", { size: 19 }));
+    const name = s.set_labels[i] ?? "";
+    if (s.boxed_names && name) {
+      const w = Math.max(24, name.length * 13 + 12);
+      out.push(
+        `<rect x="${lx - w / 2}" y="${ly - 17}" width="${w}" height="26" fill="#fff" stroke="#000" stroke-width="1.4"/>`,
+      );
+    }
+    out.push(text({ x: lx, y: ly }, name, { size: 19 }));
   });
-  for (const id of regionIds(s.set_count, s.universe)) {
+  for (const id of regionIds(s.set_count, s.universe, s.layout)) {
     const t = s.region_texts[id];
     if (!t) continue;
     const [x, y] = anchor(circles, frame, id);
+    const room = id === "out" ? 160 : Math.min(...circles.map((c) => c.r)) * 1.6;
     out.push(
-      `<g>${text({ x, y }, t, { size: 16, italic: false }).replace("<text ", `<text stroke="#fff" stroke-width="4" paint-order="stroke" `)}</g>`,
+      `<g>${text({ x, y }, t, { size: fitSize(t, room), italic: false }).replace("<text ", `<text stroke="#fff" stroke-width="4" paint-order="stroke" `)}</g>`,
     );
   }
   const pad = 12;

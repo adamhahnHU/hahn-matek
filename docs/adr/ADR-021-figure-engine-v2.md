@@ -165,3 +165,24 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
 - AI policy table: `hm_ai::figure_policy`. `chart` and `graph` are static, and so is a coordinate figure with any
   through-points curve. `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
   notice for the rest.
+
+### Notes (A.7): Venn and number line extensions (2026-12-09)
+- Venn: `layout` (`standard` | `nested` | `disjoint`, omitted = `standard`) and `boxed_names` (omitted = off).
+  `nested` draws B inside A; with three sets the chain C ⊂ B ⊂ A (a free three-way nesting such as B and C both inside
+  A is not offered). `disjoint` keeps the circles apart. Region ids keep their meaning (the letters of the sets that
+  contain the region), so B inside A has `a`, `ab` (and `abc`), and a disjoint layout has `a`, `b`, `c`. Regions that
+  do not exist are absent from `venn_regions`, and shading or text for them is ignored. The alt text names the
+  nesting (`B ⊂ A`) or says the sets share no element.
+- Region texts shrink automatically (15 px down to 8 px in half-pixel steps) when wider than the horizontal run of the
+  region at the text position; text that fits is drawn exactly as before. Set names inside a shaded region get a white
+  knockout box. Boxed names are drawn with a white-filled rectangle. The universe label stays `H` by default; the form
+  offers `U` as a quick button (it is just `universe_label`).
+- Number line: up to 4 intervals (was 2), one row each, 18 px apart. `points` holds up to 12 single marked points
+  (`NumberLinePoint {value, closed, label}`) drawn on the axis with an optional label above; labelled points lift the
+  interval rows by 18 px, so specs without points are unchanged. `blank: axis_only` (new enum `NumberLineBlank`,
+  omitted = `none`) prints only the axis and ticks; intervals and points are left out. Fill-in tick boxes
+  (`blank_labels`) keep working with it. `invalid_count` now means more than 4 intervals or more than 12 points.
+- The old rule "a third interval is an error" changed to "a fifth interval is an error" in `invalid_inputs`; no
+  snapshot or legacy corpus entry changed. New snapshots: `tests/venn_number_line.rs`. AI policy is unchanged (both
+  kinds stay dynamic; the prompt does not describe the specs, so no schema block changed).
+- The TypeScript demo renderers implement layouts, boxed names, text shrink, four rows, points and the axis-only mode.

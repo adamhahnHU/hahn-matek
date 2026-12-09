@@ -1,0 +1,32 @@
+---
+source: crates/diagrams/tests/venn_number_line.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="362px" height="318px" viewBox="-181 -149 362 318">
+<rect x="-181" y="-149" width="362" height="318" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hmba55f725-in0"><circle cx="0" cy="10" r="130" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hmba55f725-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-130,10 A130,130 0 1 0 130,10 A130,130 0 1 0 -130,10 Z"/></clipPath>
+<clipPath id="hmba55f725-in1"><circle cx="0" cy="40" r="80" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hmba55f725-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-80,40 A80,80 0 1 0 80,40 A80,80 0 1 0 -80,40 Z"/></clipPath>
+<clipPath id="hmba55f725-in2"><circle cx="0" cy="82" r="34" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hmba55f725-out2"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-172,-140 L172,-140 L172,160 L-172,160 Z M-34,82 A34,34 0 1 0 34,82 A34,34 0 1 0 -34,82 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hmba55f725-in0)"><g clip-path="url(#hmba55f725-in1)"><g clip-path="url(#hmba55f725-out2)">
+<path d="M-80,-40 L-80,-40 M-80,-34 L-74,-40 M-80,-28 L-68,-40 M-80,-22 L-62,-40 M-80,-16 L-56,-40 M-80,-10 L-50,-40 M-80,-4 L-44,-40 M-80,2 L-38,-40 M-80,8 L-32,-40 M-80,14 L-26,-40 M-80,20 L-20,-40 M-80,26 L-14,-40 M-80,32 L-8,-40 M-80,38 L-2,-40 M-80,44 L4,-40 M-80,50 L10,-40 M-80,56 L16,-40 M-80,62 L22,-40 M-80,68 L28,-40 M-80,74 L34,-40 M-80,80 L40,-40 M-80,86 L46,-40 M-80,92 L52,-40 M-80,98 L58,-40 M-80,104 L64,-40 M-80,110 L70,-40 M-80,116 L76,-40 M-78,120 L80,-38 M-72,120 L80,-32 M-66,120 L80,-26 M-60,120 L80,-20 M-54,120 L80,-14 M-48,120 L80,-8 M-42,120 L80,-2 M-36,120 L80,4 M-30,120 L80,10 M-24,120 L80,16 M-18,120 L80,22 M-12,120 L80,28 M-6,120 L80,34 M0,120 L80,40 M6,120 L80,46 M12,120 L80,52 M18,120 L80,58 M24,120 L80,64 M30,120 L80,70 M36,120 L80,76 M42,120 L80,82 M48,120 L80,88 M54,120 L80,94 M60,120 L80,100 M66,120 L80,106 M72,120 L80,112 M78,120 L80,118" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g></g>
+<circle cx="0" cy="10" r="130" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="0" cy="40" r="80" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="0" cy="82" r="34" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-172" y="-140" width="344" height="300" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-163" y="-119" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="-101.55" y="-85.77" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="0" y="-46.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<rect x="-7.78" y="28.06" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="0" y="41.96" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="0" y="-74.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">1</text>
+<rect x="-5.9" y="-3.4" width="11.8" height="17.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="0" y="9.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">2</text>
+<text x="0" y="87.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">3</text>
+<text x="162" y="150" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000">4</text>
+</svg>
