@@ -1,7 +1,7 @@
 /** Demo renderer — C. quadrilaterals and solids (cavalier projection, hidden edges dashed). */
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
 import type { ShapeSpec } from "../../bindings/ShapeSpec";
-import { SHAPES } from "../model";
+import { SHAPES, dimValue } from "../model";
 import { add, doc, dot, fail, line, mid, mul, pt, r2, rightMark, sub, text, unit, type Pt } from "./svg";
 
 interface Edge {
@@ -23,7 +23,7 @@ const DEPTH = pt(Math.SQRT1_2 * 0.5, Math.SQRT1_2 * 0.5);
 export function renderShape(s: ShapeSpec): RenderedDiagram {
   const info = SHAPES[s.shape];
   for (const d of info.dims) {
-    const v = s[d.key];
+    const v = dimValue(s, d.key);
     if (!Number.isFinite(v) || v <= 0) fail("invalid_dimension");
     if (d.key === "angle_deg" && v >= 180) fail("invalid_dimension");
   }

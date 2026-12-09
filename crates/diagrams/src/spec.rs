@@ -325,6 +325,44 @@ pub enum ShapeKind {
     Pyramid,
     Cone,
     Sphere,
+    // A.6 solids (ADR-021 notes)
+    /// Szabályos n oldalú hasáb: `n` (3–8), `a` alapél, `h` magasság.
+    Prism,
+    /// Szabályos n oldalú gúla: `n` (3–8), `a` alapél, `h` magasság.
+    RegularPyramid,
+    /// Szabályos tetraéder: `a` él.
+    Tetrahedron,
+    /// Sarokgúla: három derékszög az A csúcsnál, élei `a`, `b`, `c`.
+    CornerTetrahedron,
+    /// Csonka kúp: `r` alapkör, `r2` fedőkör sugara, `h` magasság.
+    TruncatedCone,
+    /// Négyzet alapú csonka gúla: `a` alapél, `a2` fedőél, `h` magasság.
+    TruncatedPyramid,
+    /// Félgömb: `r`.
+    Hemisphere,
+}
+
+/// Plane section of a cube or cuboid, drawn hatched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum SectionKind {
+    /// Átlós metszet: a két szemközti függőleges élen át (téglalap).
+    Diagonal,
+    /// Az egyik csúcsból induló három él felezőpontján átmenő metszet (háromszög).
+    Midpoints,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 /// Dimensions are used per shape: rectangle `a,b`; parallelogram `a,b,angle_deg`; trapezoid `a` (long base),
@@ -349,6 +387,38 @@ pub struct ShapeSpec {
     pub show_height: bool,
     /// Draw the radius segment `r` (cylinder, cone, sphere).
     pub show_radius: bool,
+    /// Number of base sides of a prism or regular pyramid (3–8); 0 = 3.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    #[ts(optional, as = "Option<u8>")]
+    pub n: u8,
+    /// Top edge of a truncated pyramid (must be shorter than `a`).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    #[ts(optional, as = "Option<f64>")]
+    pub a2: f64,
+    /// Top radius of a truncated cone (must be shorter than `r`).
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    #[ts(optional, as = "Option<f64>")]
+    pub r2: f64,
+    /// Draw the space diagonal of a cube or cuboid (label key `d`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(optional, as = "Option<bool>")]
+    pub space_diagonal: bool,
+    /// Draw the diagonal of the base face of a cube or cuboid (label key `t`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(optional, as = "Option<bool>")]
+    pub face_diagonal: bool,
+    /// Mark the angle between the space diagonal and the base (label key `w`, default α).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(optional, as = "Option<bool>")]
+    pub diagonal_angle: bool,
+    /// Draw the inscribed sphere (cube, cone).
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[ts(optional, as = "Option<bool>")]
+    pub inscribed_sphere: bool,
+    /// Hatched plane section (cube, cuboid).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub section: Option<SectionKind>,
 }
 
 // ---------------------------------------------------------------- D. Venn diagrams

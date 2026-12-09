@@ -27,6 +27,7 @@ mod venn;
 use std::collections::BTreeMap;
 
 pub use presets::{GeometryPreset, converts_to_geometry, geometry_preset, regular_polygon, to_geometry};
+pub use shape::shape_name;
 pub use spec::*;
 
 /// Hungarian formula label of a function plot, e.g. `f(x) = 2x − 3` (plain Unicode, for UI lists and alt texts).
@@ -172,6 +173,14 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             vertex_labels: true,
             show_height: false,
             show_radius: false,
+            n: 0,
+            a2: 0.0,
+            r2: 0.0,
+            space_diagonal: false,
+            face_diagonal: false,
+            diagonal_angle: false,
+            inscribed_sphere: false,
+            section: None,
         }),
         "venn" => DiagramSpec::Venn(VennSpec {
             set_count: 2,

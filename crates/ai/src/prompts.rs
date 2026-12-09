@@ -62,7 +62,12 @@ in the same order:
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
    texts; number line ends and range; chart values, categories and axis range; graph edge weights and vertex names;
    geometry figure labels — its points stay where they are). A number written both in the statement and in the figure
-   (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
+   (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. For
+   solids (`shape`): the dimensions `a`, `b`, `c`, `h`, `r` match the labels, and
+   the optional fields `a2` (top edge of a truncated pyramid) and `r2` (top radius of a truncated cone) stay smaller
+   than `a` and `r`; the optional `n` (3-8 base sides), `space_diagonal`, `face_diagonal`, `diagonal_angle`,
+   `inscribed_sphere` and `section` are kept exactly as they are, and the optional labels `t` (face diagonal) and
+   `w` (angle) are updated like the others. Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
 5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
    labels, coordinate ranges or answer unit fitting the

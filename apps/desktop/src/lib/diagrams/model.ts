@@ -214,8 +214,15 @@ export function switchTemplate(
 
 // ---------------------------------------------------------------- C. shapes
 
-export type DimKey = "a" | "b" | "c" | "h" | "r" | "angle_deg";
-export type LabelKey = "a" | "b" | "c" | "m" | "r" | "s" | "d";
+export type DimKey = "a" | "b" | "c" | "h" | "r" | "angle_deg" | "a2" | "r2";
+export type LabelKey = "a" | "b" | "c" | "m" | "r" | "s" | "d" | "t" | "w";
+/** Label fields that carry a shape-specific caption (`ShapeInfo.rename`). */
+export type LabelName = LabelKey | "topEdge" | "topRadius" | "bottomRadius";
+
+/** A dimension that may be missing in specs saved before the solids were added. */
+export function dimValue(spec: ShapeSpec, key: DimKey): number {
+  return spec[key] ?? 0;
+}
 export type DimLabel =
   | "a"
   | "b"
@@ -230,7 +237,14 @@ export type DimLabel =
   | "cuboidB"
   | "cuboidC"
   | "radius"
-  | "baseEdge";
+  | "baseEdge"
+  | "topEdge"
+  | "bottomRadius"
+  | "topRadius"
+  | "tetraEdge"
+  | "cornerA"
+  | "cornerB"
+  | "cornerC";
 
 export interface ShapeInfo {
   solid: boolean;
@@ -238,6 +252,14 @@ export interface ShapeInfo {
   labels: LabelKey[];
   height: boolean;
   radius: boolean;
+  /** Regular n-sided base (prism, pyramid): the form offers the number of sides. */
+  sides?: boolean;
+  /** Cube and cuboid: diagonals, angle and sections. */
+  box?: boolean;
+  /** Cube and cone: inscribed sphere. */
+  insphere?: boolean;
+  /** Captions of label fields that differ from the plain key. */
+  rename?: Partial<Record<LabelKey, LabelName>>;
 }
 
 export const PLANE_SHAPES: ShapeKind[] = [
@@ -254,6 +276,13 @@ export const SOLID_SHAPES: ShapeKind[] = [
   "pyramid",
   "cone",
   "sphere",
+  "prism",
+  "regular_pyramid",
+  "tetrahedron",
+  "corner_tetrahedron",
+  "truncated_cone",
+  "truncated_pyramid",
+  "hemisphere",
 ];
 
 /** Which dimension and label fields each shape uses (see the `ShapeSpec` doc comment). */
@@ -313,9 +342,11 @@ export const SHAPES: Record<ShapeKind, ShapeInfo> = {
   cube: {
     solid: true,
     dims: [{ key: "a", label: "edge" }],
-    labels: ["a", "d"],
+    labels: ["a", "d", "t", "w"],
     height: false,
     radius: false,
+    box: true,
+    insphere: true,
   },
   cuboid: {
     solid: true,
@@ -324,9 +355,10 @@ export const SHAPES: Record<ShapeKind, ShapeInfo> = {
       { key: "b", label: "cuboidB" },
       { key: "c", label: "cuboidC" },
     ],
-    labels: ["a", "b", "c", "d"],
+    labels: ["a", "b", "c", "d", "t", "w"],
     height: false,
     radius: false,
+    box: true,
   },
   cylinder: {
     solid: true,
@@ -357,6 +389,7 @@ export const SHAPES: Record<ShapeKind, ShapeInfo> = {
     labels: ["r", "m", "s"],
     height: true,
     radius: true,
+    insphere: true,
   },
   sphere: {
     solid: true,
@@ -365,15 +398,121 @@ export const SHAPES: Record<ShapeKind, ShapeInfo> = {
     height: false,
     radius: true,
   },
+  prism: {
+    solid: true,
+    dims: [
+      { key: "a", label: "baseEdge" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["a", "m"],
+    height: true,
+    radius: false,
+    sides: true,
+  },
+  regular_pyramid: {
+    solid: true,
+    dims: [
+      { key: "a", label: "baseEdge" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["a", "m", "s"],
+    height: true,
+    radius: false,
+    sides: true,
+  },
+  tetrahedron: {
+    solid: true,
+    dims: [{ key: "a", label: "tetraEdge" }],
+    labels: ["a", "m"],
+    height: true,
+    radius: false,
+  },
+  corner_tetrahedron: {
+    solid: true,
+    dims: [
+      { key: "a", label: "cornerA" },
+      { key: "b", label: "cornerB" },
+      { key: "c", label: "cornerC" },
+    ],
+    labels: ["a", "b", "c"],
+    height: false,
+    radius: false,
+  },
+  truncated_cone: {
+    solid: true,
+    dims: [
+      { key: "r", label: "bottomRadius" },
+      { key: "r2", label: "topRadius" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["r", "b", "m", "s"],
+    height: true,
+    radius: true,
+    rename: { r: "bottomRadius", b: "topRadius" },
+  },
+  truncated_pyramid: {
+    solid: true,
+    dims: [
+      { key: "a", label: "baseEdge" },
+      { key: "a2", label: "topEdge" },
+      { key: "h", label: "height" },
+    ],
+    labels: ["a", "b", "m"],
+    height: true,
+    radius: false,
+    rename: { b: "topEdge" },
+  },
+  hemisphere: {
+    solid: true,
+    dims: [{ key: "r", label: "radius" }],
+    labels: ["r", "m"],
+    height: true,
+    radius: true,
+  },
 };
+
+/** Shapes the demo renderer cannot draw (the real renderer does): the demo shows a sample picture instead. */
+export const DEMO_SAMPLE_SHAPES: ShapeKind[] = [
+  "prism",
+  "regular_pyramid",
+  "tetrahedron",
+  "corner_tetrahedron",
+  "truncated_cone",
+  "truncated_pyramid",
+  "hemisphere",
+];
+
+/** Options the demo renderer does not draw on cubes, cuboids and cones. */
+export function shapeUsesDemoUnsupported(spec: ShapeSpec): boolean {
+  return (
+    !!spec.space_diagonal ||
+    !!spec.face_diagonal ||
+    !!spec.diagonal_angle ||
+    !!spec.inscribed_sphere ||
+    !!spec.section
+  );
+}
 
 /** Switching shape: give the relevant labels a sensible default text if the teacher has not set one yet. */
 export function switchShape(spec: ShapeSpec, to: ShapeKind): ShapeSpec {
   const labels = { ...spec.labels };
   for (const k of SHAPES[to].labels) {
-    if (labels[k] === undefined && k !== "d" && k !== "s") labels[k] = k;
+    if (labels[k] === undefined && !["d", "s", "t", "w"].includes(k)) labels[k] = k;
   }
-  return { ...spec, shape: to, labels };
+  const next: ShapeSpec = { ...spec, shape: to, labels };
+  const info = SHAPES[to];
+  if (info.sides && !(next.n && next.n >= 3 && next.n <= 8)) next.n = 3;
+  if (to === "truncated_pyramid" && !(dimValue(next, "a2") > 0 && dimValue(next, "a2") < next.a)) next.a2 = next.a / 2;
+  if (to === "truncated_cone" && !(dimValue(next, "r2") > 0 && dimValue(next, "r2") < next.r)) next.r2 = next.r / 2;
+  // Options that only fit some solids are dropped with the solid.
+  if (!info.box) {
+    next.space_diagonal = false;
+    next.face_diagonal = false;
+    next.diagonal_angle = false;
+    delete next.section;
+  }
+  if (!info.insphere) next.inscribed_sphere = false;
+  return next;
 }
 
 // ---------------------------------------------------------------- D. Venn

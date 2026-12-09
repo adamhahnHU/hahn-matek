@@ -39,7 +39,7 @@
   import { canConvertToGeometry, draggable, moveFreePoint, objectName, pointName, pointTitle } from "./geometry";
   import { PRESETS, rememberKind, type PresetId } from "./gallery";
   import GraphForm from "./GraphForm.svelte";
-  import { KINDS, defaultSpec, toggleRegion, type DiagramKind, type SpecOf } from "./model";
+  import { DEMO_SAMPLE_SHAPES, KINDS, defaultSpec, shapeUsesDemoUnsupported, toggleRegion, type DiagramKind, type SpecOf } from "./model";
   import { regionName } from "./names";
   import { fill } from "./num";
   import NumberLineForm from "./NumberLineForm.svelte";
@@ -80,6 +80,10 @@
     if (!demo) return null;
     if (active === "chart" || active === "graph" || active === "geometry") return T.gallery.demoSample;
     if (active === "coordinate" && specs.coordinate && usesDemoUnsupported(specs.coordinate)) return T.gallery.demoPartial;
+    if (active === "shape" && specs.shape) {
+      if (DEMO_SAMPLE_SHAPES.includes(specs.shape.shape)) return T.gallery.demoSample;
+      if (shapeUsesDemoUnsupported(specs.shape)) return T.gallery.demoSolids;
+    }
     return null;
   });
   let specs: Specs = $state({});

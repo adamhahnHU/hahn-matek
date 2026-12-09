@@ -216,6 +216,9 @@ const FIXED_KEYS: &[&str] = &[
     "set_count",
     "label_every",
     "shaded",
+    // Solids (A.6): base side count and section type are structure.
+    "n",
+    "section",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

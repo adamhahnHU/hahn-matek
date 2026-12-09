@@ -80,6 +80,14 @@ fn shape(kind: ShapeKind, dims: [f64; 6], labels: &[(&str, &str)]) -> DiagramSpe
         vertex_labels: true,
         show_height: true,
         show_radius: true,
+        n: 0,
+        a2: 0.0,
+        r2: 0.0,
+        space_diagonal: false,
+        face_diagonal: false,
+        diagonal_angle: false,
+        inscribed_sphere: false,
+        section: None,
     })
 }
 

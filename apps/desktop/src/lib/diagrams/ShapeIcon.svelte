@@ -16,6 +16,13 @@
     pyramid: "M4 24 H20 L27 18 M4 24 L16 4 L20 24 M16 4 L27 18",
     cone: "M5 23 L16 4 L27 23 M5 23 A11 3.8 0 0 0 27 23",
     sphere: "M16 4 A12 12 0 1 0 16.01 4 M4 16 A12 4 0 0 0 28 16",
+    prism: "M4 25 H18 L11 10 Z M11 10 L19 4 L26 19 L18 25",
+    regular_pyramid: "M4 22 L12 28 L24 28 L29 22 M16 3 L4 22 M16 3 L12 28 M16 3 L24 28 M16 3 L29 22",
+    tetrahedron: "M3 24 L22 28 L29 16 M14 3 L3 24 M14 3 L22 28 M14 3 L29 16",
+    corner_tetrahedron: "M6 26 H26 L6 4 Z M6 21 H10 V26",
+    truncated_cone: "M4 25 L10 7 M28 25 L22 7 M4 25 A12 3.5 0 0 0 28 25 M10 7 A6 2 0 0 0 22 7 A6 2 0 0 0 10 7",
+    truncated_pyramid: "M3 26 H21 L28 20 M21 26 L19 10 M3 26 L9 10 M28 20 L24 6 M9 10 H19 L24 6 H14 L9 10",
+    hemisphere: "M4 20 A12 12 0 0 1 28 20 M4 20 A12 4 0 0 0 28 20",
   };
   const dashed: Partial<Record<ShapeKind, string>> = {
     cube: "M4 26 L11 19 H26 M11 19 V4",
@@ -25,6 +32,13 @@
     cone: "M5 23 A11 3.8 0 0 1 27 23",
     sphere: "M4 16 A12 4 0 0 1 28 16",
     kite: "M7 11 H25 M16 3 V29",
+    prism: "M4 25 L12 19 L26 19 M12 19 L19 4",
+    regular_pyramid: "M4 22 L16 18 L29 22 M16 18 L16 3",
+    tetrahedron: "M3 24 L29 16",
+    corner_tetrahedron: "M6 26 L15 19 L26 26 M15 19 L6 4",
+    truncated_cone: "M4 25 A12 3.5 0 0 1 28 25",
+    truncated_pyramid: "M3 26 L10 20 H28 M10 20 L14 6",
+    hemisphere: "M4 20 A12 4 0 0 1 28 20",
   };
 </script>
 
