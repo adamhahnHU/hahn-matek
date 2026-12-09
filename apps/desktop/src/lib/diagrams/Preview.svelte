@@ -26,6 +26,8 @@
     onPoint?: (id: string) => void;
     /** Drags a point by (dx, dy) in the drawing's units; without it points can only be clicked. */
     onMove?: (id: string, dx: number, dy: number) => void;
+    /** Which points may be dragged (default: all); the others can only be clicked. */
+    canMove?: (id: string) => boolean;
     /** Help line under the drawing while points are clickable. */
     pointHint?: string;
     /** A note above the drawing (demo-mode sample). */
@@ -45,6 +47,7 @@
     pointLabel = (id: string) => id,
     onPoint = () => {},
     onMove,
+    canMove = () => true,
     pointHint = "",
     note = null,
   }: Props = $props();
@@ -62,7 +65,7 @@
   // Dragging a point: a press that travels more than a few pixels is a drag (the point follows the pointer and the
   // move is applied on release), a shorter one is a click.
   const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  let drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean; touch: boolean } | null =
+  let drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean; touch: boolean; fixed: boolean } | null =
     $state(null);
 
   function toDrawing(e: PointerEvent): [number, number] {
@@ -77,11 +80,11 @@
     if (!onMove || e.button !== 0) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const [x, y] = toDrawing(e);
-    drag = { id, x0: x, y0: y, dx: 0, dy: 0, moved: false, touch: e.pointerType === "touch" };
+    drag = { id, x0: x, y0: y, dx: 0, dy: 0, moved: false, touch: e.pointerType === "touch", fixed: !canMove(id) };
   }
 
   function onDragMove(e: PointerEvent) {
-    if (!drag) return;
+    if (!drag || drag.fixed) return;
     const [x, y] = toDrawing(e);
     drag.dx = x - drag.x0;
     drag.dy = y - drag.y0;
@@ -102,7 +105,7 @@
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onPoint(id);
-    } else if (onMove && e.key in ARROWS) {
+    } else if (onMove && e.key in ARROWS && canMove(id)) {
       e.preventDefault();
       const [x, y] = ARROWS[e.key]!;
       const step = (e.shiftKey ? 40 : 10) / scale;

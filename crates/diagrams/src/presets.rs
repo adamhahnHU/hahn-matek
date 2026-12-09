@@ -509,9 +509,9 @@ fn vector_square() -> GeometrySpec {
     g.free("D", 0.0, 4.0);
     g.seg("B", "C", GeoStyle::Thin, "");
     g.seg("C", "D", GeoStyle::Thin, "");
-    g.vector("A", "B", r"\vec{a}");
-    g.vector("A", "D", r"\vec{b}");
-    g.vector("A", "C", r"\vec{a}+\vec{b}");
+    g.vector("A", "B", "a");
+    g.vector("A", "D", "b");
+    g.vector("A", "C", "a+b");
     g.done(false)
 }
 
@@ -522,8 +522,8 @@ fn vector_hexagon() -> GeometrySpec {
     g.points[0].label = None;
     g.points[0].dot = true;
     let mut extra = Scene::default();
-    extra.vector("O", "A", r"\vec{a}");
-    extra.vector("O", "B", r"\vec{b}");
+    extra.vector("O", "A", "a");
+    extra.vector("O", "B", "b");
     g.objects.extend(extra.objects);
     g
 }
@@ -536,9 +536,9 @@ fn parallelogram_rule() -> GeometrySpec {
     g.free("C", 6.5, 4.5);
     g.seg("A", "C", GeoStyle::Dashed, "");
     g.seg("B", "C", GeoStyle::Dashed, "");
-    g.vector("O", "A", r"\vec{a}");
-    g.vector("O", "B", r"\vec{b}");
-    g.vector("O", "C", r"\vec{a}+\vec{b}");
+    g.vector("O", "A", "a");
+    g.vector("O", "B", "b");
+    g.vector("O", "C", "a+b");
     g.done(false)
 }
 
@@ -547,9 +547,9 @@ fn triangle_rule() -> GeometrySpec {
     g.free("O", 0.0, 0.0);
     g.free("A", 5.0, 1.0);
     g.free("C", 6.5, 4.5);
-    g.vector("O", "A", r"\vec{a}");
-    g.vector("A", "C", r"\vec{b}");
-    g.vector("O", "C", r"\vec{a}+\vec{b}");
+    g.vector("O", "A", "a");
+    g.vector("A", "C", "b");
+    g.vector("O", "C", "a+b");
     g.done(false)
 }
 

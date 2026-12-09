@@ -23,6 +23,7 @@
   import { api } from "../api/commands";
   import { transportKind } from "../api/transport";
   import type { DiagramSpec } from "../bindings/DiagramSpec";
+  import type { GeometryFrame } from "../bindings/GeometryFrame";
   import type { RenderedDiagram } from "../bindings/RenderedDiagram";
   import type { VennRegion } from "../bindings/VennRegion";
   import Button from "../components/Button.svelte";
@@ -34,6 +35,8 @@
   import { usesDemoUnsupported } from "./coordForms";
   import { moveVertex, toggleEdge, vertexName } from "./forms";
   import Gallery from "./Gallery.svelte";
+  import GeometryForm from "./GeometryForm.svelte";
+  import { canConvertToGeometry, draggable, moveFreePoint, objectName, pointTitle } from "./geometry";
   import { PRESETS, rememberKind, type PresetId } from "./gallery";
   import GraphForm from "./GraphForm.svelte";
   import { KINDS, defaultSpec, toggleRegion, type DiagramKind, type SpecOf } from "./model";
@@ -49,8 +52,16 @@
   const T = hu.diagrams;
   const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork, geometry: DraftingCompass };
 
+  /** Default print widths (the renderers' defaults: charts 110 mm, geometry 80 mm, graphs and the rest 70 mm). */
+  const PRINT_MM: Partial<Record<DiagramKind, number>> = { chart: 110, geometry: 80 };
+
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
-  type Good = { rendered: RenderedDiagram; regions: VennRegion[]; points: { id: string; path: string }[] };
+  type Good = {
+    rendered: RenderedDiagram;
+    regions: VennRegion[];
+    points: { id: string; path: string }[];
+    frame: GeometryFrame | null;
+  };
 
   let request = $state<DiagramStudioRequest | null>(null);
   let view = $state<"gallery" | "editor">("gallery");
@@ -58,6 +69,11 @@
   /** Remounts the form when a preset replaces the spec (forms keep local text state). */
   let generation = $state(0);
   let selectedVertex: string | null = $state(null);
+  /** Geometry: the point or object selected in the preview (hit-region id), and grid snapping while dragging. */
+  let geoSelected: string | null = $state(null);
+  let geoSnap = $state(true);
+  let converting = $state(false);
+  let convertFailed = $state(false);
   // Read when the studio opens: the studio is mounted before the back-end is chosen at start-up.
   const demo = $derived(!!request && transportKind() === "mock");
   const demoNote = $derived.by(() => {
@@ -101,6 +117,8 @@
     renderError = null;
     confirmDiscard = false;
     selectedVertex = null;
+    geoSelected = null;
+    convertFailed = false;
     if (req.initial) {
       put(structuredClone($state.snapshot(req.initial) as DiagramSpec));
       active = req.initial.kind;
@@ -118,8 +136,42 @@
     active = kind;
     renderError = null;
     selectedVertex = null;
+    geoSelected = null;
+    convertFailed = false;
     generation++;
     view = "editor";
+  }
+
+  /** "Szabad szerkesztésként folytatom": the triangle or quadrilateral becomes an editable geometry scene. */
+  async function convertToGeometry() {
+    if (!current || converting) return;
+    converting = true;
+    convertFailed = false;
+    try {
+      const scene = await api.diagramToGeometry($state.snapshot(current) as DiagramSpec);
+      (specs as Record<string, DiagramSpec>).geometry = { kind: "geometry", ...scene };
+      baselines.geometry = "";
+      active = "geometry";
+      renderError = null;
+      geoSelected = null;
+      generation++;
+    } catch {
+      convertFailed = true;
+    } finally {
+      converting = false;
+    }
+  }
+
+  function geoLabel(id: string): string | null {
+    const g = specs.geometry;
+    if (!g) return null;
+    if (id.startsWith("point:")) {
+      const p = g.points.find((q) => q.id === id.slice(6));
+      if (!p) return null;
+      return fill(draggable(g).has(id) ? T.geometry.dragPoint : T.geometry.fixedPoint, { name: pointTitle(p).replace(/ pont$/u, "") });
+    }
+    const m = /^object:(\d+)$/u.exec(id);
+    return m && g.objects[Number(m[1])] ? objectName(g, Number(m[1])) : null;
   }
 
   function clickVertex(id: string) {
@@ -158,9 +210,11 @@
       try {
         const rendered = await api.renderDiagram(snap);
         const regions = snap.kind === "venn" ? await api.vennRegions(snap) : [];
-        const points = snap.kind === "graph" && snap.blank === "none" ? await api.diagramHitRegions(snap) : [];
+        const points =
+          (snap.kind === "graph" && snap.blank === "none") || snap.kind === "geometry" ? await api.diagramHitRegions(snap) : [];
+        const frame = snap.kind === "geometry" ? await api.geometryFrame(snap) : null;
         if (my !== seq) return;
-        lastGood[snap.kind] = { rendered, regions, points };
+        lastGood[snap.kind] = { rendered, regions, points, frame };
         renderError = null;
       } catch (err) {
         if (my === seq) renderError = err;
@@ -243,6 +297,19 @@
           <h3 class="inline-flex items-center gap-2 text-lg font-semibold text-ink">
             <Icon size={18} aria-hidden="true" />{T.tabs[active]}
           </h3>
+          {#if current && !demo && canConvertToGeometry(current)}
+            <div class="ml-auto flex items-center gap-3">
+              {#if convertFailed}<span class="text-base text-danger" role="status">{T.geometry.convertFailed}</span>{/if}
+              <Button
+                icon={DraftingCompass}
+                label={T.geometry.convert}
+                title={T.geometry.convertHint}
+                loading={converting}
+                disabled={!!renderError}
+                onclick={convertToGeometry}
+              />
+            </div>
+          {/if}
         </div>
         {#key `${active}:${generation}`}
           <div class="grid min-h-0 flex-1 grid-cols-[minmax(500px,42%)_1fr] wide:grid-cols-[minmax(900px,48%)_1fr]">
@@ -281,6 +348,17 @@
                       selectedVertex = null;
                     }}
                   />
+                {:else if active === "geometry" && specs.geometry}
+                  <GeometryForm
+                    spec={specs.geometry}
+                    {problem}
+                    selected={geoSelected}
+                    bind:snap={geoSnap}
+                    onChange={(next) => {
+                      specs.geometry = next;
+                      if (geoSelected && !geoLabel(geoSelected)) geoSelected = null;
+                    }}
+                  />
                 {/if}
               </div>
             </form>
@@ -288,7 +366,7 @@
               <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <h3 class="text-lg font-bold text-ink">{T.preview.heading}</h3>
                 <span class="text-base text-ink-muted">{T.preview.printSafe}</span>
-                <span class="ml-auto text-base text-ink-muted">{T.preview.printWidth}</span>
+                <span class="ml-auto text-base text-ink-muted">{fill(T.preview.printWidth, { mm: PRINT_MM[active] ?? 70 })}</span>
               </div>
               <Preview
                 rendered={good?.rendered ?? null}
@@ -296,18 +374,40 @@
                 shaded={specs.venn?.shaded ?? []}
                 regionLabel={(id) => regionName(id, specs.venn?.set_labels ?? [], specs.venn?.set_count ?? 2)}
                 onToggle={toggleShade}
-                points={active === "graph" ? (good?.points ?? []) : []}
-                selected={selectedVertex ? `vertex:${selectedVertex}` : null}
-                pointLabel={(id) => fill(T.graph.clickVertex, { name: specs.graph ? vertexName(specs.graph, id.replace(/^vertex:/u, "")) : id })}
-                onPoint={(id) => clickVertex(id.replace(/^vertex:/u, ""))}
+                points={active === "graph" || (active === "geometry" && !demo) ? (good?.points ?? []) : []}
+                selected={active === "geometry" ? geoSelected : selectedVertex ? `vertex:${selectedVertex}` : null}
+                pointLabel={(id) =>
+                  active === "geometry"
+                    ? (geoLabel(id) ?? id)
+                    : fill(T.graph.clickVertex, { name: specs.graph ? vertexName(specs.graph, id.replace(/^vertex:/u, "")) : id })}
+                onPoint={(id) => {
+                  if (active === "geometry") geoSelected = geoSelected === id ? null : id;
+                  else clickVertex(id.replace(/^vertex:/u, ""));
+                }}
+                canMove={(id) => active !== "geometry" || (!!specs.geometry && draggable(specs.geometry).has(id))}
                 onMove={(id, dx, dy) => {
-                  if (!specs.graph || !good) return;
+                  if (!good) return;
+                  if (active === "geometry") {
+                    const g = specs.geometry;
+                    if (!g || !good.frame || !id.startsWith("point:")) return;
+                    const next = structuredClone($state.snapshot(g) as SpecOf<"geometry">);
+                    if (moveFreePoint(next, id.slice(6), dx, dy, good.frame, geoSnap ? 0.5 : 0)) {
+                      specs.geometry = next;
+                      geoSelected = id;
+                    }
+                    return;
+                  }
+                  if (!specs.graph) return;
                   selectedVertex = null;
                   specs.graph = moveVertex($state.snapshot(specs.graph) as SpecOf<"graph">, good.points, id.replace(/^vertex:/u, ""), dx, dy);
                 }}
-                pointHint={selectedVertex && specs.graph
-                  ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
-                  : T.graph.edgesHint}
+                pointHint={active === "geometry"
+                  ? geoSelected && geoLabel(geoSelected)
+                    ? fill(T.geometry.selected, { name: geoLabel(geoSelected) ?? "" })
+                    : T.geometry.dragHint
+                  : selectedVertex && specs.graph
+                    ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
+                    : T.graph.edgesHint}
                 note={demoNote}
                 problem={problem?.message ?? null}
                 {busy}

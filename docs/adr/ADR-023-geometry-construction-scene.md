@@ -101,3 +101,12 @@ can be re-run with new parameters by the pipeline itself.
   keep the triangle kind's blank ids (`side_a`, `angle_b`); vertex blanks map to the point ids.
 - Label placement: each label tries several anchors (along a segment: the middle, then a third of the way from
   either end). Ticks, parallel marks, right-angle marks and stroke crossings reserve their space.
+- Studio form (`GeometryForm.svelte`, helpers in `diagrams/geometry.ts`):
+  - Order: ready-made scenes, then the ten main tools as text chips (more tools in "További eszközök"), then the
+    point and object lists, blanks and display options.
+  - A point or object that others build on cannot be deleted; the message names its dependants. Renaming a point
+    updates every reference to it.
+  - Free points drag in the preview with half-unit snapping, using the frame of the drawing being shown.
+    Dependent points can be selected but not moved.
+  - The failing step's row is highlighted, and the message names it ("E pont: az alakzatok nem metszik egymást.").
+- Vector labels are plain names; the renderer adds the arrows (`a + b` → a⃗ + b⃗), so the teacher never types markup.

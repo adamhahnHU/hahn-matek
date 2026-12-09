@@ -9,6 +9,7 @@ import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { coordinateProblem } from "./coordForms";
 import { SHAPES, sidesFromInputs, triangleProblem, type SpecOf } from "./model";
+import { objectName, pointTitle, stepIndex } from "./geometry";
 import { fill } from "./num";
 
 export interface Problem {
@@ -99,12 +100,11 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
   }
 }
 
-/** Names the failing construction step the way the teacher sees it in the object list. */
+/** Names the failing construction step the way the teacher sees it in the point and object lists. */
 export function geometryStepName(spec: SpecOf<"geometry">, id: string): string {
-  const index = /^object:(\d+)$/u.exec(id);
-  if (index) return fill(P.geometryObject, { n: Number(index[1]) + 1 });
-  if (spec.points.some((p) => p.id === id))
-    return fill(P.geometryPoint, { name: id });
+  const step = stepIndex(spec, id);
+  if (step && "point" in step) return pointTitle(spec.points[step.point]!);
+  if (step && "object" in step) return objectName(spec, step.object);
   return fill(P.geometryNamedObject, { name: id });
 }
 
@@ -120,14 +120,14 @@ function geometryProblem(
         message: fill(P.geometryUnknown, {
           name: geometryStepName(spec, reason.id),
         }),
-        fields: ["data"],
+        fields: ["data", reason.id],
       };
     case "construction_failed":
       return {
         message: fill(P.geometryFailed[reason.reason], {
           name: geometryStepName(spec, reason.id),
         }),
-        fields: ["data"],
+        fields: ["data", reason.id],
       };
     default:
       return { message: P.geometryData, fields: ["data"] };

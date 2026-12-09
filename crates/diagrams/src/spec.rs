@@ -787,7 +787,8 @@ pub enum GeoShape {
         from: String,
         to: String,
     },
-    /// An arrow from `from` to `to`; its label usually carries `\vec{a}`.
+    /// An arrow from `from` to `to`. A plain label gets its arrows from the renderer: `a + b` prints as a⃗ + b⃗,
+    /// `AB` as AB with an arrow over both letters.
     Vector {
         from: String,
         to: String,

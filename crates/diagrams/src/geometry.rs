@@ -675,7 +675,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 if has_label {
                     // Left of the direction of travel as seen on paper.
                     let n = -(b - a).norm().perp();
-                    labels.push((along(a, b, n), 3.0, label.to_owned(), blank));
+                    labels.push((along(a, b, n), 3.0, vector_label(label), blank));
                 }
                 regions.push(hit_band(&[a, b]));
             }
@@ -886,6 +886,34 @@ fn svg_bottom(pts: &[P], visible: &[bool], clip: &Rect) -> f64 {
 }
 
 /// A label (or the student's blank) next to `at`, placed by the collision-avoiding placer.
+/// A vector's name with arrows over it: each run of letters gets one (`a + b` → `\vec{a} + \vec{b}`, `AB` →
+/// `\overrightarrow{AB}`). A label that already uses markup is kept as typed.
+fn vector_label(label: &str) -> String {
+    if label.contains('\\') {
+        return label.to_owned();
+    }
+    let mut out = String::new();
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        match run.chars().count() {
+            0 => {}
+            1 => out.push_str(&format!("\\vec{{{run}}}")),
+            _ => out.push_str(&format!("\\overrightarrow{{{run}}}")),
+        }
+        run.clear();
+    };
+    for ch in label.chars() {
+        if ch.is_alphabetic() {
+            run.push(ch);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(ch);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
 /// A label waiting for placement: candidate anchors `(at, preferred direction)`, gap, text, blank.
 type PendingLabel = (Vec<(P, P)>, f64, String, bool);
 
