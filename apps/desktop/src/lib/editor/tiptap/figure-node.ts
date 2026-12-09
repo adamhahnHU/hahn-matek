@@ -3,15 +3,23 @@
  * aligned left / center / right (default center, matching PDF & Word). Clicking selects the figure and reveals
  * intuitive size presets, mm −/+ controls, corner drag-resize, alignment buttons, parametric edit, and delete.
  */
-import { Node, type NodeViewRendererProps } from "@tiptap/core";
+import type { NodeViewRendererProps } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type { NodeView } from "@tiptap/pm/view";
+import { NodeSelection, Selection, type EditorState } from "@tiptap/pm/state";
+import type { EditorView, NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 
 import type { Figure } from "../../bindings/Figure";
 import type { FigureAlign } from "../../doc/doc";
 import { loadFigure } from "../../doc/figures";
 import { hu } from "../../i18n/hu";
 import { editing } from "../editing.svelte";
+import {
+  FigureBase,
+  canMergeFigures,
+  clearCaptionAt,
+  focusCaptionAt,
+  mergeFiguresIntoRow,
+} from "./figure-schema";
 
 const MM = 96 / 25.4;
 const MIN_WIDTH_MM = 25;
@@ -29,6 +37,8 @@ function clampMm(v: number): number {
 
 class FigureView implements NodeView {
   dom: HTMLElement;
+  /** The caption line under the figure: the node's own editable content (ADR-028). */
+  contentDOM: HTMLElement;
   #box: HTMLElement;
   #imgHost: HTMLElement;
   #toolbar: HTMLElement;
@@ -38,16 +48,19 @@ class FigureView implements NodeView {
   #off: () => void;
   #shown: Figure | undefined | null = null;
   #selected = false;
+  /** The figure is selected or the text cursor is in its caption: controls and the caption line show. */
+  #active = false;
+  #offSelection: () => void;
 
   constructor(props: NodeViewRendererProps) {
     this.#props = props;
     this.#node = props.node;
     this.dom = document.createElement("div");
     this.dom.className = "hm-figwrap";
-    this.dom.contentEditable = "false";
 
     this.#box = document.createElement("figure");
     this.#box.className = "hm-fignode";
+    this.#box.contentEditable = "false";
 
     this.#imgHost = document.createElement("div");
     this.#imgHost.className = "hm-figimg";
@@ -74,8 +87,19 @@ class FigureView implements NodeView {
       e.stopPropagation();
     });
 
+    this.#toolbar.contentEditable = "false";
+
+    this.contentDOM = document.createElement("div");
+    this.contentDOM.className = "hm-figcap";
+    this.contentDOM.setAttribute("data-placeholder", hu.editor.block.figureCaptionPlaceholder);
+
     this.dom.appendChild(this.#box);
+    this.dom.appendChild(this.contentDOM);
     this.dom.appendChild(this.#toolbar);
+
+    const onSel = () => this.#syncActive();
+    props.editor.on("selectionUpdate", onSel);
+    this.#offSelection = () => props.editor.off("selectionUpdate", onSel);
 
     this.#off = editing.onFiguresChanged(() => {
       this.#shown = null;
@@ -116,6 +140,40 @@ class FigureView implements NodeView {
     const tr = state.tr.delete(pos, pos + this.#node.nodeSize);
     dispatch(tr);
     this.#props.editor.commands.focus();
+  }
+
+  #focusCaption(): void {
+    const pos = this.#props.getPos();
+    if (typeof pos !== "number") return;
+    const { state, dispatch } = this.#props.editor.view;
+    const tr = focusCaptionAt(state, pos);
+    if (tr) dispatch(tr);
+    this.#props.editor.view.focus();
+  }
+
+  #clearCaption(): void {
+    const pos = this.#props.getPos();
+    if (typeof pos !== "number") return;
+    const { state, dispatch } = this.#props.editor.view;
+    const tr = clearCaptionAt(state, pos);
+    if (tr) dispatch(tr);
+  }
+
+  #sideBySide(): void {
+    const { state, dispatch } = this.#props.editor.view;
+    mergeFiguresIntoRow(state, dispatch);
+    this.#props.editor.view.focus();
+  }
+
+  /** Selected, or the cursor is inside the caption. */
+  #syncActive(): void {
+    const pos = this.#props.getPos();
+    if (typeof pos !== "number") return;
+    const { from, to } = this.#props.editor.state.selection;
+    const active = from >= pos && to <= pos + this.#node.nodeSize;
+    if (active === this.#active) return;
+    this.#active = active;
+    this.#applyLayout();
   }
 
   #startDragResize(e: MouseEvent): void {
@@ -203,6 +261,19 @@ class FigureView implements NodeView {
 
     this.#toolbar.appendChild(sep());
 
+    // Caption (ADR-028) and side-by-side
+    const hasCaption = this.#node.content.size > 0;
+    this.#toolbar.appendChild(makeBtn(b.figureCaption, hasCaption, () => this.#focusCaption(), false, b.figureCaptionTitle));
+    if (hasCaption) {
+      this.#toolbar.appendChild(makeBtn(b.figureCaptionRemove, false, () => this.#clearCaption()));
+    }
+    if (canMergeFigures(this.#props.editor.state)) {
+      this.#toolbar.appendChild(
+        makeBtn(b.figureSideBySide, false, () => this.#sideBySide(), false, b.figureSideBySideTitle),
+      );
+    }
+    this.#toolbar.appendChild(sep());
+
     if (fig?.kind === "parametric") {
       this.#toolbar.appendChild(
         makeBtn(b.figureEdit, false, () => editing.onEditFigure?.(fig.id)),
@@ -216,8 +287,11 @@ class FigureView implements NodeView {
     const align = this.#align();
     this.#box.style.width = `${Math.min(520, w * MM)}px`;
     this.dom.dataset["align"] = align;
-    this.dom.classList.toggle("hm-figwrap-selected", this.#selected);
+    const on = this.#selected || this.#active;
+    this.dom.classList.toggle("hm-figwrap-selected", on);
     this.#box.classList.toggle("hm-fignode-selected", this.#selected);
+    this.contentDOM.style.width = `${Math.min(520, w * MM)}px`;
+    this.contentDOM.classList.toggle("hm-figcap-show", on || this.#node.content.size > 0);
     this.#buildToolbar();
   }
 
@@ -272,39 +346,58 @@ class FigureView implements NodeView {
     return false;
   }
 
-  ignoreMutation(): boolean {
-    return true;
+  /** Edits inside the caption belong to ProseMirror; everything else in the view is ours. */
+  ignoreMutation(m: ViewMutationRecord): boolean {
+    if (m.type === "attributes" && m.target === this.contentDOM) return true;
+    return !this.contentDOM.contains(m.target);
   }
 
   destroy(): void {
     this.#off();
+    this.#offSelection();
   }
 }
 
-export const FigureNode = Node.create({
-  name: "figure",
-  group: "block",
-  atom: true,
-  selectable: true,
-  draggable: true,
-  addAttributes() {
-    return {
-      ref: {
-        default: "",
-        parseHTML: (el: HTMLElement) => el.getAttribute("data-ref") ?? "",
-        renderHTML: (a: Record<string, unknown>) => ({ "data-ref": a["ref"] }),
-      },
-      widthMm: { default: null, renderHTML: () => ({}) },
-      align: { default: "center", renderHTML: () => ({}) },
-    };
-  },
-  parseHTML() {
-    return [{ tag: "figure[data-ref]" }];
-  },
-  renderHTML({ HTMLAttributes }) {
-    return ["figure", HTMLAttributes];
-  },
+/** Enter in a caption leaves it (next block, or a new paragraph); Backspace/Delete never remove the figure. */
+export function leaveCaption(editor: { state: EditorState; view: EditorView }): boolean {
+  const { state, view } = editor;
+  const { $from, empty } = state.selection;
+  if (!empty) return false;
+  const holder = $from.parent.type.name;
+  if (holder !== "figure" && holder !== "figureRowItem") return false;
+  // The block to leave: the figure itself, or the whole row.
+  const depth = holder === "figure" ? $from.depth : $from.depth - 1;
+  const after = $from.after(depth);
+  const parent = $from.node(depth - 1);
+  let tr = state.tr;
+  if ($from.indexAfter(depth - 1) >= parent.childCount) {
+    const p = state.schema.nodes["paragraph"];
+    if (!p) return true;
+    tr = tr.insert(after, p.create());
+  }
+  tr = tr.setSelection(Selection.near(tr.doc.resolve(after), 1));
+  view.dispatch(tr.scrollIntoView());
+  return true;
+}
+
+/** True when the cursor is at a caption edge where Backspace (`start`) or Delete (`end`) would damage the figure. */
+export function captionEdge(state: EditorState, which: "start" | "end"): boolean {
+  const sel = state.selection;
+  if (!sel.empty || sel instanceof NodeSelection) return false;
+  const holder = sel.$from.parent.type.name;
+  if (holder !== "figure" && holder !== "figureRowItem") return false;
+  return which === "start" ? sel.$from.parentOffset === 0 : sel.$from.parentOffset === sel.$from.parent.content.size;
+}
+
+export const FigureNode = FigureBase.extend({
   addNodeView() {
     return (props) => new FigureView(props);
+  },
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => leaveCaption(editor),
+      Backspace: ({ editor }) => captionEdge(editor.state, "start"),
+      Delete: ({ editor }) => captionEdge(editor.state, "end"),
+    };
   },
 });

@@ -30,6 +30,7 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [025](ADR-025-topic-tree.md) | Topic tree (témakörfa) | Accepted |
 | [026](ADR-026-text-wrap-around-figures.md) | Wrapping text around figures and images | Accepted (block-level wrap, after spike) |
 | [027](ADR-027-answer-spaces-v2.md) | Answer spaces v2: figure blanks, tables, choice/true-false, answer keys | Accepted |
+| [028](ADR-028-figure-captions-and-rows.md) | Figure captions and figure rows | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build

@@ -1183,8 +1183,10 @@ fn rewrite_asset_refs(doc: &Value, path_to_id: &HashMap<String, String>) -> Valu
     fn walk(v: &mut Value, path_to_id: &HashMap<String, String>) {
         match v {
             Value::Object(map) => {
-                if map.get("type").and_then(Value::as_str) == Some("figure")
-                    && let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut)
+                if matches!(
+                    map.get("type").and_then(Value::as_str),
+                    Some("figure" | "figureRowItem")
+                ) && let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut)
                 {
                     let new_ref = attrs
                         .get("ref")

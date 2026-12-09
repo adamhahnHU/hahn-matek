@@ -840,3 +840,95 @@ fn new_kind_figures_export_to_pdf_and_docx() {
         save(&format!("figure-{kind}.docx"), &docx.bytes);
     }
 }
+
+#[test]
+fn figure_captions_and_rows_export_to_pdf_and_docx() {
+    use hm_store::model::Figure;
+    use serde_json::json;
+
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+    ws.doc.groups[0].items.truncate(1);
+    let item = &mut ws.doc.groups[0].items[0];
+    let ids = ["cap-a", "cap-b", "cap-c", "cap-d", "cap-e"];
+    let cap = |text: &str, latex: Option<&str>| {
+        let mut v = vec![json!({"type": "text", "text": text})];
+        if let Some(l) = latex {
+            v.push(json!({"type": "mathInline", "attrs": {"latex": l}}));
+        }
+        v
+    };
+    item.content_doc = common::doc(vec![
+        common::p(vec![common::t("Jelöld be a halmazokat!")]),
+        json!({"type": "figure", "attrs": {"ref": ids[0], "widthMm": 60}, "content": cap("Egyedi ábrafelirat ", Some("A \\cup B"))}),
+        json!({"type": "figureRow", "content": ids.iter().enumerate().map(|(k, id)| {
+            let mut n = json!({"type": "figureRowItem", "attrs": {"ref": id}});
+            if k != 2 {
+                n["content"] = json!(cap(&format!("Sorfelirat {}. ", k + 1), Some("A \\cap B")));
+            }
+            n
+        }).collect::<Vec<_>>()}),
+    ]);
+    item.diagrams = ids
+        .iter()
+        .map(|id| Figure::Parametric {
+            id: (*id).into(),
+            spec: hm_diagrams::default_spec("chart").expect("default spec"),
+            width_mm: Some(60.0),
+        })
+        .collect();
+
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(pdf.warnings.is_empty(), "PDF warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    assert!(text.contains("Egyedi ábrafelirat"), "caption missing:\n{text}");
+    for k in [1, 2, 4, 5] {
+        assert!(
+            text.contains(&format!("Sorfelirat {k}.")),
+            "row caption {k} missing:\n{text}"
+        );
+    }
+    save("figure-captions-rows.pdf", &pdf.bytes);
+
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(docx.warnings.is_empty(), "docx warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let doc = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let w = |n: &roxmltree::Node, t: &str| n.has_tag_name((NS_W, t));
+    // The caption is a paragraph directly under the image paragraph (which is kept with it).
+    let caption_para = doc
+        .descendants()
+        .find(|n| {
+            w(n, "p")
+                && n.descendants()
+                    .any(|t| w(&t, "t") && t.text().is_some_and(|s| s.contains("Egyedi ábrafelirat")))
+        })
+        .expect("caption paragraph");
+    assert!(
+        caption_para.descendants().any(|n| n.tag_name().name() == "oMath"),
+        "caption math must be OMML"
+    );
+    let prev = caption_para
+        .prev_siblings()
+        .skip(1)
+        .find(|n| n.is_element())
+        .expect("image paragraph before the caption");
+    assert!(prev.descendants().any(|n| w(&n, "keepNext")));
+    assert!(prev.descendants().any(|n| n.tag_name().name() == "drawing"));
+    // The row is one borderless table: 5 figures → 3 columns, two table rows, no table borders.
+    let tbl = doc
+        .descendants()
+        .find(|n| w(n, "tbl") && n.descendants().any(|d| d.tag_name().name() == "drawing"))
+        .expect("figure row table");
+    assert_eq!(tbl.descendants().filter(|n| w(n, "gridCol")).count(), 3);
+    assert_eq!(tbl.children().filter(|n| w(n, "tr")).count(), 2);
+    assert!(!tbl.descendants().any(|n| w(&n, "tblBorders")));
+    assert_eq!(
+        tbl.descendants()
+            .filter(|n| n.tag_name().name() == "drawing")
+            .count(),
+        5
+    );
+    save("figure-captions-rows.docx", &docx.bytes);
+}

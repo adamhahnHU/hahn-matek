@@ -15,7 +15,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
+use hm_math_core::doc::{Block, FigureAlign, FigureItem, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement, Worksheet};
 
 use crate::answer;
@@ -1028,6 +1028,7 @@ impl DocWriter<'_> {
                 ref_id,
                 width_mm,
                 align,
+                caption,
             } => {
                 if let Some(fig) = task.figures.get(ref_id) {
                     let jc = match align {
@@ -1035,20 +1036,152 @@ impl DocWriter<'_> {
                         FigureAlign::Center => Some("center"),
                         FigureAlign::Right => Some("right"),
                     };
+                    let has_caption = !hm_math_core::doc::caption_is_blank(caption);
                     let p = Para {
                         style: Some("HMFigure"),
+                        keep_next: has_caption,
                         indent_left: indent,
                         align: jc,
                         ..Para::default()
                     };
                     let drawing = self.figure(fig, *width_mm);
                     out.push(format!("{}{drawing}</w:p>", p.open()));
+                    if has_caption {
+                        let cap = Para {
+                            style: Some("HMFigure"),
+                            indent_left: indent,
+                            align: Some("center"),
+                            ..Para::default()
+                        };
+                        let mut c = cap.open();
+                        self.caption_runs(caption, &mut c);
+                        c.push_str("</w:p>");
+                        out.push(c);
+                    }
                 }
             }
+            Block::FigureRow { items, gap_mm } => self.figure_row(items, *gap_mm, task, indent, out),
             Block::Table { rows } => {
                 self.doc_table(rows, task, indent, out);
             }
         }
+    }
+
+    /// Caption runs: 9 pt, math through the normal OMML path.
+    fn caption_runs(&mut self, caption: &[Inline], p: &mut String) {
+        for i in caption {
+            match i {
+                Inline::Text {
+                    text,
+                    bold,
+                    italic,
+                    underline,
+                } => {
+                    let mut rpr = String::new();
+                    if *bold {
+                        rpr.push_str("<w:b/>");
+                    }
+                    if *italic {
+                        rpr.push_str("<w:i/>");
+                    }
+                    if *underline {
+                        rpr.push_str("<w:u w:val=\"single\"/>");
+                    }
+                    rpr.push_str("<w:sz w:val=\"18\"/>");
+                    p.push_str(&run(text, &rpr));
+                }
+                other => self.inline(other, p),
+            }
+        }
+    }
+
+    /// Figure row (ADR-028): a borderless fixed-layout table, one cell per figure (image paragraph + caption
+    /// paragraph); up to 4 per table row, 5–6 wrap to 3 columns.
+    fn figure_row(
+        &mut self,
+        items: &[FigureItem],
+        gap_mm: Option<f64>,
+        task: &Task,
+        indent: u32,
+        out: &mut Vec<String>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        let n = items.len();
+        let cols = if n <= 4 { n } else { 3 };
+        let gap = gap_mm
+            .filter(|g| g.is_finite() && (0.0..=30.0).contains(g))
+            .unwrap_or(4.0);
+        let avail = TEXT_W.saturating_sub(indent).max(2000);
+        let gap_tw = mm_to_twips(gap);
+        let col_w = (avail / u32::try_from(cols).unwrap_or(1).max(1)).max(500);
+        let total = col_w * u32::try_from(cols).unwrap_or(1);
+        let cell_mm = (f64::from(col_w.saturating_sub(gap_tw)) / 56.692_9)
+            .max(10.0)
+            .min(self.column_mm);
+        let tbl_ind = if indent > 0 {
+            format!("<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/>")
+        } else {
+            String::new()
+        };
+        let half = gap_tw / 2;
+        let mut t = format!(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/>{tbl_ind}\
+             <w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/>\
+             <w:left w:w=\"{half}\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/>\
+             <w:right w:w=\"{half}\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid>"
+        );
+        for _ in 0..cols {
+            let _ = write!(t, "<w:gridCol w:w=\"{col_w}\"/>");
+        }
+        t.push_str("</w:tblGrid>");
+        for chunk in items.chunks(cols) {
+            t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+            for c in 0..cols {
+                let _ = write!(
+                    t,
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr>"
+                );
+                let mut paras = String::new();
+                if let Some(it) = chunk.get(c)
+                    && let Some(fig) = task.figures.get(&it.ref_id)
+                {
+                    let has_caption = !hm_math_core::doc::caption_is_blank(&it.caption);
+                    let p = Para {
+                        style: Some("HMFigure"),
+                        keep_next: has_caption,
+                        align: Some("center"),
+                        ..Para::default()
+                    };
+                    let drawing = self.figure(fig, Some(cell_mm));
+                    let _ = write!(paras, "{}{drawing}</w:p>", p.open());
+                    if has_caption {
+                        let cap = Para {
+                            style: Some("HMFigure"),
+                            align: Some("center"),
+                            ..Para::default()
+                        };
+                        let mut cp = cap.open();
+                        self.caption_runs(&it.caption, &mut cp);
+                        cp.push_str("</w:p>");
+                        paras.push_str(&cp);
+                    }
+                }
+                if paras.is_empty() {
+                    paras.push_str("<w:p><w:pPr><w:pStyle w:val=\"HMFigure\"/></w:pPr></w:p>");
+                }
+                t.push_str(&paras);
+                t.push_str("</w:tc>");
+            }
+            t.push_str("</w:tr>");
+        }
+        t.push_str("</w:tbl>");
+        out.push(t);
+        // A paragraph must follow a table in Word; a thin spacer keeps following text off the figures.
+        out.push("<w:p><w:pPr><w:pStyle w:val=\"HMFigure\"/><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr></w:p>".into());
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1071,6 +1204,7 @@ impl DocWriter<'_> {
                 Block::OrderedList { .. }
                 | Block::BulletList { .. }
                 | Block::Figure { .. }
+                | Block::FigureRow { .. }
                 | Block::Table { .. },
             ) = (l, b)
             {

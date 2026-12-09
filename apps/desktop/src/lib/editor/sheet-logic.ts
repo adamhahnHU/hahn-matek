@@ -50,7 +50,7 @@ export function isDocEmpty(doc: JsonValue | null | undefined): boolean {
   if (!doc || typeof doc !== "object") return true;
   const walk = (n: Node): boolean => {
     if (n.type === "text" && n.text && n.text.trim() !== "") return false;
-    if (n.type === "mathInline" || n.type === "mathDisplay" || n.type === "figure") return false;
+    if (n.type === "mathInline" || n.type === "mathDisplay" || n.type === "figure" || n.type === "figureRow") return false;
     return (n.content ?? []).every(walk);
   };
   return walk(doc as Node);
@@ -72,6 +72,12 @@ export function toStoredDoc(doc: JsonValue): JsonValue {
       if (typeof n.attrs["widthMm"] === "number") attrs["widthMm"] = n.attrs["widthMm"];
       if (n.attrs["align"] === "left" || n.attrs["align"] === "right") attrs["align"] = n.attrs["align"];
       out.attrs = attrs;
+    } else if (n.type === "figureRow") {
+      const gap = n.attrs?.["gapMm"];
+      if (typeof gap === "number") out.attrs = { gapMm: gap };
+      else delete out.attrs;
+    } else if (n.type === "figureRowItem") {
+      out.attrs = { ref: n.attrs?.["ref"] };
     } else if ((n.type === "tableCell" || n.type === "tableHeader") && n.attrs) {
       const attrs: Record<string, unknown> = {};
       if (typeof n.attrs["colspan"] === "number" && n.attrs["colspan"] > 1) attrs["colspan"] = n.attrs["colspan"];
@@ -97,11 +103,11 @@ export function appendFigureRef(doc: JsonValue, ref: string): JsonValue {
   return d as JsonValue;
 }
 
-/** Ids referenced by `figure` nodes, in document order. */
+/** Ids referenced by `figure` and `figureRowItem` nodes, in document order. */
 export function figureRefs(doc: JsonValue | null): string[] {
   const out: string[] = [];
   const walk = (n: Node) => {
-    if (n.type === "figure" && typeof n.attrs?.["ref"] === "string") out.push(n.attrs["ref"] as string);
+    if ((n.type === "figure" || n.type === "figureRowItem") && typeof n.attrs?.["ref"] === "string") out.push(n.attrs["ref"] as string);
     (n.content ?? []).forEach(walk);
   };
   if (doc && typeof doc === "object") walk(doc as Node);

@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
+use hm_math_core::doc::{Block, FigureAlign, FigureItem, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement};
 
 use crate::header::{CellContent, RowView};
@@ -522,12 +522,15 @@ impl Gen<'_> {
                 ref_id,
                 width_mm,
                 align,
+                caption,
             } => {
                 if let Some(fig) = task.figures.get(ref_id) {
-                    self.figure(ref_id, fig, *width_mm, *align);
+                    let max = self.column_width_mm;
+                    self.figure(ref_id, fig, *width_mm, *align, caption, max);
                 }
                 self.out.push_str("\n\n");
             }
+            Block::FigureRow { items, gap_mm } => self.figure_row(items, *gap_mm, task),
             Block::Table { rows } => {
                 self.doc_table(rows, task);
             }
@@ -648,13 +651,43 @@ impl Gen<'_> {
         });
     }
 
-    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>, align: FigureAlign) {
+    /// 2–6 figures in a grid (ADR-028): up to 4 in one row, 5–6 wrap to 3 columns.
+    fn figure_row(&mut self, items: &[FigureItem], gap_mm: Option<f64>, task: &Task) {
+        if items.is_empty() {
+            return;
+        }
+        let n = items.len();
+        let cols = if n <= 4 { n } else { 3 };
+        let gap = gap_mm
+            .filter(|g| g.is_finite() && (0.0..=30.0).contains(g))
+            .unwrap_or(4.0);
+        let cell = ((self.column_width_mm - gap * (cols - 1) as f64) / cols as f64).max(10.0);
+        let _ = write!(self.out, "#hm-figure-row({gap:.2}mm, {cols}");
+        for it in items {
+            self.out.push_str(", [");
+            if let Some(fig) = task.figures.get(&it.ref_id) {
+                self.figure(&it.ref_id, fig, None, FigureAlign::Center, &it.caption, cell);
+            }
+            self.out.push(']');
+        }
+        self.out.push_str(")\n\n");
+    }
+
+    fn figure(
+        &mut self,
+        id: &str,
+        fig: &ResolvedFigure,
+        width_override: Option<f64>,
+        align: FigureAlign,
+        caption: &[Inline],
+        max_width: f64,
+    ) {
         let index = self.figures.len();
         let start = self.out.len();
         let width = width_override
             .filter(|w| w.is_finite() && *w >= 5.0)
             .unwrap_or(fig.width_mm)
-            .min(self.column_width_mm);
+            .min(max_width);
         let height = width * fig.aspect();
         let alignment = match align {
             FigureAlign::Left => "left",
@@ -672,17 +705,21 @@ impl Gen<'_> {
                 let path = format!("fig/{}-{index}.{ext}", self.task);
                 let _ = write!(
                     self.out,
-                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment})",
+                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment}",
                     typst_str(&path),
                     typst_str(&fig.alt)
                 );
+                self.caption_arg(caption);
+                self.out.push(')');
                 self.files.push((path, bytes));
             }
             None => {
                 let _ = write!(
                     self.out,
-                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment})"
+                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment}"
                 );
+                self.caption_arg(caption);
+                self.out.push(')');
             }
         }
         self.figures.push(Located {
@@ -690,6 +727,18 @@ impl Gen<'_> {
             task: self.task,
             what: id.to_string(),
         });
+    }
+
+    /// `, caption: [..]` argument of a figure call (nothing for a blank caption).
+    fn caption_arg(&mut self, caption: &[Inline]) {
+        if hm_math_core::doc::caption_is_blank(caption) {
+            return;
+        }
+        self.out.push_str(", caption: [");
+        for i in caption {
+            self.inline(i);
+        }
+        self.out.push(']');
     }
 }
 

@@ -289,3 +289,36 @@ describe("versions", () => {
     expect(tabAfterRemoval(1, 3)).toBe(1);
   });
 });
+
+describe("figure captions and rows (ADR-028)", () => {
+  const row = {
+    type: "doc",
+    content: [
+      { type: "figure", attrs: { ref: "f0", widthMm: null, align: "center" }, content: [{ type: "text", text: "1. ábra" }] },
+      {
+        type: "figureRow",
+        attrs: { gapMm: null },
+        content: [
+          { type: "figureRowItem", attrs: { ref: "a" }, content: [{ type: "text", text: "A" }] },
+          { type: "figureRowItem", attrs: { ref: "b" } },
+        ],
+      },
+    ],
+  } as never;
+
+  it("collects the refs of figures and row items in document order", () => {
+    expect(figureRefs(row)).toEqual(["f0", "a", "b"]);
+  });
+
+  it("a row is content, so the document is not empty", () => {
+    expect(isDocEmpty({ type: "doc", content: [{ type: "figureRow", content: [] }] } as never)).toBe(false);
+  });
+
+  it("stores rows and captions in the stored vocabulary", () => {
+    const out = toStoredDoc(row) as unknown as { content: { type: string; attrs?: unknown; content?: unknown[] }[] };
+    expect(out.content[0]?.attrs).toEqual({ ref: "f0" });
+    expect(out.content[0]?.content).toHaveLength(1);
+    expect(out.content[1]?.attrs).toBeUndefined();
+    expect(out.content[1]?.content).toHaveLength(2);
+  });
+});
