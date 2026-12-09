@@ -785,3 +785,65 @@ fn invalid_erettsegi_values_are_rejected_with_hungarian_reasons() {
         assert_eq!(store.counts().unwrap().problems, 0);
     }
 }
+
+/// ADR-024 §5, both directions: the teacher's retyped copy came first; importing the official paper keeps the
+/// official (fuller) version and merges the copy into it instead of skipping the official problem.
+#[test]
+fn official_paper_absorbs_an_earlier_teacher_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let text = "Egy háromszög két szöge 40° és 75°. Hány fokos a harmadik szöge?";
+    let copy = store
+        .save_problem(&ProblemInput {
+            id: None,
+            evfolyam: 12,
+            szint: Szint::Kozepszint,
+            temakor_fo: TemakorFo::Geometria,
+            temakor_al: None,
+            nehezseg: 1,
+            tipus: Tipus::Temazaro,
+            source_id: None,
+            source_ref: Some("3/2405/13.)".into()),
+            chapter_hint: Some("Háromszögek".into()),
+            ajanlott_pontszam: Some(2),
+            exam_part: None,
+            exam_number: None,
+            official_points: None,
+            exam_paper: None,
+            cimkek: vec!["12.A".into()],
+            content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}),
+            solution_doc: None,
+            diagrams: vec![],
+            scoring_guide: None,
+            solution_origin: None,
+        })
+        .unwrap()
+        .problem
+        .id;
+    let mut line = erettsegi_line("13", json!("II/A."), json!(13), json!(12));
+    line["statement_markdown_math"] = json!(text);
+    let mut manifest = erettsegi_manifest();
+    manifest["problem_count"] = json!(1);
+    let zip = write_zip(dir.path(), "e.hahnpack.zip", &manifest, &[line]);
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 1, "{s:?}");
+    assert!(s.skipped_duplicates.is_empty());
+    assert!(
+        s.warnings.iter().any(|(_, w)| w.contains("hiányosabb változata")),
+        "{:?}",
+        s.warnings
+    );
+    let official = ext_id(&store, "13").unwrap();
+    assert_eq!(store.get_problem(copy).unwrap().merged_into, Some(official));
+    let p = store.get_problem(official).unwrap();
+    assert_eq!(p.cimkek, ["12.A"]);
+    assert_eq!(p.chapter_hint.as_deref(), Some("Háromszögek"));
+
+    // Importing the same paper again changes nothing.
+    let (again, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(
+        (again.inserted, again.skipped_duplicates.len()),
+        (0, 1),
+        "{again:?}"
+    );
+}

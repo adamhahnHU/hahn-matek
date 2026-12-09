@@ -180,11 +180,13 @@
     }
   }
 
-  /** Merges a just-saved copy with the bank problem it certainly duplicates; the fuller one stays. */
+  /** Merges a just-saved copy with the bank problem it certainly duplicates; the fuller one stays. The check is
+   *  repeated on the saved problem, so an edit made during review is never merged on the strength of the old text. */
   async function autoMerge(savedId: number, row: StagedRow): Promise<boolean> {
-    const target = autoMergeTarget(row.dupes);
-    if (!target) return false;
+    if (!autoMergeTarget(row.dupes)) return false;
     try {
+      const target = autoMergeTarget(await api.problemDuplicates(savedId));
+      if (!target) return false;
       const pv = await api.mergePreview(target.problem_id, savedId);
       const part = row.exam_ref?.sub_part ?? null;
       // A cited sub-part (his c) of the official a)–c)) is recorded only when the official problem stays.

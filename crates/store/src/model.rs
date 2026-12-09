@@ -304,7 +304,8 @@ pub struct ProblemInput {
     pub exam_number: Option<u32>,
     pub official_points: Option<u32>,
     /// The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
-    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection. On update,
+    /// omitted keeps the stored link and `""` removes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub exam_paper: Option<String>,

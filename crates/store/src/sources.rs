@@ -8,7 +8,7 @@ use crate::{Result, Store, StoreError, map_row_err};
 
 const SOURCE_COLS: &str = "s.id, s.title, s.short_label, s.category, s.kind, s.authors, s.grade_hint,
     s.edition_year, s.isbn, s.exam_year, s.exam_session, s.exam_level,
-    (SELECT count(*) FROM problems p WHERE p.source_id = s.id), s.exam_variant, s.exam_date, s.exam_variant_no";
+    (SELECT count(*) FROM problems p WHERE p.source_id = s.id AND p.merged_into IS NULL), s.exam_variant, s.exam_date, s.exam_variant_no";
 
 fn row_to_source(r: &rusqlite::Row<'_>) -> rusqlite::Result<Source> {
     Ok(Source {

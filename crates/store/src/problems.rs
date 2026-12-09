@@ -305,7 +305,7 @@ pub(crate) fn update_prepared(
                 content_doc = ?12, solution_doc = ?13, plain_text = ?14, diagrams = ?15, content_hash = ?16,
                 origin_hash = coalesce(?17, origin_hash), exam_part = ?18, exam_number = ?19,
                 official_points = ?20, scoring_guide = ?21, solution_origin = ?22,
-                exam_paper = coalesce(?23, exam_paper),
+                exam_paper = CASE WHEN ?23 IS NULL THEN exam_paper ELSE nullif(?23, '') END,
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?1",
         params![
@@ -331,7 +331,7 @@ pub(crate) fn update_prepared(
             i.official_points,
             p.guide_json,
             opt(i.solution_origin),
-            i.exam_paper.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+            i.exam_paper.as_deref().map(str::trim),
         ],
     )?;
     if n == 0 {

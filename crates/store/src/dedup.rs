@@ -543,16 +543,22 @@ fn with_figure_nodes(mut doc: Value, ids: &[String]) -> Value {
     doc
 }
 
-/// Removes the figure nodes referring to `ids` (top level, where [`with_figure_nodes`] put them).
+/// Removes the figure nodes referring to `ids`, wherever the editor has moved them since.
 fn without_figure_nodes(mut doc: Value, ids: &[String]) -> Value {
-    if let Some(Value::Array(content)) = doc.get_mut("content") {
-        content.retain(|n| {
-            !(n.get("type").and_then(Value::as_str) == Some("figure")
-                && n.pointer("/attrs/ref")
-                    .and_then(Value::as_str)
-                    .is_some_and(|r| ids.iter().any(|i| i == r)))
-        });
+    fn walk(v: &mut Value, ids: &[String]) {
+        if let Some(Value::Array(content)) = v.get_mut("content") {
+            content.retain(|n| {
+                !(n.get("type").and_then(Value::as_str) == Some("figure")
+                    && n.pointer("/attrs/ref")
+                        .and_then(Value::as_str)
+                        .is_some_and(|r| ids.iter().any(|i| i == r)))
+            });
+            for c in content {
+                walk(c, ids);
+            }
+        }
     }
+    walk(&mut doc, ids);
     doc
 }
 
@@ -601,10 +607,12 @@ impl Store {
             .query_map([], |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?;
         let mut pairs = Vec::new();
+        // FTS candidates are not symmetric (a finds b does not imply b finds a): pairs are collected from both sides.
+        let mut seen = HashSet::new();
         for id in ids {
             for m in probe_matches(&self.conn, &stored_probe(&self.conn, id)?)? {
-                if m.problem_id < id {
-                    continue; // already reported from the other side
+                if !seen.insert((id.min(m.problem_id), id.max(m.problem_id))) {
+                    continue;
                 }
                 let (keep_id, other_id) = if m.existing_is_fuller {
                     (m.problem_id, id)
@@ -659,93 +667,10 @@ impl Store {
     }
 
     /// Hides `merged_id` behind `canonical_id`, carrying over the ticked items (ADR-024 §5). Neither problem may be
-    /// merged already, and the merged problem may not have merged variants of its own.
+    /// merged already; variants of the merged problem become variants of the canonical one.
     pub fn merge_problems(&mut self, req: &MergeRequest) -> Result<()> {
-        if req.canonical_id == req.merged_id {
-            return Err(StoreError::invalid("merged_id"));
-        }
-        let subset = req
-            .subset_part
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_lowercase);
-        if subset
-            .as_deref()
-            .is_some_and(|s| s.chars().count() != 1 || !s.chars().all(|c| c.is_ascii_lowercase()))
-        {
-            return Err(StoreError::invalid("subset_part"));
-        }
         let tx = self.conn.transaction()?;
-        if is_merged(&tx, req.canonical_id)? {
-            return Err(StoreError::invalid("canonical_id"));
-        }
-        if is_merged(&tx, req.merged_id)? {
-            return Err(StoreError::invalid("merged_id"));
-        }
-        let has_variants: bool = tx.query_row(
-            "SELECT EXISTS (SELECT 1 FROM problems WHERE merged_into = ?1)",
-            [req.merged_id],
-            |r| r.get(0),
-        )?;
-        if has_variants {
-            return Err(StoreError::invalid("merged_id"));
-        }
-        let canonical = load_problem_tx(&tx, req.canonical_id)?;
-        let merged = load_problem_tx(&tx, req.merged_id)?;
-        let mut absorbed = Absorbed::default();
-
-        if req.absorb_tags {
-            let have: HashSet<String> = canonical.cimkek.iter().map(|t| t.to_lowercase()).collect();
-            absorbed.tags = merged
-                .cimkek
-                .iter()
-                .filter(|t| !have.contains(&t.to_lowercase()))
-                .cloned()
-                .collect();
-            if !absorbed.tags.is_empty() {
-                let mut all = load_tags(&tx, req.canonical_id)?;
-                all.extend(absorbed.tags.iter().cloned());
-                set_tags(&tx, req.canonical_id, &all)?;
-            }
-        }
-        if req.absorb_chapter_hint
-            && canonical.chapter_hint.is_none()
-            && let Some(h) = merged.chapter_hint.clone()
-        {
-            tx.execute(
-                "UPDATE problems SET chapter_hint = ?2 WHERE id = ?1",
-                params![req.canonical_id, h],
-            )?;
-            absorbed.chapter_hint = Some(h);
-        }
-        if req.absorb_figures && canonical.diagrams.is_empty() && !merged.diagrams.is_empty() {
-            absorbed.figures = merged.diagrams.iter().map(|f| f.id().to_string()).collect();
-            let doc = with_figure_nodes(canonical.content_doc.clone(), &absorbed.figures);
-            tx.execute(
-                "UPDATE problems SET diagrams = ?2, content_doc = ?3 WHERE id = ?1",
-                params![
-                    req.canonical_id,
-                    serde_json::to_string(&merged.diagrams)
-                        .map_err(|e| StoreError::Corrupt { what: e.to_string() })?,
-                    doc.to_string()
-                ],
-            )?;
-        }
-        tx.execute(
-            "UPDATE problems SET merged_into = ?2 WHERE id = ?1",
-            params![req.merged_id, req.canonical_id],
-        )?;
-        tx.execute(
-            "INSERT INTO problem_merges (canonical_id, merged_id, absorbed_json, subset_part, merged_at)
-             VALUES (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
-            params![
-                req.canonical_id,
-                req.merged_id,
-                serde_json::to_string(&absorbed).map_err(|e| StoreError::Corrupt { what: e.to_string() })?,
-                subset
-            ],
-        )?;
+        merge_in(&tx, req)?;
         tx.commit()?;
         Ok(())
     }
@@ -785,12 +710,25 @@ impl Store {
             )?;
         }
         if !absorbed.figures.is_empty() {
+            // Only figures still identical to the variant's copy go back: one the teacher edited after the merge
+            // exists nowhere else, so it stays.
+            let merged = load_problem_tx(&tx, merged_id)?;
+            let gone: Vec<String> = absorbed
+                .figures
+                .iter()
+                .filter(|id| {
+                    let mine = canonical.diagrams.iter().find(|f| f.id() == id.as_str());
+                    let theirs = merged.diagrams.iter().find(|f| f.id() == id.as_str());
+                    mine.is_some() && mine == theirs
+                })
+                .cloned()
+                .collect();
             let figures: Vec<&Figure> = canonical
                 .diagrams
                 .iter()
-                .filter(|f| !absorbed.figures.iter().any(|i| i == f.id()))
+                .filter(|f| !gone.iter().any(|i| i == f.id()))
                 .collect();
-            let doc = without_figure_nodes(canonical.content_doc.clone(), &absorbed.figures);
+            let doc = without_figure_nodes(canonical.content_doc.clone(), &gone);
             tx.execute(
                 "UPDATE problems SET diagrams = ?2, content_doc = ?3 WHERE id = ?1",
                 params![
@@ -806,6 +744,7 @@ impl Store {
             [merged_id],
         )?;
         tx.execute("DELETE FROM problem_merges WHERE merged_id = ?1", [merged_id])?;
+        touch(&tx, canonical_id)?;
         tx.commit()?;
         Ok(())
     }
@@ -845,6 +784,132 @@ impl Store {
             })
             .collect())
     }
+}
+
+/// Whether a problem about to be inserted is fuller than the stored, not merged problem `existing` (the pack
+/// importer keeps the official version when the teacher's copy came first).
+pub(crate) fn prepared_is_fuller(
+    conn: &Connection,
+    p: &crate::problems::Prepared,
+    existing: i32,
+) -> Result<bool> {
+    if is_merged(conn, existing)? {
+        return Ok(false);
+    }
+    let content: Value = serde_json::from_str(&p.content_json).unwrap_or(Value::Null);
+    let incoming = Facts::new(
+        None,
+        p.guide_json.is_some(),
+        p.input.solution_origin,
+        p.solution_json.is_some(),
+        &content,
+        &p.input.diagrams,
+        p.input.official_points.is_some(),
+        &p.plain_text,
+    );
+    Ok(fuller(&incoming, &load_stored(conn, existing)?.facts).0.is_gt())
+}
+
+/// [`Store::merge_problems`] inside the caller's transaction (also used by the pack importer).
+pub(crate) fn merge_in(conn: &Connection, req: &MergeRequest) -> Result<()> {
+    if req.canonical_id == req.merged_id {
+        return Err(StoreError::invalid("merged_id"));
+    }
+    let subset = req
+        .subset_part
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_lowercase);
+    if subset
+        .as_deref()
+        .is_some_and(|s| s.chars().count() != 1 || !s.chars().all(|c| c.is_ascii_lowercase()))
+    {
+        return Err(StoreError::invalid("subset_part"));
+    }
+    if is_merged(conn, req.canonical_id)? {
+        return Err(StoreError::invalid("canonical_id"));
+    }
+    if is_merged(conn, req.merged_id)? {
+        return Err(StoreError::invalid("merged_id"));
+    }
+    // The merged problem's own variants move to the new canonical problem. What they once added stays on the
+    // merged problem (which keeps it, hidden), so their absorbed record is emptied: a later split of one of
+    // them then never removes anything from the new canonical problem.
+    conn.execute(
+        "UPDATE problems SET merged_into = ?2 WHERE merged_into = ?1",
+        params![req.merged_id, req.canonical_id],
+    )?;
+    conn.execute(
+        "UPDATE problem_merges SET canonical_id = ?2, absorbed_json = '{}' WHERE canonical_id = ?1",
+        params![req.merged_id, req.canonical_id],
+    )?;
+    let canonical = load_problem_tx(conn, req.canonical_id)?;
+    let merged = load_problem_tx(conn, req.merged_id)?;
+    let mut absorbed = Absorbed::default();
+
+    if req.absorb_tags {
+        let have: HashSet<String> = canonical.cimkek.iter().map(|t| t.to_lowercase()).collect();
+        absorbed.tags = merged
+            .cimkek
+            .iter()
+            .filter(|t| !have.contains(&t.to_lowercase()))
+            .cloned()
+            .collect();
+        if !absorbed.tags.is_empty() {
+            let mut all = load_tags(conn, req.canonical_id)?;
+            all.extend(absorbed.tags.iter().cloned());
+            set_tags(conn, req.canonical_id, &all)?;
+        }
+    }
+    if req.absorb_chapter_hint
+        && canonical.chapter_hint.is_none()
+        && let Some(h) = merged.chapter_hint.clone()
+    {
+        conn.execute(
+            "UPDATE problems SET chapter_hint = ?2 WHERE id = ?1",
+            params![req.canonical_id, h],
+        )?;
+        absorbed.chapter_hint = Some(h);
+    }
+    if req.absorb_figures && canonical.diagrams.is_empty() && !merged.diagrams.is_empty() {
+        absorbed.figures = merged.diagrams.iter().map(|f| f.id().to_string()).collect();
+        let doc = with_figure_nodes(canonical.content_doc.clone(), &absorbed.figures);
+        conn.execute(
+            "UPDATE problems SET diagrams = ?2, content_doc = ?3 WHERE id = ?1",
+            params![
+                req.canonical_id,
+                serde_json::to_string(&merged.diagrams)
+                    .map_err(|e| StoreError::Corrupt { what: e.to_string() })?,
+                doc.to_string()
+            ],
+        )?;
+    }
+    conn.execute(
+        "UPDATE problems SET merged_into = ?2 WHERE id = ?1",
+        params![req.merged_id, req.canonical_id],
+    )?;
+    touch(conn, req.canonical_id)?;
+    conn.execute(
+        "INSERT INTO problem_merges (canonical_id, merged_id, absorbed_json, subset_part, merged_at)
+         VALUES (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+        params![
+            req.canonical_id,
+            req.merged_id,
+            serde_json::to_string(&absorbed).map_err(|e| StoreError::Corrupt { what: e.to_string() })?,
+            subset
+        ],
+    )?;
+    Ok(())
+}
+
+/// A merge or split changed the canonical problem's tags, chapter or figures.
+fn touch(conn: &Connection, id: i32) -> Result<()> {
+    conn.execute(
+        "UPDATE problems SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?1",
+        [id],
+    )?;
+    Ok(())
 }
 
 fn load_problem_tx(conn: &Connection, id: i32) -> Result<crate::model::Problem> {

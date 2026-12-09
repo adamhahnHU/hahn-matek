@@ -93,3 +93,12 @@ describe("duplicate review", () => {
     );
   });
 });
+
+describe("sub-part wording", () => {
+  it("uses the right article before the letter", async () => {
+    const { hu } = await import("../i18n/hu");
+    expect(hu.dedup.variantSubset("a")).toBe("csak az a) rész");
+    expect(hu.dedup.variantSubset("c")).toBe("csak a c) rész");
+    expect(hu.dedup.variantSubset("f")).toBe("csak az f) rész");
+  });
+});

@@ -257,3 +257,155 @@ fn subset_part_is_recorded_and_validated() {
         Some("c")
     );
 }
+
+fn req(canonical_id: i32, merged_id: i32) -> MergeRequest {
+    MergeRequest {
+        canonical_id,
+        merged_id,
+        absorb_tags: true,
+        absorb_chapter_hint: true,
+        absorb_figures: true,
+        subset_part: None,
+    }
+}
+
+#[test]
+fn copies_merged_with_each_other_still_merge_into_the_official_problem() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut copy = input(RECT);
+    copy.cimkek = vec!["10.B".into()];
+    let a = save(&mut store, &copy);
+    copy.cimkek = vec!["11.C".into()];
+    let b = save(&mut store, &copy);
+    store.merge_problems(&req(a, b)).unwrap();
+    let mut official = input(RECT);
+    official.solution_doc = Some(doc("135 cm²"));
+    official.solution_origin = Some(SolutionOrigin::Official);
+    let c = save(&mut store, &official);
+
+    let pairs = store.find_all_duplicates().unwrap();
+    assert_eq!((pairs[0].keep_id, pairs[0].other_id), (c, a));
+    store.merge_problems(&req(c, a)).unwrap();
+    let mut variants: Vec<i32> = store
+        .merged_variants(c)
+        .unwrap()
+        .iter()
+        .map(|v| v.card.id)
+        .collect();
+    variants.sort_unstable();
+    assert_eq!(variants, [a, b], "b followed a to the official problem");
+    assert_eq!(store.get_problem(b).unwrap().merged_into, Some(c));
+    assert_eq!(store.get_problem(c).unwrap().cimkek, ["10.B", "11.C"]);
+    // Splitting b removes nothing from c (what b added lives on a); splitting a takes a's tags back.
+    store.split_merge(b).unwrap();
+    assert_eq!(store.get_problem(c).unwrap().cimkek, ["10.B", "11.C"]);
+    store.split_merge(a).unwrap();
+    assert!(store.get_problem(c).unwrap().cimkek.is_empty());
+    assert_eq!(
+        store.get_problem(a).unwrap().cimkek,
+        ["10.B", "11.C"],
+        "nothing was lost"
+    );
+}
+
+#[test]
+fn split_keeps_a_figure_edited_after_the_merge() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut full = input(RECT);
+    full.solution_doc = Some(doc("135 cm²"));
+    let keep = save(&mut store, &full);
+    let mut poor = input(RECT);
+    let asset = |alt: &str| Figure::Asset {
+        id: "fig-1".into(),
+        path: "import/abra.png".into(),
+        mime: "image/png".into(),
+        alt_hu: Some(alt.into()),
+        width_mm: None,
+    };
+    poor.diagrams = vec![asset("régi")];
+    let other = save(&mut store, &poor);
+    store.merge_problems(&req(keep, other)).unwrap();
+
+    // The teacher edits the absorbed figure and moves its node into a list.
+    let mut p = store.get_problem(keep).unwrap();
+    let mut edited = input(RECT);
+    edited.id = Some(keep);
+    edited.solution_doc = p.solution_doc.take();
+    edited.diagrams = vec![asset("javított")];
+    edited.content_doc = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": RECT}]},
+        {"type": "bulletList", "content": [{"type": "listItem", "content": [
+            {"type": "figure", "attrs": {"ref": "fig-1"}}]}]}
+    ]});
+    store.save_problem(&edited).unwrap();
+    store.split_merge(other).unwrap();
+    let after = store.get_problem(keep).unwrap();
+    assert_eq!(
+        after.diagrams,
+        vec![asset("javított")],
+        "the edited figure exists only here: it stays"
+    );
+    assert_eq!(hm_math_core::doc::figure_refs(&after.content_doc), ["fig-1"]);
+}
+
+#[test]
+fn split_removes_an_unchanged_figure_wherever_its_node_was_moved() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut full = input(RECT);
+    full.solution_doc = Some(doc("135 cm²"));
+    let keep = save(&mut store, &full);
+    let mut poor = input(RECT);
+    poor.diagrams = vec![Figure::Asset {
+        id: "fig-1".into(),
+        path: "import/abra.png".into(),
+        mime: "image/png".into(),
+        alt_hu: None,
+        width_mm: None,
+    }];
+    let other = save(&mut store, &poor);
+    let before = store.get_problem(keep).unwrap();
+    store.merge_problems(&req(keep, other)).unwrap();
+    let merged = store.get_problem(keep).unwrap();
+    let mut moved = input(RECT);
+    moved.id = Some(keep);
+    moved.solution_doc = merged.solution_doc.clone();
+    moved.diagrams = merged.diagrams.clone();
+    moved.content_doc = json!({"type": "doc", "content": [
+        {"type": "paragraph", "content": [{"type": "text", "text": RECT}]},
+        {"type": "bulletList", "content": [{"type": "listItem", "content": [
+            {"type": "figure", "attrs": {"ref": "fig-1"}}]}]}
+    ]});
+    store.save_problem(&moved).unwrap();
+    store.split_merge(other).unwrap();
+    let after = store.get_problem(keep).unwrap();
+    assert_eq!(after.diagrams, before.diagrams);
+    assert!(
+        hm_math_core::doc::figure_refs(&after.content_doc).is_empty(),
+        "no dangling figure node"
+    );
+}
+
+#[test]
+fn deleting_a_canonical_problem_brings_its_variants_back() {
+    let mut store = Store::open_in_memory().unwrap();
+    let a = save(&mut store, &input(RECT));
+    let b = save(&mut store, &input(RECT));
+    store.merge_problems(&req(a, b)).unwrap();
+    store.delete_problem(a).unwrap();
+    assert_eq!(store.get_problem(b).unwrap().merged_into, None);
+    assert_eq!(search_ids(&store), [b]);
+}
+
+#[test]
+fn an_exam_paper_link_can_be_removed() {
+    let mut store = Store::open_in_memory().unwrap();
+    let mut i = input(RECT);
+    i.exam_paper = Some("erettsegi-2005-majus-kozep-0528".into());
+    i.exam_number = Some(7);
+    let id = save(&mut store, &i);
+    i.id = Some(id);
+    i.exam_paper = None; // omitted: kept
+    assert!(store.save_problem(&i).unwrap().problem.exam_paper.is_some());
+    i.exam_paper = Some(String::new()); // "": removed
+    assert_eq!(store.save_problem(&i).unwrap().problem.exam_paper, None);
+}

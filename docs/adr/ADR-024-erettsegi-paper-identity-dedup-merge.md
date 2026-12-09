@@ -130,3 +130,21 @@ copy and checks that all data is still readable after 0005.
   unreferenced figure would never print) and removed again on split. The Word import checks each staged problem and
   merges it on save only on a certain match (exam key + content hash); a cited sub-part is recorded as
   `subset_part` when the official problem stays.
+- Review fixes (2026-12-09):
+  - Merging a problem that has variants moves them to the new canonical problem. Their absorbed records are emptied,
+    because what they added stays on the merged problem. This way the teacher's copies, once merged with each other,
+    can still be merged into the official problem.
+  - A split removes an absorbed figure only while it is identical to the variant's copy, and finds its figure node at
+    any depth.
+  - `exam_paper: ""` unlinks a paper on update; omitting it keeps the link.
+  - A pack (including the official érettségi paper) whose problem is fuller than a content-identical bank problem is
+    inserted, and the old copy is merged into it. Before this, the official problem was skipped as a duplicate.
+  - The Word import repeats the duplicate check on the saved problem before an automatic merge, so an edit made
+    during review is never merged on the strength of the old text.
+  - Deliberately deferred:
+    - the cited sub-part is not part of the stored exam key (it is kept in `source_ref`, and the review shows both
+      versions);
+    - near matches found during a pack import are not queued separately; the whole-bank "Duplikátumok" search finds
+      them;
+    - "Megnyitás a bankban" does not exist yet; when it is built, it follows `Problem.merged_into`;
+    - the whole-bank search runs as one command; on very large banks it should report progress.

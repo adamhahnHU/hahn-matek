@@ -3,6 +3,9 @@ import type { DuplicateSignal } from "../../bindings/DuplicateSignal";
 import type { FullerReason } from "../../bindings/FullerReason";
 
 const num = (n: number): string => n.toLocaleString("hu-HU");
+/** Letters whose Hungarian name starts with a vowel sound (a, e, ef, i, el, em, en, o, ö, er, es, u, ü, iksz) take "az". */
+const article = (letter: string): string =>
+  /^[aefilmnoörsuüx]/i.test(letter) ? "az" : "a";
 
 export const dedup = {
   open: "Duplikátumok",
@@ -56,13 +59,11 @@ export const dedup = {
   // Problem details
   variantsHeading: "Összevont változatok",
   variantFrom: (src: string) => `Forrás: ${src}`,
-  variantSubset: (part: string) => `csak a ${part}) rész`,
+  variantSubset: (part: string) => `csak ${article(part)} ${part}) rész`,
   split: "Szétválasztás",
   splitTitle: "A két változat újra külön feladat lesz",
   splitDone:
     "A változatot szétválasztottuk, újra külön feladatként szerepel a bankban.",
-  mergedNote: (id: number) =>
-    `Ezt a feladatot összevontuk a #${id} feladattal.`,
   // Word import staging
   stagedFuller: (id: number) =>
     `Ez a feladat már megvan a bankban (#${id}) teljesebb változatban. Mentéskor összevonjuk vele: a teljesebbet tartjuk meg.`,

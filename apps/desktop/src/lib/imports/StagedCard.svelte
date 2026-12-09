@@ -1,5 +1,6 @@
 <!-- One problem split out of a Word file: include checkbox, label, points, editable statement, figures, warnings. -->
 <script lang="ts">
+  import CircleHelp from "@lucide/svelte/icons/circle-help";
   import CopyCheck from "@lucide/svelte/icons/copy-check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
@@ -90,8 +91,8 @@
       {/if}
     </div>
     {#if row.paper === null && ref.candidates.length > 0}
-      <p class="mt-1 flex items-start gap-2 rounded-control border border-warn-line bg-warn-bg px-2.5 py-1 text-base text-warn-ink">
-        <TriangleAlert size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{t.examAmbiguous}</span>
+      <p class="mt-1 flex items-start gap-2 rounded-control border border-line-strong bg-archive px-2.5 py-1 text-base text-ink">
+        <CircleHelp size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{t.examAmbiguous}</span>
       </p>
     {/if}
   {/if}

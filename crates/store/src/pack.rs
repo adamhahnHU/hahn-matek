@@ -747,6 +747,31 @@ impl LineCtx<'_, '_> {
                 }
             },
             None => match find_by_hash(self.conn, &hash, None)? {
+                // The bank holds a poorer copy (the teacher's retyped version of an official problem): the pack's
+                // fuller version is inserted and the copy merged into it, reversibly (ADR-024 §5).
+                Some(id)
+                    if policy != DuplicatePolicy::KeepBoth
+                        && crate::dedup::prepared_is_fuller(self.conn, &prepared, id)? =>
+                {
+                    self.persist_assets(&pending)?;
+                    let new_id = insert_prepared(self.conn, &prepared, Some(&ext), Some(&hash))?;
+                    crate::dedup::merge_in(
+                        self.conn,
+                        &crate::dedup::MergeRequest {
+                            canonical_id: new_id,
+                            merged_id: id,
+                            absorb_tags: true,
+                            absorb_chapter_hint: true,
+                            absorb_figures: true,
+                            subset_part: None,
+                        },
+                    )?;
+                    warnings.push(format!(
+                        "A bankban már megvolt ennek a feladatnak egy hiányosabb változata (#{id}). \
+                         Összevontuk őket: ez a teljesebb változat maradt meg."
+                    ));
+                    Outcome::Inserted
+                }
                 Some(id) if policy != DuplicatePolicy::KeepBoth => Outcome::Duplicate(id),
                 _ => {
                     self.persist_assets(&pending)?;
