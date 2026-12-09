@@ -5,6 +5,7 @@
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import type { Endpoint } from "../bindings/Endpoint";
 import type { IntervalSpec } from "../bindings/IntervalSpec";
+import type { VennLayout } from "../bindings/VennLayout";
 import type { ShapeKind } from "../bindings/ShapeKind";
 import type { ShapeSpec } from "../bindings/ShapeSpec";
 import type { TriangleTemplate } from "../bindings/TriangleTemplate";
@@ -380,11 +381,24 @@ export function switchShape(spec: ShapeSpec, to: ShapeKind): ShapeSpec {
 export type Membership = [boolean, boolean, boolean];
 
 /** Elementary region ids in a stable order: 2 sets → a, b, ab; 3 sets → a, b, c, ab, ac, bc, abc; + `out` with H. */
-export function regionIds(setCount: number, universe: boolean): string[] {
+export function regionIds(
+  setCount: number,
+  universe: boolean,
+  layout: VennLayout = "standard",
+): string[] {
+  const three = setCount === 3;
   const ids =
-    setCount === 3
-      ? ["a", "b", "c", "ab", "ac", "bc", "abc"]
-      : ["a", "b", "ab"];
+    layout === "nested"
+      ? three
+        ? ["a", "ab", "abc"]
+        : ["a", "ab"]
+      : layout === "disjoint"
+        ? three
+          ? ["a", "b", "c"]
+          : ["a", "b"]
+        : three
+          ? ["a", "b", "c", "ab", "ac", "bc", "abc"]
+          : ["a", "b", "ab"];
   return universe ? [...ids, "out"] : ids;
 }
 
@@ -457,11 +471,12 @@ export function toggleRegion(
   shaded: readonly string[],
   id: string,
   setCount: number,
+  layout: VennLayout = "standard",
 ): string[] {
   const set = new Set(shaded);
   if (set.has(id)) set.delete(id);
   else set.add(id);
-  return regionIds(setCount, true).filter((r) => set.has(r));
+  return regionIds(setCount, true, layout).filter((r) => set.has(r));
 }
 
 /** Drops shaded/text entries that do not exist in the current layout (after 3 → 2 sets or hiding H). */
@@ -469,8 +484,9 @@ export function pruneRegions(
   shaded: readonly string[],
   setCount: number,
   universe: boolean,
+  layout: VennLayout = "standard",
 ): string[] {
-  const valid = new Set(regionIds(setCount, universe));
+  const valid = new Set(regionIds(setCount, universe, layout));
   return shaded.filter((id) => valid.has(id));
 }
 

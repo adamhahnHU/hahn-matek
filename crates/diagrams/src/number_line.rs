@@ -3,10 +3,12 @@
 use crate::geom::p;
 use crate::num::hu;
 use crate::spec::is_blank;
-use crate::svg::{Anchor, LABEL, SMALL, Stroke, Svg, blank_prefix, blank_size, plain};
-use crate::{DiagramError, Endpoint, IntervalSpec, NumberLineSpec, RenderedDiagram};
+use crate::svg::{Anchor, LABEL, SMALL, Stroke, Svg, blank_prefix, blank_size, plain, text_rect};
+use crate::{DiagramError, Endpoint, IntervalSpec, NumberLineBlank, NumberLineSpec, RenderedDiagram};
 
 const MAX_TICKS: f64 = 200.0;
+const MAX_INTERVALS: usize = 4;
+const MAX_POINTS: usize = 12;
 
 /// The tick at value `v` is a fill-in blank (`tick:<value>` in `blank_labels`).
 fn blank_tick(spec: &NumberLineSpec, v: f64) -> bool {
@@ -28,8 +30,11 @@ fn validate(spec: &NumberLineSpec) -> Result<(), DiagramError> {
     if !ok {
         return Err(DiagramError::InvalidRange);
     }
-    if spec.intervals.len() > 2 {
+    if spec.intervals.len() > MAX_INTERVALS || spec.points.len() > MAX_POINTS {
         return Err(DiagramError::InvalidCount);
+    }
+    if spec.points.iter().any(|pt| !pt.value.is_finite()) {
+        return Err(DiagramError::InvalidDimension);
     }
     for iv in &spec.intervals {
         let ends = [iv.from, iv.to];
@@ -91,12 +96,19 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
         }
     }
 
-    // Intervals: thick bars above the axis (two levels when there are two).
-    let levels = [-16.0, -34.0];
+    // Intervals: thick bars above the axis, one row each (rows 18 px apart). Labelled points lift all rows.
+    let axis_only = spec.blank == NumberLineBlank::AxisOnly;
+    let lift = if !axis_only && spec.points.iter().any(|pt| !pt.label.trim().is_empty()) {
+        18.0
+    } else {
+        0.0
+    };
+    let levels = [-16.0 - lift, -34.0 - lift, -52.0 - lift, -70.0 - lift];
+    let shown: &[IntervalSpec] = if axis_only { &[] } else { &spec.intervals };
     let bar = Stroke::solid(3.5);
     let guide = Stroke::dash(0.8, "2 2");
     let mut captions = Vec::new();
-    for (k, iv) in spec.intervals.iter().enumerate() {
+    for (k, iv) in shown.iter().enumerate() {
         let y = levels[k];
         let clamp = |v: f64| v.clamp(spec.min, spec.max);
         let from_x = iv.from.map_or(left_end, |e| {
@@ -149,11 +161,38 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
         captions.push(interval_notation(iv));
     }
 
-    let alt = if captions.is_empty() {
+    // Single marked points sit on the axis; their labels go above, on a white patch.
+    let mut point_alts = Vec::new();
+    if !axis_only {
+        for pt in &spec.points {
+            if pt.value < spec.min || pt.value > spec.max {
+                continue;
+            }
+            let ctr = p(x(pt.value), 0.0);
+            let label = pt.label.trim();
+            if !label.is_empty() {
+                let pos = crate::svg::baseline_for_center(p(ctr.x, -17.0), LABEL);
+                svg.knockout(&text_rect(pos, label, LABEL, Anchor::Middle).inflate(2.0));
+                svg.text(pos, label, LABEL, Anchor::Middle);
+            }
+            if pt.closed {
+                svg.dot(ctr, 4.5);
+            } else {
+                svg.hollow(ctr, 4.5);
+            }
+            let name = if label.is_empty() {
+                String::new()
+            } else {
+                format!("{} = ", plain(label))
+            };
+            point_alts.push(format!("{name}{}", hu(pt.value)));
+        }
+    }
+
+    let alt = if captions.is_empty() && point_alts.is_empty() {
         format!("Számegyenes {} és {} között", hu(spec.min), hu(spec.max))
     } else {
-        let labels: Vec<String> = spec
-            .intervals
+        let mut labels: Vec<String> = shown
             .iter()
             .zip(&captions)
             .map(|(iv, n)| {
@@ -164,6 +203,9 @@ pub fn render(spec: &NumberLineSpec) -> Result<RenderedDiagram, DiagramError> {
                 }
             })
             .collect();
+        if !point_alts.is_empty() {
+            labels.push(format!("pontok: {}", point_alts.join("; ")));
+        }
         format!("Számegyenes: {}", labels.join(" és "))
     };
     let (svg, width, height) = svg.finish(8.0);

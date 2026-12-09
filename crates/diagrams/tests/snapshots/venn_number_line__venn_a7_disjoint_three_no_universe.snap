@@ -1,0 +1,15 @@
+---
+source: crates/diagrams/tests/venn_number_line.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="308px" height="291px" viewBox="-154 -136 308 291">
+<rect x="-154" y="-136" width="308" height="291" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="-85" cy="-50" r="60" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="85" cy="-50" r="60" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="0" cy="65" r="60" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-85" y="-116.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="85" y="-116.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="0" y="142.6" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-86" y="-44.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="0" y="69.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">z</tspan></text>
+</svg>

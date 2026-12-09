@@ -11,6 +11,7 @@
   import Checkbox from "../components/Checkbox.svelte";
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import TextField from "../components/TextField.svelte";
+  import type { VennLayout } from "../bindings/VennLayout";
   import { hu } from "../i18n/hu";
   import Group from "./Group.svelte";
   import { VENN_PRESETS, presetRegions, pruneRegions, regionIds, toggleRegion, type SpecOf, type VennPreset } from "./model";
@@ -21,7 +22,8 @@
   let { spec = $bindable(), problem }: { spec: SpecOf<"venn">; problem: Problem | null } = $props();
 
   const T = hu.diagrams.venn;
-  const ids = $derived(regionIds(spec.set_count, spec.universe));
+  const layout = $derived(spec.layout ?? "standard");
+  const ids = $derived(regionIds(spec.set_count, spec.universe, layout));
   const presets = $derived(VENN_PRESETS.filter((p) => p.sets === spec.set_count));
 
   const ICONS = {
@@ -42,17 +44,28 @@
   function setCount(n: "2" | "3") {
     spec.set_count = Number(n);
     while (spec.set_labels.length < 3) spec.set_labels.push(["A", "B", "C"][spec.set_labels.length] ?? "");
-    spec.shaded = pruneRegions(spec.shaded, spec.set_count, spec.universe);
+    spec.shaded = pruneRegions(spec.shaded, spec.set_count, spec.universe, layout);
   }
 
   function setUniverse(on: boolean) {
     spec.universe = on;
-    spec.shaded = pruneRegions(spec.shaded, spec.set_count, on);
+    spec.shaded = pruneRegions(spec.shaded, spec.set_count, on, layout);
   }
 
   function applyPreset(p: VennPreset) {
     if (p.needsUniverse) spec.universe = true;
-    spec.shaded = presetRegions(p, spec.set_count);
+    spec.shaded = pruneRegions(presetRegions(p, spec.set_count), spec.set_count, spec.universe, layout);
+  }
+
+  function setLayout(v: VennLayout) {
+    if (v === "standard") delete spec.layout;
+    else spec.layout = v;
+    spec.shaded = pruneRegions(spec.shaded, spec.set_count, spec.universe, v);
+  }
+
+  function setBoxed(on: boolean) {
+    if (on) spec.boxed_names = true;
+    else delete spec.boxed_names;
   }
 
   function setText(id: string, v: string) {
@@ -76,6 +89,20 @@
   />
 </Group>
 
+<Group legend={T.layoutGroup} hint={layout === "nested" ? T.layoutNestedHint : layout === "disjoint" ? T.layoutDisjointHint : undefined}>
+  <SegmentedControl
+    label={T.layoutGroup}
+    options={[
+      { value: "standard", label: T.layoutStandard },
+      { value: "nested", label: T.layoutNested },
+      { value: "disjoint", label: T.layoutDisjoint },
+    ]}
+    value={layout}
+    onchange={setLayout}
+    fill
+  />
+</Group>
+
 <Group legend={T.namesGroup}>
   <div class="grid grid-cols-3 gap-3">
     {#each Array.from({ length: spec.set_count }, (_, i) => i) as i (i)}
@@ -86,8 +113,14 @@
     <div class="pb-2"><Checkbox label={T.universe} checked={spec.universe} onchange={setUniverse} /></div>
     {#if spec.universe}
       <TextField label={T.universeName} bind:value={spec.universe_label} maxlength={6} class="w-40" />
+      <div class="flex items-center gap-2 pb-0.5">
+        <span class="text-base text-ink-muted">{T.universeQuick}</span>
+        <Button label="H" disabled={spec.universe_label === "H"} onclick={() => (spec.universe_label = "H")} />
+        <Button label="U" disabled={spec.universe_label === "U"} onclick={() => (spec.universe_label = "U")} />
+      </div>
     {/if}
   </div>
+  <Checkbox label={T.boxedNames} checked={spec.boxed_names ?? false} onchange={setBoxed} />
 </Group>
 
 <Group legend={T.shadeGroup} hint={T.shadeHint} wide>

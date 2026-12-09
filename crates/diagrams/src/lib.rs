@@ -180,6 +180,8 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             universe_label: "H".into(),
             shaded: vec!["ab".into()],
             region_texts: BTreeMap::new(),
+            layout: VennLayout::Standard,
+            boxed_names: false,
         }),
         "number_line" => DiagramSpec::NumberLine(NumberLineSpec {
             min: -5.0,
@@ -195,6 +197,8 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
                 label: "x ≥ −2".into(),
             }],
             blank_labels: None,
+            points: Vec::new(),
+            blank: NumberLineBlank::None,
         }),
         "chart" => DiagramSpec::Chart(ChartSpec {
             chart: ChartType::Bar,
