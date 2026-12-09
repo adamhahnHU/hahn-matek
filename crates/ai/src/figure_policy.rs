@@ -34,8 +34,9 @@ pub fn figure_policy(spec: &DiagramSpec) -> FigurePolicy {
         | DiagramSpec::Shape(_)
         | DiagramSpec::Venn(_)
         | DiagramSpec::NumberLine(_) => FigurePolicy::Dynamic,
-        // New kinds (ADR-021): static until their checker lands.
-        DiagramSpec::Chart(_) | DiagramSpec::Graph(_) | DiagramSpec::Geometry(_) => FigurePolicy::Static,
+        // Plan A.9: data and labels only (see `pipeline::leaf_allowed`), checked against the statement by
+        // `hm_math_core::verify::figures`. A geometry scene keeps its construction; only its labels change.
+        DiagramSpec::Chart(_) | DiagramSpec::Graph(_) | DiagramSpec::Geometry(_) => FigurePolicy::Dynamic,
     }
 }
 
@@ -46,11 +47,17 @@ mod tests {
     #[test]
     fn policy_table() {
         let spec = |kind: &str| hm_diagrams::default_spec(kind).unwrap_or_else(|| panic!("{kind}"));
-        for kind in ["coordinate", "triangle", "shape", "venn", "number_line"] {
+        for kind in [
+            "coordinate",
+            "triangle",
+            "shape",
+            "venn",
+            "number_line",
+            "chart",
+            "graph",
+            "geometry",
+        ] {
             assert_eq!(figure_policy(&spec(kind)), FigurePolicy::Dynamic, "{kind}");
-        }
-        for kind in ["chart", "graph", "geometry"] {
-            assert_eq!(figure_policy(&spec(kind)), FigurePolicy::Static, "{kind}");
         }
         let DiagramSpec::Coordinate(mut c) = spec("coordinate") else {
             unreachable!()

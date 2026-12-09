@@ -285,11 +285,119 @@ fn collect_leaves(v: &Value, pointer: &str, name: &str, out: &mut Vec<Leaf>) {
     }
 }
 
+/// Which leaves of a figure the model may change, for kinds whose structure is made of references (ids, point
+/// definitions) or style switches: only data and labels (plan A.9; geometry positions stay, ADR-023 §5).
+fn leaf_allowed(kind: &str, name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    let idx = |k: usize| parts.get(k).is_some_and(|p| p.parse::<usize>().is_ok());
+    match kind {
+        "geometry" => {
+            parts.len() == 3
+                && (parts[0] == "points" || parts[0] == "objects")
+                && idx(1)
+                && parts[2] == "label"
+        }
+        "graph" => {
+            parts.len() == 3
+                && (parts[0] == "edges" || parts[0] == "vertices")
+                && idx(1)
+                && parts[2] == "label"
+        }
+        "chart" => match parts[0] {
+            "categories" | "raw" | "points" | "five_number" => true,
+            "series" => parts.len() >= 3 && idx(1) && (parts[2] == "values" || parts[2] == "name"),
+            "x_title" | "y_title" | "y_min" | "y_max" | "y_step" | "x_min" | "x_max" | "x_step" => {
+                parts.len() == 1
+            }
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
+/// Figure quantities before and after the variant for the figure ↔ text check (plan A.9): numeric data leaves, the
+/// numbers inside labels, and chart totals and counts. Only for the kinds the check covers.
+fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figures::FigureNumber> {
+    use hm_math_core::verify::figures::{FigureNumber, label_numbers};
+    let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("");
+    if !matches!(kind, "chart" | "graph" | "geometry") {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for l in &e.leaves {
+        let (Some(a), Some(b)) = (e.original.pointer(&l.pointer), new.pointer(&l.pointer)) else {
+            continue;
+        };
+        match l.kind {
+            LeafKind::Number | LeafKind::Integer => {
+                if let (Some(a), Some(b)) = (a.as_f64(), b.as_f64()) {
+                    out.push(FigureNumber {
+                        what: l.name.clone(),
+                        old: a,
+                        new: b,
+                    });
+                }
+            }
+            LeafKind::Text => {
+                let (na, nb) = (
+                    label_numbers(a.as_str().unwrap_or("")),
+                    label_numbers(b.as_str().unwrap_or("")),
+                );
+                if na.len() == nb.len() {
+                    for (k, (a, b)) in na.iter().zip(&nb).enumerate() {
+                        let what = if na.len() == 1 {
+                            format!("the number in label {}", l.name)
+                        } else {
+                            format!("number {} in label {}", k + 1, l.name)
+                        };
+                        out.push(FigureNumber {
+                            what,
+                            old: *a,
+                            new: *b,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if kind == "chart" {
+        // Totals and counts the statement often quotes ("összesen 30 tanuló").
+        let sums = |v: &Value| -> Vec<(String, f64, f64)> {
+            let mut s = Vec::new();
+            if let Some(series) = v.get("series").and_then(Value::as_array) {
+                for (i, se) in series.iter().enumerate() {
+                    let vals: Vec<f64> = se
+                        .get("values")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+                        .unwrap_or_default();
+                    s.push((
+                        format!("the total of series.{i}.values"),
+                        vals.iter().sum(),
+                        vals.len() as f64,
+                    ));
+                }
+            }
+            if let Some(raw) = v.get("raw").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+                let vals: Vec<f64> = raw.iter().filter_map(Value::as_f64).collect();
+                s.push(("the total of raw".into(), vals.iter().sum(), vals.len() as f64));
+            }
+            s
+        };
+        for ((what, a, _), (_, b, _)) in sums(&e.original).into_iter().zip(sums(new)) {
+            out.push(FigureNumber { what, old: a, new: b });
+        }
+    }
+    out
+}
+
 fn editables(problem: &ProblemForAi) -> Vec<Editable> {
     let mut out = Vec::new();
     for (i, d) in problem.diagrams.iter().enumerate() {
         let mut leaves = Vec::new();
         collect_leaves(&d.spec, "", "", &mut leaves);
+        let kind = d.spec.get("kind").and_then(Value::as_str).unwrap_or("");
+        leaves.retain(|l| leaf_allowed(kind, &l.name));
         out.push(Editable {
             key: format!("figure_{}", i + 1),
             figure_id: Some(d.id.clone()),
@@ -858,7 +966,15 @@ async fn attempt(
             Some(id) => {
                 match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
                     Ok(spec) => match verifier.check_figure(id, &spec) {
-                        None => diagrams.push(DiagramParams { id: id.clone(), spec }),
+                        None => {
+                            reasons.extend(hm_math_core::verify::figures::check_figure_text(
+                                id,
+                                &problem.statement_md,
+                                &statement_md,
+                                &figure_numbers(e, &spec),
+                            ));
+                            diagrams.push(DiagramParams { id: id.clone(), spec });
+                        }
                         Some(r) => reasons.push(r),
                     },
                     Err(why) => reasons.push(reason("diagram_mismatch", why, HU_DIAGRAM_MISMATCH)),
@@ -1145,4 +1261,98 @@ pub async fn generate_model_solution(
         steps_md: section("steps_md").ok_or(AiError::BadResponse)?,
         answer_md: section("answer_md").ok_or(AiError::BadResponse)?,
     })
+}
+
+#[cfg(test)]
+mod figure_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn editable(kind: &str) -> Editable {
+        let spec = serde_json::to_value(hm_diagrams::default_spec(kind).unwrap()).unwrap();
+        let mut leaves = Vec::new();
+        collect_leaves(&spec, "", "", &mut leaves);
+        leaves.retain(|l| leaf_allowed(kind, &l.name));
+        Editable {
+            key: "figure_1".into(),
+            figure_id: Some("f".into()),
+            answer: None,
+            original: spec,
+            leaves,
+        }
+    }
+
+    #[test]
+    fn geometry_and_graph_expose_labels_only() {
+        let g = editable("geometry");
+        assert!(!g.leaves.is_empty());
+        assert!(
+            g.leaves.iter().all(|l| l.name.ends_with(".label")),
+            "{:?}",
+            g.leaves
+        );
+        let gr = editable("graph");
+        assert!(
+            gr.leaves.iter().all(|l| l.name.ends_with(".label")),
+            "{:?}",
+            gr.leaves
+        );
+        let c = editable("chart");
+        assert!(c.leaves.iter().any(|l| l.name.starts_with("series.0.values.")));
+        assert!(
+            c.leaves
+                .iter()
+                .all(|l| !l.name.starts_with("fills") && l.name != "chart")
+        );
+        // Older kinds keep every leaf.
+        assert!(
+            editable("triangle")
+                .leaves
+                .iter()
+                .any(|l| l.name.starts_with("sides."))
+        );
+    }
+
+    #[test]
+    fn chart_numbers_include_totals() {
+        let e = editable("chart");
+        let mut new = e.original.clone();
+        let v = new.pointer_mut("/series/0/values/0").unwrap();
+        let old = v.as_f64().unwrap();
+        *v = json!(old + 5.0);
+        let nums = figure_numbers(&e, &new);
+        assert!(
+            nums.iter()
+                .any(|n| n.what == "series.0.values.0" && n.new == old + 5.0)
+        );
+        let total = nums.iter().find(|n| n.what.starts_with("the total")).unwrap();
+        assert!((total.new - total.old - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn label_numbers_pair_up() {
+        let mut e = editable("geometry");
+        e.original["objects"][2]["label"] = json!("m = 4 cm");
+        let mut new = e.original.clone();
+        new["objects"][2]["label"] = json!("m = 6 cm");
+        let nums = figure_numbers(&e, &new);
+        assert!(nums.iter().any(|n| n.old == 4.0 && n.new == 6.0), "{nums:?}");
+        // The statement quoted 4 cm: a new statement without 6 fails, one with 6 passes.
+        let r = hm_math_core::verify::figures::check_figure_text(
+            "f",
+            "A trapéz magassága 4 cm.",
+            "A trapéz magassága 4 cm.",
+            &nums,
+        );
+        assert_eq!(r.len(), 1);
+        assert!(
+            hm_math_core::verify::figures::check_figure_text(
+                "f",
+                "A trapéz magassága 4 cm.",
+                "A trapéz magassága 6 cm.",
+                &nums
+            )
+            .is_empty()
+        );
+    }
 }

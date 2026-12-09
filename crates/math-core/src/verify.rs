@@ -99,6 +99,7 @@ pub struct DifficultyProfile {
 
 pub mod checks;
 mod families;
+pub mod figures;
 mod util;
 
 pub use checks::{

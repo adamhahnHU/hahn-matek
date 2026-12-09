@@ -165,3 +165,18 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
 - AI policy table: `hm_ai::figure_policy`. `chart` and `graph` are static, and so is a coordinate figure with any
   through-points curve. `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
   notice for the rest.
+
+## Notes (A.9, AI variant consistency checks)
+- Charts, graphs and geometry scenes are now **dynamic**, with limits on what the model may change
+  (`hm-ai::pipeline::leaf_allowed`):
+  - charts: data, categories, titles and the axis range;
+  - graphs: edge and vertex labels only (structure and ids stay);
+  - geometry: point and object labels only (positions stay, ADR-023 §5).
+- Check (`hm_math_core::verify::figures::check_figure_text`, pure): if a figure number appeared in the original
+  statement, its new value must appear in the new statement. "Figure numbers" covers data values, numbers inside
+  labels (`m = 4 cm`), and chart totals.
+  - Written precision sets the tolerance: `3,33` matches 10/3.
+  - Unchanged numbers, and numbers the text never quoted, are not checked.
+  - A failure is `figure_text_mismatch`, which gives the amber state and is fed back to the model on retry.
+- Older kinds keep their behaviour (all leaves, no text check) so existing variants do not change. New kinds (tree,
+  revolution) start static.

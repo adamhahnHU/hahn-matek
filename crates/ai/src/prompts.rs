@@ -60,7 +60,9 @@ in the same order:
 4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
-   texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
+   texts; number line ends and range; chart values, categories and axis range; graph edge weights and vertex names;
+   geometry figure labels — its points stay where they are). A number written both in the statement and in the figure
+   (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
 5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
    labels, coordinate ranges or answer unit fitting the
