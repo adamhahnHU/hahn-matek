@@ -431,11 +431,11 @@ fn draw(spec: &TreeSpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
         }
     }
     // Edge probabilities beside their edge, on the outer side (above when going up, below when going down).
-    for i in 1..n {
-        if f[i].prob.is_empty() {
+    for (i, node) in f.iter().enumerate().take(n).skip(1) {
+        if node.prob.is_empty() {
             continue;
         }
-        let (pa, pb) = (centre(f[i].parent), centre(i));
+        let (pa, pb) = (centre(node.parent), centre(i));
         let dir = (pb - pa).norm();
         let perp = dir.perp();
         let side = if td {
@@ -445,8 +445,8 @@ fn draw(spec: &TreeSpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
         } else {
             -perp
         };
-        let at = placer.place(pa.lerp(pb, 0.58), side, 3.2, &f[i].prob, SMALL);
-        svg.text_centered(at, &f[i].prob, SMALL);
+        let at = placer.place(pa.lerp(pb, 0.58), side, 3.2, &node.prob, SMALL);
+        svg.text_centered(at, &node.prob, SMALL);
     }
     // Leaf column (left-to-right) or row (top-down), aligned.
     let end = axis[levels] + col[levels] + 14.0;
