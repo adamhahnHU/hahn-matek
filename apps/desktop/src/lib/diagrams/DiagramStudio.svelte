@@ -57,7 +57,8 @@
   /** Remounts the form when a preset replaces the spec (forms keep local text state). */
   let generation = $state(0);
   let selectedVertex: string | null = $state(null);
-  const demo = transportKind() === "mock";
+  // Read when the studio opens: the studio is mounted before the back-end is chosen at start-up.
+  const demo = $derived(!!request && transportKind() === "mock");
   const demoNote = $derived.by(() => {
     if (!demo) return null;
     if (active === "chart" || active === "graph") return T.gallery.demoSample;

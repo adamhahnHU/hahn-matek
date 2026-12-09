@@ -62,7 +62,8 @@
   // Dragging a point: a press that travels more than a few pixels is a drag (the point follows the pointer and the
   // move is applied on release), a shorter one is a click.
   const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  let drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null = $state(null);
+  let drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean; touch: boolean } | null =
+    $state(null);
 
   function toDrawing(e: PointerEvent): [number, number] {
     const svg = (e.currentTarget as SVGElement).ownerSVGElement;
@@ -76,7 +77,7 @@
     if (!onMove || e.button !== 0) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const [x, y] = toDrawing(e);
-    drag = { id, x0: x, y0: y, dx: 0, dy: 0, moved: false };
+    drag = { id, x0: x, y0: y, dx: 0, dy: 0, moved: false, touch: e.pointerType === "touch" };
   }
 
   function onDragMove(e: PointerEvent) {
@@ -84,7 +85,7 @@
     const [x, y] = toDrawing(e);
     drag.dx = x - drag.x0;
     drag.dy = y - drag.y0;
-    if (Math.hypot(drag.dx, drag.dy) * scale > 4) drag.moved = true;
+    if (Math.hypot(drag.dx, drag.dy) * scale > (drag.touch ? 10 : 4)) drag.moved = true;
   }
 
   function onUp(id: string) {
@@ -95,7 +96,10 @@
   }
 
   function onPointKey(e: KeyboardEvent, id: string) {
-    if (e.key === "Enter" || e.key === " ") {
+    if (e.key === "Escape" && drag) {
+      e.preventDefault();
+      drag = null;
+    } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onPoint(id);
     } else if (onMove && e.key in ARROWS) {
@@ -171,6 +175,7 @@
                   onpointermove={onDragMove}
                   onpointerup={() => drag && onUp(pt.id)}
                   onpointercancel={() => (drag = null)}
+                  onlostpointercapture={() => (drag = null)}
                   onkeydown={(e) => onPointKey(e, pt.id)}
                 />
               {/each}

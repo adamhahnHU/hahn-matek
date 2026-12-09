@@ -135,6 +135,13 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
 - Parallel edges fan out as quadratic curves, 12 px apart at their apex. Loops are drawn in the widest free angle
   at the vertex. Labels (vertex names, degrees, edge weights) go through `LabelPlacer`, with the strokes blocked.
 - Hit regions: one `Point` per vertex, with id `vertex:<id>`, for the Studio's click-two-vertices editing.
+- Dragging vertices (2026-12-09): the Studio's preview lets the teacher drag a vertex, or nudge it with the arrow
+  keys. The first move pins every vertex where it is drawn and sets `manual` with the new optional
+  `positions_mm: true`. With that flag, `pos` is in millimetres on paper: the graph is drawn at that size and only
+  shrunk when it is wider than the print width. So a drag changes neither the graph's size nor its other vertices.
+  Without the flag, manual positions are still scaled to the full width (a map typed in any unit). Specs saved
+  before this change have no flag and render exactly as before, so the legacy corpus is unchanged. Later moves shift
+  the stored `pos` directly, so quick repeated moves add up even before the preview has re-rendered.
 - AI policy: static for now (`HU_STATIC_FIGURE`). The degree and edge-count checker is a later step.
 
 ### Coordinate extensions (2026-12-08)

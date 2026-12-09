@@ -77,6 +77,8 @@ export function switchChartType(s: ChartSpecT, t: ChartType): ChartSpecT {
     next.raw = [2, 3, 3, 5, 6, 7, 7, 8, 9, 12];
   }
   if ((t === "pie") !== (s.chart === "pie")) delete next.fills;
+  else if (next.fills) next.fills = next.fills.slice(0, fillCount(next));
+  if (next.fills?.length === 0) delete next.fills;
   return next;
 }
 
@@ -113,10 +115,15 @@ export function setFill(s: ChartSpecT, i: number, f: Fill): void {
   s.fills = fills;
 }
 
-/** Drops the fill of a removed series (or sector) so the ones after it keep their look. */
+/**
+ * Drops the fill of series (or sector) `i` before it is removed, so the ones after it keep their look: once the
+ * teacher chose any fill, the palette defaults are spelled out first. Call it before removing the row or series.
+ */
 export function removeFill(s: ChartSpecT, i: number): void {
-  if (!s.fills || i >= s.fills.length) return;
-  s.fills.splice(i, 1);
+  if (!s.fills) return;
+  const fills = Array.from({ length: fillCount(s) }, (_, k) => fillAt(s, k));
+  fills.splice(i, 1);
+  s.fills = fills;
   if (s.fills.length === 0) delete s.fills;
 }
 
@@ -228,10 +235,13 @@ export function pointCentre(path: string): [number, number] | null {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
+/** Drawing units (px at 96 dpi) per millimetre of paper, as `graph.rs` lays out. */
+const PX_MM = 96 / 25.4;
+
 /**
- * Moves vertex `id` by (dx, dy) drawing units (y down, as on screen). Every vertex is first pinned where it is
- * drawn now (the "Megadott helyeken" layout), so the rest of the graph keeps its shape; the drawing is then
- * refitted to the print width.
+ * Moves vertex `id` by (dx, dy) drawing units (y down, as on screen). The first move pins every vertex where it is
+ * drawn now, in millimetres ("Megadott helyeken" layout with `positions_mm`), so the graph keeps its shape and
+ * size; later moves shift the stored position, so quick repeated moves add up even before the preview catches up.
  */
 export function moveVertex(
   s: GraphSpecT,
@@ -241,16 +251,25 @@ export function moveVertex(
   dy: number,
 ): GraphSpecT {
   const next: GraphSpecT = structuredClone(s);
-  const drawn = new Map(
-    points.map((p) => [p.id.replace(/^vertex:/u, ""), pointCentre(p.path)]),
-  );
-  if (next.vertices.some((v) => !drawn.get(v.id.trim()))) return next;
-  for (const v of next.vertices) {
-    const [x, y] = drawn.get(v.id.trim())!;
-    const moved = v.id.trim() === id;
-    v.pos = [round1(x + (moved ? dx : 0)), round1(-(y + (moved ? dy : 0)))];
+  const pinned =
+    next.layout === "manual" &&
+    next.positions_mm === true &&
+    next.vertices.every((v) => !!v.pos);
+  if (!pinned) {
+    const drawn = new Map(
+      points.map((p) => [p.id.replace(/^vertex:/u, ""), pointCentre(p.path)]),
+    );
+    if (next.vertices.some((v) => !drawn.get(v.id.trim()))) return next;
+    for (const v of next.vertices) {
+      const [x, y] = drawn.get(v.id.trim())!;
+      v.pos = [round1(x / PX_MM), round1(-y / PX_MM)];
+    }
+    next.layout = "manual";
+    next.positions_mm = true;
   }
-  next.layout = "manual";
+  const v = next.vertices.find((u) => u.id.trim() === id);
+  if (v?.pos)
+    v.pos = [round1(v.pos[0] + dx / PX_MM), round1(v.pos[1] - dy / PX_MM)];
   return next;
 }
 
@@ -271,7 +290,12 @@ export function addVertex(s: GraphSpecT): GraphSpecT {
   ) {
     const xs = placed.map((p) => p[0]);
     const span = Math.max(...xs) - Math.min(...xs);
-    const gap = placed.length > 1 && span > 0 ? span / (placed.length - 1) : 60;
+    const gap =
+      placed.length > 1 && span > 0
+        ? span / (placed.length - 1)
+        : next.positions_mm
+          ? 15
+          : 1;
     v.pos = [
       round1(Math.max(...xs) + gap),
       round1(placed.reduce((a, p) => a + p[1], 0) / placed.length),

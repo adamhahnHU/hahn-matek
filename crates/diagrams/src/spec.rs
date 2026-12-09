@@ -643,6 +643,12 @@ pub struct GraphSpec {
     pub show_degrees: bool,
     #[serde(default)]
     pub blank: GraphBlank,
+    /// With the `manual` layout: every `pos` is in millimetres on paper (vertices dragged in the studio), drawn at
+    /// that size and only shrunk when wider than the print width. Without it manual positions are scaled to the
+    /// full width (a map typed in any unit). Ignored by the other layouts.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub positions_mm: bool,
 }
 
 fn yes() -> bool {

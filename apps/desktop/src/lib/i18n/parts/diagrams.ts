@@ -158,8 +158,9 @@ export const diagrams = {
       "A feladat szövegében van egy táblázat ({n} kategóriával) – átveheted az adatait.",
     fromProblemList:
       "A feladat szövegében van egy {n} számból álló adatsor – átveheted.",
+    fromProblemCut: "Az ábrára legfeljebb {n} fér el, a többi kimarad.",
     fromProblemDone:
-      "Átvettem a feladat adatait. Nézd át őket, mielőtt beilleszted az ábrát!",
+      "A feladat adatai bekerültek az űrlapba. Nézd át őket, mielőtt beilleszted az ábrát!",
     category: "Kategória",
     categoryN: "{n}. kategória",
     seriesName: "Adatsor neve",
@@ -261,7 +262,7 @@ export const diagrams = {
     maxVertices: "Legfeljebb 20 csúcs lehet.",
     edgesGroup: "Élek",
     edgesHint:
-      "Az előnézetben két csúcsra kattintva is behúzhatsz vagy törölhetsz egy élt; egy csúcsot odébb is húzhatsz.",
+      "Az előnézetben két csúcsra kattintva is behúzhatsz vagy törölhetsz egy élt; egy csúcsot odébb is húzhatsz (vagy kijelölve a nyilakkal tolhatsz).",
     edgeN: "{n}. él",
     from: "Honnan",
     to: "Hová",
@@ -289,7 +290,7 @@ export const diagrams = {
     verticesOnly: "Csak a csúcsok (a diák húzza be az éleket)",
     pickSecond: "Most kattints a másik csúcsra: {name}–?",
     clickVertex:
-      "{name} csúcs: kattints rá, majd egy másik csúcsra az él behúzásához vagy törléséhez; a nyilakkal odébb tolhatod",
+      "{name} csúcs: kattints rá, majd egy másik csúcsra az él behúzásához vagy törléséhez",
   },
 
   coordinate: {

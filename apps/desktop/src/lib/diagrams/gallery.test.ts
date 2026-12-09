@@ -122,7 +122,11 @@ describe("chart fills", () => {
     setFill(s, 1, "white");
     expect(s.fills).toEqual(["diagonal", "white"]);
     removeFill(s, 0);
+    s.series.shift();
     expect(s.fills).toEqual(["white"]);
+    removeFill(s, 0);
+    s.series.shift();
+    expect(s.fills).toBeUndefined();
     removeFill(s, 0);
     expect(s.fills).toBeUndefined();
   });
@@ -154,14 +158,24 @@ describe("dragging graph vertices", () => {
     expect(pointCentre("Z")).toBeNull();
   });
 
-  it("pins every vertex where it is drawn and moves the dragged one (y up in the spec)", () => {
+  const mm = (x: number) => Math.round((x * 25.4 * 10) / 96) / 10;
+
+  it("pins every vertex where it is drawn, in mm with y up, and moves the dragged one", () => {
     const s = moveVertex(tri(), pts, "B", 10, -5);
     expect(s.layout).toBe("manual");
+    expect(s.positions_mm).toBe(true);
     expect(s.vertices.map((v) => v.pos)).toEqual([
-      [0, 50],
-      [53.3, -20],
-      [-43.3, -25],
+      [0, mm(50)],
+      [mm(43.3) + mm(10), mm(-25) + mm(5)],
+      [mm(-43.3), mm(-25)],
     ]);
+  });
+
+  it("adds up quick repeated moves from the stored places, even with a stale drawing", () => {
+    let s = moveVertex(tri(), pts, "A", 0, 0);
+    for (let k = 0; k < 5; k++) s = moveVertex(s, pts, "A", 3.78, 0);
+    expect(s.vertices[0]!.pos![0]).toBeCloseTo(5, 1);
+    expect(s.vertices[1]!.pos).toEqual([mm(43.3), mm(-25)]);
   });
 
   it("leaves the graph alone when a vertex has no drawn place", () => {
@@ -171,7 +185,7 @@ describe("dragging graph vertices", () => {
 
   it("puts a new vertex to the right of a manual layout", () => {
     const s = addVertex(moveVertex(tri(), pts, "A", 0, 0));
-    expect(s.vertices.at(-1)).toEqual({ id: "D", label: "", pos: [86.6, 0] });
+    expect(s.vertices.at(-1)!.pos![0]).toBeCloseTo(mm(43.3) + mm(43.3), 1);
     expect(addVertex(tri()).vertices.at(-1)).toEqual({ id: "D", label: "" });
   });
 });

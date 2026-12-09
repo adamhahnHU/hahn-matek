@@ -356,6 +356,7 @@ fn arb_graph() -> impl Strategy<Value = GraphSpec> {
                 } else {
                     GraphBlank::None
                 },
+                positions_mm: blank,
             }
         })
 }
@@ -372,4 +373,61 @@ proptest! {
         let _ = hit_regions(&ds);
         prop_assert!(t.elapsed().as_millis() < 500, "too slow: {:?}", t.elapsed());
     }
+}
+
+fn centres(spec: &GraphSpec) -> Vec<(f64, f64)> {
+    hit_regions(&DiagramSpec::Graph(spec.clone()))
+        .iter()
+        .map(|h| {
+            let n: Vec<f64> = h.path[1..]
+                .split(['m', ',', ' '])
+                .take(2)
+                .map(|x| x.parse().unwrap())
+                .collect();
+            (n[0], n[1])
+        })
+        .collect()
+}
+
+#[test]
+fn pinning_the_drawn_places_in_mm_keeps_the_drawing() {
+    // What the studio does on the first drag: every vertex pinned where it is drawn (px → mm, y up).
+    let px_mm = 96.0 / 25.4;
+    for n in [2, 5, 9] {
+        let mut s = base();
+        s.vertices.truncate(n);
+        s.edges.clear();
+        let before = centres(&s);
+        for (v, (x, y)) in s.vertices.iter_mut().zip(&before) {
+            v.pos = Some([x / px_mm, -y / px_mm]);
+        }
+        s.layout = GraphLayout::Manual;
+        s.positions_mm = true;
+        let after = centres(&s);
+        for (a, b) in before.iter().zip(&after) {
+            assert!(
+                (a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.05,
+                "n={n}: {a:?} → {b:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn positions_in_mm_shrink_only_when_too_wide() {
+    let mut s = base();
+    s.vertices.truncate(2);
+    s.edges.clear();
+    s.layout = GraphLayout::Manual;
+    s.positions_mm = true;
+    s.vertices[0].pos = Some([0.0, 0.0]);
+    s.vertices[1].pos = Some([10.0, 0.0]);
+    let c = centres(&s);
+    assert!((c[1].0 - c[0].0 - 10.0 * 96.0 / 25.4).abs() < 0.05);
+    s.vertices[1].pos = Some([500.0, 0.0]);
+    let c = centres(&s);
+    assert!(c[1].0 - c[0].0 < 70.0 * 96.0 / 25.4);
+    // Old specs (no flag) still stretch a map to the full width.
+    let json = serde_json::to_string(&DiagramSpec::Graph(base())).unwrap();
+    assert!(!json.contains("positions_mm"));
 }

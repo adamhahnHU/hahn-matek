@@ -12,4 +12,10 @@ export type GraphSpec = { vertices: Array<GraphVertex>, edges: Array<GraphEdge>,
 /**
  * Prints each vertex's degree (a loop counts 2) beside it.
  */
-show_degrees: boolean, blank: GraphBlank, };
+show_degrees: boolean, blank: GraphBlank, 
+/**
+ * With the `manual` layout: every `pos` is in millimetres on paper (vertices dragged in the studio), drawn at
+ * that size and only shrunk when wider than the print width. Without it manual positions are scaled to the
+ * full width (a map typed in any unit). Ignored by the other layouts.
+ */
+positions_mm?: boolean, };

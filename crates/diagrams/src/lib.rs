@@ -232,6 +232,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             vertex_style: VertexStyle::Dot,
             show_degrees: false,
             blank: GraphBlank::None,
+            positions_mm: false,
         }),
         _ => return None,
     })

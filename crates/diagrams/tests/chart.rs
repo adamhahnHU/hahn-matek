@@ -214,6 +214,10 @@ fn validation_errors() {
     );
     assert_eq!(bad(&|s| s.y_step = Some(0.0)), DiagramError::InvalidRange);
     assert_eq!(
+        bad(&|s| s.fills = vec![Fill::Solid; 13]),
+        DiagramError::InvalidCount
+    );
+    assert_eq!(
         bad(&|s| (s.y_min, s.y_max) = (Some(5.0), Some(1.0))),
         DiagramError::InvalidRange
     );
@@ -375,4 +379,16 @@ proptest! {
         let _ = hit_regions(&ds);
         prop_assert!(t.elapsed().as_millis() < 500, "too slow: {:?}", t.elapsed());
     }
+}
+
+#[test]
+fn a_spec_without_fills_reads_and_writes_without_them() {
+    let s: DiagramSpec = serde_json::from_str(
+        r#"{"kind":"chart","chart":"bar","categories":["a","b"],"series":[{"name":"","values":[1,2]}]}"#,
+    )
+    .unwrap();
+    let DiagramSpec::Chart(c) = &s else { unreachable!() };
+    assert!(c.fills.is_empty());
+    assert!(!serde_json::to_string(&s).unwrap().contains("fills"));
+    render(&s).unwrap();
 }

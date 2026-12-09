@@ -41,7 +41,7 @@
   import NumberField from "./NumberField.svelte";
   import { fill, formatHu } from "./num";
   import type { Problem } from "./problems";
-  import { applyProblemData, fitsChart, type ProblemData } from "./fromProblem";
+  import { applyProblemData, fitsChart, takenCount, type ProblemData } from "./fromProblem";
 
   interface Props {
     spec: ChartSpecT;
@@ -53,7 +53,9 @@
 
   let { spec, problem, onChange, source = null }: Props = $props();
   const offer = $derived(source && fitsChart(spec, source) ? source : null);
-  let taken = $state(false);
+  /** The chart type the problem's data was last taken for (the note resets when the type changes). */
+  let takenFor: ChartType | null = $state(null);
+  const counted = $derived(offer ? takenCount(spec, offer) : null);
 
   function takeFromProblem() {
     if (!offer) return;
@@ -64,7 +66,7 @@
       rawProblem = false;
     }
     onChange(next);
-    taken = true;
+    takenFor = next.chart;
   }
   const T = hu.diagrams.chart;
   const BLANKS: readonly ChartBlank[] = ["none", "axes_only", "values_hidden"];
@@ -98,9 +100,9 @@
 
   function removeRow(i: number) {
     patch((s) => {
+      if (s.chart === "pie") removeFill(s, i);
       s.categories.splice(i, 1);
       for (const x of s.series) x.values.splice(i, 1);
-      if (s.chart === "pie") removeFill(s, i);
     });
   }
 
@@ -179,11 +181,12 @@
     <div class="flex flex-wrap items-center gap-3">
       <Button variant="secondary" icon={ClipboardPaste} label={T.fromProblem} onclick={takeFromProblem} />
       <span class="text-base text-ink-muted" role="status">
-        {taken
+        {takenFor === spec.chart
           ? T.fromProblemDone
           : offer.kind === "table"
             ? fill(T.fromProblemTable, { n: offer.categories.length })
             : fill(T.fromProblemList, { n: offer.values.length })}
+        {#if counted && counted.kept < counted.total} {fill(T.fromProblemCut, { n: counted.kept })}{/if}
       </span>
     </div>
   {/if}
@@ -258,8 +261,8 @@
         {#if spec.series.length > 1}
           <Button variant="ghost" icon={Trash2} label={T.removeSeries} onclick={() =>
             patch((s) => {
+              if (s.chart !== "pie") removeFill(s, s.series.length - 1);
               s.series.pop();
-              if (s.chart !== "pie") removeFill(s, s.series.length);
             })} />
         {/if}
       {/if}

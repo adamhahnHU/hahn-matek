@@ -61,6 +61,7 @@
       s.vertices = ids.map((id) => ({ id, label: "" }));
       s.edges = kind === "complete" ? completeEdges(ids) : cycleEdges(ids);
       if (s.layout === "manual") s.layout = "circle";
+      delete s.positions_mm;
     });
     degreeResult = null;
   }
@@ -80,6 +81,8 @@
           s.edges = r.edges.map(([a, b]) => ({ a: ids[a]!, b: ids[b]!, label: "", directed: false, style: "solid" as const }));
           s.show_degrees = true;
           if (s.layout === "manual") s.layout = "circle";
+          delete s.positions_mm;
+      delete s.positions_mm;
         });
       }
     } catch {

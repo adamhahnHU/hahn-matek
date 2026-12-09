@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import { defaultSpec } from "./model";
-import { fiveNumber, switchChartType, type ChartSpecT } from "./forms";
-import { applyProblemData, findProblemData, fitsChart } from "./fromProblem";
+import {
+  fiveNumber,
+  removeFill,
+  setFill,
+  switchChartType,
+  type ChartSpecT,
+} from "./forms";
+import {
+  applyProblemData,
+  findProblemData,
+  fitsChart,
+  takenCount,
+} from "./fromProblem";
 
 const chart = () => defaultSpec("chart") as ChartSpecT;
 const t = (text: string) => ({ type: "text", text });
@@ -117,7 +128,7 @@ describe("Adatok a feladatból", () => {
       kind: "table" as const,
       label: "",
       categories: ["1", "2", "3"],
-      series: [{ name: "", values: [2, 1, 3] }],
+      series: [{ name: "Gyakoriság", values: [2, 1, 3] }],
     };
     expect(fitsChart(s, freq)).toBe(true);
     applyProblemData(s, freq);
@@ -160,5 +171,130 @@ describe("fiveNumber", () => {
     expect(fiveNumber([1, 2, 3, 4, 5])).toEqual([1, 1.5, 3, 4.5, 5]);
     expect(fiveNumber([4])).toEqual([4, 4, 4, 4, 4]);
     expect(fiveNumber([])).toBeNull();
+  });
+});
+
+describe("Adatok a feladatból — harder tables and lists", () => {
+  const mcell = (latex: string) => ({
+    type: "tableCell",
+    content: [p(t("Érték ("), m(latex), t(")"))],
+  });
+
+  it("reads a table with no header row, down and across", () => {
+    expect(
+      findProblemData(doc(table(["1", "5"], ["2", "7"], ["3", "4"]))),
+    ).toEqual({
+      kind: "table",
+      label: "",
+      categories: ["1", "2", "3"],
+      series: [{ name: "", values: [5, 7, 4] }],
+    });
+    expect(
+      findProblemData(doc(table(["1", "2", "3", "4"], ["6", "2", "1", "3"]))),
+    ).toEqual({
+      kind: "table",
+      label: "",
+      categories: ["1", "2", "3", "4"],
+      series: [{ name: "", values: [6, 2, 1, 3] }],
+    });
+  });
+
+  it("reads a square table across when its header holds numbers", () => {
+    const d = findProblemData(
+      doc(table(["Jegy", "1", "2"], ["Fiúk", "3", "4"], ["Lányok", "5", "6"])),
+    );
+    expect(d).toMatchObject({
+      categories: ["1", "2"],
+      series: [{ name: "Fiúk" }, { name: "Lányok" }],
+    });
+  });
+
+  it("keeps formulas out of labels but reads numbers and words", () => {
+    const tbl = {
+      type: "table",
+      content: [
+        {
+          type: "tableRow",
+          content: [mcell("x_i"), cell("1"), cell("2"), cell("3")],
+        },
+        {
+          type: "tableRow",
+          content: [
+            cell("Gyakoriság"),
+            cell("4"),
+            { type: "tableCell", content: [p(m("5\\text{ fő}"))] },
+            cell("1"),
+          ],
+        },
+      ],
+    };
+    const d = findProblemData(doc(tbl));
+    expect(d).toMatchObject({
+      label: "Érték",
+      series: [{ name: "Gyakoriság" }],
+    });
+    expect(JSON.stringify(d)).not.toMatch(/[\\_^]/);
+  });
+
+  it("takes a typographic minus, skips subtractions and runs of years", () => {
+    expect(
+      findProblemData(doc(p(t("Hőmérsékletek: −3; 4; −1; 0; 2")))),
+    ).toEqual({ kind: "list", values: [-3, 4, -1, 0, 2] });
+    expect(findProblemData(doc(p(t("5-3, 4, 6, 7, 8"))))).toEqual({
+      kind: "list",
+      values: [3, 4, 6, 7, 8],
+    });
+    expect(
+      findProblemData(
+        doc(p(t("2019, 2020, 2021, 2022, 2023 között nőtt az eladás."))),
+      ),
+    ).toBeNull();
+    expect(findProblemData(doc(p(t("1, 2,5, 3, 4, 5"))))).toEqual({
+      kind: "list",
+      values: [1, 2.5, 3, 4, 5],
+    });
+  });
+
+  it("spells out only tables of counts for a box plot, and refuses negative sectors", () => {
+    const box = switchChartType(chart(), "box_plot");
+    const temps = {
+      kind: "table" as const,
+      label: "Nap",
+      categories: ["1", "2"],
+      series: [{ name: "Hőmérséklet", values: [12, 15] }],
+    };
+    expect(fitsChart(box, temps)).toBe(false);
+    const pie = switchChartType(chart(), "pie");
+    expect(
+      fitsChart(pie, {
+        kind: "table",
+        label: "",
+        categories: ["a", "b"],
+        series: [{ name: "", values: [3, -1] }],
+      }),
+    ).toBe(false);
+  });
+
+  it("says how many categories fit", () => {
+    const many = {
+      kind: "list" as const,
+      values: Array.from({ length: 40 }, (_, i) => i),
+    };
+    expect(takenCount(chart(), many)).toEqual({ kept: 30, total: 40 });
+    expect(takenCount(switchChartType(chart(), "pie"), many)).toEqual({
+      kept: 12,
+      total: 40,
+    });
+  });
+});
+
+describe("fills when a sector is removed", () => {
+  it("keeps the look of the sectors after it", () => {
+    const s = switchChartType(chart(), "pie");
+    s.categories = ["a", "b", "c", "d"];
+    s.series = [{ name: "", values: [1, 2, 3, 4] }];
+    setFill(s, 1, "white");
+    removeFill(s, 2);
+    expect(s.fills).toEqual(["diagonal", "white", "dotted"]);
   });
 });

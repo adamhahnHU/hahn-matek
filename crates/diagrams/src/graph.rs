@@ -161,6 +161,20 @@ fn force_layout(n: usize, edges: &[(usize, usize)]) -> Vec<P> {
     pos
 }
 
+/// Positions given in millimetres (`positions_mm`): drawn at that size around their centre, shrunk only when the
+/// drawing would be wider or taller than `w` px.
+fn at_size(pos: &[P], w: f64) -> Vec<P> {
+    let mut bb = Rect::empty();
+    for q in pos {
+        bb.include(*q);
+    }
+    let big = (bb.w().max(bb.h()) * PX_MM).max(1e-9);
+    let s = PX_MM * (w / big).min(1.0);
+    let cx = (bb.x0 + bb.x1) / 2.0;
+    let cy = (bb.y0 + bb.y1) / 2.0;
+    pos.iter().map(|q| p((q.x - cx) * s, (q.y - cy) * s)).collect()
+}
+
 /// Scales the abstract layout into a box of `w` px wide and at most `w` px high (aspect kept).
 fn fit(pos: &[P], w: f64, explicit: bool) -> Vec<P> {
     let mut bb = Rect::empty();
@@ -278,9 +292,13 @@ fn draw(spec: &GraphSpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
     let w = (width_mm * PX_MM - 2.0 * 22.0).max(40.0);
     let n = spec.vertices.len();
     let edges = pairs(spec);
-    // Manual positions are deliberate (a map): they always use the full width.
-    let explicit = opts.print_width_mm.is_some_and(f64::is_finite) || spec.layout == GraphLayout::Manual;
-    let pos = fit(&layout(spec, &edges), w, explicit);
+    let pos = if spec.layout == GraphLayout::Manual && spec.positions_mm {
+        at_size(&layout(spec, &edges), w)
+    } else {
+        // Manual positions are deliberate (a map): they always use the full width.
+        let explicit = opts.print_width_mm.is_some_and(f64::is_finite) || spec.layout == GraphLayout::Manual;
+        fit(&layout(spec, &edges), w, explicit)
+    };
     let deg = gt::degrees(n, &edges);
     let ring = spec.vertex_style == VertexStyle::RingLabel;
     let names: Vec<&str> = (0..n).map(|i| name(spec, i)).collect();
