@@ -19,6 +19,7 @@
   import { slide } from "svelte/transition";
 
   import type { Scope } from "../bindings/Scope";
+  import CopyCheck from "@lucide/svelte/icons/copy-check";
   import Button from "../components/Button.svelte";
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import { errorText } from "../errors";
@@ -185,6 +186,7 @@
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <Button variant="secondary" icon={Plus} label={b.actions.newProblem} onclick={() => ui.toast("info", b.actions.newProblemSoon)} />
+      <Button variant="secondary" icon={CopyCheck} label={hu.dedup.open} title={hu.dedup.openTitle} onclick={() => (ui.dedupOpen = true)} />
       <Button variant="secondary" icon={Upload} label={b.actions.import} onclick={() => (ui.importOpen = true)} />
     </div>
   </div>

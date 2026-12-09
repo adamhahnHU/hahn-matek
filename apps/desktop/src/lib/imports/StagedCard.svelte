@@ -1,5 +1,6 @@
 <!-- One problem split out of a Word file: include checkbox, label, points, editable statement, figures, warnings. -->
 <script lang="ts">
+  import CopyCheck from "@lucide/svelte/icons/copy-check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
   import Checkbox from "../components/Checkbox.svelte";
@@ -8,6 +9,7 @@
   import DocFigure from "../doc/DocFigure.svelte";
   import { parsePoints } from "../editor/sheet-logic";
   import { hu } from "../i18n/hu";
+  import { stagedDuplicateText } from "../bank/dedup-logic";
   import type { StagedRow } from "./imports-logic";
 
   interface Props {
@@ -31,6 +33,8 @@
         ]
       : [],
   );
+
+  const dupeText = $derived(row.status === "saved" ? null : stagedDuplicateText(row.dupes));
 
   let focused = $state(false);
 
@@ -90,6 +94,12 @@
         <TriangleAlert size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{t.examAmbiguous}</span>
       </p>
     {/if}
+  {/if}
+
+  {#if dupeText}
+    <p class="mt-2 flex items-start gap-2 rounded-control border border-line-strong bg-archive px-2.5 py-1 text-base text-ink">
+      <CopyCheck size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{dupeText}</span>
+    </p>
   {/if}
 
   <div class="mt-2">

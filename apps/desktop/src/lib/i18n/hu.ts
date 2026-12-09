@@ -6,6 +6,7 @@ import { bank } from "./parts/bank";
 import { inbox, telegram } from "./parts/capture";
 import { common } from "./parts/common";
 import { composer, variant } from "./parts/composer";
+import { dedup } from "./parts/dedup";
 import { diagrams } from "./parts/diagrams";
 import { editor } from "./parts/editor";
 import { erettsegi } from "./parts/erettsegi";
@@ -24,4 +25,5 @@ export const hu = {
   variant,
   composer,
   erettsegi,
+  dedup,
 } as const;

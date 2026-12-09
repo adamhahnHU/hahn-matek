@@ -218,6 +218,12 @@ class BankStore {
     }, COPIED_FLASH_MS);
   }
 
+  /** After merges or splits: cached records are stale and the list changes. */
+  async problemsChanged(): Promise<void> {
+    this.details.clear();
+    await this.refresh();
+  }
+
   /** After sources change in Settings: reload the list of books and rerun the search. */
   async sourcesChanged(): Promise<void> {
     await this.loadMeta();

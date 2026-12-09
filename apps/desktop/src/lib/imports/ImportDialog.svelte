@@ -40,6 +40,7 @@
   } from "./imports-logic";
   import { acceptAttr, fromBrowserFile, pickNative, type ImportKind, type Picked } from "./pick";
   import StagedCard from "./StagedCard.svelte";
+  import { ALL_CARRY, autoMergeTarget, mergeRequest } from "../bank/dedup-logic";
   import ErettsegiImport from "../erettsegi/ErettsegiImport.svelte";
   import GraduationCap from "@lucide/svelte/icons/graduation-cap";
 
@@ -132,6 +133,7 @@
         rows = rowsFromResult(r);
         wordWarnings = r.warnings_hu;
         phase = "word";
+        for (const row of rows) void checkDuplicates(row.key);
       }
     } catch (e) {
       error = errorText(e);
@@ -160,12 +162,47 @@
     }
   }
 
+  /** Is the staged problem already in the bank? (ADR-024 §5: "a teljesebbet tartjuk meg") */
+  async function checkDuplicates(key: number): Promise<void> {
+    const row = rows.find((r) => r.key === key);
+    if (!row) return;
+    const defaults = {
+      source_id: sourceExists(bank.sources, sourceId) ? sourceId : null,
+      evfolyam: grade,
+      temakor_fo: branch,
+      fileName: picked?.name ?? "",
+    };
+    try {
+      const dupes = await api.findDuplicates(inputFromStaged(row, defaults));
+      rows = rows.map((r) => (r.key === key ? { ...r, dupes } : r));
+    } catch (err) {
+      console.warn("find_duplicates failed", err);
+    }
+  }
+
+  /** Merges a just-saved copy with the bank problem it certainly duplicates; the fuller one stays. */
+  async function autoMerge(savedId: number, row: StagedRow): Promise<boolean> {
+    const target = autoMergeTarget(row.dupes);
+    if (!target) return false;
+    try {
+      const pv = await api.mergePreview(target.problem_id, savedId);
+      const part = row.exam_ref?.sub_part ?? null;
+      // A cited sub-part (his c) of the official a)–c)) is recorded only when the official problem stays.
+      await api.mergeProblems(mergeRequest(pv, ALL_CARRY, pv.keep_id === target.problem_id ? part : null));
+      return true;
+    } catch (err) {
+      console.warn("merge_problems failed", err);
+      return false;
+    }
+  }
+
   async function approveWord(): Promise<void> {
     if (saving || chosen.length === 0) return;
     saving = true;
     error = null;
     let saved = 0;
     let failed = 0;
+    let merged = 0;
     try {
       if (sourceId === DEFAULT_SOURCE_ID && !sourceExists(bank.sources, DEFAULT_SOURCE_ID)) {
         await api.saveSource(defaultSource(t.staged.sourceDefault, t.staged.sourceDefaultShort));
@@ -174,19 +211,20 @@
       const defaults = { source_id: sourceId, evfolyam: grade, temakor_fo: branch, fileName: picked?.name ?? "" };
       for (const row of selectedRows(rows)) {
         try {
-          await api.saveProblem(inputFromStaged(row, defaults));
+          const res = await api.saveProblem(inputFromStaged(row, defaults));
           rows = rows.map((r) => (r.key === row.key ? { ...r, status: "saved" } : r));
           saved++;
+          if (await autoMerge(res.problem.id, row)) merged++;
         } catch (err) {
           console.warn("save_problem failed", err);
           rows = rows.map((r) => (r.key === row.key ? { ...r, status: "failed" } : r));
           failed++;
         }
       }
-      wordSummary = t.staged.approveDone(saved, failed);
+      wordSummary = t.staged.approveDone(saved, failed) + (merged ? ` ${hu.dedup.stagedMerged(merged)}` : "");
       if (saved) {
         ui.toast(failed ? "warn" : "ok", wordSummary);
-        void bank.refresh();
+        void (merged ? bank.problemsChanged() : bank.refresh());
       }
     } catch (e) {
       error = errorText(e);
@@ -326,7 +364,13 @@
         </div>
         <ul class="flex flex-col gap-3">
           {#each rows as row, i (row.key)}
-            <li><StagedCard {row} onupdate={(patch) => (rows[i] = { ...row, ...patch })} /></li>
+            <li><StagedCard
+                {row}
+                onupdate={(patch) => {
+                  rows[i] = { ...row, ...patch };
+                  if ("paper" in patch) void checkDuplicates(row.key);
+                }}
+              /></li>
           {/each}
         </ul>
         {#if wordSummary}<p class="text-base font-semibold text-ok" role="status">{wordSummary}</p>{/if}

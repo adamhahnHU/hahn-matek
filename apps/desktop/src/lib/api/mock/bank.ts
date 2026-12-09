@@ -490,6 +490,7 @@ export function searchDb(db: Db, q: SearchQuery): SearchPage {
   const terms = q.text ? fold(q.text).split(/[^\p{L}\p{N}]+/u).filter(Boolean) : [];
   const hits: Problem[] = [];
   for (const p of db.problems.values()) {
+    if (p.merged_into != null) continue;
     const s = sourceOf(db, p);
     const kind = s?.kind ?? null;
     if (q.scope === "erettsegi" && kind !== "erettsegi") continue;

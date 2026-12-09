@@ -123,3 +123,10 @@ copy and checks that all data is still readable after 0005.
   középszint is preferred (weight 100) over emelt (25), and emelt is dropped for problem numbers above its 9.
 - **Backup**: `Store::open` writes `<file>.bak-v<old>` with `VACUUM INTO` before migrating (consistent under WAL)
   and removes old backups at the next start that finds the database current.
+- §3–5 (2026-12-09): `hm_store::dedup` implements the three signals, the completeness order (`FullerReason`, the
+  first differing field) and merge/split/dismiss. Statement length counts letters and digits only, so punctuation
+  never decides which version stays. A problem with merged variants cannot itself be merged (split first), so every
+  merge stays exactly reversible. Absorbed figures are appended to the canonical statement as figure nodes (an
+  unreferenced figure would never print) and removed again on split. The Word import checks each staged problem and
+  merges it on save only on a certain match (exam key + content hash); a cited sub-part is recorded as
+  `subset_part` when the official problem stays.

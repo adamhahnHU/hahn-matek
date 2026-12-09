@@ -15,6 +15,8 @@ import type { ExportRequest } from "../bindings/ExportRequest";
 import type { ExamDraft } from "../bindings/ExamDraft";
 import type { ExamImportProgress } from "../bindings/ExamImportProgress";
 import type { ExportResult } from "../bindings/ExportResult";
+import type { DuplicateMatch } from "../bindings/DuplicateMatch";
+import type { DuplicatePair } from "../bindings/DuplicatePair";
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { Facets } from "../bindings/Facets";
 import type { GroupBResult } from "../bindings/GroupBResult";
@@ -23,6 +25,9 @@ import type { ImportSummary } from "../bindings/ImportSummary";
 import type { InboxCommitResult } from "../bindings/InboxCommitResult";
 import type { InboxJob } from "../bindings/InboxJob";
 import type { InboxReadyEvent } from "../bindings/InboxReadyEvent";
+import type { MergedVariant } from "../bindings/MergedVariant";
+import type { MergePreview } from "../bindings/MergePreview";
+import type { MergeRequest } from "../bindings/MergeRequest";
 import type { ModelSolutionResult } from "../bindings/ModelSolutionResult";
 import type { PagePreview } from "../bindings/PagePreview";
 import type { PackPreview } from "../bindings/PackPreview";
@@ -69,6 +74,22 @@ export const api = {
     call<SaveProblemResult>("save_problem", { input }),
   deleteProblem: (id: number) => call<null>("delete_problem", { id }),
   facets: () => call<Facets>("facets"),
+
+  // Duplicates and merges (ADR-024 §3–5)
+  findDuplicates: (input: ProblemInput) =>
+    call<DuplicateMatch[]>("find_duplicates", { input }),
+  problemDuplicates: (id: number) =>
+    call<DuplicateMatch[]>("problem_duplicates", { id }),
+  findAllDuplicates: () => call<DuplicatePair[]>("find_all_duplicates"),
+  mergePreview: (a: number, b: number) =>
+    call<MergePreview>("merge_preview", { a, b }),
+  mergeProblems: (request: MergeRequest) =>
+    call<Problem>("merge_problems", { request }),
+  splitMerge: (id: number) => call<null>("split_merge", { id }),
+  dismissDuplicate: (a: number, b: number) =>
+    call<null>("dismiss_duplicate", { a, b }),
+  mergedVariants: (id: number) =>
+    call<MergedVariant[]>("merged_variants", { id }),
 
   // Math (single normalizer in Rust — never normalize in the UI, INV-02)
   normalizeMath: (latex: string) =>

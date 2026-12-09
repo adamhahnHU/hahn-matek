@@ -31,6 +31,8 @@ class UiState {
   worksheetsDrawerOpen = $state(false);
   /** Importálás dialog. */
   importOpen = $state(false);
+  /** Duplikátumok review (ADR-024 §5). */
+  dedupOpen = $state(false);
   diagramStudio: DiagramStudioRequest | null = $state(null);
   toasts: Toast[] = $state([]);
   /** `navigator.onLine`, kept live by App.svelte. */

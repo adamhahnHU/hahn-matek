@@ -6,6 +6,7 @@
   import BookOpenCheck from "@lucide/svelte/icons/book-open-check";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Split from "@lucide/svelte/icons/split";
   import Tag from "@lucide/svelte/icons/tag";
   import { slide } from "svelte/transition";
 
@@ -13,7 +14,11 @@
   import DocView from "../doc/DocView.svelte";
   import GuideTable from "../erettsegi/GuideTable.svelte";
   import { hu } from "../i18n/hu";
-  import { examDate } from "./format";
+  import { api } from "../api/commands";
+  import type { MergedVariant } from "../bindings/MergedVariant";
+  import { errorText } from "../errors";
+  import { ui } from "../state/ui.svelte";
+  import { examDate, sourceLine } from "./format";
   import { bank } from "./store.svelte";
 
   interface Props {
@@ -35,6 +40,36 @@
     if (p.exam_number != null) parts.push(hu.bank.exam.taskNumber(p.exam_number));
     return parts.filter(Boolean).join(", ");
   });
+
+  // Összevont változatok (ADR-024 §5)
+  let variants: MergedVariant[] = $state([]);
+  let splitting = $state(false);
+
+  async function loadVariants(): Promise<void> {
+    try {
+      variants = await api.mergedVariants(id);
+    } catch {
+      variants = [];
+    }
+  }
+
+  $effect(() => {
+    if (p) void loadVariants();
+  });
+
+  async function split(mergedId: number): Promise<void> {
+    splitting = true;
+    try {
+      await api.splitMerge(mergedId);
+      ui.toast("ok", hu.dedup.splitDone);
+      await loadVariants();
+      await bank.problemsChanged();
+    } catch (e) {
+      ui.toast("error", errorText(e));
+    } finally {
+      splitting = false;
+    }
+  }
 
   function toggleSolution() {
     if (solutionOpen) bank.solutionOpen.delete(id);
@@ -117,6 +152,24 @@
         <p class="text-base text-ink-muted">{hu.bank.details.noSolution}</p>
       {/if}
     </div>
+    {#if variants.length}
+      <section class="mt-4 border-t border-line pt-3" aria-label={hu.dedup.variantsHeading}>
+        <h4 class="mb-2 text-sm font-bold tracking-caps text-ink-muted uppercase">{hu.dedup.variantsHeading}</h4>
+        <ul class="flex flex-col gap-3">
+          {#each variants as v (v.card.id)}
+            <li class="flex items-start gap-3">
+              <div class="min-w-0 flex-1">
+                <p class="text-base text-ink">
+                  <span class="font-semibold">#{v.card.id}</span><span class="mx-1.5 text-ink-muted">•</span>{sourceLine(v.card)}{#if v.subset_part}<span class="mx-1.5 text-ink-muted">•</span>{hu.dedup.variantSubset(v.subset_part)}{/if}
+                </p>
+                <DocView doc={v.card.content_doc} clamp={2} hideFigures />
+              </div>
+              <Button variant="secondary" icon={Split} label={hu.dedup.split} title={hu.dedup.splitTitle} disabled={splitting} onclick={() => split(v.card.id)} />
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
   {:else if failed}
     <div class="flex items-center gap-3 text-base text-ink">
       <span>{hu.bank.details.failed}</span>

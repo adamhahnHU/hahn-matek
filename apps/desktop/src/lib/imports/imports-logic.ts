@@ -1,4 +1,5 @@
 /** Pure logic of the Importálás dialog: duplicate-choice flow and Word staging (unit-tested). */
+import type { DuplicateMatch } from "../bindings/DuplicateMatch";
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { ExamRef } from "../bindings/ExamRef";
 import type { Figure } from "../bindings/Figure";
@@ -11,7 +12,11 @@ import type { WordImportResult } from "../bindings/WordImportResult";
 import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import { emptyDoc, plain } from "../editor/sheet-logic";
 
-export const DUPLICATE_POLICIES: DuplicatePolicy[] = ["skip", "update", "keep_both"];
+export const DUPLICATE_POLICIES: DuplicatePolicy[] = [
+  "skip",
+  "update",
+  "keep_both",
+];
 
 /** The choice is only offered when something already exists — or when we cannot know (no preview, browser upload). */
 export function needsDuplicateChoice(preview: PackPreview | null): boolean {
@@ -19,18 +24,28 @@ export function needsDuplicateChoice(preview: PackPreview | null): boolean {
 }
 
 /** Without duplicates the policy is irrelevant and stays the safe default („Kihagyás”). */
-export function effectivePolicy(preview: PackPreview | null, chosen: DuplicatePolicy): DuplicatePolicy {
+export function effectivePolicy(
+  preview: PackPreview | null,
+  chosen: DuplicatePolicy,
+): DuplicatePolicy {
   return needsDuplicateChoice(preview) ? chosen : "skip";
 }
 
 /** Anything to load at all? (A preview with zero new problems and a „Kihagyás” policy would do nothing.) */
-export function packHasWork(preview: PackPreview, policy: DuplicatePolicy): boolean {
-  return preview.new_count > 0 || (preview.duplicate_count > 0 && policy !== "skip");
+export function packHasWork(
+  preview: PackPreview,
+  policy: DuplicatePolicy,
+): boolean {
+  return (
+    preview.new_count > 0 || (preview.duplicate_count > 0 && policy !== "skip")
+  );
 }
 
 /** 0–100 for the progress bar. */
 export function progressPercent(done: number, total: number): number {
-  return total > 0 ? Math.min(100, Math.max(0, Math.round((done / total) * 100))) : 0;
+  return total > 0
+    ? Math.min(100, Math.max(0, Math.round((done / total) * 100)))
+    : 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -50,6 +65,8 @@ export interface StagedRow {
   exam_ref: ExamRef | null;
   /** Chosen paper id; `""` = the teacher said it is not an érettségi problem; `null` = not decided (ambiguous). */
   paper: string | null;
+  /** Bank problems this one duplicates, strongest first (ADR-024 §5); filled in after staging. */
+  dupes: DuplicateMatch[];
 }
 
 /** More than one plausible paper (mirrors `ExamRef::needs_confirmation`): the teacher must choose. */
@@ -71,18 +88,24 @@ export function rowsFromResult(r: WordImportResult): StagedRow[] {
     label: p.label,
     points: p.points,
     content_doc: plain<JsonValue>(p.content_doc ?? emptyDoc()),
-    solution_doc: p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
+    solution_doc:
+      p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
     diagrams: plain<Figure[]>(p.diagrams),
     warnings_hu: [...p.warnings_hu],
     status: "pending",
     exam_ref: p.exam_ref ?? null,
     paper: initialPaper(p.exam_ref),
+    dupes: [],
   }));
 }
 
-export const selectedRows = (rows: readonly StagedRow[]): StagedRow[] => rows.filter((r) => r.include && r.status !== "saved");
+export const selectedRows = (rows: readonly StagedRow[]): StagedRow[] =>
+  rows.filter((r) => r.include && r.status !== "saved");
 
-export const setAll = (rows: readonly StagedRow[], include: boolean): StagedRow[] =>
+export const setAll = (
+  rows: readonly StagedRow[],
+  include: boolean,
+): StagedRow[] =>
   rows.map((r) => (r.status === "saved" ? r : { ...r, include }));
 
 export interface StagingDefaults {
@@ -93,7 +116,10 @@ export interface StagingDefaults {
   fileName: string;
 }
 
-export function inputFromStaged(row: StagedRow, d: StagingDefaults): ProblemInput {
+export function inputFromStaged(
+  row: StagedRow,
+  d: StagingDefaults,
+): ProblemInput {
   return {
     id: null,
     evfolyam: d.evfolyam,
@@ -112,7 +138,8 @@ export function inputFromStaged(row: StagedRow, d: StagingDefaults): ProblemInpu
     ...(row.exam_ref && row.paper ? { exam_paper: row.paper } : {}),
     cimkek: [],
     content_doc: plain<JsonValue>(row.content_doc),
-    solution_doc: row.solution_doc == null ? null : plain<JsonValue>(row.solution_doc),
+    solution_doc:
+      row.solution_doc == null ? null : plain<JsonValue>(row.solution_doc),
     diagrams: plain<Figure[]>(row.diagrams),
   };
 }
@@ -138,4 +165,7 @@ export function defaultSource(title: string, shortLabel: string): Source {
   };
 }
 
-export const sourceExists = (sources: readonly Source[], id: string | null): boolean => !!id && sources.some((s) => s.id === id);
+export const sourceExists = (
+  sources: readonly Source[],
+  id: string | null,
+): boolean => !!id && sources.some((s) => s.id === id);

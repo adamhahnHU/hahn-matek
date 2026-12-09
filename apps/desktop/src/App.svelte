@@ -24,6 +24,7 @@
   import WorksheetsDrawer from "./lib/editor/WorksheetsDrawer.svelte";
   import { hu } from "./lib/i18n/hu";
   import ImportDialog from "./lib/imports/ImportDialog.svelte";
+  import DuplicateReview from "./lib/bank/DuplicateReview.svelte";
   import SettingsDialog from "./lib/settings/SettingsDialog.svelte";
   import { ui } from "./lib/state/ui.svelte";
 
@@ -110,5 +111,6 @@
 <WorksheetsDrawer />
 <InboxDrawer />
 <ImportDialog />
+<DuplicateReview />
 <DiagramStudio />
 <Toasts />
