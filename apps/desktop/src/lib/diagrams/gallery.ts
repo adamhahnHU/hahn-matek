@@ -8,6 +8,11 @@ import type { GraphEdge } from "../bindings/GraphEdge";
 import { hu } from "../i18n/hu";
 import { GEOMETRY_PRESETS } from "./geometryPresets";
 import {
+  ballsWithoutReplacement,
+  coinTwice,
+  diceSixThrice,
+} from "./treeForms";
+import {
   defaultSpec as anyDefault,
   type DiagramKind,
   type SpecOf,
@@ -25,6 +30,7 @@ export const GALLERY: { id: GroupId; kinds: DiagramKind[] }[] = [
   { id: "sets", kinds: ["venn", "number_line"] },
   { id: "stats", kinds: ["chart"] },
   { id: "graphs", kinds: ["graph"] },
+  { id: "probability", kinds: ["tree"] },
 ];
 
 const edge = (a: string, b: string, label = ""): GraphEdge => ({
@@ -272,6 +278,9 @@ export const PRESETS: {
       ],
     }),
   },
+  { id: "treeCoin", kind: "tree", build: coinTwice },
+  { id: "treeBalls", kind: "tree", build: ballsWithoutReplacement },
+  { id: "treeDice", kind: "tree", build: diceSixThrice },
   // Geometry scenes come from the Rust presets (generated file, ADR-023 §2); keys match `GeometryPreset`.
   ...(Object.keys(GEOMETRY_PRESETS) as GeometryPreset[]).map((id) => ({
     id,

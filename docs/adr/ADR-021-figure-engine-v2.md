@@ -165,3 +165,33 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
 - AI policy table: `hm_ai::figure_policy`. `chart` and `graph` are static, and so is a coordinate figure with any
   through-points curve. `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
   notice for the rest.
+
+### Notes (A.8) — probability tree kind `tree` (2026-12-09)
+
+- **Data model: a recursive node list, not a level description.** `TreeSpec { root, branches, orientation,
+  show_outcomes, show_product }`, where a `TreeNode` is `{ label, prob, children, result }` (`prob` is the label on
+  the edge into the node). A level-based description (`levels: [{branches, probs}]`) can only say "the same
+  probabilities under every node", which is wrong for drawing balls without replacement (3/5 then 2/4 or 3/4).
+  Uneven trees (a branch that stops early) come for free. Uniform trees stay easy in the Studio: the form is an
+  outline with one row per branch, and "Szint hozzáadása" copies the first level under every end (coin tossed twice
+  = add one level to a one-level tree).
+- Limits (`InvalidCount`): 1–4 levels, at most 6 branches per node, at most 64 leaves. Text limits (`InvalidData`):
+  labels and results up to 40 characters, probabilities up to 16. Every new field is optional with a default, so the
+  smallest valid JSON is `{"kind":"tree","branches":[{"label":"A","prob":"p"}]}`.
+- Probabilities are free text (`0,3`, `1/6`, `p`). A decimal point between digits prints as a comma.
+- **Product column** (`show_product`): `P(FF) = 0,09` per leaf. The outcome name is the node labels along the path
+  (`FF` when every label has at most two characters, else joined with `, `). The value is exact rational arithmetic
+  (`i128`, overflow-checked) over the edge labels that parse as numbers: decimals give a decimal when the result is
+  exact (at most 8 places), fractions give a reduced fraction. If any label on the path is symbolic the labels are
+  joined with `·` (`p · q`). A leaf's `result` overrides the computed text. `show_outcomes` alone prints only the
+  outcome name.
+- Layout: physical sizing like `graph` (default 100 mm, 50–170 mm), labels about 10 pt. Left-to-right leaves are 30 px
+  apart and the level gap fills the width (44–120 px); top-down leaves are as far apart as their widest text needs.
+  A tree that is naturally wider than the print width keeps its label size and is scaled down by the exporter.
+  Edge labels sit beside the edge, on the outer side, found by the shared `LabelPlacer`.
+- Hit regions: one `Point` per node, `node:<i>.<j>…` (child indices from the start). The Studio does not use them yet.
+- AI policy: `Static` until a consistency check exists (the probabilities of one node should sum to 1, a candidate
+  check for A.9). Alt text lists the first level and, with the product column, every outcome.
+- The Studio presets (coin twice, balls without replacement, die three times) are plain TypeScript builders in
+  `treeForms.ts`; the default mirrors `default_spec("tree")`. The two-dice outcome table is a table, not a figure
+  (A.8), and is not part of this kind.

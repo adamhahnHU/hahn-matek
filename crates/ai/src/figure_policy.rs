@@ -35,7 +35,9 @@ pub fn figure_policy(spec: &DiagramSpec) -> FigurePolicy {
         | DiagramSpec::Venn(_)
         | DiagramSpec::NumberLine(_) => FigurePolicy::Dynamic,
         // New kinds (ADR-021): static until their checker lands.
-        DiagramSpec::Chart(_) | DiagramSpec::Graph(_) | DiagramSpec::Geometry(_) => FigurePolicy::Static,
+        DiagramSpec::Chart(_) | DiagramSpec::Graph(_) | DiagramSpec::Geometry(_) | DiagramSpec::Tree(_) => {
+            FigurePolicy::Static
+        }
     }
 }
 
@@ -49,7 +51,7 @@ mod tests {
         for kind in ["coordinate", "triangle", "shape", "venn", "number_line"] {
             assert_eq!(figure_policy(&spec(kind)), FigurePolicy::Dynamic, "{kind}");
         }
-        for kind in ["chart", "graph", "geometry"] {
+        for kind in ["chart", "graph", "geometry", "tree"] {
             assert_eq!(figure_policy(&spec(kind)), FigurePolicy::Static, "{kind}");
         }
         let DiagramSpec::Coordinate(mut c) = spec("coordinate") else {

@@ -95,6 +95,10 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
         return { message: P.graphCount, fields: ["data"] };
       return { message: P.graphData, fields: ["data"] };
     }
+    case "tree":
+      return reason === "invalid_count"
+        ? { message: P.treeCount, fields: ["data"] }
+        : { message: P.treeData, fields: ["data"] };
     case "geometry":
       return geometryProblem(spec, e.reason);
   }
