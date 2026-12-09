@@ -2,26 +2,26 @@
 source: crates/diagrams/tests/presets.rs
 expression: out.svg
 ---
-<svg xmlns="http://www.w3.org/2000/svg" width="250px" height="334px" viewBox="-125 -154 250 334">
-<rect x="-125" y="-154" width="250" height="334" fill="#fff" stroke="none" stroke-width="0"/>
-<polygon points="-98.39,131.18 98.39,131.18 98.39,-32.8 0,-131.18 -98.39,-32.8" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
-<line x1="-98.39" y1="-32.8" x2="98.39" y2="-32.8" fill="none" stroke="#000" stroke-width="1.6"/>
-<path d="M-88.39,131.18 A10,10 0 0 0 -98.39,121.18" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
-<circle cx="-95.2" cy="128" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
-<path d="M98.39,121.18 A10,10 0 0 0 88.39,131.18" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
-<circle cx="95.2" cy="128" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
-<line x1="-98.39" y1="133.18" x2="-98.39" y2="148.18" fill="none" stroke="#000" stroke-width="0.7"/>
-<line x1="98.39" y1="133.18" x2="98.39" y2="148.18" fill="none" stroke="#000" stroke-width="0.7"/>
-<line x1="0" y1="145.18" x2="-93.51" y2="145.18" fill="none" stroke="#000" stroke-width="0.7"/>
-<polygon points="-98.39,145.18 -92.29,142.86 -92.29,147.5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
-<line x1="0" y1="145.18" x2="93.51" y2="145.18" fill="none" stroke="#000" stroke-width="0.7"/>
-<polygon points="98.39,145.18 92.29,147.5 92.29,142.86" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="228px" height="334px" viewBox="-114 -154 228 334">
+<rect x="-114" y="-154" width="228" height="334" fill="#fff" stroke="none" stroke-width="0"/>
+<polygon points="-87.45,131.18 87.45,131.18 87.45,-43.73 0,-131.18 -87.45,-43.73" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="-87.45" y1="-43.73" x2="87.45" y2="-43.73" fill="none" stroke="#000" stroke-width="1.6"/>
+<path d="M-77.45,131.18 A10,10 0 0 0 -87.45,121.18" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="-84.27" cy="128" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<path d="M87.45,121.18 A10,10 0 0 0 77.45,131.18" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="84.27" cy="128" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<line x1="-87.45" y1="133.18" x2="-87.45" y2="148.18" fill="none" stroke="#000" stroke-width="0.7"/>
+<line x1="87.45" y1="133.18" x2="87.45" y2="148.18" fill="none" stroke="#000" stroke-width="0.7"/>
+<line x1="0" y1="145.18" x2="-82.57" y2="145.18" fill="none" stroke="#000" stroke-width="0.7"/>
+<polygon points="-87.45,145.18 -81.35,142.86 -81.35,147.5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="0" y1="145.18" x2="82.57" y2="145.18" fill="none" stroke="#000" stroke-width="0.7"/>
+<polygon points="87.45,145.18 81.35,147.5 81.35,142.86" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
 <rect x="-13.95" y="138.28" width="27.9" height="16.8" fill="#fff" stroke="none" stroke-width="0"/>
 <text x="0" y="150.28" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">6 m</text>
-<text x="-110.61" y="148.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
-<text x="110.61" y="148.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
-<text x="113.31" y="-33.88" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-99.68" y="148.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="99.68" y="148.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="102.38" y="-44.81" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-102.38" y="-44.81" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
 <text x="0" y="-136.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
-<text x="-113.31" y="-33.88" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
 <text x="0" y="170.74" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">Az ábra nem méretarányos.</text>
 </svg>

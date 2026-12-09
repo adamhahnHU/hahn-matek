@@ -41,6 +41,7 @@ fn ob(id: &str, shape: GeoShape) -> GeoObject {
         shape,
         style: GeoStyle::Main,
         label: String::new(),
+        hidden: false,
     }
 }
 
@@ -561,9 +562,22 @@ fn construction_errors_name_the_failing_step() {
         ],
         vec![],
     );
-    assert_eq!(err(fwd), DiagramError::UnknownReference { id: s("A") });
+    // The error names the step that refers to the missing id (M), not the id itself.
+    assert_eq!(err(fwd), DiagramError::UnknownReference { id: s("M") });
     let missing = scene(vec![fr("A", 0.0, 0.0)], vec![ob("", seg("A", "Z"))]);
-    assert_eq!(err(missing), DiagramError::UnknownReference { id: s("Z") });
+    assert_eq!(err(missing), DiagramError::UnknownReference { id: s("object:0") });
+    // Points and objects share one name space.
+    let clash = scene(
+        vec![fr("k", 0.0, 0.0), fr("A", 1.0, 0.0)],
+        vec![ob("k", seg("k", "A"))],
+    );
+    assert_eq!(err(clash), DiagramError::InvalidData);
+    // A hidden object keeps its style and is not printed.
+    let mut dashed = styled(ob("", seg("k", "A")), GeoStyle::Dashed);
+    dashed.hidden = true;
+    let hidden = scene(vec![dot(fr("k", 0.0, 0.0)), dot(fr("A", 1.0, 0.0))], vec![dashed]);
+    let svg = render(&DiagramSpec::Geometry(hidden)).unwrap().svg;
+    assert!(!svg.contains("stroke-dasharray"), "{svg}");
     // A foot on a circle: wrong object type.
     let wrong = scene(
         vec![

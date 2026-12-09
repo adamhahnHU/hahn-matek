@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 use crate::geom::{P, foot, p};
 use crate::shape::quad_model;
-use crate::triangle::{circumcenter, effective_sides, incircle, layout};
+use crate::triangle::{effective_sides, layout};
 use crate::{
     DiagramError, DiagramSpec, DimensionKind, GeoObject, GeoPoint, GeoShape, GeoStyle, GeometrySpec,
     PointDef, ShapeKind, ShapeSpec, TriangleSpec, TriangleTemplate, Vertex,
@@ -109,6 +109,7 @@ impl Scene {
             shape,
             style,
             label: s(label),
+            hidden: false,
         });
     }
 
@@ -179,6 +180,64 @@ impl Scene {
         );
     }
 
+    /// A construction point that prints no name.
+    fn helper(&mut self, id: &str, def: PointDef) {
+        self.point(id, def).label = Some(String::new());
+    }
+
+    /// A construction object that is not printed.
+    fn hidden(&mut self, id: &str, shape: GeoShape) {
+        self.objects.push(GeoObject {
+            id: s(id),
+            shape,
+            style: GeoStyle::Main,
+            label: String::new(),
+            hidden: true,
+        });
+    }
+
+    /// A vector that only carries a translation (not printed).
+    fn hidden_vector(&mut self, id: &str, from: &str, to: &str) {
+        self.objects.push(GeoObject {
+            id: s(id),
+            shape: GeoShape::Vector {
+                from: s(from),
+                to: s(to),
+            },
+            style: GeoStyle::Main,
+            label: String::new(),
+            hidden: true,
+        });
+    }
+
+    /// Diagonals AC and BD (thin, labelled) and their intersection M.
+    fn diagonals(&mut self, e: &str, f: &str, dot: bool) {
+        self.obj(
+            "ac",
+            GeoShape::Segment { a: s("A"), b: s("C") },
+            GeoStyle::Thin,
+            e,
+        );
+        self.obj(
+            "bd",
+            GeoShape::Segment { a: s("B"), b: s("D") },
+            GeoStyle::Thin,
+            f,
+        );
+        let m = self.point(
+            "M",
+            PointDef::Intersection {
+                a: s("ac"),
+                b: s("bd"),
+                which: 0,
+            },
+        );
+        m.dot = dot;
+        if !dot {
+            m.label = Some(String::new());
+        }
+    }
+
     fn done(self, schematic: bool) -> GeometrySpec {
         GeometrySpec {
             points: self.points,
@@ -236,12 +295,44 @@ fn trapezoid() -> GeometrySpec {
 }
 
 fn isosceles_trapezoid() -> GeometrySpec {
+    // C is D mirrored in the perpendicular bisector of AB, so dragging A, B or D keeps the legs equal.
     let mut g = Scene::default();
     g.free("A", 0.0, 0.0);
     g.free("B", 8.0, 0.0);
-    g.free("C", 6.0, 3.5);
     g.free("D", 2.0, 3.5);
-    g.polygon(&["A", "B", "C", "D"]);
+    g.obj(
+        "ab",
+        GeoShape::Segment { a: s("A"), b: s("B") },
+        GeoStyle::Main,
+        "",
+    );
+    g.helper(
+        "F",
+        PointDef::Foot {
+            p: s("D"),
+            line: s("ab"),
+        },
+    );
+    g.helper("M", PointDef::Midpoint { a: s("A"), b: s("B") });
+    g.helper(
+        "G",
+        PointDef::Rotate {
+            p: s("F"),
+            center: s("M"),
+            degrees: 180.0,
+        },
+    );
+    g.hidden_vector("fd", "F", "D");
+    g.point(
+        "C",
+        PointDef::Translate {
+            p: s("G"),
+            by: s("fd"),
+        },
+    );
+    g.seg("B", "C", GeoStyle::Main, "");
+    g.seg("C", "D", GeoStyle::Main, "");
+    g.seg("D", "A", GeoStyle::Main, "");
     g.angle("A", "B", "D", 1, "α");
     g.angle("B", "C", "A", 1, "α");
     g.ticks("A", "D", 1);
@@ -395,12 +486,27 @@ fn triangle_parallel() -> GeometrySpec {
 }
 
 fn house() -> GeometrySpec {
+    // The square is built from AB, so dragging A or B keeps it a square; the roof's top E is free.
     let mut g = Scene::default();
     g.free("A", 0.0, 0.0);
     g.free("B", 6.0, 0.0);
-    g.free("C", 6.0, 5.0);
-    g.free("E", 3.0, 8.0);
-    g.free("D", 0.0, 5.0);
+    g.point(
+        "C",
+        PointDef::Rotate {
+            p: s("A"),
+            center: s("B"),
+            degrees: -90.0,
+        },
+    );
+    g.point(
+        "D",
+        PointDef::Rotate {
+            p: s("B"),
+            center: s("A"),
+            degrees: 90.0,
+        },
+    );
+    g.free("E", 3.0, 9.0);
     g.polygon(&["A", "B", "C", "E", "D"]);
     g.seg("D", "C", GeoStyle::Main, "");
     g.right("A", "B", "D");
@@ -420,66 +526,50 @@ fn house() -> GeometrySpec {
 }
 
 fn parallelogram() -> GeometrySpec {
+    // C = D + AB: dragging A, B or D keeps it a parallelogram.
     let mut g = Scene::default();
     g.free("A", 0.0, 0.0);
     g.free("B", 7.0, 0.0);
-    g.free("C", 9.0, 3.5);
     g.free("D", 2.0, 3.5);
+    g.hidden_vector("vab", "A", "B");
+    g.point(
+        "C",
+        PointDef::Translate {
+            p: s("D"),
+            by: s("vab"),
+        },
+    );
     g.seg("A", "B", GeoStyle::Main, "a");
     g.seg("B", "C", GeoStyle::Main, "b");
     g.seg("C", "D", GeoStyle::Main, "");
     g.seg("D", "A", GeoStyle::Main, "");
-    g.obj(
-        "ac",
-        GeoShape::Segment { a: s("A"), b: s("C") },
-        GeoStyle::Thin,
-        "e",
-    );
-    g.obj(
-        "bd",
-        GeoShape::Segment { a: s("B"), b: s("D") },
-        GeoStyle::Thin,
-        "f",
-    );
-    g.point(
-        "M",
-        PointDef::Intersection {
-            a: s("ac"),
-            b: s("bd"),
-            which: 0,
-        },
-    )
-    .dot = true;
+    g.diagonals("e", "f", true);
     g.done(true)
 }
 
 fn rhombus() -> GeometrySpec {
+    // D is B turned about A and C = D + AB, so every side stays equal when A or B is dragged.
     let mut g = Scene::default();
     g.free("A", 0.0, 0.0);
     g.free("B", 5.0, 0.0);
-    g.free("C", 8.0, 4.0);
-    g.free("D", 3.0, 4.0);
-    g.polygon(&["A", "B", "C", "D"]);
-    g.obj(
-        "ac",
-        GeoShape::Segment { a: s("A"), b: s("C") },
-        GeoStyle::Thin,
-        "e",
-    );
-    g.obj(
-        "bd",
-        GeoShape::Segment { a: s("B"), b: s("D") },
-        GeoStyle::Thin,
-        "f",
-    );
     g.point(
-        "M",
-        PointDef::Intersection {
-            a: s("ac"),
-            b: s("bd"),
-            which: 0,
+        "D",
+        PointDef::Rotate {
+            p: s("B"),
+            center: s("A"),
+            degrees: 53.130_102,
         },
     );
+    g.hidden_vector("vab", "A", "B");
+    g.point(
+        "C",
+        PointDef::Translate {
+            p: s("D"),
+            by: s("vab"),
+        },
+    );
+    g.polygon(&["A", "B", "C", "D"]);
+    g.diagonals("e", "f", false);
     g.right("M", "C", "D");
     for (a, b) in [("A", "B"), ("B", "C"), ("C", "D"), ("D", "A")] {
         g.ticks(a, b, 1);
@@ -505,11 +595,32 @@ fn vector_square() -> GeometrySpec {
     let mut g = Scene::default();
     g.free("A", 0.0, 0.0);
     g.free("B", 4.0, 0.0);
-    g.free("C", 4.0, 4.0);
-    g.free("D", 0.0, 4.0);
+    g.point(
+        "D",
+        PointDef::Rotate {
+            p: s("B"),
+            center: s("A"),
+            degrees: 90.0,
+        },
+    );
+    g.obj(
+        "va",
+        GeoShape::Vector {
+            from: s("A"),
+            to: s("B"),
+        },
+        GeoStyle::Main,
+        "a",
+    );
+    g.point(
+        "C",
+        PointDef::Translate {
+            p: s("D"),
+            by: s("va"),
+        },
+    );
     g.seg("B", "C", GeoStyle::Thin, "");
     g.seg("C", "D", GeoStyle::Thin, "");
-    g.vector("A", "B", "a");
     g.vector("A", "D", "b");
     g.vector("A", "C", "a+b");
     g.done(false)
@@ -529,14 +640,29 @@ fn vector_hexagon() -> GeometrySpec {
 }
 
 fn parallelogram_rule() -> GeometrySpec {
+    // C = B + a: the sum stays correct when O, A or B is dragged.
     let mut g = Scene::default();
     g.free("O", 0.0, 0.0);
     g.free("A", 5.0, 1.0);
     g.free("B", 1.5, 3.5);
-    g.free("C", 6.5, 4.5);
+    g.obj(
+        "va",
+        GeoShape::Vector {
+            from: s("O"),
+            to: s("A"),
+        },
+        GeoStyle::Main,
+        "a",
+    );
+    g.point(
+        "C",
+        PointDef::Translate {
+            p: s("B"),
+            by: s("va"),
+        },
+    );
     g.seg("A", "C", GeoStyle::Dashed, "");
     g.seg("B", "C", GeoStyle::Dashed, "");
-    g.vector("O", "A", "a");
     g.vector("O", "B", "b");
     g.vector("O", "C", "a+b");
     g.done(false)
@@ -641,7 +767,8 @@ fn triangle_to_geometry(spec: &TriangleSpec) -> Result<GeometrySpec, DiagramErro
                     vertex: s(ABC[i]),
                     from: s(u),
                     to: s(w),
-                    arcs: 1,
+                    // A label without its arc stays a label only, as in the triangle kind.
+                    arcs: u8::from(spec.angle_arcs[i]),
                 },
                 GeoStyle::Main,
                 label,
@@ -655,75 +782,143 @@ fn triangle_to_geometry(spec: &TriangleSpec) -> Result<GeometrySpec, DiagramErro
     };
     if let Some(vx) = spec.altitude {
         let i = at(vx);
-        g.point(
-            "T",
-            PointDef::Foot {
-                p: s(ABC[i]),
-                line: s(SIDE_IDS[i]),
-            },
-        );
-        g.seg(
-            ABC[i],
-            "T",
-            GeoStyle::Dashed,
-            &format!("m_{}", index_letter(spec, i)),
-        );
-        // The foot may fall outside the side (obtuse triangle): mark the angle toward the side's nearer end.
-        let (f, _) = foot(v[i], v[(i + 1) % 3], v[(i + 2) % 3]);
-        let toward = if f.dist(v[(i + 1) % 3]) > f.dist(v[(i + 2) % 3]) {
-            ABC[(i + 1) % 3]
-        } else {
-            ABC[(i + 2) % 3]
-        };
-        g.right("T", ABC[i], toward);
-        // Extend the side to the foot when it falls outside (obtuse angle), as the triangle kind does.
-        let (u, w) = (v[(i + 1) % 3], v[(i + 2) % 3]);
-        let t = (f - u).dot(w - u) / (w - u).dot(w - u);
-        if !(0.0..=1.0).contains(&t) {
-            let near = if t < 0.0 {
-                ABC[(i + 1) % 3]
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        let (f, _) = foot(v[i], v[j], v[k]);
+        let scale = sides.iter().fold(0.0_f64, |m, x| m.max(*x));
+        // When the foot is a vertex (right angle there) the altitude is a side: nothing to add, as in the triangle kind.
+        if f.dist(v[j]).min(f.dist(v[k])) > 1e-6 * scale {
+            g.helper(
+                "T",
+                PointDef::Foot {
+                    p: s(ABC[i]),
+                    line: s(SIDE_IDS[i]),
+                },
+            );
+            g.seg(
+                ABC[i],
+                "T",
+                GeoStyle::Dashed,
+                &format!("m_{}", index_letter(spec, i)),
+            );
+            // The foot may fall outside the side (obtuse triangle): mark the angle toward the side's farther end
+            // and extend the side to the foot, as the triangle kind does.
+            let toward = if f.dist(v[j]) > f.dist(v[k]) {
+                ABC[j]
             } else {
-                ABC[(i + 2) % 3]
+                ABC[k]
             };
-            g.seg(near, "T", GeoStyle::Dashed, "");
+            g.right("T", ABC[i], toward);
+            let t = (f - v[j]).dot(v[k] - v[j]) / (v[k] - v[j]).dot(v[k] - v[j]);
+            if !(0.0..=1.0).contains(&t) {
+                let near = if t < 0.0 { ABC[j] } else { ABC[k] };
+                g.seg(near, "T", GeoStyle::Dashed, "");
+            }
         }
     }
     if let Some(vx) = spec.median {
         let i = at(vx);
         let (u, w) = (ABC[(i + 1) % 3], ABC[(i + 2) % 3]);
-        g.point("F", PointDef::Midpoint { a: s(u), b: s(w) });
+        g.helper("F", PointDef::Midpoint { a: s(u), b: s(w) });
         g.seg(
             ABC[i],
             "F",
-            GeoStyle::Main,
+            GeoStyle::Thin,
             &format!("s_{}", index_letter(spec, i)),
         );
         g.ticks(u, "F", 1);
         g.ticks("F", w, 1);
     }
+    // Angle bisectors are constructed (unit points on both arms, their midpoint), so they follow dragged vertices.
+    let bisector_line = |g: &mut Scene, i: usize| -> String {
+        let id = format!("bis{}", ABC[i].to_lowercase());
+        if g.objects.iter().any(|o| o.id == id) {
+            return id;
+        }
+        let (vi, vj, vk) = (ABC[i], ABC[(i + 1) % 3], ABC[(i + 2) % 3]);
+        let unit = format!("unit{}", vi.to_lowercase());
+        g.hidden(
+            &unit,
+            GeoShape::Circle {
+                center: s(vi),
+                through: None,
+                r: Some(1.0),
+            },
+        );
+        let mut arm = |other: &str| {
+            let line = format!("arm{}{}", vi.to_lowercase(), other.to_lowercase());
+            g.hidden(
+                &line,
+                GeoShape::Line {
+                    a: s(vi),
+                    b: s(other),
+                },
+            );
+            let q = format!("U{}{}", vi.to_lowercase(), other.to_lowercase());
+            // Ordered along the arm: the second intersection lies toward `other`.
+            g.helper(
+                &q,
+                PointDef::Intersection {
+                    a: line,
+                    b: unit.clone(),
+                    which: 1,
+                },
+            );
+            q
+        };
+        let (uj, uk) = (arm(vj), arm(vk));
+        let w = format!("W{}", vi.to_lowercase());
+        g.helper(&w, PointDef::Midpoint { a: uj, b: uk });
+        g.hidden(&id, GeoShape::Line { a: s(vi), b: w });
+        id
+    };
     if let Some(vx) = spec.bisector {
         let i = at(vx);
-        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-        // The bisector meets the opposite side in the ratio of the adjacent sides.
-        let (dj, dk) = (v[i].dist(v[j]), v[i].dist(v[k]));
-        g.point(
+        let line = bisector_line(&mut g, i);
+        g.helper(
             "G",
-            PointDef::OnSegment {
-                a: s(ABC[j]),
-                b: s(ABC[k]),
-                t: r6(dj / (dj + dk)),
+            PointDef::Intersection {
+                a: line,
+                b: s(SIDE_IDS[i]),
+                which: 0,
             },
         );
         g.seg(
             ABC[i],
             "G",
-            GeoStyle::Main,
+            GeoStyle::Thin,
             &format!("f_{}", index_letter(spec, i)),
         );
     }
     if spec.circumcircle {
-        let (o, _) = circumcenter(v[0], v[1], v[2]);
-        g.free("K", o.x, o.y).dot = true;
+        // Centre K: the intersection of two perpendicular bisectors.
+        for (a, b) in [("A", "B"), ("B", "C")] {
+            let tag = format!("{a}{b}").to_lowercase();
+            g.helper(&format!("M{tag}"), PointDef::Midpoint { a: s(a), b: s(b) });
+            g.helper(
+                &format!("R{tag}"),
+                PointDef::Rotate {
+                    p: s(a),
+                    center: format!("M{tag}"),
+                    degrees: 90.0,
+                },
+            );
+            g.hidden(
+                &format!("perp{tag}"),
+                GeoShape::Line {
+                    a: format!("M{tag}"),
+                    b: format!("R{tag}"),
+                },
+            );
+        }
+        g.point(
+            "K",
+            PointDef::Intersection {
+                a: s("perpab"),
+                b: s("perpbc"),
+                which: 0,
+            },
+        )
+        .dot = true;
         g.obj(
             "",
             GeoShape::Circle {
@@ -736,14 +931,30 @@ fn triangle_to_geometry(spec: &TriangleSpec) -> Result<GeometrySpec, DiagramErro
         );
     }
     if spec.incircle {
-        let (o, r) = incircle(&v);
-        g.free("O", o.x, o.y).dot = true;
+        // Centre O: two angle bisectors meet; the circle touches side c at E.
+        let (la, lb) = (bisector_line(&mut g, 0), bisector_line(&mut g, 1));
+        g.point(
+            "O",
+            PointDef::Intersection {
+                a: la,
+                b: lb,
+                which: 0,
+            },
+        )
+        .dot = true;
+        g.helper(
+            "E",
+            PointDef::Foot {
+                p: s("O"),
+                line: s(SIDE_IDS[2]),
+            },
+        );
         g.obj(
             "",
             GeoShape::Circle {
                 center: s("O"),
-                through: None,
-                r: Some(r6(r)),
+                through: Some(s("E")),
+                r: None,
             },
             GeoStyle::Thin,
             "",
@@ -825,7 +1036,7 @@ fn shape_to_geometry(spec: &ShapeSpec) -> Result<GeometrySpec, DiagramError> {
         _ => {}
     }
     if spec.show_height && !matches!(spec.shape, ShapeKind::Rectangle | ShapeKind::Kite) {
-        g.point(
+        g.helper(
             "T",
             PointDef::Foot {
                 p: s("D"),
@@ -833,7 +1044,13 @@ fn shape_to_geometry(spec: &ShapeSpec) -> Result<GeometrySpec, DiagramError> {
             },
         );
         g.seg("D", "T", GeoStyle::Dashed, label("m"));
-        g.right("T", "D", "B");
+        // Outside the base (trapezoid with c > a, obtuse parallelogram): extend the base and mark toward its far end.
+        let (f, _) = foot(v[3], v[0], v[1]);
+        let t = (f - v[0]).dot(v[1] - v[0]) / (v[1] - v[0]).dot(v[1] - v[0]);
+        g.right("T", "D", if t > 0.5 { "A" } else { "B" });
+        if !(0.0..=1.0).contains(&t) {
+            g.seg(if t < 0.0 { "A" } else { "B" }, "T", GeoStyle::Dashed, "");
+        }
     }
     Ok(g.done(false))
 }

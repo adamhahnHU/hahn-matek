@@ -273,10 +273,14 @@ pub fn evaluate(spec: &GeometrySpec) -> Result<Vec<P>, DiagramError> {
     };
     for pt in &spec.points {
         let id = pt.id.trim();
-        if id.is_empty() || k.index.contains_key(id) {
+        if id.is_empty() || k.index.contains_key(id) || spec.objects.iter().any(|o| o.id.trim() == id) {
             return Err(DiagramError::InvalidData);
         }
-        let q = eval_point(spec, &pt.def, id, &k)?;
+        // A missing reference is reported on the step that refers to it.
+        let q = eval_point(spec, &pt.def, id, &k).map_err(|e| match e {
+            DiagramError::UnknownReference { .. } => unknown(id),
+            e => e,
+        })?;
         k.index.insert(id, k.pos.len());
         k.pos.push(q);
     }
@@ -325,16 +329,17 @@ fn object_points(
         }
     };
     let counts_ok = match &o.shape {
-        GeoShape::AngleMark { arcs: n, .. }
-        | GeoShape::EqualTicks { count: n, .. }
-        | GeoShape::ParallelMarks { count: n, .. } => (1..=3).contains(n),
+        GeoShape::AngleMark { arcs: n, .. } => (0..=3).contains(n),
+        GeoShape::EqualTicks { count: n, .. } | GeoShape::ParallelMarks { count: n, .. } => {
+            (1..=3).contains(n)
+        }
         _ => true,
     };
     if !counts_ok {
         return Err(failed(&at, Cf::BadParameter));
     }
     ids.into_iter()
-        .map(|id| index.get(id.trim()).copied().ok_or_else(|| unknown(id)))
+        .map(|id| index.get(id.trim()).copied().ok_or_else(|| unknown(&at)))
         .collect()
 }
 
@@ -426,7 +431,7 @@ struct Drawn {
 fn visible_points(spec: &GeometrySpec, uses: &[Vec<usize>]) -> Vec<bool> {
     let mut vis: Vec<bool> = spec.points.iter().map(|q| q.dot).collect();
     for (o, used) in spec.objects.iter().zip(uses) {
-        if o.style != GeoStyle::Hidden {
+        if !o.is_hidden() {
             for &i in used {
                 vis[i] = true;
             }
@@ -456,7 +461,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
         }
     }
     for (o, used) in spec.objects.iter().zip(&uses) {
-        if o.style == GeoStyle::Hidden {
+        if o.is_hidden() {
             continue;
         }
         let at = |k: usize| scene[used[k]];
@@ -546,7 +551,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
     // Pass 1: hatching under everything else.
     for (i, (o, used)) in spec.objects.iter().zip(&uses).enumerate() {
         if let GeoShape::Hatch { .. } = o.shape
-            && o.style != GeoStyle::Hidden
+            && !o.is_hidden()
         {
             let poly: Vec<P> = used.iter().map(|&k| pts[k]).collect();
             let mut ext = Rect::empty();
@@ -565,7 +570,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
 
     // Pass 2: strokes.
     for (i, (o, used)) in spec.objects.iter().zip(&uses).enumerate() {
-        if o.style == GeoStyle::Hidden {
+        if o.is_hidden() {
             continue;
         }
         let st = stroke(o.style);
@@ -685,7 +690,7 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
 
     // Pass 3: marks and dimensions.
     for (i, (o, used)) in spec.objects.iter().zip(&uses).enumerate() {
-        if o.style == GeoStyle::Hidden {
+        if o.is_hidden() {
             continue;
         }
         let at = |k: usize| pts[used[k]];
@@ -700,7 +705,10 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 }
                 let angle = draw::sweep_between(u - v, w - v).abs();
                 let r = if angle < 0.6 { 24.0 } else { 15.0 };
-                draw::angle_arcs(&mut svg, v, u, w, r, usize::from(*arcs));
+                // `arcs: 0` prints only the label (as the triangle kind does without its arc).
+                if *arcs > 0 {
+                    draw::angle_arcs(&mut svg, v, u, w, r, usize::from(*arcs));
+                }
                 if !label.is_empty() || blank {
                     let bis = draw::bisector_dir(v, u, w);
                     let reach = r + 3.0 * f64::from(arcs.saturating_sub(1)) + 3.0;
@@ -715,6 +723,12 @@ fn draw(spec: &GeometrySpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {
                 draw::right_angle_mark(&mut svg, v, u - v, w - v, 10.0);
                 block_mark(&mut placer, v + draw::bisector_dir(v, u, w) * 3.0);
                 block_mark(&mut placer, v);
+                if !label.is_empty() || blank {
+                    let bis = draw::bisector_dir(v, u, w);
+                    // Beyond the mark, like the triangle kind; a blank box needs more room between the arms.
+                    let reach = if blank { 30.0 } else { 20.0 };
+                    labels.push((vec![(v + bis * reach, bis)], 1.0, label.to_owned(), blank));
+                }
             }
             GeoShape::EqualTicks { count, .. } => {
                 draw::equal_ticks(&mut svg, at(0), at(1), usize::from(*count));
@@ -885,7 +899,6 @@ fn svg_bottom(pts: &[P], visible: &[bool], clip: &Rect) -> f64 {
         .fold(clip.y1 - 18.0, f64::max)
 }
 
-/// A label (or the student's blank) next to `at`, placed by the collision-avoiding placer.
 /// A vector's name with arrows over it: each run of letters gets one (`a + b` → `\vec{a} + \vec{b}`, `AB` →
 /// `\overrightarrow{AB}`). A label that already uses markup is kept as typed.
 fn vector_label(label: &str) -> String {
@@ -902,9 +915,24 @@ fn vector_label(label: &str) -> String {
         }
         run.clear();
     };
-    for ch in label.chars() {
+    let mut chars = label.chars().peekable();
+    while let Some(ch) = chars.next() {
         if ch.is_alphabetic() {
             run.push(ch);
+        } else if (ch == '_' || ch == '^') && !run.is_empty() {
+            // An index belongs to the name before it (`e_x` → e⃗ with index x): arrow on the base only.
+            flush(&mut run, &mut out);
+            out.push(ch);
+            if chars.peek() == Some(&'{') {
+                for c in chars.by_ref() {
+                    out.push(c);
+                    if c == '}' {
+                        break;
+                    }
+                }
+            } else if let Some(c) = chars.next() {
+                out.push(c);
+            }
         } else {
             flush(&mut run, &mut out);
             out.push(ch);
@@ -936,6 +964,7 @@ fn block_mark(placer: &mut LabelPlacer, m: P) {
     });
 }
 
+/// A label (or the student's blank) next to `at`, placed by the collision-avoiding placer.
 fn put_label(svg: &mut Svg, placer: &mut LabelPlacer, at: P, pref: P, gap: f64, text: &str, blank: bool) {
     if blank {
         let ctr = placer.place(at, pref, gap, &blank_stand_in(text), LABEL);
@@ -961,7 +990,7 @@ fn alt(spec: &GeometrySpec, visible: &[bool]) -> String {
         .map(|(q, _)| svg::plain(q.label.as_deref().unwrap_or(&q.id).trim()))
         .collect();
     let mut count: Vec<(&str, usize)> = Vec::new();
-    for o in spec.objects.iter().filter(|o| o.style != GeoStyle::Hidden) {
+    for o in spec.objects.iter().filter(|o| !o.is_hidden()) {
         let noun = match o.shape {
             GeoShape::Segment { .. } => "szakasz",
             GeoShape::Ray { .. } => "félegyenes",

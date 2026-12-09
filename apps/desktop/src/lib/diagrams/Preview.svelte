@@ -172,6 +172,8 @@
                   aria-pressed={selected === pt.id}
                   aria-label={pointLabel(pt.id)}
                   class:dragging={drag?.id === pt.id && drag.moved}
+                  class:fixed={!!onMove && !canMove(pt.id)}
+                  class:movable={!!onMove && canMove(pt.id)}
                   transform={drag?.id === pt.id && drag.moved ? `translate(${drag.dx} ${drag.dy})` : undefined}
                   onclick={onMove ? undefined : () => onPoint(pt.id)}
                   onpointerdown={(e) => onDown(e, pt.id)}
@@ -250,6 +252,16 @@
     stroke: var(--color-primary);
     stroke-width: 2.5px;
     vector-effect: non-scaling-stroke;
+  }
+  /* Free points can be dragged; points built from others are only selected (ADR-023 §4). */
+  .point.movable {
+    cursor: grab;
+  }
+  .point.fixed {
+    cursor: default;
+  }
+  .point.fixed:hover {
+    stroke-dasharray: 3 3;
   }
   .point.dragging {
     cursor: grabbing;

@@ -2,8 +2,8 @@
 source: crates/diagrams/tests/presets.rs
 expression: out.svg
 ---
-<svg xmlns="http://www.w3.org/2000/svg" width="303px" height="209px" viewBox="-146 -103 303 209">
-<rect x="-146" y="-103" width="303" height="209" fill="#fff" stroke="none" stroke-width="0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="303px" height="205px" viewBox="-146 -103 303 205">
+<rect x="-146" y="-103" width="303" height="205" fill="#fff" stroke="none" stroke-width="0"/>
 <line x1="-131.18" y1="75.74" x2="43.73" y2="75.74" fill="none" stroke="#000" stroke-width="1.6"/>
 <line x1="43.73" y1="75.74" x2="131.18" y2="-75.74" fill="none" stroke="#000" stroke-width="1.6"/>
 <line x1="131.18" y1="-75.74" x2="-43.73" y2="-75.74" fill="none" stroke="#000" stroke-width="1.6"/>
@@ -11,13 +11,12 @@ expression: out.svg
 <line x1="-131.18" y1="75.74" x2="131.18" y2="-75.74" fill="none" stroke="#000" stroke-width="1"/>
 <line x1="43.73" y1="75.74" x2="-43.73" y2="-75.74" fill="none" stroke="#000" stroke-width="1"/>
 <line x1="-43.73" y1="-75.74" x2="-43.73" y2="75.74" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
-<path d="M-43.73,65.74 A10,10 0 0 1 -33.73,75.74" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
-<circle cx="-40.55" cy="72.56" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<path d="M-43.73,65.74 A10,10 0 0 0 -53.73,75.74" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="-46.91" cy="72.56" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
 <text x="-134.28" y="92.41" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
 <text x="40.63" y="92.41" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
 <text x="145.61" y="-78.97" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="-52.39" y="-85.64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
-<text x="-43.73" y="96.54" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">T</tspan></text>
 <text x="-75.21" y="90.74" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
 <text x="41.76" y="-31.63" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">d</tspan></text>
 <text x="-52.88" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>

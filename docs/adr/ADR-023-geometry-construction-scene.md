@@ -13,7 +13,7 @@ constraint solver, free-form tools and endless edge cases.
 ## Decision
 
 ### 1. Object model: a construction DAG, not a constraint solver
-`GeometrySpec { points, objects, schematic, view? }`.
+`GeometrySpec { points, objects, schematic, blank_labels? }` (no `view`: the frame is fitted to the visible points, see Notes).
 
 - **Points** are evaluated in list order; each one is either free or defined from earlier points/objects:
   `free(x, y)`, `midpoint(a, b)`, `on_segment(a, b, t)`, `on_circle(circle, angle)`, `intersection(o1, o2, which)`,
@@ -110,3 +110,24 @@ can be re-run with new parameters by the pipeline itself.
     Dependent points can be selected but not moved.
   - The failing step's row is highlighted, and the message names it ("E pont: az alakzatok nem metszik egymást.").
 - Vector labels are plain names; the renderer adds the arrows (`a + b` → a⃗ + b⃗), so the teacher never types markup.
+- Review fixes (Phase 2 milestone):
+  - `unknown_reference` names the step that refers to the missing id (a point id, or `object:<i>`). Ids must be
+    unique across points and objects together.
+  - Objects have a `hidden` flag that is separate from the line style, so hiding and showing an object keeps it
+    dashed or thin. The legacy `hidden` style still works.
+  - Right-angle marks print their label or blank. `angle_mark` with `arcs: 0` prints only the label.
+  - Converted and preset scenes stay true when points are dragged:
+    - circumcentre: perpendicular bisectors;
+    - incentre and angle-bisector feet: bisector lines built from unit points on the arms;
+    - parallelograms, the rhombus, squares and vector sums: `translate` and `rotate`;
+    - the isosceles trapezoid: a mirrored foot.
+
+    Helper points print no name.
+  - Studio:
+    - An arrow key moves a snapped point one grid step.
+    - Blanks whose label is cleared are dropped.
+    - Indices show as mₐ in the lists.
+    - Dependent points look fixed in the preview.
+    - Converting over an edited scene asks first.
+  - Not done (deliberately): the object list is not folded, because it starts short. Label hit regions exist only
+    for text objects; other labels are selected through their object.

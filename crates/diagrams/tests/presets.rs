@@ -208,3 +208,132 @@ fn hidden_vertex_names_stay_hidden() {
     let g = to_geometry(&DiagramSpec::Shape(spec)).unwrap();
     assert!(g.points.iter().all(|q| q.label.as_deref() == Some("")));
 }
+
+fn moved(mut g: GeometrySpec, id: &str, x: f64, y: f64) -> GeometrySpec {
+    let p = g.points.iter_mut().find(|q| q.id == id).unwrap();
+    p.def = PointDef::Free { x, y };
+    g
+}
+
+fn at(g: &GeometrySpec, id: &str) -> [f64; 2] {
+    let pts = geometry_points(g).unwrap();
+    pts[g.points.iter().position(|q| q.id == id).unwrap()]
+}
+
+fn line_dist(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx).abs() / dx.hypot(dy)
+}
+
+#[test]
+fn converted_circles_and_bisector_follow_a_dragged_vertex() {
+    let mut t = triangle(TriangleTemplate::General);
+    t.sides = [5.0, 6.0, 7.0];
+    t.circumcircle = true;
+    t.incircle = true;
+    t.bisector = Some(Vertex::A);
+    let g = to_geometry(&DiagramSpec::Triangle(t)).unwrap();
+    let g = moved(g, "A", -3.0, 1.5);
+    let (a, b, c) = (at(&g, "A"), at(&g, "B"), at(&g, "C"));
+    let k = at(&g, "K");
+    assert!((dist(k, a) - dist(k, b)).abs() < 1e-9 && (dist(k, a) - dist(k, c)).abs() < 1e-9);
+    let o = at(&g, "O");
+    let (ra, rb, rc) = (line_dist(o, b, c), line_dist(o, c, a), line_dist(o, a, b));
+    assert!((ra - rb).abs() < 1e-9 && (ra - rc).abs() < 1e-9, "{ra} {rb} {rc}");
+    // The bisector foot divides BC in the ratio AB : AC.
+    let gp = at(&g, "G");
+    assert!((dist(b, gp) / dist(gp, c) - dist(a, b) / dist(a, c)).abs() < 1e-9);
+    check("convert_triangle_dragged", g);
+}
+
+#[test]
+fn right_triangle_altitude_on_a_leg_adds_nothing() {
+    for v in [Vertex::A, Vertex::B] {
+        let mut t = triangle(TriangleTemplate::Right);
+        t.altitude = Some(v);
+        let g = to_geometry(&DiagramSpec::Triangle(t)).unwrap();
+        assert!(g.points.iter().all(|q| q.id != "T"), "{v:?}");
+        assert_eq!(
+            g.objects
+                .iter()
+                .filter(|o| matches!(o.shape, GeoShape::RightAngle { .. }))
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn right_angle_keeps_its_label_and_blank() {
+    let mut t = triangle(TriangleTemplate::Right);
+    t.angle_labels[2] = "γ".into();
+    let out = check(
+        "convert_right_label",
+        to_geometry(&DiagramSpec::Triangle(t.clone())).unwrap(),
+    );
+    assert!(out.svg.contains("γ"));
+    t.blank_labels = Some(vec!["angle_c".into()]);
+    let g = to_geometry(&DiagramSpec::Triangle(t)).unwrap();
+    assert_eq!(g.blank_labels.as_deref(), Some(&["angle_c".to_owned()][..]));
+    let out = check("convert_right_blank", g);
+    assert!(!out.svg.contains("γ"));
+    insta::assert_snapshot!("convert_right_blank", out.svg);
+}
+
+#[test]
+fn helper_points_print_no_names() {
+    let mut t = triangle(TriangleTemplate::General);
+    t.vertex_labels = ["R".into(), "S".into(), "T".into()];
+    t.altitude = Some(Vertex::C);
+    t.median = Some(Vertex::A);
+    let out = check(
+        "convert_named_rst",
+        to_geometry(&DiagramSpec::Triangle(t)).unwrap(),
+    );
+    assert_eq!(out.svg.matches(">T<").count(), 1, "{}", out.svg);
+}
+
+#[test]
+fn label_without_arc_stays_a_label() {
+    let mut t = triangle(TriangleTemplate::General);
+    t.angle_arcs = [false; 3];
+    t.angle_labels = ["α".into(), String::new(), String::new()];
+    let g = to_geometry(&DiagramSpec::Triangle(t)).unwrap();
+    let mark = g.objects.iter().find(|o| o.id == "angle_a").unwrap();
+    assert!(matches!(mark.shape, GeoShape::AngleMark { arcs: 0, .. }));
+    check("convert_label_only", g);
+}
+
+#[test]
+fn presets_keep_their_shape_when_dragged() {
+    let g = moved(geometry_preset(GeometryPreset::Parallelogram), "B", 8.0, 1.0);
+    let (a, b, c, d) = (at(&g, "A"), at(&g, "B"), at(&g, "C"), at(&g, "D"));
+    assert!((c[0] - d[0] - (b[0] - a[0])).abs() < 1e-9 && (c[1] - d[1] - (b[1] - a[1])).abs() < 1e-9);
+    let g = moved(geometry_preset(GeometryPreset::Rhombus), "B", 4.0, 2.0);
+    let (a, b, c, d) = (at(&g, "A"), at(&g, "B"), at(&g, "C"), at(&g, "D"));
+    for (p, q) in [(b, c), (c, d), (d, a)] {
+        assert!((dist(p, q) - dist(a, b)).abs() < 1e-9);
+    }
+    let g = moved(geometry_preset(GeometryPreset::IsoscelesTrapezoid), "D", 1.0, 3.0);
+    let (a, b, c, d) = (at(&g, "A"), at(&g, "B"), at(&g, "C"), at(&g, "D"));
+    assert!((dist(a, d) - dist(b, c)).abs() < 1e-9);
+    let g = moved(geometry_preset(GeometryPreset::ParallelogramRule), "A", 4.0, -1.0);
+    let (o, a, b, c) = (at(&g, "O"), at(&g, "A"), at(&g, "B"), at(&g, "C"));
+    assert!((c[0] - (a[0] + b[0] - o[0])).abs() < 1e-9 && (c[1] - (a[1] + b[1] - o[1])).abs() < 1e-9);
+    for p in [GeometryPreset::House, GeometryPreset::VectorSquare] {
+        let g = moved(geometry_preset(p), "B", 5.0, 2.0);
+        let (a, b, c, d) = (at(&g, "A"), at(&g, "B"), at(&g, "C"), at(&g, "D"));
+        assert!(
+            (dist(a, b) - dist(b, c)).abs() < 1e-9 && (dist(a, d) - dist(a, b)).abs() < 1e-9,
+            "{p:?}"
+        );
+    }
+}
+
+#[test]
+fn vector_names_with_an_index() {
+    let mut g = geometry_preset(GeometryPreset::TriangleRule);
+    g.objects[0].label = "e_x".into();
+    let out = check("vector_index", g);
+    assert!(!out.svg.contains("_"), "{}", out.svg);
+}

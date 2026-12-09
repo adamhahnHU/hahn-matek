@@ -96,14 +96,18 @@ export const diagrams = {
       "Minden pontnak és alakzatnak egyedi neve legyen, a sokszögeknek pedig legalább három csúcsa.",
     geometryNamedObject: "„{name}” alakzat",
     geometryUnknown:
-      "{name}: olyan pontra vagy alakzatra hivatkozik, amely nem létezik, vagy csak utána szerepel a listában.",
+      "{name}: olyan pontra vagy alakzatra épül, amely nem létezik, vagy csak utána szerepel a listában. Töröld ezt a lépést, és vedd fel újra.",
     geometryFailed: {
-      parallel: "{name}: a két egyenes párhuzamos, nincs metszéspontjuk.",
-      no_intersection: "{name}: az alakzatok nem metszik egymást.",
-      degenerate: "{name}: két pont egybeesik, így nem szerkeszthető meg.",
+      parallel:
+        "{name}: a két egyenes párhuzamos, nincs metszéspontjuk. Mozgasd el valamelyik pontjukat, vagy válassz másik egyenest.",
+      no_intersection:
+        "{name}: az alakzatok nem metszik egymást. Mozgasd közelebb a pontokat, vagy válassz másik alakzatot.",
+      degenerate:
+        "{name}: két pont egybeesik, így nem szerkeszthető meg. Mozgasd szét a pontokat.",
       wrong_object:
-        "{name}: ehhez a lépéshez másfajta alakzat kell (például egyenes kör helyett).",
-      bad_parameter: "{name}: egy szám a megengedett tartományon kívül esik.",
+        "{name}: ehhez a lépéshez másfajta alakzat kell (például egyenes kör helyett). Válassz másikat a listából.",
+      bad_parameter:
+        "{name}: egy szám a megengedett tartományon kívül esik. Javítsd a lépés adatait.",
     },
   },
 
@@ -662,7 +666,7 @@ export const diagrams = {
     printedName: "Felirat",
     printedNameHint: "Üresen hagyva a név nem kerül az ábrára.",
     hideName: "Név elrejtése",
-    dot: "Pötty",
+    dot: "Pont jelölése",
     x: "x",
     y: "y",
     style: "Vonal",
@@ -692,12 +696,15 @@ export const diagrams = {
     convert: "Szabad szerkesztésként folytatom",
     convertHint:
       "Az ábra pontokból és alakzatokból álló szerkesztéssé alakul, amelyet tovább bővíthetsz. Ide már nem lehet visszaváltani.",
+    convertReplace:
+      "Már van szabad szerkesztésed ebben az ablakban. Ha folytatod, a helyére ez az ábra kerül.",
+    convertConfirm: "Felülírás és folytatás",
     convertFailed:
       "Az átalakítás nem sikerült. Ellenőrizd az adatokat, és próbáld újra.",
     describe: {
       free: "szabad pont ({x}; {y})",
       midpoint: "{ab} felezőpontja",
-      on_segment: "pont az {ab} szakaszon",
+      on_segment: "{ab} szakasz egy pontja",
       on_circle: "pont a(z) {c} körön",
       intersection: "{a} és {b} metszéspontja",
       foot: "{p} merőleges vetülete erre: {line}",
@@ -776,8 +783,9 @@ export const diagrams = {
       label: "Felirat",
     },
     pointsPlaceholder: "Pl. ABCD vagy A, B, C, D",
-    whichFirst: "Az első",
-    whichSecond: "A második",
+    whichFirst: "Az egyik",
+    whichSecond: "A másik",
+    whichHint: "Ha nem a kívánt metszéspont jön ki, válaszd a másikat.",
     dimensionKinds: { arrow: "Nyilas méretvonal", brace: "Kapcsos zárójel" },
     noLine: "Előbb rajzolj egy szakaszt vagy egyenest.",
     noCircle: "Előbb rajzolj egy kört.",
@@ -789,6 +797,7 @@ export const diagrams = {
       too_few_points: "Egy sokszögnek legalább három csúcsa van.",
       too_many:
         "Az ábra megtelt: legfeljebb 60 pont és 120 alakzat lehet rajta.",
+      bad_radius: "A sugár legyen pozitív szám.",
     },
   },
 } as const;

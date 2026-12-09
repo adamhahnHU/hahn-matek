@@ -154,7 +154,7 @@ export function objectName(g: Geo, i: number): string {
   if (!o) return "";
   const s = o.shape;
   const O = G.objectNames;
-  const label = o.label.trim();
+  const label = plainLabel(o.label.trim());
   const ab = (a: string, b: string) => joinNames(g, [a, b]);
   switch (s.type) {
     case "segment":
@@ -533,7 +533,8 @@ export type ToolError =
   | { code: "missing" }
   | { code: "unknown_point"; name: string }
   | { code: "too_few_points" }
-  | { code: "too_many" };
+  | { code: "too_many" }
+  | { code: "bad_radius" };
 
 /** Adds the tool's point or object to the scene (mutates `g`); returns the problem when it cannot. */
 export function applyTool(g: Geo, tool: Tool, v: ToolValues): ToolError | null {
@@ -634,6 +635,7 @@ export function applyTool(g: Geo, tool: Tool, v: ToolValues): ToolError | null {
       break;
     }
     case "circle":
+      if (!(n("r") > 0)) return { code: "bad_radius" };
       shape = { type: "circle", center: str("center"), r: n("r") };
       break;
     case "circle_through":
@@ -754,17 +756,63 @@ export function geometryBlankChoices(g: Geo): Choice[] {
   const out: Choice[] = [];
   for (const p of g.points)
     if (p.label?.trim() !== "") out.push({ value: p.id, label: pointTitle(p) });
+    else if (g.blank_labels?.includes(p.id))
+      out.push({ value: p.id, label: pointTitle(p) });
   g.objects.forEach((o, i) => {
-    if (o.label.trim() && o.shape.type !== "text")
+    const marked = !!o.id.trim() && !!g.blank_labels?.includes(o.id.trim());
+    if ((o.label.trim() || marked) && o.shape.type !== "text")
       out.push({
         value: o.id.trim() || `#${i}`,
-        label: fill(G.blankOf, {
-          name: o.label.trim(),
-          what: objectName(g, i),
-        }),
+        label: o.label.trim()
+          ? fill(G.blankOf, {
+              name: plainLabel(o.label.trim()),
+              what: objectName(g, i),
+            })
+          : objectName(g, i),
       });
   });
   return out;
+}
+
+/**
+ * Drops blank marks whose label was cleared or hidden (the box would print with nothing to fill in) and marks
+ * whose point or object is gone.
+ */
+export function pruneGeometryBlanks(g: Geo): void {
+  if (!g.blank_labels) return;
+  const keep = g.blank_labels.filter((id) => {
+    const p = g.points.find((q) => q.id === id);
+    if (p) return p.label !== "";
+    const o = g.objects.find((q) => q.id.trim() === id);
+    return !!o && o.label.trim() !== "";
+  });
+  if (keep.length === 0) delete g.blank_labels;
+  else if (keep.length !== g.blank_labels.length) g.blank_labels = keep;
+}
+
+const SUB: Record<string, string> = Object.fromEntries(
+  [..."0123456789aehijklmnoprstuvx+-()"].map((c, i) => [
+    c,
+    [..."₀₁₂₃₄₅₆₇₈₉ₐₑₕᵢⱼₖₗₘₙₒₚᵣₛₜᵤᵥₓ₊₋₍₎"][i]!,
+  ]),
+);
+const SUP: Record<string, string> = Object.fromEntries(
+  [..."0123456789+-()n"].map((c, i) => [c, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁽⁾ⁿ"][i]!]),
+);
+
+/** A label as readable text for lists: `m_a` → mₐ, `x^2` → x² (no markup shown to the teacher). */
+export function plainLabel(label: string): string {
+  return label.replace(
+    /([_^])(\{[^}]*\}|.)/gu,
+    (_whole, mark: string, body: string) => {
+      const inner = body.startsWith("{") ? body.slice(1, -1) : body;
+      const map = mark === "_" ? SUB : SUP;
+      const chars = [...inner];
+      return chars.every((c) => map[c])
+        ? chars.map((c) => map[c]).join("")
+        : `${mark === "_" ? "" : "^"}${inner}`;
+    },
+  );
 }
 
 /** Marks or unmarks a blank; objects without an id get one. */
@@ -814,11 +862,23 @@ export function moveFreePoint(
 ): boolean {
   const p = g.points.find((q) => q.id === id);
   if (!p || p.def.type !== "free" || !(frame.scale > 0)) return false;
-  p.def = {
-    type: "free",
-    x: snap(p.def.x + dx / frame.scale, grid),
-    y: snap(p.def.y - dy / frame.scale, grid),
-  };
+  const { x, y } = p.def;
+  const ux = dx / frame.scale;
+  const uy = -dy / frame.scale;
+  let nx = snap(x + ux, grid);
+  let ny = snap(y + uy, grid);
+  // A nudge smaller than the grid (an arrow key) would snap back: move one grid step in its direction instead.
+  if (
+    grid > 0 &&
+    nx === snap(x, grid) &&
+    ny === snap(y, grid) &&
+    (ux !== 0 || uy !== 0)
+  ) {
+    const big = Math.max(Math.abs(ux), Math.abs(uy));
+    if (Math.abs(ux) >= big / 2) nx = snap(x, grid) + Math.sign(ux) * grid;
+    if (Math.abs(uy) >= big / 2) ny = snap(y, grid) + Math.sign(uy) * grid;
+  }
+  p.def = { type: "free", x: nx, y: ny };
   return true;
 }
 

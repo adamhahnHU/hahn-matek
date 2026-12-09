@@ -16,6 +16,8 @@ import {
   nextPointId,
   objectName,
   parsePointList,
+  plainLabel,
+  pruneGeometryBlanks,
   renamePoint,
   setBlank,
   toolDefaults,
@@ -195,7 +197,7 @@ describe("problems", () => {
     };
     const p = describeProblem(err, g);
     expect(p.message).toBe(
-      "T pont: két pont egybeesik, így nem szerkeszthető meg.",
+      "T pont: két pont egybeesik, így nem szerkeszthető meg. Mozgasd szét a pontokat.",
     );
     expect(p.fields).toContain("T");
     const obj = describeProblem(
@@ -213,5 +215,44 @@ describe("problems", () => {
     expect(canConvertToGeometry({ kind: "shape", shape: "kite" })).toBe(true);
     expect(canConvertToGeometry({ kind: "shape", shape: "cube" })).toBe(false);
     expect(canConvertToGeometry(defaultSpec("venn"))).toBe(false);
+  });
+});
+
+describe("review fixes", () => {
+  const frame = { scale: 30, origin_x: 0, origin_y: 0 };
+  it("an arrow key moves one grid step while snapping", () => {
+    const g = base();
+    // 4 px at scale 30 is far below half a unit: without the fix it would snap back.
+    expect(moveFreePoint(g, "B", 4, 0, frame, 0.5)).toBe(true);
+    expect(g.points[1]!.def).toEqual({ type: "free", x: 8.5, y: 0 });
+    expect(moveFreePoint(g, "B", 0, 4, frame, 0.5)).toBe(true);
+    expect(g.points[1]!.def).toEqual({ type: "free", x: 8.5, y: -0.5 });
+  });
+
+  it("drops blanks whose label was cleared, and keeps marked items listed", () => {
+    const g = base();
+    setBlank(g, "#2", true);
+    expect(geometryBlankChoices(g).some((c) => c.value === "dt")).toBe(true);
+    g.objects[2]!.label = "";
+    expect(geometryBlankChoices(g).some((c) => c.value === "dt")).toBe(true);
+    pruneGeometryBlanks(g);
+    expect(g.blank_labels).toBeUndefined();
+    setBlank(g, "A", true);
+    g.points[0]!.label = "";
+    pruneGeometryBlanks(g);
+    expect(g.blank_labels).toBeUndefined();
+  });
+
+  it("shows indices as readable text", () => {
+    expect(plainLabel("m_a")).toBe("mₐ");
+    expect(plainLabel("x^2")).toBe("x²");
+    expect(plainLabel("s_{12}")).toBe("s₁₂");
+    expect(plainLabel("5 cm")).toBe("5 cm");
+  });
+
+  it("refuses a circle without a positive radius", () => {
+    expect(
+      applyTool(base(), tool("circle"), { center: "A", r: 0, label: "" }),
+    ).toEqual({ code: "bad_radius" });
   });
 });

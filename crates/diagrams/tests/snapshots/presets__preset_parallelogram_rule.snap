@@ -4,10 +4,10 @@ expression: out.svg
 ---
 <svg xmlns="http://www.w3.org/2000/svg" width="312px" height="229px" viewBox="-156 -113 312 229">
 <rect x="-156" y="-113" width="312" height="229" fill="#fff" stroke="none" stroke-width="0"/>
-<line x1="70.64" y1="50.45" x2="131.18" y2="-90.82" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
-<line x1="-70.64" y1="-50.45" x2="131.18" y2="-90.82" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
 <line x1="-131.18" y1="90.82" x2="63.73" y2="51.83" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="70.64,50.45 62.66,55.46 61.35,48.9" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="70.64" y1="50.45" x2="131.18" y2="-90.82" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="-70.64" y1="-50.45" x2="131.18" y2="-90.82" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
 <line x1="-131.18" y1="90.82" x2="-73.41" y2="-43.98" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="-70.64,-50.45 -71.03,-41.05 -77.18,-43.68" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
 <line x1="-131.18" y1="90.82" x2="125.39" y2="-86.81" fill="none" stroke="#000" stroke-width="1.6"/>

@@ -4,18 +4,18 @@ expression: out.svg
 ---
 <svg xmlns="http://www.w3.org/2000/svg" width="310px" height="313px" viewBox="-155 -155 310 313">
 <rect x="-155" y="-155" width="310" height="313" fill="#fff" stroke="none" stroke-width="0"/>
-<line x1="131.18" y1="131.18" x2="131.18" y2="-131.18" fill="none" stroke="#000" stroke-width="1"/>
-<line x1="131.18" y1="-131.18" x2="-131.18" y2="-131.18" fill="none" stroke="#000" stroke-width="1"/>
 <line x1="-131.18" y1="131.18" x2="124.14" y2="131.18" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="131.18,131.18 122.38,134.53 122.38,127.84" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="131.18" y1="131.18" x2="131.18" y2="-131.18" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="131.18" y1="-131.18" x2="-131.18" y2="-131.18" fill="none" stroke="#000" stroke-width="1"/>
 <line x1="-131.18" y1="131.18" x2="-131.18" y2="-124.14" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="-131.18,-131.18 -127.84,-122.38 -134.53,-122.38" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
 <line x1="-131.18" y1="131.18" x2="126.2" y2="-126.2" fill="none" stroke="#000" stroke-width="1.6"/>
 <polygon points="131.18,-131.18 127.32,-122.59 122.59,-127.32" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
 <text x="-143.4" y="148.5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
 <text x="140.01" y="145.11" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
-<text x="143.4" y="-138.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="-140.01" y="-134.91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="143.4" y="-138.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="0" y="124.13" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
 <line x1="-3" y1="111.23" x2="3.6" y2="111.23" fill="none" stroke="#000" stroke-width="1.05"/>
 <polyline points="1.2,109.55 3.6,111.23 1.2,112.91" fill="none" stroke="#000" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>

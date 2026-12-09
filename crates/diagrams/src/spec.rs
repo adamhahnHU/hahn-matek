@@ -856,9 +856,20 @@ pub struct GeoObject {
     pub shape: GeoShape,
     #[serde(default)]
     pub style: GeoStyle,
-    /// Printed next to the object ("5 cm", "k", "α", `\vec{a}`); empty = none.
+    /// Printed next to the object ("5 cm", "k", "α"; a vector's plain name gets its arrow); empty = none.
     #[serde(default)]
     pub label: String,
+    /// Not printed (kept for construction), independent of the line style so showing it again restores it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub hidden: bool,
+}
+
+impl GeoObject {
+    /// True when the object is not printed (`hidden`, or the legacy `hidden` style).
+    pub fn is_hidden(&self) -> bool {
+        self.hidden || self.style == GeoStyle::Hidden
+    }
 }
 
 /// H. Plane geometry construction scene (ADR-023): a construction DAG of points plus objects drawn from them.

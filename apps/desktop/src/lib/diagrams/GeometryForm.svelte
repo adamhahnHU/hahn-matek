@@ -5,6 +5,7 @@
   the preview (handled by the Studio with `moveFreePoint`); the preview's selection highlights the matching row.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
   import Eye from "@lucide/svelte/icons/eye";
   import EyeOff from "@lucide/svelte/icons/eye-off";
   import Plus from "@lucide/svelte/icons/plus";
@@ -22,6 +23,7 @@
     applyTool,
     deleteObject,
     deletePoint,
+    pruneGeometryBlanks,
     describePoint,
     geometryBlankChoices,
     isBlank,
@@ -65,6 +67,7 @@
   function patch(change: (g: Geo) => void) {
     const next = structuredClone($state.snapshot(spec) as Geo);
     change(next);
+    pruneGeometryBlanks(next);
     onChange(next);
   }
 
@@ -97,12 +100,34 @@
     toolMessage = null;
   }
 
-  // Fresh defaults once at start and whenever the chosen points disappear.
+  // Fresh defaults at start; afterwards only fields whose point or object no longer exists (or that were empty
+  // because nothing suitable existed yet) are refreshed, so the teacher's other choices stay.
   $effect(() => {
-    const ids = new Set(spec.points.map((p) => p.id));
+    const g = $state.snapshot(spec) as Geo;
     const t = tool;
-    const stale = t.fields.some((f) => f.kind === "point" && values[f.key] !== undefined && !ids.has(String(values[f.key])));
-    if (Object.keys(values).length === 0 || stale) values = toolDefaults($state.snapshot(spec) as Geo, t);
+    const cur = untrack(() => $state.snapshot(values) as ToolValues);
+    if (Object.keys(cur).length === 0) {
+      values = toolDefaults(g, t);
+      return;
+    }
+    const fresh = toolDefaults(g, t);
+    const ids = new Set(g.points.map((p) => p.id));
+    let changed = false;
+    const next = { ...cur };
+    for (const f of t.fields) {
+      const v = String(cur[f.key] ?? "");
+      const ok =
+        f.kind === "point"
+          ? ids.has(v)
+          : f.kind === "line" || f.kind === "circle" || f.kind === "curve"
+            ? objectChoices(g, f.kind).some((c) => c.value === v)
+            : cur[f.key] !== undefined;
+      if (!ok && next[f.key] !== fresh[f.key]) {
+        next[f.key] = fresh[f.key] ?? "";
+        changed = true;
+      }
+    }
+    if (changed) values = next;
   });
 
   function add() {
@@ -161,7 +186,7 @@
   const rowClass = (on: boolean, bad: boolean) =>
     `flex flex-wrap items-end gap-3 rounded-control border px-2 py-2 ${bad ? "border-danger bg-danger-bg" : on ? "border-primary bg-primary-subtle" : "border-transparent"}`;
 
-  let nameProblem: Record<number, boolean> = $state({});
+  let nameProblem: Record<string, boolean> = $state({});
   let removeProblem: string | null = $state(null);
 
   function commitName(i: number, value: string) {
@@ -169,7 +194,7 @@
     if (!p) return;
     const v = value.trim();
     if (!v || v === pointName(p)) {
-      nameProblem[i] = false;
+      nameProblem[p.id] = false;
       return;
     }
     if (p.label && p.label.trim() !== "") {
@@ -179,14 +204,14 @@
         if (v === q.id) delete q.label;
         else q.label = v;
       });
-      nameProblem[i] = false;
+      nameProblem[p.id] = false;
       return;
     }
     if (usedIds(spec).has(v)) {
-      nameProblem[i] = true;
+      nameProblem[p.id] = true;
       return;
     }
-    nameProblem[i] = false;
+    nameProblem[p.id] = false;
     patch((g) => renamePoint(g, p.id, v));
   }
 
@@ -215,7 +240,7 @@
   }
 
   const styleItems = (["main", "thin", "dashed"] as GeoStyle[]).map((s) => ({ value: s, label: T.styles[s] }));
-  const LABELLED = new Set(["segment", "ray", "line", "polygon", "circle", "arc", "sector", "vector", "angle_mark", "dimension", "text"]);
+  const LABELLED = new Set(["segment", "ray", "line", "polygon", "circle", "arc", "sector", "vector", "angle_mark", "right_angle", "dimension", "text"]);
   const STROKED = new Set(["segment", "ray", "line", "polygon", "circle", "arc", "sector", "vector"]);
 
   const blanks = $derived(geometryBlankChoices(spec));
@@ -313,6 +338,8 @@
     <p class="text-base text-danger" role="status">{toolErrorText(toolError)}</p>
   {:else if toolMessage}
     <p class="text-base text-ink-muted" role="status">{toolMessage}</p>
+  {:else if tool.id === "intersection"}
+    <p class="text-base text-ink-muted">{T.whichHint}</p>
   {:else if tool.fields.some((f) => f.key === "label")}
     <p class="text-base text-ink-muted">{T.labelHint}</p>
   {/if}
@@ -333,9 +360,9 @@
           id="pn-{uid}-{i}"
           value={pointName(p)}
           maxlength="8"
-          aria-invalid={nameProblem[i] ? true : undefined}
+          aria-invalid={nameProblem[p.id] ? true : undefined}
           onchange={(e) => commitName(i, e.currentTarget.value)}
-          class="h-9 w-full rounded-control border bg-paper px-2 text-center text-base text-ink {nameProblem[i]
+          class="h-9 w-full rounded-control border bg-paper px-2 text-center text-base text-ink {nameProblem[p.id]
             ? 'border-danger bg-danger-bg'
             : 'border-line-strong hover:border-ink-muted'}"
         />
@@ -375,7 +402,7 @@
           onclick={() => removePoint(i)}
         />
       </div>
-      {#if nameProblem[i]}<p class="w-full text-sm text-danger" role="status">{T.idTaken}</p>{/if}
+      {#if nameProblem[p.id]}<p class="w-full text-sm text-danger" role="status">{T.idTaken}</p>{/if}
     </div>
   {/each}
 </Group>
@@ -388,7 +415,7 @@
     {@const on = !!selectedRow && "object" in selectedRow && selectedRow.object === i}
     {@const bad = !!failing && "object" in failing && failing.object === i}
     {@const name = objectName(spec, i)}
-    {@const hidden = o.style === "hidden"}
+    {@const hidden = !!o.hidden || o.style === "hidden"}
     <div class={rowClass(on, bad)} bind:this={rows[`o${i}`]}>
       <span class="w-full text-base font-semibold {hidden ? 'text-ink-muted' : 'text-ink'}">{name}</span>
       {#if LABELLED.has(o.shape.type)}
@@ -440,6 +467,28 @@
           compact
           class="w-24"
         />
+      {:else if o.shape.type === "text"}
+        {@const pos = o.shape}
+        <NumberField
+          label={T.x}
+          bind:value={() => pos.x, (v) => patch((g) => {
+            const s = g.objects[i]!.shape;
+            if (s.type === "text") s.x = v;
+          })}
+          step={0.5}
+          compact
+          class="w-24"
+        />
+        <NumberField
+          label={T.y}
+          bind:value={() => pos.y, (v) => patch((g) => {
+            const s = g.objects[i]!.shape;
+            if (s.type === "text") s.y = v;
+          })}
+          step={0.5}
+          compact
+          class="w-24"
+        />
       {:else if o.shape.type === "dimension"}
         {@const dim = o.shape}
         <div class="flex w-48 flex-col gap-1">
@@ -470,7 +519,13 @@
           icon={hidden ? Eye : EyeOff}
           label={hidden ? T.show : T.hide}
           aria-label={fill(hidden ? T.showNamed : T.hideNamed, { name })}
-          onclick={() => patch((g) => (g.objects[i]!.style = hidden ? "main" : "hidden"))}
+          onclick={() => patch((g) => {
+            const q = g.objects[i]!;
+            // Visibility is separate from the line style, so showing it again restores dashed or thin lines.
+            if (q.style === "hidden") q.style = "main";
+            if (hidden) delete q.hidden;
+            else q.hidden = true;
+          })}
         />
         <Button variant="ghost" icon={Trash2} label={T.remove} aria-label={fill(T.removeNamed, { name })} onclick={() => removeObject(i)} />
       </div>

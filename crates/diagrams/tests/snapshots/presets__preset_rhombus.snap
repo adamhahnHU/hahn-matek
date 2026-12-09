@@ -15,9 +15,8 @@ expression: out.svg
 <line x1="-78.79" y1="2.4" x2="-85.19" y2="-2.4" fill="none" stroke="#000" stroke-width="1"/>
 <text x="-135.03" y="82.23" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
 <text x="28.95" y="82.23" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
-<text x="145.89" y="-67.85" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="-40.51" y="-75.92" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
-<text x="0" y="20.8" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">M</tspan></text>
+<text x="145.89" y="-67.85" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
 <text x="-42.34" y="38.48" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">e</tspan></text>
 <text x="19.17" y="25.03" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">f</tspan></text>
 </svg>

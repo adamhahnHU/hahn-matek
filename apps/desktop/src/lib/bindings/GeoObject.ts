@@ -9,6 +9,10 @@ export type GeoObject = {
  */
 id: string, shape: GeoShape, style: GeoStyle, 
 /**
- * Printed next to the object ("5 cm", "k", "α", `\vec{a}`); empty = none.
+ * Printed next to the object ("5 cm", "k", "α"; a vector's plain name gets its arrow); empty = none.
  */
-label: string, };
+label: string, 
+/**
+ * Not printed (kept for construction), independent of the line style so showing it again restores it.
+ */
+hidden?: boolean, };

@@ -2,8 +2,8 @@
 source: crates/diagrams/tests/presets.rs
 expression: out.svg
 ---
-<svg xmlns="http://www.w3.org/2000/svg" width="298px" height="156px" viewBox="-145 -79 298 156">
-<rect x="-145" y="-79" width="298" height="156" fill="#fff" stroke="none" stroke-width="0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="298px" height="135px" viewBox="-145 -58 298 135">
+<rect x="-145" y="-58" width="298" height="135" fill="#fff" stroke="none" stroke-width="0"/>
 <line x1="131.18" y1="50.73" x2="21.73" y2="-1.08" fill="none" stroke="#000" stroke-width="1.6"/>
 <line x1="21.73" y1="-1.08" x2="-131.18" y2="50.73" fill="none" stroke="#000" stroke-width="1.6"/>
 <line x1="-131.18" y1="50.73" x2="131.18" y2="50.73" fill="none" stroke="#000" stroke-width="1.6"/>
@@ -16,7 +16,6 @@ expression: out.svg
 <text x="-133.78" y="67.39" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
 <text x="141.41" y="58.13" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
 <text x="25.85" y="15.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
-<text x="-88.88" y="-61.65" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">T</tspan></text>
 <text x="71.79" y="39.78" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
 <text x="-58.18" y="19.71" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
 <text x="0" y="65.73" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">c</tspan></text>

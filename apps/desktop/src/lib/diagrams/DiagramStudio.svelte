@@ -36,7 +36,7 @@
   import { moveVertex, toggleEdge, vertexName } from "./forms";
   import Gallery from "./Gallery.svelte";
   import GeometryForm from "./GeometryForm.svelte";
-  import { canConvertToGeometry, draggable, moveFreePoint, objectName, pointTitle } from "./geometry";
+  import { canConvertToGeometry, draggable, moveFreePoint, objectName, pointName, pointTitle } from "./geometry";
   import { PRESETS, rememberKind, type PresetId } from "./gallery";
   import GraphForm from "./GraphForm.svelte";
   import { KINDS, defaultSpec, toggleRegion, type DiagramKind, type SpecOf } from "./model";
@@ -138,13 +138,25 @@
     selectedVertex = null;
     geoSelected = null;
     convertFailed = false;
+    confirmConvert = false;
     generation++;
     view = "editor";
   }
 
   /** "Szabad szerkesztésként folytatom": the triangle or quadrilateral becomes an editable geometry scene. */
+  /** True when an edited geometry scene would be overwritten by the conversion (asks once more first). */
+  let confirmConvert = $state(false);
+  const geometryDirty = $derived(
+    !!specs.geometry && JSON.stringify($state.snapshot(specs.geometry)) !== baselines.geometry,
+  );
+
   async function convertToGeometry() {
     if (!current || converting) return;
+    if (geometryDirty && !confirmConvert) {
+      confirmConvert = true;
+      return;
+    }
+    confirmConvert = false;
     converting = true;
     convertFailed = false;
     try {
@@ -162,17 +174,27 @@
     }
   }
 
-  function geoLabel(id: string): string | null {
+  /** The selected point or object as the lists name it ("A pont", "BC szakasz"); null when it no longer exists. */
+  function geoTitle(id: string): string | null {
     const g = specs.geometry;
     if (!g) return null;
     if (id.startsWith("point:")) {
       const p = g.points.find((q) => q.id === id.slice(6));
-      if (!p) return null;
-      return fill(draggable(g).has(id) ? T.geometry.dragPoint : T.geometry.fixedPoint, { name: pointTitle(p).replace(/ pont$/u, "") });
+      return p ? pointTitle(p) : null;
     }
     const m = /^object:(\d+)$/u.exec(id);
     return m && g.objects[Number(m[1])] ? objectName(g, Number(m[1])) : null;
   }
+
+  /** Accessible name of a preview target: what a press or the arrow keys will do. */
+  function geoLabel(id: string): string | null {
+    const g = specs.geometry;
+    if (!g || !id.startsWith("point:")) return geoTitle(id);
+    const p = g.points.find((q) => q.id === id.slice(6));
+    if (!p) return null;
+    return fill(draggable(g).has(id) ? T.geometry.dragPoint : T.geometry.fixedPoint, { name: pointName(p) });
+  }
+
 
   function clickVertex(id: string) {
     const g = specs.graph;
@@ -300,9 +322,13 @@
           {#if current && !demo && canConvertToGeometry(current)}
             <div class="ml-auto flex items-center gap-3">
               {#if convertFailed}<span class="text-base text-danger" role="status">{T.geometry.convertFailed}</span>{/if}
+              {#if confirmConvert}
+                <span class="max-w-[36rem] text-base text-ink" role="alert">{T.geometry.convertReplace}</span>
+                <Button label={T.discard.keep} onclick={() => (confirmConvert = false)} />
+              {/if}
               <Button
                 icon={DraftingCompass}
-                label={T.geometry.convert}
+                label={confirmConvert ? T.geometry.convertConfirm : T.geometry.convert}
                 title={T.geometry.convertHint}
                 loading={converting}
                 disabled={!!renderError}
@@ -355,8 +381,10 @@
                     selected={geoSelected}
                     bind:snap={geoSnap}
                     onChange={(next) => {
+                      // Deleting an object shifts the indices: drop the selection rather than move it to another object.
+                      if (geoSelected?.startsWith("object:") && next.objects.length !== specs.geometry?.objects.length) geoSelected = null;
                       specs.geometry = next;
-                      if (geoSelected && !geoLabel(geoSelected)) geoSelected = null;
+                      if (geoSelected && !geoTitle(geoSelected)) geoSelected = null;
                     }}
                   />
                 {/if}
@@ -402,8 +430,8 @@
                   specs.graph = moveVertex($state.snapshot(specs.graph) as SpecOf<"graph">, good.points, id.replace(/^vertex:/u, ""), dx, dy);
                 }}
                 pointHint={active === "geometry"
-                  ? geoSelected && geoLabel(geoSelected)
-                    ? fill(T.geometry.selected, { name: geoLabel(geoSelected) ?? "" })
+                  ? geoSelected && geoTitle(geoSelected)
+                    ? fill(T.geometry.selected, { name: geoTitle(geoSelected) ?? "" })
                     : T.geometry.dragHint
                   : selectedVertex && specs.graph
                     ? fill(T.graph.pickSecond, { name: vertexName(specs.graph, selectedVertex) })
