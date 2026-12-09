@@ -329,3 +329,39 @@ fn migration_0006_links_existing_problems() {
         .unwrap();
     assert_eq!(n, 3);
 }
+
+#[test]
+fn merge_carries_topic_links_and_split_gives_them_back() {
+    let mut store = Store::open_in_memory().unwrap();
+    let fo = TemakorFo::Geometria;
+    let keep = save(&mut store, &input("Hivatalos szöveg", fo, Some("Hasonlóság")));
+    let mut his = input("Saját másolat", fo, None);
+    his.topic_path = Some(vec!["Hasonló háromszögek gyakorlása".into()]);
+    let other = save(&mut store, &his);
+    let his_node = store.get_problem(other).unwrap().topics[0].id;
+    store
+        .merge_problems(&hm_store::dedup::MergeRequest {
+            canonical_id: keep,
+            merged_id: other,
+            absorb_tags: true,
+            absorb_chapter_hint: true,
+            absorb_figures: true,
+            subset_part: None,
+        })
+        .unwrap();
+    let topics: Vec<i32> = store
+        .get_problem(keep)
+        .unwrap()
+        .topics
+        .iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(topics.len(), 2);
+    assert_eq!(topics[1], his_node);
+    assert_eq!(al(&store, keep).as_deref(), Some("Hasonlóság"));
+    // The merged copy is hidden, so it is not counted twice.
+    let t = tree(&store);
+    assert_eq!(node(&t, fo.label_hu()).total_count, 1);
+    store.split_merge(other).unwrap();
+    assert_eq!(store.get_problem(keep).unwrap().topics.len(), 1);
+}

@@ -147,6 +147,9 @@ struct Absorbed {
     chapter_hint: Option<String>,
     #[serde(default)]
     figures: Vec<String>,
+    /// Topic tree nodes added as secondary links (ADR-025).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    topics: Vec<i32>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -694,6 +697,7 @@ impl Store {
         };
         let absorbed: Absorbed = serde_json::from_str(&json).unwrap_or_default();
         let canonical = load_problem_tx(&tx, canonical_id)?;
+        crate::topics::release_links(&tx, canonical_id, &absorbed.topics)?;
         if !absorbed.tags.is_empty() {
             let gone: HashSet<String> = absorbed.tags.iter().map(|t| t.to_lowercase()).collect();
             let keep: Vec<String> = canonical
@@ -865,6 +869,8 @@ pub(crate) fn merge_in(conn: &Connection, req: &MergeRequest) -> Result<()> {
             set_tags(conn, req.canonical_id, &all)?;
         }
     }
+    let merged_topics = crate::topics::problem_topic_ids(conn, req.merged_id)?;
+    absorbed.topics = crate::topics::absorb_links(conn, req.canonical_id, &merged_topics)?;
     if req.absorb_chapter_hint
         && canonical.chapter_hint.is_none()
         && let Some(h) = merged.chapter_hint.clone()

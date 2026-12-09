@@ -14,7 +14,7 @@ problems a place without manual tagging.
 
 ## Decision
 
-### 1. Model (migration 0005)
+### 1. Model (migration 0006 — 0005 went to ADR-024)
 - `topic_nodes(id INTEGER PRIMARY KEY, parent_id INTEGER NULL REFERENCES topic_nodes(id), name TEXT NOT NULL,
   temakor_fo TEXT NOT NULL, grade_hint INTEGER NULL, sort INTEGER NOT NULL, nat_anchor TEXT NULL,
   UNIQUE(parent_id, name))`. Depth ≤ 5 (checked in `hm-store`).

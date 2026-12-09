@@ -769,6 +769,52 @@ pub(crate) fn sync_problem(
     }
 }
 
+/// Adds `candidates` (the merged duplicate's nodes) to `problem_id` as secondary links, keeping only nodes of the
+/// problem's branch it is not linked to yet. Returns the nodes actually added (ADR-024 §5 merge).
+pub(crate) fn absorb_links(conn: &Connection, problem_id: i32, candidates: &[i32]) -> Result<Vec<i32>> {
+    let fo: String = conn.query_row(
+        "SELECT temakor_fo FROM problems WHERE id = ?1",
+        [problem_id],
+        |r| r.get(0),
+    )?;
+    let Some(branch) = TemakorFo::from_db_code(&fo) else {
+        return Ok(Vec::new());
+    };
+    let in_branch: HashSet<i32> = branch_nodes(conn, branch)?.iter().map(|n| n.id).collect();
+    let mut links = links_of(conn, problem_id)?;
+    let mut added = Vec::new();
+    for c in candidates {
+        if in_branch.contains(c) && !links.contains(c) {
+            links.push(*c);
+            added.push(*c);
+        }
+    }
+    if !added.is_empty() {
+        write_links(conn, problem_id, &links)?;
+    }
+    Ok(added)
+}
+
+/// Removes secondary links added by [`absorb_links`] (never the primary one) — the split of a merge.
+pub(crate) fn release_links(conn: &Connection, problem_id: i32, ids: &[i32]) -> Result<()> {
+    let links = links_of(conn, problem_id)?;
+    let keep: Vec<i32> = links
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| *i == 0 || !ids.contains(l))
+        .map(|(_, l)| *l)
+        .collect();
+    if keep.len() != links.len() {
+        write_links(conn, problem_id, &keep)?;
+    }
+    Ok(())
+}
+
+/// The ids of the nodes a problem is linked to, primary first.
+pub(crate) fn problem_topic_ids(conn: &Connection, problem_id: i32) -> Result<Vec<i32>> {
+    links_of(conn, problem_id)
+}
+
 /// The nodes a problem sits under, primary first.
 pub(crate) fn problem_topic_refs(conn: &Connection, problem_id: i32) -> Result<Vec<TopicRef>> {
     let links = links_of(conn, problem_id)?;
