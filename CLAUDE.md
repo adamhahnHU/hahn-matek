@@ -28,6 +28,7 @@
   · `crates/diagrams` (SVG) · `crates/capture` (Telegram, inbox, image) · `crates/ai` (router) · `crates/app` (IPC command
   dispatcher, ADR-015) · `crates/cli` (incl. `dev-server` bridge for browser UI work)
 - `apps/desktop` (Svelte 5 UI; copy in `src/lib/i18n/hu.ts`, tokens in `src/styles/tokens.css`) · `apps/desktop/src-tauri` (thin shell)
+- Deferred work that must not be lost: `docs/plans/BACKLOG.md` (add items there instead of leaving them only in chat)
 - Decisions: `docs/adr/` · Pack contract: `docs/schemas/hahnpack-v1.schema.json` · Path-scoped rules: `.claude/rules/`
 
 ## Workflow Conventions

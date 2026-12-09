@@ -1,5 +1,12 @@
 # Plan — Figure engine expansion, érettségi-aware dedup, topic tree, text wrap, answer spaces
 
+## Status (2026-12-09)
+
+Done: Phase 0, Phase 1 (A.1–A.3), Phase 1B (B.1–B.3), Phase 2 (A.4, A.5), Phase 3 (A.6–A.8, A.10) and A.9.
+Not started: B.4 topic tree, Track C text wrap, Track D answer spaces v2. **Deferred leftovers of finished items are
+tracked in [`BACKLOG.md`](BACKLOG.md); check it before planning new work.**
+
+
 - Date: 2026-12-08 · Status: **Phase 0 in progress** (ADR-021…027 written) · Input: `docs/research/2026-12-08-teacher-word-corpus-gap-analysis.md`
 - Goal: cover ~90 % of the teacher's usual tasks (the zip) with re-editable, print-clean figures and answer spaces,
   without changing anything that prints or imports correctly today.

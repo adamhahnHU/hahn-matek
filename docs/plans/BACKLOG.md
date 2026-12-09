@@ -1,0 +1,70 @@
+# Backlog — deferred work (must not be lost)
+
+Items that were consciously left out of a finished milestone. Each one names where it comes from, what is missing
+and where to start. When an item is done, delete it here in the same commit (the commit message is the record).
+Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.md` (§ Status).
+
+## Track A — figure engine (finished 2026-12-09; these are the leftovers)
+
+### AI variants (A.9 / A.10)
+- [ ] **Captions and figure rows survive AI variants.** The pipeline checks only that `diagram:<id>` references
+  stay. If the model drops a `felirat:` caption or splits a one-line row, it is lost silently, and a row's `gapMm`
+  is lost in the markdown round trip. Fix: check that every original caption and row structure is present (new
+  `FailReason`), and carry `gapMm` over like `keep_figure_widths`. Files: `crates/ai/src/pipeline.rs` (around the
+  `figure_reference_missing` check), `crates/app/src/convert.rs` (`keep_figure_widths`).
+- [ ] **Solids: labels must match dimensions.** `shape` is dynamic, but nothing checks that "a = 7 cm" agrees
+  with `a = 7`. Add a deterministic label ↔ dimension check (like `verify::figures`) or make solids static until
+  it exists. Same for `triangle` side labels.
+- [ ] **A.9 for the older kinds.** The figure ↔ text check covers chart, graph and geometry only. The plan also
+  lists coordinate points and lines against the equations in the text, and Venn/number line numbers.
+- [ ] **Probability tree AI check** (tree is static now): the probabilities under one node sum to 1, the leaf
+  products are consistent, and the numbers match the statement. Then make it dynamic.
+
+### Figures (A.6–A.8)
+- [ ] **Bodies of revolution (`revolution` kind):** rotate a profile (rectangle, right triangle, trapezoid,
+  composite cylinder + cone) around an axis, hidden contours dashed. Corpus: the érettségi tank problem.
+- [ ] **Nets** (`kocka hálója` etc.); a stretch goal in the plan.
+- [ ] **Plane sections through chosen points.** Only two fixed presets exist: the diagonal rectangle and the
+  triangle through three edge midpoints, both on cube and cuboid. Wanted: sections through chosen edge points, and
+  on prisms and pyramids.
+- [ ] **Inscribed sphere** exists only for cube and cone. Add the cylinder, the regular pyramid and the sphere
+  around a solid.
+- [ ] **Angle markings on solids.** Only the space diagonal against the base exists. Add an edge against a face,
+  and the angle between two faces.
+- [ ] **Venn: general nesting `nested(child, parent)`** (today only B ⊂ A and C ⊂ B ⊂ A). Also: switching
+  layout standard → nested → standard loses the shading, because `setLayout` prunes it.
+- [ ] **"Két kocka kimenetei" table action** in the editor (inserts a normal 6×6 `Block::Table`).
+- [ ] **Tree:**
+  - a clickable preview (the node hit regions exist);
+  - a form field for a leaf's own `result`;
+  - a hint in the form when the probabilities under a node do not sum to 1;
+  - better text than "vég" for a leaf in the copy ("levél" or "végpont");
+  - an edge label that sits slightly off its line in the `tree_words_decimal_points` snapshot.
+- [ ] **Number line:** labels of close marked points can overlap (no collision handling).
+- [ ] **Legacy-corpus freeze** of the new kinds and options (tree, solids, Venn layouts, number line points): run
+  the `freeze_if_requested` hooks with `HM_DIAGRAMS_FREEZE=1` and commit `tests/legacy/*.json`.
+- [ ] **Proptests:** the new ones (solids, tree, Venn, number line) should also run the SVG lint and use extreme
+  values (1e300, very thin aspect ratios).
+- [ ] **Export-gate fixtures** for the new Venn layouts, number-line rows and points, and solids.
+
+### Captions and figure rows (A.10)
+- [ ] **Row spacing control** for the teacher (today the 4 mm default or an imported `gapMm`), and per-item width.
+- [ ] **Editor click test in a real browser.** `figure` is no longer an atom node. Check that clicking the image
+  still gives a NodeSelection (toolbar, resize handle). Check that arrowing into an empty caption shows the caret
+  at once. Only headless tests cover this today.
+- [ ] **The editor drops empty figure rows.** Rust and ts-rs accept `figureRow` with 0 or 7+ items; the
+  ProseMirror schema rejects an empty row on load.
+- [ ] **Word output opened in real Word** (captions with OMML, row tables). It is only checked structurally.
+- [ ] **Exam import parses rows correctly:** `drop_dangling_refs` in `crates/app/src/erettsegi.rs` misreads a row
+  line `![](asset:a) ![](asset:b)` and drops it. Latent: the importer prompt does not produce rows today.
+
+### Geometry (Phase 2)
+- [ ] One IPC call that returns render + hit regions + frame (three calls per edit today; also keeps them in step).
+- [ ] Roving tabindex in the preview (up to ~180 tab stops per figure today).
+- [ ] Studio component tests for GeometryForm/DiagramStudio paths (conversion, dirty tracking).
+- [ ] "Undo" for preset buttons that replace a construction (only a warning hint today).
+
+## Tracks not started
+- [ ] **B.4 Topic tree** (plan §3 B.4, ADR-025).
+- [ ] **C Text wrap around figures** (plan §4, ADR-026; the spike result is in the ADR).
+- [ ] **D Answer spaces v2** (plan §5, ADR-027).
