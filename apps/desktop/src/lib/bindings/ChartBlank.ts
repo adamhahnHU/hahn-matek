@@ -3,4 +3,4 @@
 /**
  * Student-draws variants of a chart.
  */
-export type ChartBlank = "none" | "axes_only";
+export type ChartBlank = "none" | "axes_only" | "values_hidden";

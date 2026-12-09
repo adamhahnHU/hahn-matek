@@ -34,6 +34,17 @@ struct Style {
     grid: Stroke,
 }
 
+/// A value label above `baseline` (its text baseline when shown); with [`ChartBlank::ValuesHidden`] an empty box
+/// whose bottom sits on the same line instead.
+fn value_label(svg: &mut Svg, hidden: bool, baseline: P, text: &str, size: f64) {
+    if hidden {
+        let (_, h) = crate::svg::blank_size("", size);
+        svg.blank_at(p(baseline.x, baseline.y + 1.0 - h / 2.0), "", size);
+    } else {
+        svg.text(baseline, text, size, Anchor::Middle);
+    }
+}
+
 fn style() -> Style {
     Style {
         label: 13.3,
@@ -386,6 +397,7 @@ fn category_chart(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
     }
 
     let drawn = spec.blank != ChartBlank::AxesOnly;
+    let hidden = spec.blank == ChartBlank::ValuesHidden;
     let bars = spec.chart != ChartType::Line;
     let series: Vec<_> = match spec.chart {
         ChartType::GroupedBar | ChartType::Line => spec.series.iter().collect(),
@@ -436,11 +448,11 @@ fn category_chart(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
                 );
                 svg.rect(&r, &st.thin, "none");
             }
-            if spec.value_labels {
+            if spec.value_labels || hidden {
                 let above = v >= 0.0;
                 // Negative bars: the value sits above the baseline, clear of the category names.
                 let ty = if above { ya - 4.0 } else { base - 4.0 };
-                svg.text(p(x0 + bw / 2.0, ty), &hu(v), st.small, Anchor::Middle);
+                value_label(svg, hidden, p(x0 + bw / 2.0, ty), &hu(v), st.small);
             }
         }
     }
@@ -460,8 +472,10 @@ fn category_chart(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
                     kind: HitKind::Point,
                     path: format!("M{},{} m-6,0 a6,6 0 1 0 12,0 a6,6 0 1 0 -12,0 Z", c(q.x), c(q.y)),
                 });
-                if spec.value_labels {
-                    svg.text(p(q.x, q.y - 7.0), &hu(s.values[ci]), st.small, Anchor::Middle);
+                if spec.value_labels || hidden {
+                    // A box needs more room than digits to stay clear of the point and the line.
+                    let lift = if hidden { 10.0 } else { 7.0 };
+                    value_label(svg, hidden, p(q.x, q.y - lift), &hu(s.values[ci]), st.small);
                 }
             }
         }
@@ -535,6 +549,7 @@ fn pie(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
     let ctr = p(0.0, 0.0);
     let svg = &mut d.svg;
     let drawn = spec.blank != ChartBlank::AxesOnly;
+    let hidden = spec.blank == ChartBlank::ValuesHidden;
     let mut a0 = -90.0_f64;
     let mut alt_items = Vec::new();
     // Labels avoid each other and the disk (its inscribed square is blocked).
@@ -628,8 +643,23 @@ fn pie(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
             } else {
                 (ctr + dir * r, 5.0)
             };
-            let center = placer.place(at, dir, gap, &text, st.small);
-            svg.upright(|svg| svg.text_centered(center, &text, st.small));
+            if hidden {
+                // The category name stays; its value is an empty box ("kék: ▢").
+                let prefix = if cat.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!("{cat}:")
+                };
+                let (w, _) = crate::svg::blank_size(&prefix, st.small);
+                // The placer measures text: a run of zeros of the same width stands in for the box.
+                let zero = text_metrics("0", st.small).0.max(1.0);
+                let stand_in = "0".repeat((w / zero).ceil() as usize);
+                let center = placer.place(at, dir, gap, &stand_in, st.small);
+                svg.upright(|svg| svg.blank_at(center, &prefix, st.small));
+            } else {
+                let center = placer.place(at, dir, gap, &text, st.small);
+                svg.upright(|svg| svg.text_centered(center, &text, st.small));
+            }
         }
         a0 = a1;
     }
@@ -696,6 +726,7 @@ fn scatter(spec: &ChartSpec, w: f64, d: &mut Drawn) {
             Anchor::End,
         );
     }
+    // A scatter plot has no value labels, so `ValuesHidden` draws it as usual.
     let drawn = spec.blank != ChartBlank::AxesOnly;
     for (i, q) in spec.points.iter().enumerate() {
         let at = p(x(q[0]), y(q[1]));
@@ -752,6 +783,7 @@ fn box_plot(spec: &ChartSpec, w: f64, d: &mut Drawn) {
     let (y0, y1) = (-44.0, -18.0);
     let ym = (y0 + y1) / 2.0;
     let drawn = spec.blank != ChartBlank::AxesOnly;
+    let hidden = spec.blank == ChartBlank::ValuesHidden;
     if drawn {
         let [mn, q1, me, q3, mx] = five.map(x);
         svg.line(p(mn, ym), p(q1, ym), &st.main);
@@ -771,9 +803,9 @@ fn box_plot(spec: &ChartSpec, w: f64, d: &mut Drawn) {
             kind: HitKind::Region,
             path: rect_d(&r),
         });
-        if spec.value_labels {
+        if spec.value_labels || hidden {
             for v in five {
-                svg.text(p(x(v), y0 - 5.0), &hu(v), st.small, Anchor::Middle);
+                value_label(svg, hidden, p(x(v), y0 - 5.0), &hu(v), st.small);
             }
         }
     } else {

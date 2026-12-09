@@ -452,6 +452,8 @@ pub enum ChartBlank {
     None,
     /// Axes, scale, grid and category names only; the data is drawn by the student.
     AxesOnly,
+    /// The data is drawn, but every value label is an empty box the student fills in by reading the chart.
+    ValuesHidden,
 }
 
 /// One data series (values per category, in category order).

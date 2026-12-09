@@ -203,6 +203,17 @@ export const diagrams = {
       none: "Csak a név",
     },
     axesOnly: "Csak a tengelyek és a beosztás (a diák rajzolja be az adatokat)",
+    blankLabel: "Feladatlapon",
+    blanks: {
+      none: "Teljes ábra",
+      axes_only: "Csak a tengelyek és a beosztás – a diák rajzolja be az adatokat",
+      values_hidden: "Az értékek helyén üres keret – a diák olvassa le őket",
+    },
+    pieBlanks: {
+      none: "Teljes ábra",
+      axes_only: "Üres kör – a diák rajzolja be a körcikkeket",
+      values_hidden: "Az értékek helyén üres keret – a diák olvassa le őket",
+    },
   },
 
   graph: {

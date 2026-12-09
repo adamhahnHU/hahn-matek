@@ -104,6 +104,17 @@ fn cases() -> Vec<(&'static str, ChartSpec)> {
     ao.blank = ChartBlank::AxesOnly;
     v.push(("chart_bar_axes_only", ao));
 
+    // Read-off exercises: the data is drawn, the values are boxes.
+    let mut vh = base(ChartType::Bar);
+    vh.blank = ChartBlank::ValuesHidden;
+    v.push(("chart_bar_values_hidden", vh));
+    let mut ph = base(ChartType::Pie);
+    ph.blank = ChartBlank::ValuesHidden;
+    v.push(("chart_pie_values_hidden", ph));
+    let mut lh = base(ChartType::Line);
+    lh.blank = ChartBlank::ValuesHidden;
+    v.push(("chart_line_values_hidden", lh));
+
     let mut long = base(ChartType::Bar);
     long.categories = [
         "matematika",

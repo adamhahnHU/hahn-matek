@@ -7,6 +7,7 @@
   import Plus from "@lucide/svelte/icons/plus";
   import Trash2 from "@lucide/svelte/icons/trash-2";
 
+  import type { ChartBlank } from "../bindings/ChartBlank";
   import type { ChartType } from "../bindings/ChartType";
   import type { PieLabel } from "../bindings/PieLabel";
   import Button from "../components/Button.svelte";
@@ -41,6 +42,7 @@
 
   let { spec, problem, onChange }: Props = $props();
   const T = hu.diagrams.chart;
+  const BLANKS: readonly ChartBlank[] = ["none", "axes_only", "values_hidden"];
   const uid = $props.id();
 
   const has = (f: string) => problem?.fields.includes(f) ?? false;
@@ -329,10 +331,20 @@
       <Checkbox label={T.valueLabels} checked={spec.value_labels} onchange={(on) => patch((s) => (s.value_labels = on))} />
     {/if}
     <Checkbox label={T.grid} checked={spec.grid} onchange={(on) => patch((s) => (s.grid = on))} />
+  {/if}
+  {#if spec.chart === "scatter"}
     <Checkbox
       label={T.axesOnly}
       checked={spec.blank === "axes_only"}
       onchange={(on) => patch((s) => (s.blank = on ? "axes_only" : "none"))}
+    />
+  {:else}
+    <label for="chart-blank" class="mt-1 text-base font-semibold text-ink">{T.blankLabel}</label>
+    <Select
+      id="chart-blank"
+      value={spec.blank}
+      items={BLANKS.map((b) => ({ value: b, label: (spec.chart === "pie" ? T.pieBlanks : T.blanks)[b] }))}
+      onchange={(v) => patch((s) => (s.blank = v as ChartBlank))}
     />
   {/if}
 </Group>
