@@ -100,6 +100,7 @@ fn save_item_to_bank(svc: &AppService, args: Value) -> Result<Value, CommandErro
         exam_part: None,
         exam_number: None,
         official_points: None,
+        exam_paper: None,
         cimkek: Vec::new(),
         content_doc: it.content_doc,
         solution_doc: it.solution_doc,

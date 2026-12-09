@@ -1,5 +1,6 @@
 /** Pure logic of the Importálás dialog: duplicate-choice flow and Word staging (unit-tested). */
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
+import type { ExamRef } from "../bindings/ExamRef";
 import type { Figure } from "../bindings/Figure";
 import type { PackPreview } from "../bindings/PackPreview";
 import type { ProblemInput } from "../bindings/ProblemInput";
@@ -45,6 +46,22 @@ export interface StagedRow {
   diagrams: Figure[];
   warnings_hu: string[];
   status: "pending" | "saved" | "failed";
+  /** The érettségi paper a coded label (`3/050528/7.)`) cites, with candidates (ADR-024 §2). */
+  exam_ref: ExamRef | null;
+  /** Chosen paper id; `""` = the teacher said it is not an érettségi problem; `null` = not decided (ambiguous). */
+  paper: string | null;
+}
+
+/** More than one plausible paper (mirrors `ExamRef::needs_confirmation`): the teacher must choose. */
+export function examAmbiguous(r: ExamRef): boolean {
+  const [first, second] = r.candidates;
+  return !!first && !!second && second.confidence * 2 >= first.confidence;
+}
+
+/** The paper picked automatically: the best candidate unless the code is ambiguous. */
+export function initialPaper(r: ExamRef | null | undefined): string | null {
+  if (!r || examAmbiguous(r)) return null;
+  return r.candidates[0]?.paper.id ?? null;
 }
 
 export function rowsFromResult(r: WordImportResult): StagedRow[] {
@@ -58,6 +75,8 @@ export function rowsFromResult(r: WordImportResult): StagedRow[] {
     diagrams: plain<Figure[]>(p.diagrams),
     warnings_hu: [...p.warnings_hu],
     status: "pending",
+    exam_ref: p.exam_ref ?? null,
+    paper: initialPaper(p.exam_ref),
   }));
 }
 
@@ -84,12 +103,13 @@ export function inputFromStaged(row: StagedRow, d: StagingDefaults): ProblemInpu
     nehezseg: 2,
     tipus: "temazaro",
     source_id: d.source_id,
-    source_ref: row.label.trim() || null,
+    source_ref: row.exam_ref?.raw ?? (row.label.trim() || null),
     chapter_hint: null,
     ajanlott_pontszam: row.points,
     exam_part: null,
-    exam_number: null,
+    exam_number: row.exam_ref && row.paper ? row.exam_ref.number : null,
     official_points: null,
+    ...(row.exam_ref && row.paper ? { exam_paper: row.paper } : {}),
     cimkek: [],
     content_doc: plain<JsonValue>(row.content_doc),
     solution_doc: row.solution_doc == null ? null : plain<JsonValue>(row.solution_doc),

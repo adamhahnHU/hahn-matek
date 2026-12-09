@@ -257,6 +257,11 @@ pub struct Problem {
     pub exam_part: Option<ExamPart>,
     pub exam_number: Option<u32>,
     pub official_points: Option<u32>,
+    /// The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_paper: Option<String>,
     pub cimkek: Vec<String>,
     /// Tiptap JSON (see `hm_math_core::doc`).
     pub content_doc: Value,
@@ -294,6 +299,11 @@ pub struct ProblemInput {
     pub exam_part: Option<ExamPart>,
     pub exam_number: Option<u32>,
     pub official_points: Option<u32>,
+    /// The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_paper: Option<String>,
     pub cimkek: Vec<String>,
     pub content_doc: Value,
     pub solution_doc: Option<Value>,

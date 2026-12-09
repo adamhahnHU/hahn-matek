@@ -64,6 +64,16 @@ pub struct ImportedProblem {
     pub points: Option<u32>,
     /// Teacher-facing Hungarian notes.
     pub warnings_hu: Vec<String>,
+    /// The érettségi source code of a coded label (`3/050528/7.)`, ADR-024 §2); resolved by the caller, which
+    /// knows the level hint.
+    pub source_code: Option<SourceCode>,
+}
+
+/// A source-coded label as found in the file: its text (kept as `source_ref`) and its parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceCode {
+    pub raw: String,
+    pub parsed: hm_store::exam_ref::CodedLabel,
 }
 
 /// Result of reading one Word file.
@@ -859,6 +869,8 @@ fn to_script(s: &str, sup: bool) -> String {
 enum Label {
     /// `1.`, `1)`, `1.)`, `2. feladat`; `sub` for `1/a`.
     Problem { label: String, sub: Option<char> },
+    /// `3/050528/7.)`: the teacher's problem 3 is problem 7 of an érettségi paper (ADR-024 §2).
+    Coded(SourceCode),
     /// `a)`
     Sub(char),
     /// `Megoldás:`
@@ -893,6 +905,17 @@ fn match_label(s: &str) -> Option<(Label, usize)> {
             }
             return Some((Label::Solution, skip_ws(j)));
         }
+    }
+    // source-coded labels (before `1/a`, which would reject them)
+    if let Some(c) = hm_store::exam_ref::parse_label(&s[start..]) {
+        let raw = s[start..start + c.len].trim_end().to_string();
+        return Some((
+            Label::Coded(SourceCode {
+                raw,
+                parsed: c.clone(),
+            }),
+            start + c.len,
+        ));
     }
     // number-led labels
     let digits_end = (start..b.len())
@@ -1119,6 +1142,7 @@ impl Section {
 #[derive(Debug, Default)]
 struct Building {
     label: String,
+    code: Option<SourceCode>,
     statement: Section,
     solution: Section,
     in_solution: bool,
@@ -1241,7 +1265,11 @@ fn roman(mut n: u32) -> String {
 }
 
 enum ParaKind {
-    Problem { label: String, sub: Option<char> },
+    Problem {
+        label: String,
+        sub: Option<char>,
+        code: Option<SourceCode>,
+    },
     Sub(char),
     Bullet,
     Solution,
@@ -1298,14 +1326,27 @@ impl Splitter<'_> {
             } else {
                 label.trim().to_string()
             };
-            return ParaKind::Problem { label, sub: None };
+            return ParaKind::Problem {
+                label,
+                sub: None,
+                code: None,
+            };
         }
         let lead = leading_text(&para.items);
         match match_label(&lead) {
             Some((label, consumed)) => {
                 strip_leading(&mut para.items, consumed);
                 match label {
-                    Label::Problem { label, sub } => ParaKind::Problem { label, sub },
+                    Label::Problem { label, sub } => ParaKind::Problem {
+                        label,
+                        sub,
+                        code: None,
+                    },
+                    Label::Coded(code) => ParaKind::Problem {
+                        label: format!("{}.", code.parsed.own_number),
+                        sub: None,
+                        code: Some(code),
+                    },
                     Label::Sub(c) => ParaKind::Sub(c),
                     Label::Solution => ParaKind::Solution,
                 }
@@ -1332,12 +1373,13 @@ impl Splitter<'_> {
         let mut warnings = Vec::new();
         let blocks = items_to_blocks(para.items, &mut warnings);
         match kind {
-            ParaKind::Problem { label, sub } => {
+            ParaKind::Problem { label, sub, code } => {
                 if let Some(done) = self.current.take() {
                     self.done.push(done);
                 }
                 let mut b = Building {
                     label,
+                    code,
                     ..Default::default()
                 };
                 if let Some(letter) = sub {
@@ -1564,6 +1606,7 @@ fn finish_problem(b: Building, figures: &HashMap<String, Figure>) -> ImportedPro
         diagrams,
         points,
         warnings_hu: warnings,
+        source_code: b.code,
     }
 }
 

@@ -82,5 +82,15 @@ export const imports = {
     failedOne: "Ezt nem sikerült elmenteni.",
     defaultsNote: "Az évfolyamot és a témakört később a Feladatbankban is átállíthatod.",
     emptyStatement: "Üres feladatszöveg — kattints ide, és írd be.",
+    examFrom: "Érettségiből",
+    examNumber: (n: number, sub: string | null) => `${num(n)}. feladat${sub ? `, ${sub}) rész` : ""}`,
+    examPick: "Melyik érettségi feladatsorból való?",
+    examPickOption: "Válassz feladatsort…",
+    examNone: "Nem érettségi feladat",
+    examNotListed: "(nincs a beépített listában)",
+    examAmbiguous:
+      "A kód több feladatsorra is illik. Válaszd ki, melyikből való — addig egyikhez sem kötjük, csak a kódot jegyezzük fel.",
+    examUnknown: (code: string) =>
+      `A(z) ${code} kódhoz nem találtunk érettségi feladatsort. A feladat a kóddal együtt mentődik.`,
   },
 } as const;

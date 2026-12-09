@@ -697,6 +697,7 @@ impl LineCtx<'_, '_> {
             exam_part: p.exam_part,
             exam_number: p.exam_number,
             official_points: p.official_points,
+            exam_paper: None,
             cimkek: p.cimkek.clone(),
             content_doc,
             solution_doc,

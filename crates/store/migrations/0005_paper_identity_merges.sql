@@ -11,6 +11,12 @@ ALTER TABLE sources ADD COLUMN exam_date TEXT
 ALTER TABLE sources ADD COLUMN exam_variant_no INTEGER
     CHECK (exam_variant_no IS NULL OR exam_variant_no BETWEEN 1 AND 9);
 
+-- The érettségi paper a problem cites when it lives in another source (the teacher's coded label `3/050528/7.)`):
+-- a paper slug from the registry, not a foreign key (the paper need not be in the bank). With `exam_number` it is
+-- the exam key of duplicate detection.
+ALTER TABLE problems ADD COLUMN exam_paper TEXT;
+CREATE INDEX problems_exam_paper_idx ON problems (exam_paper, exam_number) WHERE exam_paper IS NOT NULL;
+
 -- A merged duplicate points at the canonical (fuller) problem; it is hidden from the bank but never deleted.
 ALTER TABLE problems ADD COLUMN merged_into INTEGER REFERENCES problems(id) ON DELETE SET NULL;
 CREATE INDEX problems_merged_idx ON problems (merged_into) WHERE merged_into IS NOT NULL;

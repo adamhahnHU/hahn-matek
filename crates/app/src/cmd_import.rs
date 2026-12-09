@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use hm_export::docx_import::{self, ImportedProblem, WordImport, WordImportError};
+use hm_store::exam_ref;
+use hm_store::model::ExamLevel;
 use hm_store::pack::{self, AssetTarget, ImportOptions, ImportProgress};
 use serde::Deserialize;
 use serde_json::Value;
@@ -245,7 +247,10 @@ pub(crate) async fn run_pack_import(
     to_json(summary)
 }
 
-fn staged(p: ImportedProblem) -> StagedProblem {
+fn staged(p: ImportedProblem, level_hint: Option<ExamLevel>) -> StagedProblem {
+    let exam_ref = p
+        .source_code
+        .map(|c| exam_ref::resolve(&c.parsed, &c.raw, level_hint));
     StagedProblem {
         label: p.label,
         content_doc: p.content_doc,
@@ -253,13 +258,25 @@ fn staged(p: ImportedProblem) -> StagedProblem {
         diagrams: p.diagrams,
         points: p.points,
         warnings_hu: p.warnings_hu,
+        exam_ref,
+    }
+}
+
+/// `Gyakorló feladatok - középszint.docx` → középszint; `emelt` → emelt szint; otherwise unknown.
+pub(crate) fn level_hint(file_name: &str) -> Option<ExamLevel> {
+    let folded = hm_math_core::fold(file_name);
+    match (folded.contains("emelt"), folded.contains("kozep")) {
+        (true, false) => Some(ExamLevel::Emelt),
+        (false, true) => Some(ExamLevel::Kozep),
+        _ => None,
     }
 }
 
 fn word_result(file_name: String, w: WordImport) -> WordImportResult {
+    let hint = level_hint(&file_name);
     WordImportResult {
+        problems: w.problems.into_iter().map(|p| staged(p, hint)).collect(),
         file_name,
-        problems: w.problems.into_iter().map(staged).collect(),
         warnings_hu: w.warnings_hu,
     }
 }

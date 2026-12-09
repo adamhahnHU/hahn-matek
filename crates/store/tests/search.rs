@@ -557,6 +557,7 @@ fn input(source_id: Option<&str>, text: &str) -> ProblemInput {
         exam_part: None,
         exam_number: None,
         official_points: None,
+        exam_paper: None,
         cimkek: vec![],
         content_doc: doc(text),
         solution_doc: None,

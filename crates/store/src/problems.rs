@@ -134,6 +134,14 @@ pub(crate) fn prepare(conn: &Connection, input: &ProblemInput) -> Result<Prepare
     if input.exam_number.is_some_and(|n| !(1..=30).contains(&n)) {
         return Err(StoreError::invalid("exam_number"));
     }
+    if input
+        .exam_paper
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|p| !p.is_empty() && !crate::sources::is_valid_slug(p))
+    {
+        return Err(StoreError::invalid("exam_paper"));
+    }
     if !is_doc(&input.content_doc) {
         return Err(StoreError::invalid("content_doc"));
     }
@@ -244,9 +252,10 @@ pub(crate) fn insert_prepared(
         "INSERT INTO problems (uuid, evfolyam, szint, temakor_fo, temakor_al, nehezseg, tipus, source_id,
                                source_ref, chapter_hint, external_id, ajanlott_pontszam, content_doc,
                                solution_doc, plain_text, diagrams, content_hash, origin_hash,
-                               exam_part, exam_number, official_points, scoring_guide, solution_origin)
+                               exam_part, exam_number, official_points, scoring_guide, solution_origin,
+                               exam_paper)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21,
-                 ?22, ?23)",
+                 ?22, ?23, ?24)",
         params![
             uuid::Uuid::now_v7().to_string(),
             i.evfolyam,
@@ -271,6 +280,7 @@ pub(crate) fn insert_prepared(
             i.official_points,
             p.guide_json,
             opt(i.solution_origin),
+            i.exam_paper.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         ],
     )?;
     let id = i32::try_from(conn.last_insert_rowid()).map_err(|_| StoreError::Corrupt {
@@ -295,6 +305,7 @@ pub(crate) fn update_prepared(
                 content_doc = ?12, solution_doc = ?13, plain_text = ?14, diagrams = ?15, content_hash = ?16,
                 origin_hash = coalesce(?17, origin_hash), exam_part = ?18, exam_number = ?19,
                 official_points = ?20, scoring_guide = ?21, solution_origin = ?22,
+                exam_paper = coalesce(?23, exam_paper),
                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
          WHERE id = ?1",
         params![
@@ -320,6 +331,7 @@ pub(crate) fn update_prepared(
             i.official_points,
             p.guide_json,
             opt(i.solution_origin),
+            i.exam_paper.as_deref().map(str::trim).filter(|s| !s.is_empty()),
         ],
     )?;
     if n == 0 {
@@ -433,7 +445,7 @@ fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
         "SELECT p.id, p.uuid, p.evfolyam, p.szint, p.temakor_fo, p.temakor_al, p.nehezseg, p.tipus,
                 p.source_id, p.source_ref, p.chapter_hint, p.ajanlott_pontszam, p.exam_part, p.exam_number,
                 p.official_points, p.content_doc, p.solution_doc, p.diagrams, p.plain_text, p.created_at,
-                p.updated_at, p.scoring_guide, p.solution_origin, {BADGE_COLS}
+                p.updated_at, p.scoring_guide, p.solution_origin, p.exam_paper, {BADGE_COLS}
          FROM problems p LEFT JOIN sources s ON s.id = p.source_id WHERE p.id = ?1"
     );
     let mut problem = conn
@@ -462,7 +474,8 @@ fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
                 updated_at: r.get(20)?,
                 scoring_guide: guide_col(r, 21)?,
                 solution_origin: opt_code(r, 22)?,
-                source: badge_at(r, 23)?,
+                exam_paper: r.get(23)?,
+                source: badge_at(r, 24)?,
                 cimkek: Vec::new(),
             })
         })

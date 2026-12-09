@@ -269,6 +269,64 @@ fn typed_numbering_patterns_points_and_solutions() {
 }
 
 #[test]
+fn source_coded_labels_start_problems_and_keep_the_code() {
+    // Cut from the teacher's *Sorozatok összefoglalás*: every problem is coded, the first is bold-split by Word.
+    let body = [
+        p(&r("Sorozatok összefoglalás")),
+        p(&format!(
+            "{}{}{}",
+            bold("2/1210/1."),
+            bold(")"),
+            r(" Az {a_n} számtani sorozat első tagja 3.")
+        )),
+        p(&r("13/1210/12.) A mértani sorozat hányadosa 2. (2 pont)")),
+        p(&r("22/0602/15/b.) Összeadjuk a páratlan számokat.")),
+        p(&r("4/33/1310/ 8.) Egy számtani sorozat 8. tagja 12.")),
+        p(&r("5. Ez egy kódolatlan feladat.")),
+    ]
+    .concat();
+    let docx = Docx {
+        body,
+        ..Default::default()
+    };
+    let (problems, _warnings, _dir) = import(&docx);
+    let labels: Vec<&str> = problems.iter().map(|p| p.label.as_str()).collect();
+    assert_eq!(labels, ["2.", "13.", "22.", "4.", "5."]);
+    type Code<'a> = Option<(&'a str, &'a str, u32, Option<char>)>;
+    let codes: Vec<Code> = problems
+        .iter()
+        .map(|p| {
+            p.source_code.as_ref().map(|c| {
+                (
+                    c.raw.as_str(),
+                    c.parsed.code.as_str(),
+                    c.parsed.number,
+                    c.parsed.sub_part,
+                )
+            })
+        })
+        .collect();
+    assert_eq!(
+        codes,
+        [
+            Some(("2/1210/1.)", "1210", 1, None)),
+            Some(("13/1210/12.)", "1210", 12, None)),
+            Some(("22/0602/15/b.)", "0602", 15, Some('b'))),
+            Some(("4/33/1310/ 8.)", "1310", 8, None)),
+            None,
+        ]
+    );
+    // The code is removed from the visible statement.
+    assert!(
+        text(&problems[0].content_doc).starts_with("Az"),
+        "{}",
+        text(&problems[0].content_doc)
+    );
+    assert!(text(&problems[1].content_doc).starts_with("A mértani"));
+    assert_eq!(problems[1].points, Some(2));
+}
+
+#[test]
 fn omml_fraction_root_sup_cases_vector_interval() {
     let frac = math(&format!(
         "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>",

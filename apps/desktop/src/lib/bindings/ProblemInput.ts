@@ -12,7 +12,12 @@ import type { JsonValue } from "./serde_json/JsonValue";
  * Create (`id = None`) or update a problem. The backend normalizes all math (INV-02), recomputes
  * `plain_text` / `content_hash`, and reports a near-duplicate.
  */
-export type ProblemInput = { id: number | null, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, cimkek: Array<string>, content_doc: JsonValue, solution_doc: JsonValue | null, diagrams: Array<Figure>, 
+export type ProblemInput = { id: number | null, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, 
+/**
+ * The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+ * `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+ */
+exam_paper?: string, cimkek: Array<string>, content_doc: JsonValue, solution_doc: JsonValue | null, diagrams: Array<Figure>, 
 /**
  * Official scoring guide (ADR-020).
  */

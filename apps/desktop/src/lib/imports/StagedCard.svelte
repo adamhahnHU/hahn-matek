@@ -3,6 +3,7 @@
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 
   import Checkbox from "../components/Checkbox.svelte";
+  import Select from "../components/Select.svelte";
   import DocEditor from "../capture/DocEditor.svelte";
   import DocFigure from "../doc/DocFigure.svelte";
   import { parsePoints } from "../editor/sheet-logic";
@@ -17,6 +18,20 @@
   let { row, onupdate }: Props = $props();
   const t = hu.imports.staged;
   let pointsText = $state("");
+  const ref = $derived(row.exam_ref);
+  const paperItems = $derived(
+    ref
+      ? [
+          ...(row.paper === null ? [{ value: "?", label: t.examPickOption }] : []),
+          ...ref.candidates.map((c) => ({
+            value: c.paper.id,
+            label: c.listed ? c.paper.title : `${c.paper.title} ${t.examNotListed}`,
+          })),
+          { value: "", label: t.examNone },
+        ]
+      : [],
+  );
+
   let focused = $state(false);
 
   $effect(() => {
@@ -53,6 +68,29 @@
     {#if row.status === "saved"}<span class="text-base font-semibold text-ok">{t.saved}</span>{/if}
     {#if row.status === "failed"}<span class="text-base text-danger">{t.failedOne}</span>{/if}
   </header>
+
+  {#if ref}
+    <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-base text-ink">
+      <span class="font-semibold">{t.examFrom}:</span>
+      {#if ref.candidates.length === 0}
+        <span class="text-ink-muted">{t.examUnknown(ref.code)}</span>
+      {:else}
+        <Select
+          value={row.paper ?? "?"}
+          items={paperItems}
+          label={t.examPick}
+          class="min-w-96"
+          onchange={(v) => onupdate({ paper: v === "?" ? null : v })}
+        />
+        {#if row.paper}<span class="text-ink-muted">{t.examNumber(ref.number, ref.sub_part ?? null)}</span>{/if}
+      {/if}
+    </div>
+    {#if row.paper === null && ref.candidates.length > 0}
+      <p class="mt-1 flex items-start gap-2 rounded-control border border-warn-line bg-warn-bg px-2.5 py-1 text-base text-warn-ink">
+        <TriangleAlert size={15} class="mt-0.5 shrink-0" aria-hidden="true" /><span>{t.examAmbiguous}</span>
+      </p>
+    {/if}
+  {/if}
 
   <div class="mt-2">
     <DocEditor

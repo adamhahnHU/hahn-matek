@@ -211,6 +211,10 @@ pub struct StagedProblem {
     pub points: Option<u32>,
     /// Hungarian notes, e.g. „Ezt a képletet nem sikerült beolvasni – érdemes újraírni.”
     pub warnings_hu: Vec<String>,
+    /// The érettségi paper and problem a coded label (`3/050528/7.)`) cites, with candidates (ADR-024 §2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_ref: Option<hm_store::exam_ref::ExamRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
