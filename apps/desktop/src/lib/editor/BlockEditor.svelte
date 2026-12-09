@@ -144,6 +144,17 @@
           foundPos = pos;
           return false;
         }
+        // A figure inside a row: select the whole row (it holds the "Szétbontás" control).
+        if (foundPos == null && node.type.name === "figureRow") {
+          let hit = false;
+          node.forEach((item) => {
+            if (item.attrs["ref"] === initialSelectFigure) hit = true;
+          });
+          if (hit) {
+            foundPos = pos;
+            return false;
+          }
+        }
         return undefined;
       });
       if (foundPos !== null) {

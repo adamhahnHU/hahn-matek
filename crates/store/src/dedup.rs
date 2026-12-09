@@ -548,10 +548,13 @@ fn without_figure_nodes(mut doc: Value, ids: &[String]) -> Value {
     fn walk(v: &mut Value, ids: &[String]) {
         if let Some(Value::Array(content)) = v.get_mut("content") {
             content.retain(|n| {
-                !(n.get("type").and_then(Value::as_str) == Some("figure")
-                    && n.pointer("/attrs/ref")
-                        .and_then(Value::as_str)
-                        .is_some_and(|r| ids.iter().any(|i| i == r)))
+                !(matches!(
+                    n.get("type").and_then(Value::as_str),
+                    Some("figure" | "figureRowItem")
+                ) && n
+                    .pointer("/attrs/ref")
+                    .and_then(Value::as_str)
+                    .is_some_and(|r| ids.iter().any(|i| i == r)))
             });
             for c in content {
                 walk(c, ids);

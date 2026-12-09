@@ -255,7 +255,8 @@
         },
         "statement_markdown_math": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Markdown-math. Figures: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own line. Optional caption (ADR-028): an alt text starting with 'felirat:' is printed under the figure, e.g. ![felirat: 1. ábra](diagram:d1). Two or more image tokens on one line form a row of figures side by side."
         },
         "statement_doc": {
           "type": "object",

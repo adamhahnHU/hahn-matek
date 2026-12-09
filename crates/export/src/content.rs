@@ -569,6 +569,13 @@ pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
                     out.push(ref_id.clone());
                 }
             }
+            Block::FigureRow { items, .. } => {
+                for it in items {
+                    if !out.contains(&it.ref_id) {
+                        out.push(it.ref_id.clone());
+                    }
+                }
+            }
             Block::OrderedList { items, .. } | Block::BulletList { items } => {
                 for it in items {
                     collect_figure_refs(it, out);

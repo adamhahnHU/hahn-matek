@@ -1,6 +1,7 @@
 <!-- One figure inside DocView: cached image, calm skeleton while loading, neutral notice if it cannot be shown. -->
 <script lang="ts">
   import ImageOff from "@lucide/svelte/icons/image-off";
+  import type { Snippet } from "svelte";
 
   import type { Figure } from "../bindings/Figure";
   import { hu } from "../i18n/hu";
@@ -12,9 +13,11 @@
     widthMm?: number | null;
     align?: FigureAlign;
     variant: "card" | "paper";
+    /** Caption printed under the figure (ADR-028). */
+    caption?: Snippet;
   }
 
-  let { figure, widthMm = null, align = "center", variant }: Props = $props();
+  let { figure, widthMm = null, align = "center", variant, caption }: Props = $props();
 
   // `undefined` = loading, `null` = failed.
   let img = $state<FigureImage | null | undefined>(undefined);
@@ -55,9 +58,16 @@
       <span>{hu.bank.doc.figureMissing}</span>
     </div>
   {/if}
+  {#if caption}<figcaption class="hm-figcaption">{@render caption()}</figcaption>{/if}
 </figure>
 
 <style>
+  .hm-figcaption {
+    margin-top: 0.3em;
+    text-align: center;
+    font-size: 0.88em;
+    line-height: 1.35;
+  }
   .hm-pulse {
     animation: hm-pulse 1.4s ease-in-out infinite;
   }

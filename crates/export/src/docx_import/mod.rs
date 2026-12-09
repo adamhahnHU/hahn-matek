@@ -1209,6 +1209,7 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                     ref_id: id,
                     width_mm: None,
                     align: hm_math_core::doc::FigureAlign::Center,
+                    caption: Vec::new(),
                 });
             }
             Item::Warning(w) => {

@@ -236,6 +236,73 @@
   background: var(--color-line);
 }
 
+/* Figure captions and figure rows (ADR-028) */
+.hm-figcap {
+  display: none;
+  max-width: 100%;
+  margin-top: 4px;
+  text-align: center;
+  font-size: 0.88em;
+  line-height: 1.35;
+  color: var(--color-ink);
+  min-height: 1.35em;
+  outline: none;
+}
+.hm-figcap-show {
+  display: block;
+}
+.hm-figcap:empty::before,
+.hm-figcap:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: attr(data-placeholder);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+.hm-figrow-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0.55em 0;
+  font-family: var(--font-ui);
+}
+.hm-figrow {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  align-items: start;
+  border-radius: var(--radius-control);
+}
+.hm-figrow-wrap.hm-figwrap-selected .hm-figrow {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.hm-figitem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.hm-figitem-img {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+.hm-figitem-img img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.hm-figitem .hm-figcap {
+  width: 100%;
+}
+.hm-figrow-wrap .hm-figbar {
+  align-self: flex-start;
+}
+.hm-figrow-wrap.hm-figwrap-selected .hm-figbar {
+  display: inline-flex;
+}
+
 /* Tables inside the editor */
 .hm-editor table.hm-table {
   width: 100%;

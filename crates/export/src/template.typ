@@ -160,11 +160,33 @@
   }
 }
 
-#let hm-figure(path, width, alt, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
-  image(path, width: width, alt: alt)))
+// A caption (ADR-028) is centered under the figure, smaller, and never separated from it by a page break.
+#let hm-caption(body) = align(center, text(size: 0.88em, body))
 
-#let hm-placeholder(width, height, alignment: center) = align(alignment, block(above: 3mm, below: 3mm,
-  width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
+#let hm-figure(path, width, alt, alignment: center, caption: none) = if caption == none {
+  align(alignment, block(above: 3mm, below: 3mm, image(path, width: width, alt: alt)))
+} else {
+  align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
+    image(path, width: width, alt: alt)
+    v(1.5mm)
+    hm-caption(caption)
+  }))
+}
+
+#let hm-placeholder(width, height, alignment: center, caption: none) = if caption == none {
+  align(alignment, block(above: 3mm, below: 3mm,
+    width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
+} else {
+  align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
+    block(width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed"))
+    v(1.5mm)
+    hm-caption(caption)
+  }))
+}
+
+// Several small figures side by side (ADR-028); more than fits wraps to the next grid row.
+#let hm-figure-row(gap, cols, ..cells) = block(above: 3mm, below: 3mm, breakable: false, width: 100%,
+  grid(columns: (1fr,) * cols, column-gutter: gap, row-gutter: gap, align: top, ..cells))
 
 // Teacher-authored table inside a problem or solution statement.
 #let hm-table(cols, ..cells) = block(above: 2.5mm, below: 2.5mm, width: 100%, table(

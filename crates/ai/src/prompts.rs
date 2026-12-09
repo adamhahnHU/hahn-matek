@@ -26,7 +26,9 @@ TEXT FORMAT (Markdown-math, mandatory for every *_md field):
 - Sub-parts are lines starting with a) b) c), one per line with NO blank line between them; numbered lists
   1. 2.; bullet lists '- '.
 - Simple data tables may use Markdown pipe tables (`| Col 1 | Col 2 |` with `| --- | --- |`), math allowed in cells.
-- Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph.";
+- Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph. A caption
+  is an alt text starting with `felirat:` (keep it, adapting numbers if the problem data changed); several figures on one
+  line stay on one line.";
 
 /// JSON-in-JSON escaping: the most common cause of broken answers (`"\frac"` is a valid JSON string with a form feed).
 pub const JSON_ESCAPING_RULE: &str = "\

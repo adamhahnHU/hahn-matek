@@ -81,6 +81,21 @@
     return typeof w === "number" && w > 0 ? w : null;
   }
 
+  /** A caption with visible text or a formula (ADR-028). */
+  function hasCaption(n: DocNode): boolean {
+    return children(n).some((c) => (c.type === "text" ? (c.text ?? "").trim() !== "" : c.type === "mathInline"));
+  }
+
+  /** Same column rule as the print output: up to 4 figures per row, 5–6 wrap to 3 columns. */
+  function rowColumns(n: number): number {
+    return n <= 4 ? Math.max(1, n) : 3;
+  }
+
+  function rowGapMm(n: DocNode): number {
+    const g = n.attrs?.["gapMm"];
+    return typeof g === "number" && g >= 0 && g <= 30 ? g : 4;
+  }
+
   function spanAttr(n: DocNode, key: "colspan" | "rowspan"): number | undefined {
     const v = n.attrs?.[key];
     return typeof v === "number" && v > 1 ? v : undefined;
@@ -132,7 +147,32 @@
       </ul>
     {:else if n.type === "figure"}
       {@const fig = figureFor(n)}
-      {#if fig && !hideFigures}<DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} />{/if}
+      {#if fig && !hideFigures}
+        {#if hasCaption(n)}
+          <DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant}>
+            {#snippet caption()}{@render inline(children(n))}{/snippet}
+          </DocFigure>
+        {:else}
+          <DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} />
+        {/if}
+      {/if}
+    {:else if n.type === "figureRow"}
+      {#if !hideFigures}
+        <div class="hm-figrow" style:--cols={rowColumns(children(n).length)} style:gap="{rowGapMm(n)}mm">
+          {#each children(n) as item, k (k)}
+            {@const fig = figureFor(item)}
+            {#if fig}
+              {#if hasCaption(item)}
+                <DocFigure figure={fig} {variant}>
+                  {#snippet caption()}{@render inline(children(item))}{/snippet}
+                </DocFigure>
+              {:else}
+                <DocFigure figure={fig} {variant} />
+              {/if}
+            {/if}
+          {/each}
+        </div>
+      {/if}
     {:else if n.type === "table"}
       <div class="hm-table-wrap">
         <table class="hm-table">
@@ -171,6 +211,11 @@
 <style>
   .hm-doc {
     overflow-wrap: anywhere;
+  }
+  .hm-figrow {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    align-items: start;
   }
   .hm-card {
     font-size: 16px;

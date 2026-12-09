@@ -12,7 +12,10 @@
 //! orderedList  { attrs: { start: 1, type: "a"|"1" }, content: listItem[] }   "a" = sub-parts a) b) c)
 //! bulletList   { content: listItem[] }
 //! listItem     { content: Block[] }
-//! figure       { attrs: { ref: "<figure id>", widthMm?: number, align?: "left"|"center"|"right" } }
+//! figure       { attrs: { ref: "<figure id>", widthMm?: number, align?: "left"|"center"|"right" }, content?: Caption[] }
+//! figureRow    { attrs: { gapMm?: number }, content: figureRowItem[] }          2–6 small figures side by side
+//! figureRowItem { attrs: { ref: "<figure id>" }, content?: Caption[] }
+//! Caption      = (text | mathInline)* — the figure caption (ADR-028); no content = no caption
 //! table        { content: tableRow[] }
 //! tableRow     { content: (tableHeader | tableCell)[] }
 //! tableHeader  { content: Block[] }
@@ -21,6 +24,8 @@
 //! Markdown-math dialect (ADR-006): blank-line separated paragraphs, `**bold**`, `*italic*`, `$…$` inline math,
 //! `$$…$$` display math (own paragraph), lines starting `a) b) …` form a sub-part list, `1. 2. …` a numbered list,
 //! `- ` a bullet list, `| a | b |` pipe tables, `![alt](diagram:<id>)` or `![alt](asset:<id>)` a figure reference.
+//! An alt text starting with `felirat:` is the figure's caption (`![felirat: A $\cup$ B](diagram:x)`); two or more
+//! image tokens on one line form a figure row (ADR-028).
 //! A single newline inside a paragraph is a `hardBreak`; `\$` and `\*` are literal characters.
 
 use serde::{Deserialize, Serialize};
@@ -57,6 +62,14 @@ impl FigureAlign {
     }
 }
 
+/// One figure of a [`Block::FigureRow`] with its optional caption.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FigureItem {
+    pub ref_id: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caption: Vec<Inline>,
+}
+
 /// One cell inside a [`Block::Table`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableCell {
@@ -90,6 +103,15 @@ pub enum Block {
         width_mm: Option<f64>,
         #[serde(default)]
         align: FigureAlign,
+        /// Caption printed under the figure (ADR-028); empty = none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        caption: Vec<Inline>,
+    },
+    /// Several small figures side by side, each with its own caption (ADR-028).
+    FigureRow {
+        items: Vec<FigureItem>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        gap_mm: Option<f64>,
     },
     Table {
         rows: Vec<TableRow>,
@@ -256,6 +278,33 @@ fn parse_block(v: &Value) -> Result<Block, DocError> {
                 ref_id,
                 width_mm,
                 align,
+                caption: content(v)?.iter().map(parse_inline).collect::<Result<_, _>>()?,
+            })
+        }
+        "figureRow" => {
+            let items = content(v)?
+                .iter()
+                .map(|item| {
+                    let t = node_type(item)?;
+                    if t != "figureRowItem" {
+                        return Err(DocError::UnknownNode(t.to_string()));
+                    }
+                    let ref_id = attr(item, "ref")
+                        .and_then(Value::as_str)
+                        .ok_or_else(|| DocError::Malformed("figure row item without ref".into()))?
+                        .to_string();
+                    Ok(FigureItem {
+                        ref_id,
+                        caption: content(item)?
+                            .iter()
+                            .map(parse_inline)
+                            .collect::<Result<_, _>>()?,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(Block::FigureRow {
+                items,
+                gap_mm: attr(v, "gapMm").and_then(Value::as_f64),
             })
         }
         "table" => Ok(Block::Table {
@@ -336,6 +385,7 @@ fn block_json(b: &Block) -> Value {
             ref_id,
             width_mm,
             align,
+            caption,
         } => {
             let mut attrs = serde_json::Map::new();
             attrs.insert("ref".into(), Value::String(ref_id.clone()));
@@ -345,7 +395,28 @@ fn block_json(b: &Block) -> Value {
             if *align != FigureAlign::Center {
                 attrs.insert("align".into(), Value::String(align.as_str().into()));
             }
-            json!({"type": "figure", "attrs": Value::Object(attrs)})
+            let mut node = json!({"type": "figure", "attrs": Value::Object(attrs)});
+            if !caption.is_empty() {
+                node["content"] = caption.iter().map(inline_json).collect();
+            }
+            node
+        }
+        Block::FigureRow { items, gap_mm } => {
+            let items: Vec<Value> = items
+                .iter()
+                .map(|it| {
+                    let mut n = json!({"type": "figureRowItem", "attrs": {"ref": it.ref_id}});
+                    if !it.caption.is_empty() {
+                        n["content"] = it.caption.iter().map(inline_json).collect();
+                    }
+                    n
+                })
+                .collect();
+            let mut node = json!({"type": "figureRow", "content": items});
+            if let Some(g) = gap_mm {
+                node["attrs"] = json!({"gapMm": g});
+            }
+            node
         }
         Block::Table { rows } => {
             let row_vals: Vec<Value> = rows
@@ -493,19 +564,79 @@ fn is_table_separator(cells: &[String]) -> bool {
         })
 }
 
-/// `![alt](target)` alone on a line → figure ref.
-fn figure_line(line: &str) -> Option<String> {
+/// One `![alt](target)` token: `(alt, target)`.
+type ImageToken = (String, String);
+
+/// Splits a line made only of image tokens (separated by whitespace). The alt text may contain `$…$` math, which
+/// may itself contain `]`; the target has no whitespace. `None` when anything else is on the line.
+fn image_tokens(line: &str) -> Option<Vec<ImageToken>> {
+    let mut out = Vec::new();
+    let mut rest = line.trim();
+    while !rest.is_empty() {
+        let body = rest.strip_prefix("![")?;
+        let mut in_math = false;
+        let mut close = None;
+        let mut chars = body.char_indices();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '$' => in_math = !in_math,
+                ']' if !in_math && body[i + 1..].starts_with('(') => {
+                    close = Some(i);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let close = close?;
+        let alt = &body[..close];
+        let after = &body[close + 2..];
+        let end = after.find(')')?;
+        let target = &after[..end];
+        if target.is_empty() || target.contains(char::is_whitespace) {
+            return None;
+        }
+        out.push((alt.to_string(), target.to_string()));
+        rest = after[end + 1..].trim_start();
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
+/// `![alt](target)` alone on a line → alt and target (legacy parser, kept for odd targets such as `a(b)`).
+fn figure_line_legacy(line: &str) -> Option<ImageToken> {
     let rest = line.trim().strip_prefix("![")?;
     let close = rest.find("](")?;
     let target = rest[close + 2..].strip_suffix(')')?;
     if target.contains(char::is_whitespace) || target.is_empty() {
         return None;
     }
-    let id = target
+    Some((rest[..close].to_string(), target.to_string()))
+}
+
+fn figure_id(target: &str) -> String {
+    target
         .strip_prefix("diagram:")
         .or_else(|| target.strip_prefix("asset:"))
-        .unwrap_or(target);
-    Some(id.to_string())
+        .unwrap_or(target)
+        .to_string()
+}
+
+/// The caption text of an alt text with the `felirat:` marker (ADR-028), if any.
+fn caption_text(alt: &str) -> Option<&str> {
+    let t = alt.trim();
+    let head = t.get(..7)?;
+    if !head.eq_ignore_ascii_case("felirat") || t.as_bytes().get(7) != Some(&b':') {
+        return None;
+    }
+    let c = t[8..].trim();
+    if c.is_empty() { None } else { Some(c) }
+}
+
+/// The tokens of a line of one figure (1 token) or of a figure row (2 or more).
+fn figure_tokens(line: &str) -> Option<Vec<ImageToken>> {
+    image_tokens(line).or_else(|| figure_line_legacy(line).map(|t| vec![t]))
 }
 
 /// Lines of a pending list: marker and, per item, its `(byte offset, line)` pairs.
@@ -521,6 +652,21 @@ impl MdBuilder {
         self.warnings
             .extend(n.warnings.into_iter().map(|w| w.shifted(offset)));
         n.latex
+    }
+
+    /// Inline content of a figure caption (one line; display math becomes inline math).
+    fn caption(&mut self, text: &str, offset: usize) -> Vec<Inline> {
+        let mut blocks = Vec::new();
+        self.inlines(&[(offset, text)], &mut blocks);
+        let mut out = Vec::new();
+        for b in blocks {
+            match b {
+                Block::Paragraph(i) => out.extend(i),
+                Block::MathDisplay { latex } => out.push(Inline::Math { latex }),
+                _ => {}
+            }
+        }
+        out
     }
 
     /// Inline content of one paragraph (lines joined by hard breaks). Display math segments split the paragraph.
@@ -771,14 +917,31 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                 }
             }
         }
-        if let Some(id) = figure_line(trimmed) {
+        if let Some(tokens) = figure_tokens(trimmed) {
             flush_para(&mut b, &mut para, &mut blocks);
             flush_list(&mut b, &mut list, &mut blocks);
-            blocks.push(Block::Figure {
-                ref_id: id,
-                width_mm: None,
-                align: FigureAlign::Center,
-            });
+            let mut caps: Vec<Vec<Inline>> = tokens
+                .iter()
+                .map(|(alt, _)| caption_text(alt).map_or_else(Vec::new, |c| b.caption(c, off + lead)))
+                .collect();
+            if tokens.len() == 1 {
+                blocks.push(Block::Figure {
+                    ref_id: figure_id(&tokens[0].1),
+                    width_mm: None,
+                    align: FigureAlign::Center,
+                    caption: caps.pop().unwrap_or_default(),
+                });
+            } else {
+                let items = tokens
+                    .iter()
+                    .zip(caps)
+                    .map(|((_, t), caption)| FigureItem {
+                        ref_id: figure_id(t),
+                        caption,
+                    })
+                    .collect();
+                blocks.push(Block::FigureRow { items, gap_mm: None });
+            }
             k += 1;
             continue;
         }
@@ -877,6 +1040,41 @@ fn split_ws(s: &str) -> (&str, &str, &str) {
     (&s[..core_start], &s[core_start..core_end], &s[core_end..])
 }
 
+/// `true` when a figure caption has no visible text or formula (exporters then print no caption).
+pub fn caption_is_blank(caption: &[Inline]) -> bool {
+    caption.iter().all(|i| match i {
+        Inline::Text { text, .. } => text.trim().is_empty(),
+        Inline::Math { latex } => latex.trim().is_empty(),
+        Inline::HardBreak => true,
+    })
+}
+
+/// `![felirat: caption](target)`; the marker only appears for a non-empty caption (ADR-028).
+fn image_md(ref_id: &str, caption: &[Inline]) -> String {
+    let alt = if caption_is_blank(caption) {
+        String::new()
+    } else {
+        let flat: Vec<Inline> = caption
+            .iter()
+            .map(|i| match i {
+                Inline::HardBreak => Inline::Text {
+                    text: " ".into(),
+                    bold: false,
+                    italic: false,
+                    underline: false,
+                },
+                other => other.clone(),
+            })
+            .collect();
+        format!("felirat: {}", inlines_md(&flat).trim())
+    };
+    if ref_id.contains(':') || ref_id.contains('/') || ref_id.contains('.') {
+        format!("![{alt}]({ref_id})")
+    } else {
+        format!("![{alt}](diagram:{ref_id})")
+    }
+}
+
 fn blocks_md(blocks: &[Block]) -> String {
     blocks.iter().map(block_md).collect::<Vec<_>>().join("\n\n")
 }
@@ -918,13 +1116,12 @@ fn block_md(b: &Block) -> String {
             .map(|i| item_md("- ", i))
             .collect::<Vec<_>>()
             .join("\n"),
-        Block::Figure { ref_id, .. } => {
-            if ref_id.contains(':') || ref_id.contains('/') || ref_id.contains('.') {
-                format!("![]({ref_id})")
-            } else {
-                format!("![](diagram:{ref_id})")
-            }
-        }
+        Block::Figure { ref_id, caption, .. } => image_md(ref_id, caption),
+        Block::FigureRow { items, .. } => items
+            .iter()
+            .map(|it| image_md(&it.ref_id, &it.caption))
+            .collect::<Vec<_>>()
+            .join(" "),
         Block::Table { rows } => {
             if rows.is_empty() {
                 return String::new();
@@ -983,7 +1180,7 @@ pub fn is_effectively_empty(blocks: &[Block]) -> bool {
         Block::OrderedList { items, .. } | Block::BulletList { items } => {
             items.iter().all(|it| is_effectively_empty(it))
         }
-        Block::Figure { .. } => false,
+        Block::Figure { .. } | Block::FigureRow { .. } => false,
         Block::Table { rows } => rows.is_empty(),
     })
 }
@@ -1227,7 +1424,18 @@ fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
                     out.push(format!("• {}", inner.join(" ")));
                 }
             }
-            Block::Figure { .. } => {}
+            Block::Figure { caption, .. } => {
+                let c = plain_inlines(caption);
+                if !c.trim().is_empty() {
+                    out.push(c);
+                }
+            }
+            Block::FigureRow { items, .. } => {
+                let caps: Vec<String> = items.iter().map(|it| plain_inlines(&it.caption)).collect();
+                if caps.iter().any(|c| !c.trim().is_empty()) {
+                    out.push(caps.join(" | "));
+                }
+            }
             Block::Table { rows } => {
                 for row in rows {
                     let cells: Vec<String> = row
@@ -1300,11 +1508,13 @@ pub fn subpart_count(doc: &Value) -> usize {
     subpart_paragraph_end_indices(&blocks).map_or(0, |v| v.len())
 }
 
-/// Ids referenced by `figure` nodes, in document order.
+/// Ids referenced by `figure` and `figureRowItem` nodes, in document order.
 pub fn figure_refs(doc: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
-        if v.get("type").and_then(Value::as_str) == Some("figure")
-            && let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str)
+        if matches!(
+            v.get("type").and_then(Value::as_str),
+            Some("figure" | "figureRowItem")
+        ) && let Some(r) = v.pointer("/attrs/ref").and_then(Value::as_str)
         {
             out.push(r.to_string());
         }
@@ -1570,5 +1780,85 @@ d) Negyedik.",
                 ..
             } if items.len() == 2
         ));
+    }
+
+    fn cap_doc() -> Value {
+        json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "v1", "widthMm": 60.0}, "content": [
+                {"type": "text", "text": "1. ábra: "},
+                {"type": "mathInline", "attrs": {"latex": "A \\cup B"}}
+            ]},
+            {"type": "figureRow", "attrs": {"gapMm": 6.0}, "content": [
+                {"type": "figureRowItem", "attrs": {"ref": "a"}, "content": [{"type": "text", "text": "A"}]},
+                {"type": "figureRowItem", "attrs": {"ref": "b"}},
+                {"type": "figureRowItem", "attrs": {"ref": "c"}, "content": [
+                    {"type": "mathInline", "attrs": {"latex": "]a; b["}}
+                ]}
+            ]}
+        ]})
+    }
+
+    #[test]
+    fn figure_caption_and_row_json_round_trip() {
+        let doc = cap_doc();
+        let blocks = parse(&doc).unwrap();
+        assert!(matches!(&blocks[0], Block::Figure { caption, .. } if caption.len() == 2));
+        assert!(
+            matches!(&blocks[1], Block::FigureRow { items, gap_mm: Some(g) } if items.len() == 3 && *g == 6.0)
+        );
+        assert_eq!(to_json(&blocks), doc);
+        // no caption → no content key (old JSON stays byte-identical)
+        let plain = json!({"type": "doc", "content": [{"type": "figure", "attrs": {"ref": "x"}}]});
+        assert_eq!(to_json(&parse(&plain).unwrap()), plain);
+    }
+
+    #[test]
+    fn figure_caption_and_row_markdown_round_trip() {
+        let md = to_markdown_math(&cap_doc());
+        assert_eq!(
+            md,
+            "![felirat: 1. ábra: $A \\cup B$](diagram:v1)\n\n![felirat: A](diagram:a) ![](diagram:b) ![felirat: $]a; b[$](diagram:c)"
+        );
+        let back = from_markdown_math(&md);
+        let (a, b) = (parse(&back.doc).unwrap(), parse(&cap_doc()).unwrap());
+        // widths and gaps are not part of the dialect
+        let Block::Figure {
+            caption: ca, ref_id, ..
+        } = &a[0]
+        else {
+            panic!()
+        };
+        let Block::Figure { caption: cb, .. } = &b[0] else {
+            panic!()
+        };
+        assert_eq!(ref_id, "v1");
+        assert_eq!(ca, cb);
+        let Block::FigureRow { items: ia, gap_mm } = &a[1] else {
+            panic!()
+        };
+        let Block::FigureRow { items: ib, .. } = &b[1] else {
+            panic!()
+        };
+        assert_eq!(ia, ib);
+        assert_eq!(*gap_mm, None);
+        assert_eq!(figure_refs(&back.doc), ["v1", "a", "b", "c"]);
+    }
+
+    #[test]
+    fn plain_alt_texts_are_not_captions() {
+        let n = from_markdown_math("![ábra](diagram:d1)\n\n![Kocka hálója](asset:k)");
+        for b in parse(&n.doc).unwrap() {
+            assert!(matches!(b, Block::Figure { caption, .. } if caption.is_empty()));
+        }
+        assert_eq!(to_markdown_math(&n.doc), "![](diagram:d1)\n\n![](diagram:k)");
+    }
+
+    #[test]
+    fn caption_in_plain_text_and_refs() {
+        let doc = cap_doc();
+        let t = plain_text(&doc);
+        assert!(t.contains("1. ábra: "));
+        assert!(t.contains("A |  | "), "{t:?}");
+        assert_eq!(figure_refs(&doc), ["v1", "a", "b", "c"]);
     }
 }
