@@ -50,7 +50,12 @@ import type { JsonValue } from "../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../bindings/SheetItem";
 import type { Source } from "../bindings/Source";
 import type { TelegramStatus } from "../bindings/TelegramStatus";
+import type { TemakorFo } from "../bindings/TemakorFo";
 import type { Tier } from "../bindings/Tier";
+import type { TopicChangeKind } from "../bindings/TopicChangeKind";
+import type { TopicNode } from "../bindings/TopicNode";
+import type { TopicPathPreview } from "../bindings/TopicPathPreview";
+import type { TopicRef } from "../bindings/TopicRef";
 import type { VariantMode } from "../bindings/VariantMode";
 import type { VariantResult } from "../bindings/VariantResult";
 import type { WordImportResult } from "../bindings/WordImportResult";
@@ -92,6 +97,25 @@ export const api = {
     call<null>("dismiss_duplicate", { a, b }),
   mergedVariants: (id: number) =>
     call<MergedVariant[]>("merged_variants", { id }),
+
+  // Témakörfa (ADR-025)
+  /** The whole tree (flat); counts are of the bank problems matching `query` (its `topic_id` is ignored). */
+  topicTree: (query?: SearchQuery) => call<TopicNode[]>("topic_tree", query ? { query } : {}),
+  previewTopicPath: (temakorFo: TemakorFo, path: string[]) =>
+    call<TopicPathPreview>("preview_topic_path", { temakor_fo: temakorFo, path }),
+  createTopic: (parentId: number, name: string, gradeHint?: number) =>
+    call<TopicNode>("create_topic", gradeHint != null ? { parent_id: parentId, name, grade_hint: gradeHint } : { parent_id: parentId, name }),
+  renameTopic: (id: number, name: string) => call<TopicNode>("rename_topic", { id, name }),
+  /** Also reorders: `index` is the position among the new siblings (end when omitted). */
+  moveTopic: (id: number, parentId: number, index?: number) =>
+    call<null>("move_topic", index != null ? { id, parent_id: parentId, index } : { id, parent_id: parentId }),
+  mergeTopics: (from: number, into: number) => call<null>("merge_topics", { from, into }),
+  deleteTopic: (id: number, moveProblemsTo?: number) =>
+    call<null>("delete_topic", moveProblemsTo != null ? { id, move_problems_to: moveProblemsTo } : { id }),
+  undoTopicChange: () => call<TopicChangeKind | null>("undo_topic_change"),
+  canUndoTopicChange: () => call<boolean>("can_undo_topic_change"),
+  setProblemTopics: (problemId: number, topicIds: number[]) =>
+    call<TopicRef[]>("set_problem_topics", { problem_id: problemId, topic_ids: topicIds }),
 
   // Math (single normalizer in Rust — never normalize in the UI, INV-02)
   normalizeMath: (latex: string) =>

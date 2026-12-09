@@ -7,6 +7,7 @@
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Split from "@lucide/svelte/icons/split";
+  import FolderTree from "@lucide/svelte/icons/folder-tree";
   import Tag from "@lucide/svelte/icons/tag";
   import { slide } from "svelte/transition";
 
@@ -18,6 +19,8 @@
   import type { MergedVariant } from "../bindings/MergedVariant";
   import { errorText } from "../errors";
   import { ui } from "../state/ui.svelte";
+  import { pathLabel } from "../topics/tree";
+  import TopicPicker from "../topics/TopicPicker.svelte";
   import { examDate, sourceLine } from "./format";
   import { bank } from "./store.svelte";
 
@@ -71,6 +74,33 @@
     }
   }
 
+  // Témakörök (ADR-025)
+  let editingTopics = $state(false);
+  let picked: number[] = $state([]);
+  let savingTopics = $state(false);
+
+  function startTopics(): void {
+    picked = (p?.topics ?? []).map((r) => r.id);
+    editingTopics = true;
+    if (!bank.topicsLoaded) void bank.loadTopics();
+  }
+
+  async function saveTopics(): Promise<void> {
+    if (picked.length === 0) return;
+    savingTopics = true;
+    try {
+      await api.setProblemTopics(id, picked);
+      bank.patchProblem(await api.getProblem(id));
+      void bank.loadTopics();
+      editingTopics = false;
+      ui.toast("ok", hu.topics.problem.saved);
+    } catch (e) {
+      ui.toast("error", errorText(e));
+    } finally {
+      savingTopics = false;
+    }
+  }
+
   function toggleSolution() {
     if (solutionOpen) bank.solutionOpen.delete(id);
     else bank.solutionOpen.add(id);
@@ -99,10 +129,34 @@
         <dt class="text-ink-muted">{hu.bank.details.chapter}</dt>
         <dd>{p.chapter_hint}</dd>
       {/if}
-      {#if p.temakor_al}
-        <dt class="text-ink-muted">{hu.bank.details.subtopic}</dt>
-        <dd>{hu.bank.branchShort[p.temakor_fo]} • {p.temakor_al}</dd>
-      {/if}
+      <dt class="text-ink-muted">{hu.topics.problem.heading}</dt>
+      <dd>
+        {#if p.topics?.length}
+          <ul class="flex flex-col gap-0.5">
+            {#each p.topics as r, i (r.id)}
+              <li>{pathLabel(r.path)}{#if i === 0 && p.topics.length > 1}<span class="ml-2 text-sm text-ink-muted">({hu.topics.problem.primary})</span>{/if}</li>
+            {/each}
+          </ul>
+        {:else if p.temakor_al}
+          {hu.bank.branchShort[p.temakor_fo]} • {p.temakor_al}
+        {:else}
+          <span class="text-ink-muted">{hu.topics.problem.none}</span>
+        {/if}
+        {#if !editingTopics && p.topics?.length}
+          <div class="mt-1"><Button variant="ghost" icon={FolderTree} label={hu.topics.problem.change} onclick={startTopics} /></div>
+        {/if}
+        {#if editingTopics}
+          <div class="mt-2 flex max-w-xl flex-col gap-2" transition:slide={{ duration: 120 }}>
+            <p class="text-sm text-ink-muted">{hu.topics.problem.pickerIntro}</p>
+            <TopicPicker nodes={bank.topics} branch={p.temakor_fo} multi value={picked} onchange={(v) => (picked = v)} label={hu.topics.problem.pickerHeading} />
+            <div class="flex items-center gap-2">
+              <Button variant="primary" label={hu.topics.problem.save} disabled={savingTopics || picked.length === 0} onclick={saveTopics} />
+              <Button variant="ghost" label={hu.actions.cancel} onclick={() => (editingTopics = false)} />
+              <span class="text-sm text-ink-muted">{picked.length === 0 ? hu.topics.problem.needOne : hu.topics.problem.selectedCount(picked.length)}</span>
+            </div>
+          </div>
+        {/if}
+      </dd>
       <dt class="text-ink-muted">{hu.bank.details.type}</dt>
       <dd>{hu.bank.tipus[p.tipus]}</dd>
       {#if p.official_points != null || p.ajanlott_pontszam != null}

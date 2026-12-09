@@ -12,6 +12,7 @@ import { editor } from "./parts/editor";
 import { erettsegi } from "./parts/erettsegi";
 import { imports } from "./parts/imports";
 import { settings } from "./parts/settings";
+import { topics } from "./parts/topics";
 
 export const hu = {
   ...common,
@@ -26,4 +27,5 @@ export const hu = {
   composer,
   erettsegi,
   dedup,
+  topics,
 } as const;

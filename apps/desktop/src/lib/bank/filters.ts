@@ -31,6 +31,8 @@ export interface FilterState {
   evfolyam: number[];
   szint: Szint | null;
   temakor: TemakorFo | null;
+  /** Topic tree node (ADR-025); its subtree matches. */
+  topicId: number | null;
   nehezseg: number[];
   sourceId: string | null;
   tag: string | null;
@@ -47,6 +49,7 @@ export function defaultFilters(scope: Scope = "all"): FilterState {
     evfolyam: [],
     szint: null,
     temakor: null,
+    topicId: null,
     nehezseg: [],
     sourceId: null,
     tag: null,
@@ -84,6 +87,7 @@ export function buildQuery(f: FilterState, offset = 0, limit = PAGE_SIZE): Searc
     exam_session: exam ? f.examSession : null,
     exam_level: exam ? f.examLevel : null,
     exam_part: exam ? f.examPart : null,
+    ...(f.topicId != null ? { topic_id: f.topicId } : {}),
     offset,
     limit,
   };
@@ -98,7 +102,8 @@ export interface ActiveFilter {
 }
 
 /** Human summary of the filters that actually apply (same rules as `buildQuery`). */
-export function activeFilters(f: FilterState, sources: Source[]): ActiveFilter[] {
+/** `topicLabel`: display path of the selected topic (the tree is not known here). */
+export function activeFilters(f: FilterState, sources: Source[], topicLabel?: string): ActiveFilter[] {
   const q = buildQuery(f);
   const out: ActiveFilter[] = [];
   const b = hu.bank;
@@ -106,6 +111,7 @@ export function activeFilters(f: FilterState, sources: Source[]): ActiveFilter[]
   if (q.evfolyam.length) out.push({ key: "evfolyam", label: `${b.filters.grade}: ${q.evfolyam.map((g) => `${g}.`).join(", ")}` });
   if (q.szint) out.push({ key: "szint", label: b.levels[q.szint] });
   if (q.temakor_fo) out.push({ key: "temakor", label: b.branchShort[q.temakor_fo] });
+  if (q.topic_id != null) out.push({ key: "topicId", label: hu.topics.filter.chip(topicLabel ?? hu.topics.filter.heading) });
   if (q.nehezseg.length) out.push({ key: "nehezseg", label: `${b.filters.difficulty}: ${q.nehezseg.join(", ")}` });
   if (q.source_id) {
     const s = sources.find((x) => x.id === q.source_id);
