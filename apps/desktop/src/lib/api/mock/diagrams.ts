@@ -8,12 +8,12 @@ import type { DiagramSpec } from "../../bindings/DiagramSpec";
 import type { RenderedDiagram } from "../../bindings/RenderedDiagram";
 import type { HitRegion } from "../../bindings/HitRegion";
 import type { VennRegion } from "../../bindings/VennRegion";
-import { KINDS, defaultSpec, type DiagramKind } from "../../diagrams/model";
+import { DEMO_SAMPLE_SHAPES, KINDS, defaultSpec, type DiagramKind } from "../../diagrams/model";
 import { renderCoordinate } from "../../diagrams/mock/coordinate";
 import { renderNumberLine } from "../../diagrams/mock/numberLine";
 import { renderShape } from "../../diagrams/mock/shape";
 import { renderTriangle } from "../../diagrams/mock/triangle";
-import { SAMPLES } from "../../diagrams/mock/samples";
+import { SAMPLES, SOLID_SAMPLES } from "../../diagrams/mock/samples";
 import { renderVenn, vennRegions } from "../../diagrams/mock/venn";
 import type { Handlers } from "./index";
 
@@ -23,8 +23,15 @@ export function renderMock(spec: DiagramSpec): RenderedDiagram {
       return renderCoordinate(spec);
     case "triangle":
       return renderTriangle(spec);
-    case "shape":
+    case "shape": {
+      // The solids added with A.6 have no demo renderer: show the real renderer's sample of that solid.
+      if (DEMO_SAMPLE_SHAPES.includes(spec.shape)) {
+        const sample = SOLID_SAMPLES[spec.shape];
+        if (!sample) throw { code: "render_failed" };
+        return sample;
+      }
       return renderShape(spec);
+    }
     case "venn":
       return renderVenn(spec);
     case "number_line":

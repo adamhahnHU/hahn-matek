@@ -63,6 +63,8 @@ export const diagrams = {
       "Az intervallum bal végpontja legyen kisebb a jobb végpontnál.",
     invalid_dimension: "Minden méret legyen pozitív szám.",
     angleRange: "A szög 0° és 180° közé essen.",
+    frustumTop:
+      "A felső lap legyen kisebb az alapnál. Csökkentsd a felső sugarat vagy élt, vagy növeld az alapét.",
     functionCount: "Legfeljebb hat függvényt adhatsz meg.",
     pieceCount: "Egy szakaszonként megadott függvénynek 1–6 szakasza lehet.",
     throughCount: "A görbéhez 2–30 pontot adj meg.",
@@ -132,6 +134,8 @@ export const diagrams = {
     back: "Másik ábratípus",
     demoSample:
       "Bemutató mód: az előnézet a minta ábrát mutatja, a változtatásaid a valódi programban jelennek meg.",
+    demoSolids:
+      "Bemutató mód: az előnézet egyszerűsített. A testátló, a szög, a beírt gömb és a síkmetszet csak a valódi programban látszik.",
     demoPartial:
       "Bemutató mód: az előnézet egyszerűsített. A tengelyfeliratok, egyenesek, szakaszok, sokszögek, körök és vektorok csak a valódi programban látszanak.",
     groups: {
@@ -529,6 +533,13 @@ export const diagrams = {
       pyramid: "Gúla (négyzet alapú)",
       cone: "Kúp",
       sphere: "Gömb",
+      prism: "Szabályos hasáb",
+      regular_pyramid: "Szabályos gúla",
+      tetrahedron: "Szabályos tetraéder",
+      corner_tetrahedron: "Sarokgúla (három derékszög)",
+      truncated_cone: "Csonka kúp",
+      truncated_pyramid: "Csonka gúla",
+      hemisphere: "Félgömb",
     },
     dimsGroup: "Méretek",
     dimsHint:
@@ -548,6 +559,22 @@ export const diagrams = {
       cuboidC: "c él (magasság)",
       radius: "Sugár (r)",
       baseEdge: "Alapél (a)",
+      topEdge: "Felső él",
+      bottomRadius: "Alapkör sugara (R)",
+      topRadius: "Felső kör sugara (r)",
+      tetraEdge: "Él (a)",
+      cornerA: "a él (AB)",
+      cornerB: "b él (AC)",
+      cornerC: "c él (AD)",
+    },
+    sidesLabel: "Az alap oldalainak száma",
+    sides: {
+      "3": "3 oldalú (háromszög)",
+      "4": "4 oldalú (négyzet)",
+      "5": "5 oldalú",
+      "6": "6 oldalú",
+      "7": "7 oldalú",
+      "8": "8 oldalú",
     },
     labelsGroup: "Feliratok",
     labelsHint:
@@ -559,12 +586,30 @@ export const diagrams = {
       m: "Magasság (m) felirata",
       r: "Sugár (r) felirata",
       s: "Alkotó / oldalél (s) felirata",
-      d: "Átló (d) felirata",
+      d: "Testátló (d) felirata",
+      t: "Lapátló (t) felirata",
+      w: "Szög felirata (α)",
+      topEdge: "Felső él (b) felirata",
+      topRadius: "Felső sugár (r) felirata",
+      bottomRadius: "Alapkör sugarának (R) felirata",
     },
     optionsGroup: "Megjelenés",
     vertexLabels: "Csúcsok betűzése (A, B, C, …)",
     showHeight: "Magasság berajzolása (szaggatott)",
     showRadius: "Sugár berajzolása",
+    extrasGroup: "Átlók, gömb és metszet",
+    spaceDiagonal: "Testátló berajzolása",
+    faceDiagonal: "Alaplap átlójának berajzolása",
+    diagonalAngle: "A testátló és az alaplap szögének jelölése",
+    inscribedSphere: "Beírt gömb berajzolása",
+    sectionLabel: "Síkmetszet",
+    section: {
+      none: "Nincs",
+      diagonal: "Átlós metszet",
+      midpoints: "Élfelező metszet",
+    },
+    sectionHint:
+      "Az átlós metszet két szemközti élen megy át. Az élfelező metszet az egyik csúcsból induló három él felezőpontján.",
   },
 
   // ---------------------------------------------------------------- D. Venn

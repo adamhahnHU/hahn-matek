@@ -1,0 +1,14 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="318px" height="210px" viewBox="-159 -159 318 210">
+<rect x="-159" y="-159" width="318" height="210" fill="#fff" stroke="none" stroke-width="0"/>
+<path d="M-150,0 A150,150 0 0 1 150,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M150,0 A150,42 0 0 0 -150,0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3" stroke-linecap="round"/>
+<path d="M-150,0 A150,42 0 0 0 150,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="0" cy="0" r="2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<line x1="0" y1="0" x2="150" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="75" y="-3.8" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">r</tspan></text>
+<text x="-8.12" y="13.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+</svg>

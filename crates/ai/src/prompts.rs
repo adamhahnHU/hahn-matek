@@ -60,7 +60,11 @@ in the same order:
 4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
-   texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
+   texts; number line ends and range; solids (`shape`): the dimensions `a`, `b`, `c`, `h`, `r` match the labels, and
+   the optional fields `a2` (top edge of a truncated pyramid) and `r2` (top radius of a truncated cone) stay smaller
+   than `a` and `r`; the optional `n` (3-8 base sides), `space_diagonal`, `face_diagonal`, `diagonal_angle`,
+   `inscribed_sphere` and `section` are kept exactly as they are, and the optional labels `t` (face diagonal) and
+   `w` (angle) are updated like the others). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
 5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
    labels, coordinate ranges or answer unit fitting the

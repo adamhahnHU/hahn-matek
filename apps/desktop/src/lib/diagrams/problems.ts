@@ -8,7 +8,7 @@ import type { DiagramSpec } from "../bindings/DiagramSpec";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { coordinateProblem } from "./coordForms";
-import { SHAPES, sidesFromInputs, triangleProblem, type SpecOf } from "./model";
+import { SHAPES, dimValue, sidesFromInputs, triangleProblem, type SpecOf } from "./model";
 import { objectName, pointTitle, stepIndex } from "./geometry";
 import { fill } from "./num";
 
@@ -44,11 +44,25 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
     }
     case "shape": {
       const info = SHAPES[spec.shape];
+      const topKey =
+        spec.shape === "truncated_cone"
+          ? "r2"
+          : spec.shape === "truncated_pyramid"
+            ? "a2"
+            : null;
+      const baseKey = spec.shape === "truncated_cone" ? "r" : "a";
+      if (
+        topKey &&
+        dimValue(spec, topKey) > 0 &&
+        dimValue(spec, baseKey) > 0 &&
+        dimValue(spec, topKey) >= dimValue(spec, baseKey)
+      )
+        return { message: P.frustumTop, fields: [topKey] };
       const angleBad =
         info.dims.some((d) => d.key === "angle_deg") &&
         !(spec.angle_deg > 0 && spec.angle_deg < 180);
       const bad = info.dims
-        .filter((d) => (d.key === "angle_deg" ? angleBad : !(spec[d.key] > 0)))
+        .filter((d) => (d.key === "angle_deg" ? angleBad : !(dimValue(spec, d.key) > 0)))
         .map((d) => d.key as string);
       return {
         message:
