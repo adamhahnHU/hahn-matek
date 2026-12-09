@@ -781,3 +781,62 @@ fn pandoc_round_trip(docx: &[u8]) {
         mismatches.join("\n")
     );
 }
+
+/// The figure kinds added in Phase 1 (statistics charts, graphs) export like every other parametric figure: rendered
+/// into the PDF and embedded in the `.docx` as a print-resolution PNG with its SVG, without warnings.
+#[test]
+fn chart_and_graph_figures_export_to_pdf_and_docx() {
+    use hm_store::model::Figure;
+
+    for kind in ["chart", "graph"] {
+        let mut ws = common::fixture_gyakorlo();
+        let assets = common::FixtureAssets::new();
+        ws.doc.groups[0].items.truncate(1);
+        let item = &mut ws.doc.groups[0].items[0];
+        let id = format!("fig-{kind}");
+        item.content_doc = common::doc(vec![
+            common::p(vec![common::t("Olvasd le az ábráról!")]),
+            common::figure(&id, Some(80.0)),
+        ]);
+        item.diagrams = vec![Figure::Parametric {
+            id: id.clone(),
+            spec: hm_diagrams::default_spec(kind).expect("default spec"),
+            width_mm: Some(80.0),
+        }];
+
+        let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+        assert!(
+            pdf.warnings.is_empty(),
+            "{kind} PDF warnings: {:#?}",
+            pdf.warnings
+        );
+        assert!(pdf.bytes.starts_with(b"%PDF"), "{kind}: not a PDF");
+        save(&format!("figure-{kind}.pdf"), &pdf.bytes);
+
+        let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+        assert!(
+            docx.warnings.is_empty(),
+            "{kind} docx warnings: {:#?}",
+            docx.warnings
+        );
+        let files = unzip(&docx.bytes);
+        let png = files
+            .iter()
+            .find(|(k, _)| k.starts_with("word/media/") && k.ends_with(".png"))
+            .map(|(_, v)| v)
+            .unwrap_or_else(|| panic!("{kind}: no PNG in docx: {:?}", files.keys().collect::<Vec<_>>()));
+        // 80 mm at ≥ 300 DPI is at least 945 px wide.
+        assert!(
+            png_size(png).0 >= 945,
+            "{kind}: PNG too small for print: {:?}",
+            png_size(png)
+        );
+        assert!(
+            files
+                .keys()
+                .any(|k| k.starts_with("word/media/") && k.ends_with(".svg")),
+            "{kind}: SVG companion missing"
+        );
+        save(&format!("figure-{kind}.docx"), &docx.bytes);
+    }
+}
