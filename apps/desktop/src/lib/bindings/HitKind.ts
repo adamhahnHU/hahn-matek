@@ -3,4 +3,4 @@
 /**
  * What a clickable region of a rendered diagram stands for (Diagram Studio overlay; never exported).
  */
-export type HitKind = "region" | "bar" | "sector" | "point";
+export type HitKind = "region" | "bar" | "sector" | "point" | "object";

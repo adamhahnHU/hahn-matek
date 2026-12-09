@@ -32,6 +32,8 @@ pub enum DiagramSpec {
     Chart(ChartSpec),
     /// G. Gráfok (gráfelmélet)
     Graph(GraphSpec),
+    /// H. Szabad geometriai szerkesztés (ADR-023)
+    Geometry(GeometrySpec),
 }
 
 // ---------------------------------------------------------------- A. coordinate system
@@ -651,6 +653,247 @@ pub struct GraphSpec {
     pub positions_mm: bool,
 }
 
+// ---------------------------------------------------------------- H. geometry construction scene (ADR-023)
+
+/// How a point of a [`GeometrySpec`] is obtained. Points are evaluated in list order; a definition may only refer
+/// to points earlier in the list, and to objects whose points are all earlier ([`DiagramError::UnknownReference`]
+/// otherwise). Coordinates are in any unit with y pointing up; the scene is scaled to the print width.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum PointDef {
+    /// A free point: the only kind the teacher can drag.
+    Free { x: f64, y: f64 },
+    /// The midpoint of `a` and `b`.
+    Midpoint { a: String, b: String },
+    /// `a + t·(b − a)`: `t = 0` is `a`, `t = 1` is `b` (any real `t`, so also beyond the segment).
+    OnSegment { a: String, b: String, t: f64 },
+    /// On a circle object, at `angle_deg` measured counter-clockwise from the positive x direction.
+    OnCircle { circle: String, angle_deg: f64 },
+    /// An intersection of two objects (segments, rays and lines count as whole lines; circles). `which` (0 or 1)
+    /// picks one of two points: along the line's direction `a → b` for a line and a circle, to the left of the
+    /// centre line `c₁ → c₂` first for two circles.
+    Intersection {
+        a: String,
+        b: String,
+        #[serde(default)]
+        which: u8,
+    },
+    /// The foot of the perpendicular from `p` to a segment, ray or line object (the whole line).
+    Foot { p: String, line: String },
+    /// `p` rotated about `center` by `degrees` (counter-clockwise).
+    Rotate { p: String, center: String, degrees: f64 },
+    /// `p` moved by a vector object.
+    Translate { p: String, by: String },
+    /// Vertex `k` (0-based) of a regular `n`-gon with circumradius `r` around `center`; vertex 0 is at
+    /// `start_deg` (default 90°: at the top), the others follow counter-clockwise.
+    RegularPolygonVertex {
+        center: String,
+        r: f64,
+        n: u32,
+        k: u32,
+        #[serde(default = "deg90")]
+        start_deg: f64,
+    },
+}
+
+fn deg90() -> f64 {
+    90.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GeoPoint {
+    pub id: String,
+    pub def: PointDef,
+    /// The printed name; missing = the id, `""` = no name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub label: Option<String>,
+    /// Draws the point as a dot (vertices of polygons usually have none).
+    #[serde(default)]
+    pub dot: bool,
+}
+
+/// Line style of an object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum GeoStyle {
+    /// Main line of the figure.
+    #[default]
+    Main,
+    /// Thin line (auxiliary, but solid).
+    Thin,
+    /// Dashed (auxiliary or hidden edge).
+    Dashed,
+    /// Construction only: used by other points, not printed.
+    Hidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum DimensionKind {
+    /// A dimension line with arrowheads and extension lines.
+    #[default]
+    Arrow,
+    /// A curly brace.
+    Brace,
+}
+
+/// What an object draws. Point references are point ids.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum GeoShape {
+    Segment {
+        a: String,
+        b: String,
+    },
+    /// From `a` through `b`, extended beyond `b`.
+    Ray {
+        a: String,
+        b: String,
+    },
+    /// Through `a` and `b`, extended both ways.
+    Line {
+        a: String,
+        b: String,
+    },
+    /// A closed polygon through 3 or more points.
+    Polygon {
+        points: Vec<String>,
+    },
+    /// Centre and either a point on the circle (`through`) or a radius `r`.
+    Circle {
+        center: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        through: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        r: Option<f64>,
+    },
+    /// Arc around `center` from `from` counter-clockwise to the ray toward `to` (radius |center − from|).
+    Arc {
+        center: String,
+        from: String,
+        to: String,
+    },
+    /// A circular sector, bounded like [`GeoShape::Arc`] plus the two radii.
+    Sector {
+        center: String,
+        from: String,
+        to: String,
+    },
+    /// An arrow from `from` to `to`; its label usually carries `\vec{a}`.
+    Vector {
+        from: String,
+        to: String,
+    },
+    /// 1–3 arcs in the (convex) angle at `vertex` between the rays toward `from` and `to`; label = angle name.
+    AngleMark {
+        vertex: String,
+        from: String,
+        to: String,
+        #[serde(default = "one")]
+        arcs: u8,
+    },
+    /// The Hungarian right-angle mark (quarter arc with a dot) at `vertex`.
+    RightAngle {
+        vertex: String,
+        from: String,
+        to: String,
+    },
+    /// 1–3 equal-length ticks across segment `a`–`b`.
+    EqualTicks {
+        a: String,
+        b: String,
+        #[serde(default = "one")]
+        count: u8,
+    },
+    /// 1–3 parallel chevrons on segment `a`–`b`.
+    ParallelMarks {
+        a: String,
+        b: String,
+        #[serde(default = "one")]
+        count: u8,
+    },
+    /// A dimension (arrow line or brace) beside `a`–`b`, away from the figure (`flip` puts it on the other
+    /// side); label = the length text.
+    Dimension {
+        a: String,
+        b: String,
+        #[serde(default)]
+        kind: DimensionKind,
+        #[serde(default)]
+        flip: bool,
+    },
+    /// Free text (the label) centred at a position.
+    Text {
+        x: f64,
+        y: f64,
+    },
+    /// Diagonal hatching of the polygon through `points`.
+    Hatch {
+        points: Vec<String>,
+    },
+}
+
+fn one() -> u8 {
+    1
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GeoObject {
+    /// Needed only when a point refers to the object (intersections, feet, points on a circle) or the Studio
+    /// selects it; may be empty otherwise.
+    #[serde(default)]
+    pub id: String,
+    pub shape: GeoShape,
+    #[serde(default)]
+    pub style: GeoStyle,
+    /// Printed next to the object ("5 cm", "k", "α", `\vec{a}`); empty = none.
+    #[serde(default)]
+    pub label: String,
+}
+
+/// H. Plane geometry construction scene (ADR-023): a construction DAG of points plus objects drawn from them.
+/// At most 60 points and 120 objects.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GeometrySpec {
+    pub points: Vec<GeoPoint>,
+    #[serde(default)]
+    pub objects: Vec<GeoObject>,
+    /// Prints "Az ábra nem méretarányos." under the figure (labels may contradict the drawn sizes).
+    #[serde(default)]
+    pub schematic: bool,
+    /// Point or object ids whose label prints as an empty box for the student.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blank_labels: Option<Vec<String>>,
+}
+
+/// Why a construction step cannot be carried out (with [`DiagramError::ConstructionFailed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ConstructionFailure {
+    /// Two lines are parallel (no intersection).
+    Parallel,
+    /// A line misses a circle, or two circles do not meet.
+    NoIntersection,
+    /// Two points that define a line, circle or angle coincide.
+    Degenerate,
+    /// The object has the wrong type for this step (e.g. a circle where a line is needed).
+    WrongObject,
+    /// A number is out of range (polygon `n` outside 3–20, `k ≥ n`, a radius ≤ 0, a non-finite value).
+    BadParameter,
+}
+
 fn yes() -> bool {
     true
 }
@@ -696,8 +939,21 @@ pub enum HitKind {
     Bar,
     /// A pie sector (`sector:<category>`).
     Sector,
-    /// A data point (`point:<series>:<index>`).
+    /// A data point (`point:<series>:<index>`), a graph vertex (`vertex:<id>`) or a geometry point
+    /// (`point:<id>`).
     Point,
+    /// A drawn geometry object (`object:<index in GeometrySpec::objects>`).
+    Object,
+}
+
+/// How a geometry scene's units map onto its rendered SVG (the Studio drags free points with it): a scene point
+/// `(x, y)` is drawn at `(origin_x + x·scale, origin_y − y·scale)`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct GeometryFrame {
+    pub scale: f64,
+    pub origin_x: f64,
+    pub origin_y: f64,
 }
 
 /// Clickable region of a rendered diagram, in the SVG's own coordinates (ADR-021 §6).
@@ -741,4 +997,10 @@ pub enum DiagramError {
     /// than the category list).
     #[error("invalid data")]
     InvalidData,
+    /// A geometry point or object refers to an id that is missing or not yet defined at that step.
+    #[error("unknown reference {id}")]
+    UnknownReference { id: String },
+    /// A geometry construction step cannot be carried out; `id` is the point (or object) that fails.
+    #[error("construction failed at {id}: {reason:?}")]
+    ConstructionFailed { id: String, reason: ConstructionFailure },
 }

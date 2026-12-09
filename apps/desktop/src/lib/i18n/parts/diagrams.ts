@@ -25,6 +25,7 @@ export const diagrams = {
     number_line: "Számegyenes",
     chart: "Statisztikai diagramok",
     graph: "Gráfok",
+    geometry: "Síkgeometriai szerkesztés",
   },
   tabsLabel: "Ábratípus",
 
@@ -90,6 +91,22 @@ export const diagrams = {
     graphCount: "Egy gráfnak 1–20 csúcsa és legfeljebb 60 éle lehet.",
     graphData:
       "Minden csúcsnak legyen saját, egyedi neve, és minden él két meglévő csúcsot kössön össze.",
+    geometryCount: "Egy ábrán legfeljebb 60 pont és 120 alakzat lehet.",
+    geometryData:
+      "Minden pontnak és alakzatnak egyedi neve legyen, a sokszögeknek pedig legalább három csúcsa.",
+    geometryPoint: "{name} pont",
+    geometryNamedObject: "„{name}” alakzat",
+    geometryObject: "{n}. alakzat",
+    geometryUnknown:
+      "{name}: olyan pontra vagy alakzatra hivatkozik, amely nem létezik, vagy csak utána szerepel a listában.",
+    geometryFailed: {
+      parallel: "{name}: a két egyenes párhuzamos, nincs metszéspontjuk.",
+      no_intersection: "{name}: az alakzatok nem metszik egymást.",
+      degenerate: "{name}: két pont egybeesik, így nem szerkeszthető meg.",
+      wrong_object:
+        "{name}: ehhez a lépéshez másfajta alakzat kell (például egyenes kör helyett).",
+      bad_parameter: "{name}: egy szám a megengedett tartományon kívül esik.",
+    },
   },
 
   common: {

@@ -171,6 +171,30 @@ pub fn dimension_line(svg: &mut Svg, a: P, b: P, offset: f64, label: &str, size:
     svg.text_centered(center, label, size)
 }
 
+/// The middle of the widest angular gap between `angles` (radians), or `fallback` when there are none.
+pub fn widest_gap(mut angles: Vec<f64>, fallback: f64) -> f64 {
+    if angles.is_empty() {
+        return fallback;
+    }
+    for a in &mut angles {
+        *a = a.rem_euclid(std::f64::consts::TAU);
+    }
+    angles.sort_by(f64::total_cmp);
+    let mut best = (0.0, fallback);
+    for (i, &a) in angles.iter().enumerate() {
+        let next = if i + 1 < angles.len() {
+            angles[i + 1]
+        } else {
+            angles[0] + std::f64::consts::TAU
+        };
+        let gap = next - a;
+        if gap > best.0 + 1e-9 {
+            best = (gap, a + gap / 2.0);
+        }
+    }
+    best.1
+}
+
 pub use crate::spec::Fill;
 
 impl Fill {
@@ -289,6 +313,37 @@ impl LabelPlacer {
     /// Chooses the centre for `label` near `at`. `preferred` is the first direction tried (e.g. away from the
     /// figure's centroid); seven more directions follow clockwise, each at two distances.
     pub fn place(&mut self, at: P, preferred: P, gap: f64, label: &str, size: f64) -> P {
+        match self.best(at, preferred, gap, label, size) {
+            Some((_, center, r)) => {
+                self.taken.push(r);
+                center
+            }
+            None => at,
+        }
+    }
+
+    /// Like [`LabelPlacer::place`], but tries several anchors (`(at, preferred)` pairs, in order of preference)
+    /// and keeps the best spot over all of them (a circle's name anywhere along its outline).
+    pub fn place_any(&mut self, anchors: &[(P, P)], gap: f64, label: &str, size: f64) -> P {
+        let mut best: Option<(f64, P, Rect)> = None;
+        for (k, (at, pref)) in anchors.iter().enumerate() {
+            if let Some((score, center, r)) = self.best(*at, *pref, gap, label, size) {
+                let score = score + k as f64 * 0.02;
+                if best.as_ref().is_none_or(|(s, _, _)| score < *s - 1e-9) {
+                    best = Some((score, center, r));
+                }
+            }
+        }
+        match best {
+            Some((_, center, r)) => {
+                self.taken.push(r);
+                center
+            }
+            None => anchors.first().map_or(p(0.0, 0.0), |a| a.0),
+        }
+    }
+
+    fn best(&self, at: P, preferred: P, gap: f64, label: &str, size: f64) -> Option<(f64, P, Rect)> {
         let pref = if preferred.len() < 1e-9 {
             p(1.0, -1.0)
         } else {
@@ -319,13 +374,7 @@ impl LabelPlacer {
                 }
             }
         }
-        match best {
-            Some((_, center, r)) => {
-                self.taken.push(r);
-                center
-            }
-            None => at,
-        }
+        best
     }
 }
 

@@ -1,0 +1,20 @@
+---
+source: crates/diagrams/tests/geometry.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="291px" height="203px" viewBox="-138 -117 291 203">
+<rect x="-138" y="-117" width="291" height="203" fill="#fff" stroke="none" stroke-width="0"/>
+<circle cx="-52.47" cy="0" r="78.71" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-52.47" y1="0" x2="-18.74" y2="-71.11" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="131.18" y1="0" x2="-101.12" y2="-110.19" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-52.47" y1="0" x2="131.18" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<path d="M-23.03,-62.08 A10,10 0 0 0 -9.71,-66.83" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="-17.23" cy="-66.88" r="1.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="-52.47" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="131.18" cy="0" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="-62.61" y="11.51" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+<text x="141.42" y="7.4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
+<text x="-13.42" y="-77.24" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="-115.65" y="-58.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">k</tspan></text>
+<text x="-44.17" y="-34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">r</tspan></text>
+</svg>

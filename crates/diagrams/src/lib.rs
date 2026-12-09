@@ -13,6 +13,7 @@ mod coordinate;
 mod draw;
 mod functions;
 mod geom;
+mod geometry;
 mod graph;
 mod num;
 mod number_line;
@@ -46,6 +47,7 @@ pub fn render(spec: &DiagramSpec) -> Result<RenderedDiagram, DiagramError> {
         DiagramSpec::NumberLine(s) => number_line::render(s),
         DiagramSpec::Chart(s) => chart::render(s, &RenderOpts::default()),
         DiagramSpec::Graph(s) => graph::render(s, &RenderOpts::default()),
+        DiagramSpec::Geometry(s) => geometry::render(s, &RenderOpts::default()),
     }
 }
 
@@ -55,6 +57,7 @@ pub fn render_with(spec: &DiagramSpec, opts: &RenderOpts) -> Result<RenderedDiag
     match spec {
         DiagramSpec::Chart(s) => chart::render(s, opts),
         DiagramSpec::Graph(s) => graph::render(s, opts),
+        DiagramSpec::Geometry(s) => geometry::render(s, opts),
         _ => render(spec),
     }
 }
@@ -79,8 +82,22 @@ pub fn hit_regions(spec: &DiagramSpec) -> Vec<HitRegion> {
             .collect(),
         DiagramSpec::Chart(s) => chart::hit_regions(s, &RenderOpts::default()),
         DiagramSpec::Graph(s) => graph::hit_regions(s, &RenderOpts::default()),
+        DiagramSpec::Geometry(s) => geometry::hit_regions(s, &RenderOpts::default()),
         _ => Vec::new(),
     }
+}
+
+/// How a geometry scene maps onto its rendered SVG (`None` for other kinds or a scene that cannot be drawn).
+pub fn geometry_frame(spec: &DiagramSpec) -> Option<GeometryFrame> {
+    match spec {
+        DiagramSpec::Geometry(s) => geometry::frame(s, &RenderOpts::default()),
+        _ => None,
+    }
+}
+
+/// Every point of a geometry scene evaluated (scene units, y up), in list order.
+pub fn geometry_points(spec: &GeometrySpec) -> Result<Vec<[f64; 2]>, DiagramError> {
+    geometry::evaluate(spec).map(|v| v.into_iter().map(|q| [q.x, q.y]).collect())
 }
 
 /// Clickable elementary regions of a Venn diagram (empty for other kinds).
@@ -92,6 +109,81 @@ pub fn venn_regions(spec: &DiagramSpec) -> Vec<VennRegion> {
     match spec {
         DiagramSpec::Venn(v) => venn::regions(v),
         _ => Vec::new(),
+    }
+}
+
+fn free(id: &str, x: f64, y: f64) -> GeoPoint {
+    GeoPoint {
+        id: id.into(),
+        def: PointDef::Free { x, y },
+        label: None,
+        dot: false,
+    }
+}
+
+fn obj(id: &str, shape: GeoShape, style: GeoStyle, label: &str) -> GeoObject {
+    GeoObject {
+        id: id.into(),
+        shape,
+        style,
+        label: label.into(),
+    }
+}
+
+/// Trapezoid ABCD with the altitude from D (foot T) and the diagonal AC: the Studio's starting scene.
+fn default_geometry() -> GeometrySpec {
+    let s = |v: &str| v.to_owned();
+    GeometrySpec {
+        points: vec![
+            free("A", 0.0, 0.0),
+            free("B", 8.0, 0.0),
+            free("C", 6.0, 3.5),
+            free("D", 2.0, 3.5),
+            GeoPoint {
+                id: "T".into(),
+                def: PointDef::Foot {
+                    p: s("D"),
+                    line: s("ab"),
+                },
+                label: None,
+                dot: false,
+            },
+        ],
+        objects: vec![
+            obj(
+                "ab",
+                GeoShape::Segment { a: s("A"), b: s("B") },
+                GeoStyle::Hidden,
+                "",
+            ),
+            obj(
+                "",
+                GeoShape::Polygon {
+                    points: vec![s("A"), s("B"), s("C"), s("D")],
+                },
+                GeoStyle::Main,
+                "",
+            ),
+            obj(
+                "",
+                GeoShape::Segment { a: s("D"), b: s("T") },
+                GeoStyle::Dashed,
+                "m",
+            ),
+            obj(
+                "",
+                GeoShape::RightAngle {
+                    vertex: s("T"),
+                    from: s("D"),
+                    to: s("B"),
+                },
+                GeoStyle::Main,
+                "",
+            ),
+            obj("", GeoShape::Segment { a: s("A"), b: s("C") }, GeoStyle::Thin, ""),
+        ],
+        schematic: true,
+        blank_labels: None,
     }
 }
 
@@ -234,6 +326,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             blank: GraphBlank::None,
             positions_mm: false,
         }),
+        "geometry" => DiagramSpec::Geometry(default_geometry()),
         _ => return None,
     })
 }

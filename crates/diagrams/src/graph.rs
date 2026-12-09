@@ -9,7 +9,7 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use hm_math_core::graph as gt;
 
-use crate::draw::LabelPlacer;
+use crate::draw::{LabelPlacer, widest_gap};
 use crate::geom::{P, Rect, p};
 use crate::num::c;
 use crate::svg::{PAPER, Stroke, Svg, text_metrics};
@@ -255,30 +255,6 @@ fn circle_path(q: P, r: f64) -> String {
         r = c(r),
         d = c(2.0 * r)
     )
-}
-
-/// The middle of the widest angular gap between `angles` (radians), or `fallback` when there are none.
-fn widest_gap(mut angles: Vec<f64>, fallback: f64) -> f64 {
-    if angles.is_empty() {
-        return fallback;
-    }
-    for a in &mut angles {
-        *a = a.rem_euclid(TAU);
-    }
-    angles.sort_by(f64::total_cmp);
-    let mut best = (0.0, fallback);
-    for (i, &a) in angles.iter().enumerate() {
-        let next = if i + 1 < angles.len() {
-            angles[i + 1]
-        } else {
-            angles[0] + TAU
-        };
-        let gap = next - a;
-        if gap > best.0 + 1e-9 {
-            best = (gap, a + gap / 2.0);
-        }
-    }
-    best.1
 }
 
 fn draw(spec: &GraphSpec, opts: &RenderOpts) -> Result<Drawn, DiagramError> {

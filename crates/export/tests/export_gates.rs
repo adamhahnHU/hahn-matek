@@ -782,13 +782,13 @@ fn pandoc_round_trip(docx: &[u8]) {
     );
 }
 
-/// The figure kinds added in Phase 1 (statistics charts, graphs) export like every other parametric figure: rendered
+/// The figure kinds added in Phases 1–2 (statistics charts, graphs, geometry scenes) export like every other parametric figure: rendered
 /// into the PDF and embedded in the `.docx` as a print-resolution PNG with its SVG, without warnings.
 #[test]
-fn chart_and_graph_figures_export_to_pdf_and_docx() {
+fn new_kind_figures_export_to_pdf_and_docx() {
     use hm_store::model::Figure;
 
-    for kind in ["chart", "graph"] {
+    for kind in ["chart", "graph", "geometry"] {
         let mut ws = common::fixture_gyakorlo();
         let assets = common::FixtureAssets::new();
         ws.doc.groups[0].items.truncate(1);

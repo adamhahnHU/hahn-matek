@@ -21,6 +21,7 @@ export const KINDS: DiagramKind[] = [
   "number_line",
   "chart",
   "graph",
+  "geometry",
 ];
 
 // ---------------------------------------------------------------- defaults
@@ -114,6 +115,8 @@ export function defaultSpec(kind: DiagramKind): DiagramSpec {
         grid: true,
         blank: "none",
       };
+    case "geometry":
+      return defaultGeometry();
     case "graph":
       return {
         kind,
@@ -522,4 +525,56 @@ export function nextInterval(
     label: "",
   };
   return { ...iv, label: suggestCaption(iv) };
+}
+
+/** Mirrors `hm_diagrams::default_spec("geometry")`: trapezoid ABCD with the altitude DT and the diagonal AC. */
+function defaultGeometry(): SpecOf<"geometry"> {
+  const free = (id: string, x: number, y: number) => ({
+    id,
+    def: { type: "free" as const, x, y },
+    dot: false,
+  });
+  return {
+    kind: "geometry",
+    points: [
+      free("A", 0, 0),
+      free("B", 8, 0),
+      free("C", 6, 3.5),
+      free("D", 2, 3.5),
+      { id: "T", def: { type: "foot", p: "D", line: "ab" }, dot: false },
+    ],
+    objects: [
+      {
+        id: "ab",
+        shape: { type: "segment", a: "A", b: "B" },
+        style: "hidden",
+        label: "",
+      },
+      {
+        id: "",
+        shape: { type: "polygon", points: ["A", "B", "C", "D"] },
+        style: "main",
+        label: "",
+      },
+      {
+        id: "",
+        shape: { type: "segment", a: "D", b: "T" },
+        style: "dashed",
+        label: "m",
+      },
+      {
+        id: "",
+        shape: { type: "right_angle", vertex: "T", from: "D", to: "B" },
+        style: "main",
+        label: "",
+      },
+      {
+        id: "",
+        shape: { type: "segment", a: "A", b: "C" },
+        style: "thin",
+        label: "",
+      },
+    ],
+    schematic: true,
+  };
 }

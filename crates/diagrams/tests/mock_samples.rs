@@ -7,10 +7,10 @@
 use hm_diagrams::{default_spec, render};
 
 /// Kinds without a TypeScript mock renderer.
-const NEW_KINDS: [&str; 2] = ["chart", "graph"];
+const NEW_KINDS: [&str; 3] = ["chart", "graph", "geometry"];
 
 /// Every kind, for the Studio gallery's sample pictures.
-const ALL_KINDS: [&str; 7] = [
+const ALL_KINDS: [&str; 8] = [
     "coordinate",
     "triangle",
     "shape",
@@ -18,6 +18,7 @@ const ALL_KINDS: [&str; 7] = [
     "number_line",
     "chart",
     "graph",
+    "geometry",
 ];
 
 #[test]

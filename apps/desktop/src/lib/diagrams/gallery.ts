@@ -19,7 +19,7 @@ export type PresetId = keyof typeof hu.diagrams.gallery.presets;
 
 export const GALLERY: { id: GroupId; kinds: DiagramKind[] }[] = [
   { id: "functions", kinds: ["coordinate"] },
-  { id: "plane", kinds: ["triangle", "shape"] },
+  { id: "plane", kinds: ["triangle", "shape", "geometry"] },
   { id: "sets", kinds: ["venn", "number_line"] },
   { id: "stats", kinds: ["chart"] },
   { id: "graphs", kinds: ["graph"] },

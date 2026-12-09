@@ -1,0 +1,27 @@
+---
+source: crates/diagrams/tests/geometry.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="306px" height="247px" viewBox="-153 -111 306 247">
+<rect x="-153" y="-111" width="306" height="247" fill="#fff" stroke="none" stroke-width="0"/>
+<polygon points="-131.18,87.45 131.18,87.45 -43.73,-87.45" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<line x1="-78.71" y1="-17.49" x2="26.24" y2="-17.49" fill="none" stroke="#000" stroke-width="1.6"/>
+<polyline points="-27.74,-13.99 -24.24,-17.49 -27.74,-20.99" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="-1.5,90.95 2,87.45 -1.5,83.95" fill="none" stroke="#000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="-131.18" y1="89.45" x2="-131.18" y2="104.45" fill="none" stroke="#000" stroke-width="0.7"/>
+<line x1="131.18" y1="89.45" x2="131.18" y2="104.45" fill="none" stroke="#000" stroke-width="0.7"/>
+<line x1="0" y1="101.45" x2="-126.3" y2="101.45" fill="none" stroke="#000" stroke-width="0.7"/>
+<polygon points="-131.18,101.45 -125.08,99.14 -125.08,103.77" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="0" y1="101.45" x2="126.3" y2="101.45" fill="none" stroke="#000" stroke-width="0.7"/>
+<polygon points="131.18,101.45 125.08,103.77 125.08,99.14" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<rect x="-21.75" y="94.55" width="43.5" height="16.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="0" y="106.55" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">12 cm</text>
+<path d="M-80.5,-18.39 Q-86.09,-21.18 -77.35,-38.67 Q-68.6,-56.17 -74.2,-58.96 M-45.52,-88.35 Q-51.11,-91.15 -59.86,-73.66 Q-68.6,-56.17 -74.2,-58.96" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<rect x="-113.33" y="-79.66" width="36" height="20.25" fill="#fff" stroke="#000" stroke-width="1"/>
+<text x="-141.36" y="98.84" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="141.67" y="96.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="-45.59" y="-93.83" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-87.54" y="-21.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">P</tspan></text>
+<text x="35.06" y="-21.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">Q</tspan></text>
+<text x="0" y="127.02" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">Az ábra nem méretarányos.</text>
+</svg>

@@ -13,6 +13,7 @@
   import ChartSpline from "@lucide/svelte/icons/chart-spline";
   import Check from "@lucide/svelte/icons/check";
   import ChartNetwork from "@lucide/svelte/icons/chart-network";
+  import DraftingCompass from "@lucide/svelte/icons/drafting-compass";
   import Cuboid from "@lucide/svelte/icons/cuboid";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
   import RulerDimensionLine from "@lucide/svelte/icons/ruler-dimension-line";
@@ -46,7 +47,7 @@
   import VennForm from "./VennForm.svelte";
 
   const T = hu.diagrams;
-  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork };
+  const ICONS = { coordinate: ChartSpline, triangle: Triangle, shape: Cuboid, venn: Blend, number_line: RulerDimensionLine, chart: ChartColumn, graph: ChartNetwork, geometry: DraftingCompass };
 
   type Specs = { [K in DiagramKind]?: SpecOf<K> };
   type Good = { rendered: RenderedDiagram; regions: VennRegion[]; points: { id: string; path: string }[] };
@@ -61,7 +62,7 @@
   const demo = $derived(!!request && transportKind() === "mock");
   const demoNote = $derived.by(() => {
     if (!demo) return null;
-    if (active === "chart" || active === "graph") return T.gallery.demoSample;
+    if (active === "chart" || active === "graph" || active === "geometry") return T.gallery.demoSample;
     if (active === "coordinate" && specs.coordinate && usesDemoUnsupported(specs.coordinate)) return T.gallery.demoPartial;
     return null;
   });

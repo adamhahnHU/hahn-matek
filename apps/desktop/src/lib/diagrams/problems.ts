@@ -3,11 +3,13 @@
  * to highlight. The backend decides validity; this only points at the likely culprits.
  */
 import type { CommandError } from "../bindings/CommandError";
+import type { DiagramError } from "../bindings/DiagramError";
 import type { DiagramSpec } from "../bindings/DiagramSpec";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { coordinateProblem } from "./coordForms";
-import { SHAPES, sidesFromInputs, triangleProblem } from "./model";
+import { SHAPES, sidesFromInputs, triangleProblem, type SpecOf } from "./model";
+import { fill } from "./num";
 
 export interface Problem {
   message: string;
@@ -92,5 +94,42 @@ export function describeProblem(err: unknown, spec: DiagramSpec): Problem {
         return { message: P.graphCount, fields: ["data"] };
       return { message: P.graphData, fields: ["data"] };
     }
+    case "geometry":
+      return geometryProblem(spec, e.reason);
+  }
+}
+
+/** Names the failing construction step the way the teacher sees it in the object list. */
+export function geometryStepName(spec: SpecOf<"geometry">, id: string): string {
+  const index = /^object:(\d+)$/u.exec(id);
+  if (index) return fill(P.geometryObject, { n: Number(index[1]) + 1 });
+  if (spec.points.some((p) => p.id === id))
+    return fill(P.geometryPoint, { name: id });
+  return fill(P.geometryNamedObject, { name: id });
+}
+
+function geometryProblem(
+  spec: SpecOf<"geometry">,
+  reason: DiagramError,
+): Problem {
+  switch (reason.code) {
+    case "invalid_count":
+      return { message: P.geometryCount, fields: ["data"] };
+    case "unknown_reference":
+      return {
+        message: fill(P.geometryUnknown, {
+          name: geometryStepName(spec, reason.id),
+        }),
+        fields: ["data"],
+      };
+    case "construction_failed":
+      return {
+        message: fill(P.geometryFailed[reason.reason], {
+          name: geometryStepName(spec, reason.id),
+        }),
+        fields: ["data"],
+      };
+    default:
+      return { message: P.geometryData, fields: ["data"] };
   }
 }

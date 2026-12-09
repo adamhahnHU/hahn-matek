@@ -76,3 +76,20 @@ can be re-run with new parameters by the pipeline itself.
 - Error messages can name the exact point or object that failed ("A P pont nem szerkeszthető meg: a két egyenes
   párhuzamos.").
 - The scene format is also the target for imported Word drawings if a converter is ever written (gap analysis).
+
+## Notes
+
+### Implementation notes (Phase 2, renderer)
+- `hm_diagrams::geometry` evaluates points in list order. A reference to a later point or object is reported as
+  `unknown_reference` with the referring step's id. Because of that, cycles cannot occur and need no error code of their own.
+- A step that cannot be built fails with `construction_failed { id, reason }`. The reasons are `parallel`,
+  `no_intersection`, `degenerate`, `wrong_object` and `bad_parameter`. An unnamed object is identified as
+  `object:<index>`; the Studio shows it as "4. alakzat".
+- The scene uses y-up units and is scaled to the print width (80 mm by default). Lines and rays are clipped to the
+  figure's frame plus a 12 % margin.
+- Point names go into the widest angular gap between the incident strokes. Circle and object labels use the
+  shared `LabelPlacer`.
+- `geometry_frame()` exposes the scene-to-SVG transform (`GeometryFrame`) so the Studio can turn pointer positions
+  into scene coordinates for dragging. Hit regions are `point:<id>` and `object:<index>` (`HitKind::Object`).
+- Limits: 60 points and 120 objects. Ids must be unique across points and objects.
+- `schematic: true` prints "Az ábra nem méretarányos." under the figure and adds the same sentence to the alt text.
