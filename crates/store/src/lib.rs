@@ -16,6 +16,7 @@
 
 mod codes;
 pub mod compose;
+pub mod dedup;
 mod doctypes;
 pub mod exam_ref;
 pub mod inbox;

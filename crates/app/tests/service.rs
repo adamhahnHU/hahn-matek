@@ -142,6 +142,48 @@ async fn problem_get_save_and_dedup() {
 }
 
 #[tokio::test]
+async fn duplicates_merge_split_and_dismiss() {
+    let (s, _d) = svc();
+    let input = |solution: bool| {
+        json!({
+            "id": null, "evfolyam": 10, "szint": "kozepszint", "temakor_fo": "szamelmelet_algebra",
+            "temakor_al": null, "nehezseg": 2, "tipus": "gyakorlo", "source_id": null, "source_ref": null,
+            "chapter_hint": null, "ajanlott_pontszam": 3, "exam_part": null, "exam_number": null,
+            "official_points": null, "cimkek": ["ismétlés"], "diagrams": [],
+            "solution_doc": if solution { json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "x = 7"}]}]}) } else { json!(null) },
+            "content_doc": {"type": "doc", "content": [{"type": "paragraph", "content": [
+                {"type": "text", "text": "Egy szám háromszorosánál 4-gyel nagyobb szám 25. Melyik ez a szám?"}]}]}
+        })
+    };
+    let a = ok(&s, "save_problem", json!({"input": input(false)})).await["problem"]["id"].clone();
+    let b = ok(&s, "save_problem", json!({"input": input(true)})).await["problem"]["id"].clone();
+    let found = ok(&s, "problem_duplicates", json!({"id": a})).await;
+    assert_eq!(found[0]["problem_id"], b);
+    assert_eq!(found[0]["signals"], json!(["content_hash"]));
+    assert_eq!(found[0]["reason"], "has_solution");
+    let staged = ok(&s, "find_duplicates", json!({"input": input(false)})).await;
+    assert_eq!(staged.as_array().unwrap().len(), 2);
+    let pairs = ok(&s, "find_all_duplicates", json!({})).await;
+    assert_eq!(pairs[0]["keep_id"], b);
+    let preview = ok(&s, "merge_preview", json!({"a": a, "b": b})).await;
+    assert_eq!(preview["keep_id"], b);
+    let canonical = ok(
+        &s,
+        "merge_problems",
+        json!({"request": {"canonical_id": b, "merged_id": a, "absorb_tags": true,
+                           "absorb_chapter_hint": true, "absorb_figures": true}}),
+    )
+    .await;
+    assert_eq!(canonical["id"], b);
+    assert_eq!(ok(&s, "get_problem", json!({"id": a})).await["merged_into"], b);
+    let variants = ok(&s, "merged_variants", json!({"id": b})).await;
+    assert_eq!(variants[0]["card"]["id"], a);
+    ok(&s, "split_merge", json!({"id": a})).await;
+    ok(&s, "dismiss_duplicate", json!({"a": a, "b": b})).await;
+    assert_eq!(ok(&s, "problem_duplicates", json!({"id": a})).await, json!([]));
+}
+
+#[tokio::test]
 async fn sources_crud() {
     let (s, _d) = svc();
     let mut src = ok(&s, "list_sources", json!({})).await[0].clone();

@@ -104,6 +104,19 @@ struct ProblemArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PairArgs {
+    a: i32,
+    b: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MergeArgs {
+    request: hm_store::dedup::MergeRequest,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PlainArgs {
     text: String,
 }
@@ -433,6 +446,43 @@ impl AppService {
                 let a: IntId = parse(args)?;
                 self.store()?.delete_problem(a.id)?;
                 Ok(Value::Null)
+            }
+            // Duplicates and merges (ADR-024 §3–5)
+            "find_duplicates" => {
+                let a: ProblemArgs = parse(args)?;
+                to_json(self.store()?.find_duplicates(&a.input)?)
+            }
+            "problem_duplicates" => {
+                let a: IntId = parse(args)?;
+                to_json(self.store()?.problem_duplicates(a.id)?)
+            }
+            "find_all_duplicates" => {
+                parse::<NoArgs>(args)?;
+                to_json(self.store()?.find_all_duplicates()?)
+            }
+            "merge_preview" => {
+                let a: PairArgs = parse(args)?;
+                to_json(self.store()?.merge_preview(a.a, a.b)?)
+            }
+            "merge_problems" => {
+                let a: MergeArgs = parse(args)?;
+                let mut store = self.store()?;
+                store.merge_problems(&a.request)?;
+                to_json(store.get_problem(a.request.canonical_id)?)
+            }
+            "split_merge" => {
+                let a: IntId = parse(args)?;
+                self.store()?.split_merge(a.id)?;
+                Ok(Value::Null)
+            }
+            "dismiss_duplicate" => {
+                let a: PairArgs = parse(args)?;
+                self.store()?.dismiss_duplicate(a.a, a.b)?;
+                Ok(Value::Null)
+            }
+            "merged_variants" => {
+                let a: IntId = parse(args)?;
+                to_json(self.store()?.merged_variants(a.id)?)
             }
             "facets" => {
                 parse::<NoArgs>(args)?;

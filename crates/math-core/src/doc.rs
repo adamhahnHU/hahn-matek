@@ -1276,6 +1276,30 @@ pub fn plain_text(doc: &Value) -> String {
     }
 }
 
+/// Number of lettered sub-parts (`a)`, `b)`, …) of a problem statement: the items of its top-level `a)`-style
+/// lists, or else the run of `a) …` paragraphs. `0` for a problem without sub-parts. Used to tell the fuller of two
+/// versions of a problem apart (ADR-024 §4).
+pub fn subpart_count(doc: &Value) -> usize {
+    let Ok(blocks) = parse(doc) else {
+        return 0;
+    };
+    let listed: usize = blocks
+        .iter()
+        .map(|b| match b {
+            Block::OrderedList {
+                style: ListStyle::LowerAlpha,
+                items,
+                ..
+            } => items.len(),
+            _ => 0,
+        })
+        .sum();
+    if listed > 0 {
+        return listed;
+    }
+    subpart_paragraph_end_indices(&blocks).map_or(0, |v| v.len())
+}
+
 /// Ids referenced by `figure` nodes, in document order.
 pub fn figure_refs(doc: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
@@ -1298,6 +1322,14 @@ pub fn figure_refs(doc: &Value) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    #[test]
+    fn counts_lettered_sub_parts() {
+        let listed = from_markdown_math("Oldd meg!\n\na) $x+1=2$\nb) $x-1=0$\nc) $2x=4$").doc;
+        assert_eq!(super::subpart_count(&listed), 3);
+        let plain = from_markdown_math("Egy szöveg sub-part nélkül.").doc;
+        assert_eq!(super::subpart_count(&plain), 0);
+    }
     use super::*;
 
     const MD: &str = "Oldja meg a valós számok halmazán az egyenletet: $x^2-5x+6=0$, ahol **x** egész.\n\n\

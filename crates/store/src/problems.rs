@@ -341,7 +341,7 @@ pub(crate) fn update_prepared(
 }
 
 /// Replaces a problem's tag set (only touches the relation — and so the FTS row — when it changed).
-fn set_tags(conn: &Connection, problem_id: i32, tags: &[String]) -> Result<()> {
+pub(crate) fn set_tags(conn: &Connection, problem_id: i32, tags: &[String]) -> Result<()> {
     let current: BTreeSet<String> = load_tags(conn, problem_id)?
         .into_iter()
         .map(|t| t.to_lowercase())
@@ -383,7 +383,7 @@ pub(crate) fn tag_ids(conn: &Connection, name: &str) -> Result<Vec<i64>> {
     Ok(ids)
 }
 
-fn load_tags(conn: &Connection, problem_id: i32) -> Result<Vec<String>> {
+pub(crate) fn load_tags(conn: &Connection, problem_id: i32) -> Result<Vec<String>> {
     let mut stmt = conn.prepare_cached(
         "SELECT t.name FROM problem_tags pt JOIN tags t ON t.id = pt.tag_id
          WHERE pt.problem_id = ?1 ORDER BY t.name COLLATE NOCASE",
@@ -440,12 +440,12 @@ pub(crate) fn guide_col(
     }
 }
 
-fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
+pub(crate) fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
     let sql = format!(
         "SELECT p.id, p.uuid, p.evfolyam, p.szint, p.temakor_fo, p.temakor_al, p.nehezseg, p.tipus,
                 p.source_id, p.source_ref, p.chapter_hint, p.ajanlott_pontszam, p.exam_part, p.exam_number,
                 p.official_points, p.content_doc, p.solution_doc, p.diagrams, p.plain_text, p.created_at,
-                p.updated_at, p.scoring_guide, p.solution_origin, p.exam_paper, {BADGE_COLS}
+                p.updated_at, p.scoring_guide, p.solution_origin, p.exam_paper, p.merged_into, {BADGE_COLS}
          FROM problems p LEFT JOIN sources s ON s.id = p.source_id WHERE p.id = ?1"
     );
     let mut problem = conn
@@ -475,7 +475,8 @@ fn load_problem(conn: &Connection, id: i32) -> Result<Problem> {
                 scoring_guide: guide_col(r, 21)?,
                 solution_origin: opt_code(r, 22)?,
                 exam_paper: r.get(23)?,
-                source: badge_at(r, 24)?,
+                merged_into: r.get(24)?,
+                source: badge_at(r, 25)?,
                 cimkek: Vec::new(),
             })
         })

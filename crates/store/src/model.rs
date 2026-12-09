@@ -262,6 +262,10 @@ pub struct Problem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub exam_paper: Option<String>,
+    /// Set when this problem was merged into a fuller duplicate (ADR-024 §5); it is then hidden from the bank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merged_into: Option<i32>,
     pub cimkek: Vec<String>,
     /// Tiptap JSON (see `hm_math_core::doc`).
     pub content_doc: Value,

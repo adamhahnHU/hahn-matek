@@ -21,7 +21,11 @@ id: number, uuid: string, evfolyam: number, szint: Szint, temakor_fo: TemakorFo,
  * The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
  * `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
  */
-exam_paper?: string, cimkek: Array<string>, 
+exam_paper?: string, 
+/**
+ * Set when this problem was merged into a fuller duplicate (ADR-024 §5); it is then hidden from the bank.
+ */
+merged_into?: number, cimkek: Array<string>, 
 /**
  * Tiptap JSON (see `hm_math_core::doc`).
  */

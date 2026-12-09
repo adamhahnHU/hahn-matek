@@ -18,6 +18,14 @@
 //! | `save_problem` | `{ input: ProblemInput }` | `SaveProblemResult` |
 //! | `delete_problem` | `{ id }` | `null` |
 //! | `facets` | – | `Facets` |
+//! | `find_duplicates` | `{ input: ProblemInput }` | `DuplicateMatch[]` (ADR-024 §3; `input.id` is left out) |
+//! | `problem_duplicates` | `{ id }` | `DuplicateMatch[]` |
+//! | `find_all_duplicates` | – | `DuplicatePair[]` (whole bank, each pair once) |
+//! | `merge_preview` | `{ a, b }` | `MergePreview` (which is fuller, what a merge carries over) |
+//! | `merge_problems` | `{ request: MergeRequest }` | `Problem` (the canonical problem after the merge) |
+//! | `split_merge` | `{ id }` (the merged problem) | `null` |
+//! | `dismiss_duplicate` | `{ a, b }` | `null` ("Nem ugyanaz") |
+//! | `merged_variants` | `{ id }` | `MergedVariant[]` |
 //! | `normalize_math` | `{ latex }` | `Normalized` |
 //! | `math_plain_text` | `{ latex }` | `string` (readable plain text, e.g. `−1/2`, `√2`; ADR-019) |
 //! | `math_from_plain` | `{ text }` | `string` (typed plain text → canonical math; ADR-019) |

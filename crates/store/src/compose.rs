@@ -35,7 +35,7 @@ impl Store {
     /// Problems matching every filter, easiest first (FTS rank breaks ties when keywords are given), then by id.
     pub fn compose_candidates(&self, f: &CandidateFilter) -> Result<Vec<Problem>> {
         let mut from = "FROM problems p LEFT JOIN sources s ON s.id = p.source_id".to_string();
-        let mut wheres: Vec<String> = Vec::new();
+        let mut wheres: Vec<String> = vec!["p.merged_into IS NULL".to_string()];
         let mut values: Vec<SqlValue> = Vec::new();
         let bind = |values: &mut Vec<SqlValue>, v: SqlValue| -> String {
             values.push(v);

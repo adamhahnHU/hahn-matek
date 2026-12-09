@@ -81,7 +81,8 @@ impl Store {
         let fts = q.text.as_deref().and_then(fts_query);
         let mut f = Filter {
             from: "FROM problems p LEFT JOIN sources s ON s.id = p.source_id".to_string(),
-            wheres: Vec::new(),
+            // Merged duplicates live on behind their canonical problem (ADR-024 §5).
+            wheres: vec!["p.merged_into IS NULL".to_string()],
             values: Vec::new(),
         };
         if let Some(m) = &fts {
@@ -198,7 +199,7 @@ impl Store {
     }
 
     /// Loads cards for the given ids, preserving their order.
-    fn cards(&self, ids: &[i32]) -> Result<Vec<ProblemCard>> {
+    pub(crate) fn cards(&self, ids: &[i32]) -> Result<Vec<ProblemCard>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
