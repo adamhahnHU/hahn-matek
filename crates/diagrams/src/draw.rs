@@ -171,16 +171,7 @@ pub fn dimension_line(svg: &mut Svg, a: P, b: P, offset: f64, label: &str, size:
     svg.text_centered(center, label, size)
 }
 
-/// The black-and-white fill palette for chart series and shaded regions, in palette order (ADR-021 §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fill {
-    Diagonal,
-    Cross,
-    Horizontal,
-    Dotted,
-    Solid,
-    White,
-}
+pub use crate::spec::Fill;
 
 impl Fill {
     /// Palette order: series 1, 2, 3, ….

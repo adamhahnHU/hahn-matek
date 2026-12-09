@@ -206,8 +206,20 @@ export const diagrams = {
     blankLabel: "Feladatlapon",
     blanks: {
       none: "Teljes ábra",
-      axes_only: "Csak a tengelyek és a beosztás – a diák rajzolja be az adatokat",
+      axes_only:
+        "Csak a tengelyek és a beosztás – a diák rajzolja be az adatokat",
       values_hidden: "Az értékek helyén üres keret – a diák olvassa le őket",
+    },
+    fillsLabel: "Kitöltés",
+    fillsHint: "Fekete-fehér nyomtatásban így különböznek egymástól.",
+    fillOf: "{name} kitöltése",
+    fills: {
+      diagonal: "Ferde vonalkázás",
+      cross: "Rácsos",
+      horizontal: "Vízszintes vonalak",
+      dotted: "Pontozott",
+      solid: "Fekete",
+      white: "Fehér",
     },
     pieBlanks: {
       none: "Teljes ábra",
@@ -323,9 +335,11 @@ export const diagrams = {
     addPiece: "Képletszakasz hozzáadása",
     removePiece: "Képletszakasz törlése",
     removePieceNamed: "{n}. képletszakasz törlése",
-    piecesHint: "A képletszakaszok ne fedjék egymást. Közös végpontnál csak az egyik legyen teli pont.",
+    piecesHint:
+      "A képletszakaszok ne fedjék egymást. Közös végpontnál csak az egyik legyen teli pont.",
     throughTitle: "A görbe pontjai",
-    throughHint: "Balról jobbra sorold fel a pontokat; a görbe pontosan ezeken megy át.",
+    throughHint:
+      "Balról jobbra sorold fel a pontokat; a görbe pontosan ezeken megy át.",
     smooth: "Ívelt görbe (kikapcsolva: egyenes szakaszok, töröttvonal)",
     addThroughPoint: "Pont hozzáadása",
     removeThroughPoint: "Pont törlése",
@@ -339,7 +353,8 @@ export const diagrams = {
     xStep: "Lépésköz az x tengelyen",
     yStep: "Lépésköz az y tengelyen",
     objectsGroup: "Egyenesek, szakaszok, sokszögek, körök, vektorok",
-    objectsEmpty: "Nincs további alakzat. Válaszd ki lent, mit rajzolnál a koordináta-rendszerbe.",
+    objectsEmpty:
+      "Nincs további alakzat. Válaszd ki lent, mit rajzolnál a koordináta-rendszerbe.",
     objectKinds: {
       lines: "Egyenes",
       segments: "Szakasz",

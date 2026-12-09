@@ -525,6 +525,29 @@ pub struct ChartSpec {
     pub grid: bool,
     #[serde(default)]
     pub blank: ChartBlank,
+    /// Fill of each series (bars) or sector (pie), in order; missing entries follow the palette.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Fill>>")]
+    pub fills: Vec<Fill>,
+}
+
+/// The black-and-white fill palette for chart series and shaded regions, in palette order (ADR-021 §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Fill {
+    /// Diagonal hatching.
+    Diagonal,
+    /// Cross-hatching.
+    Cross,
+    /// Horizontal lines.
+    Horizontal,
+    /// Dots.
+    Dotted,
+    /// Solid black.
+    Solid,
+    /// White (outline only).
+    White,
 }
 
 // ---------------------------------------------------------------- G. graphs (graph theory)

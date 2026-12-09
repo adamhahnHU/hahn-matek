@@ -9,6 +9,7 @@
 
   import type { ChartBlank } from "../bindings/ChartBlank";
   import type { ChartType } from "../bindings/ChartType";
+  import type { Fill } from "../bindings/Fill";
   import type { PieLabel } from "../bindings/PieLabel";
   import Button from "../components/Button.svelte";
   import Checkbox from "../components/Checkbox.svelte";
@@ -18,12 +19,17 @@
   import { hu } from "../i18n/hu";
   import {
     CHART_TYPES,
+    FILLS,
     MAX_CATEGORIES,
     MAX_PIE,
     MAX_POINTS,
     MAX_SERIES,
     allowsSeries,
+    fillAt,
+    fillCount,
     parseRaw,
+    removeFill,
+    setFill,
     suggestScale,
     switchChartType,
     usesCategories,
@@ -49,6 +55,13 @@
   const cats = $derived(usesCategories(spec.chart));
   const maxRows = $derived(spec.chart === "pie" ? MAX_PIE : MAX_CATEGORIES);
   const multi = $derived(allowsSeries(spec.chart));
+  const fillNames = $derived(
+    Array.from({ length: fillCount(spec) }, (_, i) =>
+      spec.chart === "pie"
+        ? spec.categories[i] || fill(T.categoryN, { n: i + 1 })
+        : spec.series[i]?.name || fill(T.seriesNameN, { n: i + 1 }),
+    ),
+  );
 
   /** Applies a change to a copy of the spec and hands it over. */
   function patch(change: (s: ChartSpecT) => void) {
@@ -68,6 +81,7 @@
     patch((s) => {
       s.categories.splice(i, 1);
       for (const x of s.series) x.values.splice(i, 1);
+      if (s.chart === "pie") removeFill(s, i);
     });
   }
 
@@ -213,7 +227,11 @@
       {#if multi}
         <Button icon={Plus} label={T.addSeries} disabled={spec.series.length >= MAX_SERIES} onclick={addSeries} />
         {#if spec.series.length > 1}
-          <Button variant="ghost" icon={Trash2} label={T.removeSeries} onclick={() => patch((s) => s.series.pop())} />
+          <Button variant="ghost" icon={Trash2} label={T.removeSeries} onclick={() =>
+            patch((s) => {
+              s.series.pop();
+              if (s.chart !== "pie") removeFill(s, s.series.length);
+            })} />
         {/if}
       {/if}
       {#if spec.categories.length >= maxRows}<span class="text-base text-ink-muted">{fill(T.maxRows, { n: maxRows })}</span>{/if}
@@ -348,3 +366,20 @@
     />
   {/if}
 </Group>
+
+{#if fillNames.length > 0}
+  <Group legend={T.fillsLabel} hint={T.fillsHint}>
+    <div class="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2">
+      {#each fillNames as name, i (i)}
+        <label for="fill-{uid}-{i}" class="text-base text-ink">{name}</label>
+        <Select
+          id="fill-{uid}-{i}"
+          label={fill(T.fillOf, { name })}
+          value={fillAt(spec, i)}
+          items={FILLS.map((f) => ({ value: f, label: T.fills[f] }))}
+          onchange={(v) => patch((s) => setFill(s, i, v as Fill))}
+        />
+      {/each}
+    </div>
+  </Group>
+{/if}

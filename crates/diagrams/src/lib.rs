@@ -202,6 +202,7 @@ pub fn default_spec(kind: &str) -> Option<DiagramSpec> {
             legend: None,
             grid: true,
             blank: ChartBlank::None,
+            fills: Vec::new(),
         }),
         "graph" => DiagramSpec::Graph(GraphSpec {
             vertices: ["A", "B", "C", "D", "E"]

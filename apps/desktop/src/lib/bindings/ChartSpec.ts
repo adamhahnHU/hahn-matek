@@ -2,6 +2,7 @@
 import type { ChartBlank } from "./ChartBlank";
 import type { ChartSeries } from "./ChartSeries";
 import type { ChartType } from "./ChartType";
+import type { Fill } from "./Fill";
 import type { PieLabel } from "./PieLabel";
 
 /**
@@ -49,4 +50,8 @@ legend?: boolean,
 /**
  * Horizontal grid lines at the value ticks.
  */
-grid: boolean, blank: ChartBlank, };
+grid: boolean, blank: ChartBlank, 
+/**
+ * Fill of each series (bars) or sector (pie), in order; missing entries follow the palette.
+ */
+fills?: Array<Fill>, };

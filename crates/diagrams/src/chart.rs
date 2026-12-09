@@ -34,6 +34,11 @@ struct Style {
     grid: Stroke,
 }
 
+/// The fill of series (or pie sector) `i`: the chosen one, else the palette's.
+fn fill_of(spec: &ChartSpec, i: usize) -> Fill {
+    spec.fills.get(i).copied().unwrap_or(Fill::PALETTE[i % 6])
+}
+
 /// A value label above `baseline` (its text baseline when shown); with [`ChartBlank::ValuesHidden`] an empty box
 /// whose bottom sits on the same line instead.
 fn value_label(svg: &mut Svg, hidden: bool, baseline: P, text: &str, size: f64) {
@@ -97,6 +102,9 @@ pub fn validate(spec: &ChartSpec) -> Result<(), DiagramError> {
     );
     if bars && (spec.y_min.is_some_and(|v| v > 0.0) || spec.y_max.is_some_and(|v| v < 0.0)) {
         return Err(DiagramError::InvalidRange);
+    }
+    if spec.fills.len() > MAX_PIE {
+        return Err(DiagramError::InvalidCount);
     }
     let n = spec.categories.len();
     match spec.chart {
@@ -322,7 +330,7 @@ fn legend(svg: &mut Svg, st: &Style, spec: &ChartSpec, id: &str, y0: f64, lines:
                 x1: x + 18.0,
                 y1: y0 + 6.0,
             };
-            fill_region(svg, &format!("{id}-lg{i}"), &rect_d(&r), &r, Fill::PALETTE[i % 6]);
+            fill_region(svg, &format!("{id}-lg{i}"), &rect_d(&r), &r, fill_of(spec, i));
             svg.rect(&r, &st.thin, "none");
         }
         let name = if s.name.trim().is_empty() {
@@ -444,7 +452,7 @@ fn category_chart(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
                     &format!("{id}-b{si}-{ci}"),
                     &rect_d(&r),
                     &r,
-                    Fill::PALETTE[si % 6],
+                    fill_of(spec, si),
                 );
                 svg.rect(&r, &st.thin, "none");
             }
@@ -620,7 +628,7 @@ fn pie(spec: &ChartSpec, w: f64, id: &str, d: &mut Drawn) {
                 x1: ctr.x + r,
                 y1: ctr.y + r,
             };
-            fill_region(svg, &format!("{id}-s{i}"), &path, &ext, Fill::PALETTE[i % 6]);
+            fill_region(svg, &format!("{id}-s{i}"), &path, &ext, fill_of(spec, i));
             if *deg >= 359.999 {
                 svg.circle(ctr, r, &st.main, "none");
             } else {

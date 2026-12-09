@@ -3,6 +3,7 @@
  * and so a re-skinned UI reuses them unchanged).
  */
 import type { ChartType } from "../bindings/ChartType";
+import type { Fill } from "../bindings/Fill";
 import type { GraphEdge } from "../bindings/GraphEdge";
 import { hu } from "../i18n/hu";
 import type { SpecOf } from "./model";
@@ -75,7 +76,48 @@ export function switchChartType(s: ChartSpecT, t: ChartType): ChartSpecT {
   if (t === "box_plot" && next.raw.length === 0 && !next.five_number) {
     next.raw = [2, 3, 3, 5, 6, 7, 7, 8, 9, 12];
   }
+  if ((t === "pie") !== (s.chart === "pie")) delete next.fills;
   return next;
+}
+
+/** The default black-and-white fills, in the order the renderer hands them out (ADR-021 §4). */
+export const FILLS: readonly Fill[] = [
+  "diagonal",
+  "cross",
+  "horizontal",
+  "dotted",
+  "solid",
+  "white",
+];
+
+/** How many fills the chart shows: one per sector for a pie, one per series for bars; none for the other types. */
+export function fillCount(s: ChartSpecT): number {
+  if (s.chart === "pie") return s.categories.length;
+  if (s.chart === "bar" || s.chart === "grouped_bar" || s.chart === "histogram")
+    return s.series.length;
+  return 0;
+}
+
+/** The fill drawn for series (or sector) `i`: the teacher's choice, else the palette's. */
+export function fillAt(s: ChartSpecT, i: number): Fill {
+  return s.fills?.[i] ?? FILLS[i % FILLS.length]!;
+}
+
+/** Chooses the fill of series (or sector) `i`, spelling out the palette defaults before it. */
+export function setFill(s: ChartSpecT, i: number, f: Fill): void {
+  const fills = Array.from(
+    { length: Math.max(i + 1, s.fills?.length ?? 0) },
+    (_, k) => fillAt(s, k),
+  );
+  fills[i] = f;
+  s.fills = fills;
+}
+
+/** Drops the fill of a removed series (or sector) so the ones after it keep their look. */
+export function removeFill(s: ChartSpecT, i: number): void {
+  if (!s.fills || i >= s.fills.length) return;
+  s.fills.splice(i, 1);
+  if (s.fills.length === 0) delete s.fills;
 }
 
 /** A "nice" value axis from 0 (or the data minimum when negative) to just above the maximum. */

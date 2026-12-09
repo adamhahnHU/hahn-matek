@@ -36,7 +36,11 @@ fn cases() -> Vec<(&'static str, ChartSpec)> {
     g.x_title = "elfogyasztott kávé (csésze/nap)".into();
     g.y_title = "fő".into();
     g.value_labels = false;
-    v.push(("chart_grouped_two_series", g));
+    v.push(("chart_grouped_two_series", g.clone()));
+    // Chosen fills: solid black and white bars (a common textbook look); the pie keeps the palette after them.
+    let mut gf = g;
+    gf.fills = vec![Fill::Solid, Fill::White];
+    v.push(("chart_grouped_chosen_fills", gf));
 
     let mut h = base(ChartType::Histogram);
     h.categories = ["[0; 10[", "[10; 20[", "[20; 30[", "[30; 40["]

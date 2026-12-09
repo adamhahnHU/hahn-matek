@@ -11,7 +11,11 @@ import {
   searchKey,
 } from "./gallery";
 import {
+  fillAt,
+  fillCount,
   parseDegrees,
+  removeFill,
+  setFill,
   parseRaw,
   removeLastVertex,
   renameVertex,
@@ -104,6 +108,28 @@ describe("chart form logic", () => {
     expect(suggestScale([-3, 7])).toEqual({ min: -4, max: 8, step: 2 });
     expect(parseRaw("3; 5; 7,5 8\n10")).toEqual([3, 5, 7.5, 8, 10]);
     expect(parseRaw("3; öt")).toBeNull();
+  });
+});
+
+describe("chart fills", () => {
+  it("spells out the palette before a chosen fill and keeps later ones on removal", () => {
+    const s = switchChartType(chart(), "grouped_bar");
+    expect(fillCount(s)).toBe(2);
+    expect(fillAt(s, 1)).toBe("cross");
+    setFill(s, 1, "white");
+    expect(s.fills).toEqual(["diagonal", "white"]);
+    removeFill(s, 0);
+    expect(s.fills).toEqual(["white"]);
+    removeFill(s, 0);
+    expect(s.fills).toBeUndefined();
+  });
+
+  it("counts sectors for a pie, nothing for a line, and forgets fills across that switch", () => {
+    const s = switchChartType(chart(), "pie");
+    expect(fillCount(s)).toBe(s.categories.length);
+    setFill(s, 2, "solid");
+    expect(switchChartType(s, "bar").fills).toBeUndefined();
+    expect(fillCount(switchChartType(s, "line"))).toBe(0);
   });
 });
 
