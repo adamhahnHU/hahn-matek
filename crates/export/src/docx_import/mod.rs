@@ -67,6 +67,9 @@ pub struct ImportedProblem {
     /// The érettségi source code of a coded label (`3/050528/7.)`, ADR-024 §2); resolved by the caller, which
     /// knows the level hint.
     pub source_code: Option<SourceCode>,
+    /// Section headings above the problem in the file (outermost first), e.g. `["Mértani sorozat"]` (ADR-025 §3).
+    /// Roman numerals are stripped. Empty when the file has no headings.
+    pub heading_path: Vec<String>,
 }
 
 /// A source-coded label as found in the file: its text (kept as `source_ref`) and its parse.
@@ -107,6 +110,52 @@ impl From<word_com::WordComError> for WordImportError {
             word_com::WordComError::Failed => WordImportError::Unreadable,
         }
     }
+}
+
+/// Main topic from a collection's file name: `1Halmazok, logika, százalékszámítás.docx` → `Halmazok, logika,
+/// százalékszámítás`. Drops the Word extension and a leading 1–2 digit number glued to the text (or followed by
+/// `.`, `-`, `_`, `)`).
+pub fn file_topic(file_name: &str) -> Option<String> {
+    let name = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let stem = match name.rsplit_once('.') {
+        Some((stem, ext)) if matches!(ext.to_lowercase().as_str(), "docx" | "doc" | "docm" | "dotx") => stem,
+        _ => name,
+    };
+    let digits = stem.chars().take_while(char::is_ascii_digit).count();
+    let mut rest = stem;
+    if (1..=2).contains(&digits) {
+        let after = &stem[digits..];
+        let trimmed = after.trim_start_matches(['.', '-', '_', ')', ' ']);
+        let glued = after.starts_with(|c: char| c.is_alphabetic());
+        let sep = after.starts_with(['.', '-', '_', ')']) && trimmed.starts_with(|c: char| c.is_alphabetic());
+        if glued || sep {
+            rest = trimmed;
+        }
+    }
+    let cleaned = rest
+        .replace('_', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (cleaned.chars().any(char::is_alphabetic)).then_some(cleaned)
+}
+
+/// School year from a folder name on the path: `9.évfolyam`, `9. évfolyam`, `9.evf`, `10. osztály` → 9 / 10.
+/// The nearest folder wins; the file name itself is ignored.
+pub fn grade_from_folder(path: &Path) -> Option<u8> {
+    let parent = path.parent()?;
+    parent.components().rev().find_map(|c| {
+        let name = c.as_os_str().to_str()?.to_lowercase();
+        let digits = name.chars().take_while(char::is_ascii_digit).count();
+        if !(1..=2).contains(&digits) {
+            return None;
+        }
+        let n: u8 = name[..digits].parse().ok()?;
+        let rest = name[digits..].trim_start_matches(['.', ' ', '-', '_']);
+        ((5..=12).contains(&n)
+            && (rest.starts_with("évf") || rest.starts_with("evf") || rest.starts_with("oszt")))
+        .then_some(n)
+    })
 }
 
 /// Reads a `.docx` or `.doc` file (`.doc` is converted with Microsoft Word first; detection is by content).
@@ -319,6 +368,10 @@ impl Numbering {
 struct Styles {
     num: HashMap<String, (Option<u32>, Option<u8>)>,
     based_on: HashMap<String, String>,
+    /// Style id → display name (`heading 1`, `Címsor 1`).
+    names: HashMap<String, String>,
+    /// Style id → `outlineLvl` (0-based).
+    outline: HashMap<String, u8>,
 }
 
 impl Styles {
@@ -337,6 +390,16 @@ impl Styles {
             if let Some(np) = child(st, Ns::W, "pPr").and_then(|p| child(p, Ns::W, "numPr")) {
                 s.num.insert(id.to_string(), num_pr(np));
             }
+            if let Some(n) = child(st, Ns::W, "name").and_then(|n| attr(n, Ns::W, "val")) {
+                s.names.insert(id.to_string(), n.to_string());
+            }
+            if let Some(l) = child(st, Ns::W, "pPr")
+                .and_then(|p| child(p, Ns::W, "outlineLvl"))
+                .and_then(|o| attr(o, Ns::W, "val"))
+                .and_then(|v| v.parse().ok())
+            {
+                s.outline.insert(id.to_string(), l);
+            }
         }
         s
     }
@@ -351,6 +414,35 @@ impl Styles {
         }
         None
     }
+}
+
+impl Styles {
+    /// Word heading level (1-based) of a paragraph style: by id/name (`Heading1`, `Címsor 1`) or `outlineLvl`,
+    /// following `basedOn`.
+    fn heading_level(&self, style: &str) -> Option<u8> {
+        let mut cur = style.to_string();
+        for _ in 0..12 {
+            let name = self.names.get(&cur).map(String::as_str);
+            if let Some(l) = heading_level_of_name(&cur).or_else(|| name.and_then(heading_level_of_name)) {
+                return Some(l);
+            }
+            if let Some(l) = self.outline.get(&cur) {
+                return (*l < 9).then_some(l + 1);
+            }
+            cur = self.based_on.get(&cur)?.clone();
+        }
+        None
+    }
+}
+
+/// `Heading1`, `heading 2`, `Címsor3`, `Cmsor 1` → level.
+fn heading_level_of_name(name: &str) -> Option<u8> {
+    let lower = name.to_lowercase();
+    let rest = ["heading", "címsor", "cmsor", "cimsor"]
+        .iter()
+        .find_map(|p| lower.strip_prefix(p))?;
+    let n: u8 = rest.trim().parse().ok()?;
+    (1..=9).contains(&n).then_some(n)
 }
 
 fn num_pr(np: Node<'_, '_>) -> (Option<u32>, Option<u8>) {
@@ -380,10 +472,12 @@ enum Item {
     Warning(String),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct Para {
     num: Option<(u32, u8)>,
     items: Vec<Item>,
+    /// Word heading level (1-based) from the paragraph style or its outline level.
+    heading: Option<u8>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -425,7 +519,11 @@ impl Walker<'_, '_> {
             } else if is(c, Ns::M, "oMathPara") {
                 let mut items = Vec::new();
                 self.math_para(c, &mut items);
-                out.push(Para { num: None, items });
+                out.push(Para {
+                    num: None,
+                    items,
+                    heading: None,
+                });
             }
         }
     }
@@ -450,7 +548,18 @@ impl Walker<'_, '_> {
         self.inline_children(p, Fmt::default(), &mut items);
         // Warnings carry no layout; keep them out of the way of label detection (`9.` after a drawn arrow).
         items.sort_by_key(|i| matches!(i, Item::Warning(_)));
-        Para { num, items }
+        let heading = ppr
+            .and_then(|pr| child(pr, Ns::W, "pStyle"))
+            .and_then(|s| attr(s, Ns::W, "val"))
+            .and_then(|s| self.styles.heading_level(s))
+            .or_else(|| {
+                ppr.and_then(|pr| child(pr, Ns::W, "outlineLvl"))
+                    .and_then(|o| attr(o, Ns::W, "val"))
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .filter(|l| *l < 9)
+                    .map(|l| l + 1)
+            });
+        Para { num, items, heading }
     }
 
     fn inline_children(&mut self, node: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
@@ -1142,6 +1251,7 @@ impl Section {
 #[derive(Debug, Default)]
 struct Building {
     label: String,
+    heading_path: Vec<String>,
     code: Option<SourceCode>,
     statement: Section,
     solution: Section,
@@ -1284,9 +1394,205 @@ struct Splitter<'n> {
     done: Vec<Building>,
     preamble: Vec<Block>,
     preamble_warnings: Vec<String>,
+    headings: Vec<HeadingEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeadingHow {
+    /// Word heading style / outline level.
+    Style(u8),
+    /// `II. Mértani sorozat`.
+    Roman,
+    /// Whole paragraph bold or underlined.
+    Format,
+}
+
+#[derive(Debug, Clone)]
+struct HeadingEntry {
+    rank: u8,
+    how: HeadingHow,
+    text: String,
+}
+
+/// A paragraph that looks like a section heading (ADR-025 §3).
+#[derive(Debug, Clone)]
+struct HeadingShape {
+    text: String,
+    how: HeadingHow,
+}
+
+fn roman_value(s: &str) -> Option<u32> {
+    if s.is_empty() || s.len() > 6 {
+        return None;
+    }
+    let mut total = 0;
+    let mut prev = 0;
+    for c in s.chars().rev() {
+        let v = match c {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            _ => return None,
+        };
+        if v < prev {
+            total -= v;
+        } else {
+            total += v;
+            prev = v;
+        }
+    }
+    (1..=49).contains(&total).then_some(total)
+}
+
+/// Splits `II. Mértani sorozat` into the title (roman numeral and its punctuation removed).
+fn strip_roman(text: &str) -> Option<&str> {
+    let end = text.find(|c: char| !matches!(c, 'I' | 'V' | 'X' | 'L'))?;
+    roman_value(&text[..end])?;
+    let rest = text[end..].strip_prefix(['.', ')'])?;
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    rest.chars().next().filter(|c| c.is_uppercase())?;
+    Some(rest)
+}
+
+/// Pure shape check: is this paragraph, taken alone, a heading candidate? Problem labels always win.
+fn heading_shape(para: &Para) -> Option<HeadingShape> {
+    if para.num.is_some() && para.heading.is_none() {
+        return None;
+    }
+    let mut text = String::new();
+    let (mut all_bold, mut all_underline) = (true, true);
+    for it in &para.items {
+        match it {
+            Item::Text {
+                text: t,
+                bold,
+                underline,
+                ..
+            } => {
+                text.push_str(t);
+                if !t.trim().is_empty() {
+                    all_bold &= *bold;
+                    all_underline &= *underline;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() || match_label(&text).is_some() {
+        return None;
+    }
+    let text = text
+        .strip_suffix(':')
+        .map_or(text.as_str(), str::trim_end)
+        .to_string();
+    if text.is_empty() || text.chars().count() > 80 {
+        return None;
+    }
+    if text.ends_with(['.', '?', '!', '…', ',', ';']) {
+        return None;
+    }
+    if text.contains(['=', '<', '>', '^', '$', '\\', '∑', '∫', '√', '≤', '≥', '≠', '±']) {
+        return None;
+    }
+    if !take_points(&text).1.is_empty() {
+        return None;
+    }
+    let roman = strip_roman(&text).map(str::to_string);
+    let how = if let Some(l) = para.heading {
+        HeadingHow::Style(l)
+    } else if roman.is_some() {
+        HeadingHow::Roman
+    } else if (all_bold || all_underline) && text.chars().next().is_some_and(char::is_uppercase) {
+        HeadingHow::Format
+    } else {
+        return None;
+    };
+    Some(HeadingShape {
+        text: roman.unwrap_or(text),
+        how,
+    })
+}
+
+fn is_blank(p: &Para) -> bool {
+    p.items.iter().all(|i| match i {
+        Item::Text { text, .. } => text.trim().is_empty(),
+        Item::Break => true,
+        _ => false,
+    })
 }
 
 impl Splitter<'_> {
+    /// Would this paragraph open a problem (without touching the counters)?
+    fn starts_problem(&self, p: &Para) -> bool {
+        if let Some((id, ilvl)) = p.num
+            && let Some(level) = self.numbering.level(id, ilvl)
+            && level.fmt != "none"
+        {
+            return ilvl == 0 && !matches!(level.fmt.as_str(), "bullet" | "lowerLetter" | "upperLetter");
+        }
+        matches!(
+            match_label(&leading_text(&p.items)),
+            Some((Label::Problem { .. } | Label::Coded(_), _))
+        )
+    }
+
+    /// Bold/underlined-only headings are accepted only when the next real paragraph opens a problem (or is
+    /// itself such a heading), so emphasised lines inside a statement stay with their problem.
+    fn heading_follows(&self, rest: &[Para]) -> bool {
+        for p in rest {
+            if is_blank(p) {
+                continue;
+            }
+            if self.starts_problem(p) {
+                return true;
+            }
+            if heading_shape(p).is_none() {
+                return false;
+            }
+        }
+        false
+    }
+
+    fn heading_of(&self, para: &Para, rest: &[Para]) -> Option<HeadingShape> {
+        let shape = heading_shape(para)?;
+        (shape.how != HeadingHow::Format || self.heading_follows(rest)).then_some(shape)
+    }
+
+    fn apply_heading(&mut self, h: HeadingShape) {
+        let top = self.headings.last().map_or(0, |e| e.rank);
+        let rank = match h.how {
+            HeadingHow::Style(l) => l,
+            how => self
+                .headings
+                .iter()
+                .find(|e| e.how == how)
+                // a roman title outranks plain bold sub-headings
+                .or_else(|| {
+                    (how == HeadingHow::Roman)
+                        .then(|| self.headings.iter().find(|e| e.how == HeadingHow::Format))
+                        .flatten()
+                })
+                .map_or(top.saturating_add(1).min(9), |e| e.rank),
+        };
+        while self.headings.last().is_some_and(|e| e.rank >= rank) {
+            self.headings.pop();
+        }
+        self.headings.push(HeadingEntry {
+            rank,
+            how: h.how,
+            text: h.text,
+        });
+    }
+
+    fn heading_path(&self) -> Vec<String> {
+        self.headings.iter().map(|e| e.text.clone()).collect()
+    }
+
     fn classify(&mut self, para: &mut Para) -> ParaKind {
         if let Some((num_id, ilvl)) = para.num
             && let Some(level) = self.numbering.level(num_id, ilvl).cloned()
@@ -1356,7 +1662,15 @@ impl Splitter<'_> {
         }
     }
 
-    fn push(&mut self, mut para: Para) {
+    fn push(&mut self, mut para: Para, rest: &[Para]) {
+        if let Some(h) = self.heading_of(&para, rest) {
+            if para.num.is_some() {
+                // keep the list counters in step
+                let _ = self.classify(&mut para.clone());
+            }
+            self.apply_heading(h);
+            return;
+        }
         let kind = self.classify(&mut para);
         // point hints
         let mut points = Vec::new();
@@ -1381,6 +1695,7 @@ impl Splitter<'_> {
                 let mut b = Building {
                     label,
                     code,
+                    heading_path: self.heading_path(),
                     ..Default::default()
                 };
                 if let Some(letter) = sub {
@@ -1392,8 +1707,10 @@ impl Splitter<'_> {
                 self.current = Some(b);
             }
             ParaKind::Sub(letter) => {
+                let path = self.heading_path();
                 let cur = self.current.get_or_insert_with(|| Building {
                     label: "1.".into(),
+                    heading_path: path,
                     ..Default::default()
                 });
                 let section = cur.section();
@@ -1512,19 +1829,23 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
         done: Vec::new(),
         preamble: Vec::new(),
         preamble_warnings: Vec::new(),
+        headings: Vec::new(),
     };
-    for p in paras {
-        splitter.push(p);
+    for i in 0..paras.len() {
+        let p = std::mem::take(&mut paras[i]);
+        splitter.push(p, &paras[i + 1..]);
     }
     if let Some(cur) = splitter.current.take() {
         splitter.done.push(cur);
     }
     let mut result = WordImport::default();
+    let final_path = splitter.heading_path();
     let mut buildings = splitter.done;
     if buildings.is_empty() {
         if !splitter.preamble.is_empty() {
             buildings.push(Building {
                 label: "1.".into(),
+                heading_path: final_path,
                 statement: Section {
                     blocks: std::mem::take(&mut splitter.preamble),
                     list: None,
@@ -1608,6 +1929,7 @@ fn finish_problem(b: Building, figures: &HashMap<String, Figure>) -> ImportedPro
         points,
         warnings_hu: warnings,
         source_code: b.code,
+        heading_path: b.heading_path,
     }
 }
 

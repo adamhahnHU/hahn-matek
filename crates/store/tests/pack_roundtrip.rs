@@ -853,3 +853,37 @@ fn official_paper_absorbs_an_earlier_teacher_copy() {
         "{again:?}"
     );
 }
+
+#[test]
+fn pack_topic_path_places_problems_in_the_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let assets = dir.path().join("assets");
+    let mut lines = ten_problems();
+    lines.truncate(3);
+    lines[0]["topic_path"] = json!(["Térgeometria", "Hengerek"]);
+    lines[1]["topic_path"] = json!(["Térgeometria", "Hengerek"]);
+    // lines[2] has no topic_path: it follows temakor_al as before
+    let zip = write_zip(dir.path(), "t.hahnpack.zip", &manifest(1, lines.len()), &lines);
+    let mut store = Store::open(&dir.path().join("matek.db")).unwrap();
+    let (summary, _) = import(&mut store, &zip, &assets);
+    assert_eq!(summary.inserted, 3, "{summary:?}");
+    assert!(summary.invalid.is_empty(), "{:?}", summary.invalid);
+
+    let ids: Vec<i32> = ["145/1", "145/2", "145/3"]
+        .iter()
+        .map(|e| ext_id(&store, e).unwrap())
+        .collect();
+    let a = store.get_problem(ids[0]).unwrap();
+    let b = store.get_problem(ids[1]).unwrap();
+    let c = store.get_problem(ids[2]).unwrap();
+    assert_eq!(
+        a.topics[0].path[1..],
+        ["Térgeometria", "Hengerek"],
+        "{:?}",
+        a.topics
+    );
+    assert_eq!(a.topics[0].id, b.topics[0].id);
+    assert_eq!(a.temakor_al.as_deref(), Some("Hengerek"));
+    assert_ne!(c.topics[0].id, a.topics[0].id);
+    assert_eq!(c.temakor_al.as_deref(), Some("Térgeometria"));
+}

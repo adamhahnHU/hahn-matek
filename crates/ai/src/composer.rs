@@ -98,6 +98,8 @@ pub struct SearchBankArgs {
     /// `I.` | `II.` | `II/A.` | `II/B.` (strict filter).
     pub exam_part: Option<String>,
     pub keywords: Option<String>,
+    /// Position in the teacher's topic tree below the NAT branch, e.g. `["Sorozatok", "Mértani sorozat"]`.
+    pub topic_path: Option<Vec<String>>,
     /// 1..=[`MAX_RESULTS`].
     pub limit: usize,
 }
@@ -127,6 +129,22 @@ fn code_arg(args: &Value, key: &str, allowed: &[&str]) -> Result<Option<String>,
         Some(Value::String(s)) if allowed.contains(&s.trim()) => Ok(Some(s.trim().to_string())),
         Some(_) => Err(format!("`{key}` must be one of {allowed:?}")),
     }
+}
+
+/// `topic_path`: a list of names (a single string is accepted as a one-element path); blanks are dropped.
+fn topic_path_arg(args: &Value) -> Option<Vec<String>> {
+    let names: Vec<String> = match args.get("topic_path")? {
+        Value::Array(a) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+        Value::String(s) => vec![s.clone()],
+        _ => return None,
+    };
+    let names: Vec<String> = names
+        .into_iter()
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .take(5)
+        .collect();
+    (!names.is_empty()).then_some(names)
 }
 
 impl SearchBankArgs {
@@ -159,6 +177,7 @@ impl SearchBankArgs {
                 .map(str::trim)
                 .filter(|k| !k.is_empty())
                 .map(str::to_string),
+            topic_path: topic_path_arg(args),
             limit,
         })
     }
@@ -313,6 +332,8 @@ pub fn search_bank_parameters() -> Value {
             "exam_year_max": {"type": "integer", "minimum": 1990, "maximum": 2100},
             "exam_part": {"type": "string", "enum": EXAM_PART_CODES, "description": "Érettségi paper part (strict)."},
             "keywords": {"type": "string", "description": "Hungarian keywords, accent-insensitive prefix search."},
+            "topic_path": {"type": "array", "items": {"type": "string"},
+                "description": "Position in the teacher's topic tree below the NAT branch, outermost first, e.g. [\"Sorozatok\", \"Mértani sorozat\"]. Names must match existing topics; includes all sub-topics. Combine with temakor_fo to pick the branch."},
             "limit": {"type": "integer", "description": "Max results (1-35).", "minimum": 1, "maximum": 35}
         },
         "required": ["limit"]
@@ -563,6 +584,25 @@ mod tests {
         );
         assert!(SearchBankArgs::from_json(&json!({"temakor_fo": "trigonometria"})).is_err());
         assert!(SearchBankArgs::from_json(&json!({"evfolyam": 7})).is_err());
+    }
+
+    #[test]
+    fn topic_path_argument_is_lenient() {
+        let a = SearchBankArgs::from_json(&json!({"topic_path": [" Sorozatok ", "", "Mértani sorozat"]}))
+            .unwrap();
+        assert_eq!(
+            a.topic_path,
+            Some(vec!["Sorozatok".to_string(), "Mértani sorozat".to_string()])
+        );
+        let one = SearchBankArgs::from_json(&json!({"topic_path": "Halmazok"})).unwrap();
+        assert_eq!(one.topic_path, Some(vec!["Halmazok".to_string()]));
+        assert_eq!(
+            SearchBankArgs::from_json(&json!({"topic_path": []}))
+                .unwrap()
+                .topic_path,
+            None
+        );
+        assert_eq!(SearchBankArgs::from_json(&json!({})).unwrap().topic_path, None);
     }
 
     #[test]

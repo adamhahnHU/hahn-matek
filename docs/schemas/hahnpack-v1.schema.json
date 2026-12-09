@@ -223,6 +223,12 @@
         "temakor_al": {
           "type": "string"
         },
+        "topic_path": {
+          "type": "array",
+          "description": "Optional position in the teacher's topic tree, below the temakor_fo branch (outermost first), e.g. [\"Halmazok\", \"Intervallumok\"]. Missing nodes are created on import (ADR-025).",
+          "items": { "type": "string", "minLength": 1 },
+          "maxItems": 4
+        },
         "nehezseg": {
           "type": "integer",
           "minimum": 1,

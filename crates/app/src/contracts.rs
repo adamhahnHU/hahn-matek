@@ -215,6 +215,15 @@ pub struct StagedProblem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub exam_ref: Option<hm_store::exam_ref::ExamRef>,
+    /// Where the file's own structure puts the problem: the file's main topic first, then the section headings,
+    /// all below the NAT branch (ADR-025 §3). Empty when the file has no structure.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub topic_path: Vec<String>,
+    /// School year from the folder name (`9.évfolyam`), when the full path was known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub grade_hint: Option<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

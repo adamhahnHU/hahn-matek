@@ -247,7 +247,26 @@ pub(crate) async fn run_pack_import(
     to_json(summary)
 }
 
-fn staged(p: ImportedProblem, level_hint: Option<ExamLevel>) -> StagedProblem {
+/// Deepest topic path below a NAT branch the store accepts (ADR-025: depth ≤ 5 including the branch).
+const MAX_TOPIC_PATH: usize = 4;
+
+fn staged(
+    p: ImportedProblem,
+    level_hint: Option<ExamLevel>,
+    file_topic: Option<&str>,
+    grade_hint: Option<u8>,
+) -> StagedProblem {
+    let mut topic_path: Vec<String> = Vec::new();
+    for name in file_topic
+        .map(str::to_string)
+        .into_iter()
+        .chain(p.heading_path.iter().cloned())
+    {
+        if topic_path.last().is_none_or(|last| *last != name) {
+            topic_path.push(name);
+        }
+    }
+    topic_path.truncate(MAX_TOPIC_PATH);
     let exam_ref = p
         .source_code
         .map(|c| exam_ref::resolve(&c.parsed, &c.raw, level_hint));
@@ -259,6 +278,8 @@ fn staged(p: ImportedProblem, level_hint: Option<ExamLevel>) -> StagedProblem {
         points: p.points,
         warnings_hu: p.warnings_hu,
         exam_ref,
+        topic_path,
+        grade_hint,
     }
 }
 
@@ -272,10 +293,15 @@ pub(crate) fn level_hint(file_name: &str) -> Option<ExamLevel> {
     }
 }
 
-fn word_result(file_name: String, w: WordImport) -> WordImportResult {
+fn word_result(file_name: String, grade_hint: Option<u8>, w: WordImport) -> WordImportResult {
     let hint = level_hint(&file_name);
+    let topic = docx_import::file_topic(&file_name);
     WordImportResult {
-        problems: w.problems.into_iter().map(|p| staged(p, hint)).collect(),
+        problems: w
+            .problems
+            .into_iter()
+            .map(|p| staged(p, hint, topic.as_deref(), grade_hint))
+            .collect(),
         file_name,
         warnings_hu: w.warnings_hu,
     }
@@ -290,8 +316,9 @@ async fn import_word(svc: &AppService, args: Value) -> Result<Value, CommandErro
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let grade = docx_import::grade_from_folder(&path);
         docx_import::import_word_file(&path, &assets)
-            .map(|w| word_result(file_name, w))
+            .map(|w| word_result(file_name, grade, w))
             .map_err(word_error)
     })
     .await
@@ -309,7 +336,7 @@ async fn import_word_bytes(svc: &AppService, args: Value) -> Result<Value, Comma
         .unwrap_or_default();
     let result = tokio::task::spawn_blocking(move || {
         docx_import::import_word_bytes(&bytes, None, &assets)
-            .map(|w| word_result(file_name, w))
+            .map(|w| word_result(file_name, None, w))
             .map_err(word_error)
     })
     .await
