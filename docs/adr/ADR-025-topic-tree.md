@@ -37,7 +37,10 @@ problems a place without manual tagging.
 A paragraph is a heading when it is short (≤ 80 characters, no sentence-final punctuation, no maths), on its own, and
 either bold/underlined, styled as a Word heading, or numbered with a roman numeral. The file name (e.g.
 "1Halmazok, logika, százalékszámítás…") and folder name (e.g. "9.évfolyam") seed the path's top levels. Headings are
-no longer appended to the previous problem. The collection becomes a source of category `feladatgyujtemeny`
+no longer appended to the previous problem. A bold or underlined line counts only when a problem (or another heading)
+follows it, so emphasis inside a statement stays put. Worksheet titles (kind of paper, class code such as `10.B`,
+group, year or date) are dropped and never become topics, in headings and in file names alike
+(`docx_import::is_sheet_title`, added 2026-12-09). The collection becomes a source of category `feladatgyujtemeny`
 ("Saját összefoglaló feladatgyűjtemény"); `source_ref` = sheet + section + number.
 
 ### 4. UI

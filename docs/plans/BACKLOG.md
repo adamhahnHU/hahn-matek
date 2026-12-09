@@ -64,7 +64,20 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] Studio component tests for GeometryForm/DiagramStudio paths (conversion, dirty tracking).
 - [ ] "Undo" for preset buttons that replace a construction (only a warning hint today).
 
+## Track B.4 — topic tree (finished 2026-12-09; these are the leftovers)
+- [ ] Guess the import's main topic (NAT branch) from the file name / first heading instead of the fixed "Algebra"
+  default (`ImportDialog.svelte` `branch`; could run `preview_topic_path` per branch and pick the one with an
+  existing match). Today the teacher must pick it before saving.
+- [ ] A file topic such as "Halmazok, logika, százalékszámítás" matches no NAT subtopic (similarity 0.53 < 0.6), so
+  it becomes its own node under the root. Consider splitting comma lists or a lower threshold for the file topic;
+  tune on the real corpus (`topics::SIMILAR_MIN`, `SYNONYMS`).
+- [ ] Heading detection has only been tested on generated .docx files; run it over the teacher's zip and record
+  false positives/negatives (`docx_import::heading_shape`, `is_sheet_title`).
+- [ ] Topic picker on the "Új feladat" form (it is still a stub); today topics are edited in the bank card details.
+- [ ] 2560 × 1080 screenshots of the Témakörök settings page (only 1280 × 720 and 1600 wide were taken).
+- [ ] Settings page: grade hint (`grade_hint`) is stored but not editable or shown.
+- [ ] Undo journal snapshots the whole branch per edit; fine for hundreds of nodes, revisit if trees get large.
+
 ## Tracks not started
-- [ ] **B.4 Topic tree** (plan §3 B.4, ADR-025).
 - [ ] **C Text wrap around figures** (plan §4, ADR-026; the spike result is in the ADR).
 - [ ] **D Answer spaces v2** (plan §5, ADR-027).
