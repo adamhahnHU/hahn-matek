@@ -196,6 +196,17 @@ fn products_and_outcomes_are_printed() {
 }
 
 #[test]
+fn a_missing_probability_prints_no_product() {
+    // A branch just added in the form has no probability yet: a partial product would be a wrong number.
+    let mut spec = base();
+    spec.branches[0].children[1].prob = String::new();
+    let t = texts(&render(&DiagramSpec::Tree(spec)).unwrap().svg);
+    assert!(t.iter().any(|x| x == "P(FI)"), "{t:?}");
+    assert!(!t.iter().any(|x| x.starts_with("P(FI) =")), "{t:?}");
+    assert!(t.iter().any(|x| x == "P(FF) = 0,25"), "{t:?}");
+}
+
+#[test]
 fn alt_text_is_hungarian_and_lists_outcomes() {
     let out = render(&DiagramSpec::Tree(base())).unwrap();
     assert!(

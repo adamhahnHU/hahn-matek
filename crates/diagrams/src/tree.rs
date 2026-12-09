@@ -246,7 +246,10 @@ fn outcome(f: &[Flat], leaf: usize) -> String {
         i = f[i].parent;
     }
     names.reverse();
-    let short = names.iter().all(|n| n.chars().count() <= 2);
+    // Single letters run together (FF); anything longer, or digits ("10", "5"), is separated.
+    let short = names
+        .iter()
+        .all(|n| n.chars().count() == 1 && n.chars().all(char::is_alphabetic));
     names.join(if short { "" } else { ", " })
 }
 
@@ -261,14 +264,18 @@ fn leaf_text(spec: &TreeSpec, f: &[Flat], leaf: usize) -> Option<String> {
     let value = if f[leaf].result.is_empty() {
         let mut labels: Vec<&str> = Vec::new();
         let mut i = leaf;
+        let mut missing = false;
         while i != 0 {
-            if !f[i].prob.is_empty() {
+            if f[i].prob.is_empty() {
+                // An edge without a probability: no product (a partial one would print a wrong number).
+                missing = true;
+            } else {
                 labels.push(&f[i].prob);
             }
             i = f[i].parent;
         }
         labels.reverse();
-        product(&labels)
+        if missing { None } else { product(&labels) }
     } else {
         Some(hu_text(f[leaf].result))
     };

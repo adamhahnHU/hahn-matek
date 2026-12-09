@@ -624,7 +624,7 @@ fn figure_id(target: &str) -> String {
 }
 
 /// The caption text of an alt text with the `felirat:` marker (ADR-028), if any.
-fn caption_text(alt: &str) -> Option<&str> {
+pub fn caption_text(alt: &str) -> Option<&str> {
     let t = alt.trim();
     let head = t.get(..7)?;
     if !head.eq_ignore_ascii_case("felirat") || t.as_bytes().get(7) != Some(&b':') {
@@ -1431,8 +1431,12 @@ fn plain_blocks(blocks: &[Block], out: &mut Vec<String>) {
                 }
             }
             Block::FigureRow { items, .. } => {
-                let caps: Vec<String> = items.iter().map(|it| plain_inlines(&it.caption)).collect();
-                if caps.iter().any(|c| !c.trim().is_empty()) {
+                let caps: Vec<String> = items
+                    .iter()
+                    .map(|it| plain_inlines(&it.caption))
+                    .filter(|c| !c.trim().is_empty())
+                    .collect();
+                if !caps.is_empty() {
                     out.push(caps.join(" | "));
                 }
             }
@@ -1858,7 +1862,8 @@ d) Negyedik.",
         let doc = cap_doc();
         let t = plain_text(&doc);
         assert!(t.contains("1. ábra: "));
-        assert!(t.contains("A |  | "), "{t:?}");
+        // Only the non-empty captions of a row are kept (no "A |  | " noise in search and dedup text).
+        assert!(!t.contains("|  |"), "{t:?}");
         assert_eq!(figure_refs(&doc), ["v1", "a", "b", "c"]);
     }
 }

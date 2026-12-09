@@ -45,7 +45,7 @@ MathLive editing as everywhere else.
 
 ### 3. Print output
 
-- **Typst:** a captioned figure is `block(breakable: false)[ image / align(center, text(size: 0.85em)[caption]) ]`, so
+- **Typst:** a captioned figure is `block(breakable: false)[ image / align(center, text(size: 0.88em)[caption]) ]`, so
   caption and image never split across pages; the caption is centered under the figure (the figure's own alignment
   decides where the block sits). A row is a `grid` with `columns: (1fr,) * c`, where `c = n` for n ≤ 4 and 3 for 5–6
   (so 5–6 figures wrap to a second row), each cell a captioned figure scaled to the cell; unbreakable. `gap` defaults

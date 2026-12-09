@@ -61,8 +61,10 @@
 
   function addPoint() {
     const taken = new Set((spec.points ?? []).map((q) => q.value));
-    let value = Math.round((spec.min + spec.max) / 2 / spec.step) * spec.step;
-    while (taken.has(value) && value < spec.max) value += spec.step;
+    const step = Number.isFinite(spec.step) && spec.step > 0 ? spec.step : 1;
+    let value = Math.round((spec.min + spec.max) / 2 / step) * step;
+    if (!Number.isFinite(value)) value = 0;
+    while (taken.has(value) && value < spec.max) value += step;
     spec.points = [...(spec.points ?? []), { value, closed: true, label: "" }];
   }
 

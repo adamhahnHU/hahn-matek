@@ -219,6 +219,10 @@ const FIXED_KEYS: &[&str] = &[
     // Solids (A.6): base side count and section type are structure.
     "n",
     "section",
+    // Venn layout, number-line student blank (A.7) and tree orientation (A.8) are structure, not data.
+    "layout",
+    "blank",
+    "orientation",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1314,6 +1318,13 @@ mod figure_tests {
                 .iter()
                 .any(|l| l.name.starts_with("sides."))
         );
+        // Structural switches never reach the model (a nested Venn must stay nested).
+        for kind in ["venn", "number_line", "chart", "graph", "tree"] {
+            let e = editable(kind);
+            for key in ["layout", "blank", "orientation"] {
+                assert!(e.leaves.iter().all(|l| l.name != key), "{kind}: {key}");
+            }
+        }
     }
 
     #[test]

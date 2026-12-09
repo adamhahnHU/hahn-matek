@@ -36,6 +36,14 @@ fn validate(spec: &NumberLineSpec) -> Result<(), DiagramError> {
     if spec.points.iter().any(|pt| !pt.value.is_finite()) {
         return Err(DiagramError::InvalidDimension);
     }
+    // A marked point off the axis would silently disappear from the student's sheet.
+    if spec
+        .points
+        .iter()
+        .any(|pt| pt.value < spec.min || pt.value > spec.max)
+    {
+        return Err(DiagramError::InvalidRange);
+    }
     for iv in &spec.intervals {
         let ends = [iv.from, iv.to];
         if ends.iter().flatten().any(|e| !e.value.is_finite()) {

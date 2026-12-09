@@ -76,6 +76,14 @@ pub fn numbers_in_text(text: &str) -> Vec<WrittenNumber> {
                     next = e2;
                 }
             }
+            if decimals == 0 && tol > 1e-9 {
+                // An integer is exact: a written 7 does not stand for 6,6.
+                tol = 1e-9;
+            }
+            if is_marker(&chars, i, next) {
+                i = next;
+                continue;
+            }
             out.push(WrittenNumber { value, tol });
             i = next;
             continue;
@@ -83,6 +91,21 @@ pub fn numbers_in_text(text: &str) -> Vec<WrittenNumber> {
         i += 1;
     }
     out
+}
+
+/// A numbering rather than data: `1.` / `2)` at the start of a line, `1. ábra`, `3. feladat`, `4 pont`.
+fn is_marker(chars: &[char], start: usize, end: usize) -> bool {
+    let line_start = chars[..start]
+        .iter()
+        .rev()
+        .take_while(|c| **c != '\n')
+        .all(|c| c.is_whitespace() || matches!(c, '*' | '#' | '-' | '>'));
+    let after: String = chars[end..chars.len().min(end + 10)].iter().collect();
+    let dotted = after.starts_with('.') || after.starts_with(')');
+    let rest = after.trim_start_matches(['.', ')']).trim_start().to_lowercase();
+    (dotted && line_start)
+        || (after.starts_with('.') && (rest.starts_with("ábr") || rest.starts_with("feladat")))
+        || after.trim_start().to_lowercase().starts_with("pont")
 }
 
 fn t_starts(chars: &[char], i: usize, pat: &str) -> bool {
@@ -199,6 +222,18 @@ mod tests {
         assert_eq!(vals("$x_1 = -4$, $A_2$ pont"), vec![-4.0]);
         assert_eq!(vals("−2,25 és 30\\%"), vec![-2.25, 30.0]);
         assert_eq!(vals("12 cm és 5cm"), vec![12.0, 5.0]);
+    }
+
+    #[test]
+    fn numbering_is_not_data() {
+        assert_eq!(vals("1. Az ábrán…\n2) Számold ki: 7"), vec![7.0]);
+        assert_eq!(
+            vals("Lásd az 1. ábrát és a 3. feladatot; 4 pont"),
+            Vec::<f64>::new()
+        );
+        assert_eq!(vals("A 2. sorban 5 tanuló van."), vec![2.0, 5.0]);
+        // Integers are exact.
+        assert!(!written(&numbers_in_text("7 tanuló"), 6.6));
     }
 
     #[test]

@@ -829,7 +829,11 @@ impl LineCtx<'_, '_> {
         for (md, is_solution) in [(&statement, false), (&solution, true), (&guide_joined, true)] {
             for r in md.as_deref().map(image_refs).unwrap_or_default() {
                 if r.url.starts_with("assets/") && !refs.iter().any(|(path, ..)| *path == r.url) {
-                    let alt = (!r.alt.trim().is_empty()).then(|| r.alt.clone());
+                    // A `felirat:` alt is the figure's caption (ADR-028): its text, not the marker, describes it.
+                    let alt_text = hm_math_core::doc::caption_text(&r.alt)
+                        .unwrap_or(&r.alt)
+                        .to_string();
+                    let alt = (!alt_text.trim().is_empty()).then_some(alt_text);
                     refs.push((r.url.clone(), alt, is_solution, None));
                 }
             }
