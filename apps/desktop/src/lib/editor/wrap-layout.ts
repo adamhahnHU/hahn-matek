@@ -192,6 +192,8 @@ export interface WrapControls {
   maxWidthMm: number;
   /** Not even the smallest figure leaves 60 mm (one column of a two-column sheet): wrapping is not offered. */
   noRoom: boolean;
+  /** Inside a list item or table cell: wrap is task-level only (as in print), so nothing is offered. */
+  nested: boolean;
 }
 
 export function wrapControls(opts: {
@@ -199,11 +201,13 @@ export function wrapControls(opts: {
   wrap: boolean;
   widthMm: number;
   textWidthMm: number;
+  nested?: boolean;
 }): WrapControls {
+  const nested = opts.nested === true;
   const side = opts.align === "left" || opts.align === "right";
   const maxWidthMm = maxWrapWidthMm(opts.textWidthMm);
   const tooWide = opts.widthMm > maxWidthMm;
-  const noRoom = maxWidthMm < MIN_FIGURE_MM;
+  const noRoom = maxWidthMm < MIN_FIGURE_MM || nested;
   const on = side && opts.wrap;
   return {
     showToggle: side && !noRoom,
@@ -213,5 +217,6 @@ export function wrapControls(opts: {
     presetActive: opts.align === "right" && on && !tooWide,
     maxWidthMm,
     noRoom,
+    nested,
   };
 }

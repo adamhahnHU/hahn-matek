@@ -74,6 +74,7 @@ pub(crate) fn export(
         task: 0,
         drawing_id: 0,
         wrap_open: false,
+        nest: 0,
         column_mm: if sheet.two_columns {
             (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
         } else {
@@ -111,6 +112,8 @@ struct DocWriter<'a> {
     column_mm: f64,
     /// A wrapped figure is floating beside the text written since (ADR-026); [`Self::close_wrap`] ends it.
     wrap_open: bool,
+    /// Depth inside list items, table cells and the scoring guide: wrap is task-level only (as in the editor).
+    nest: u32,
 }
 
 /// Paragraph properties used by the writer.
@@ -553,6 +556,12 @@ impl DocWriter<'_> {
     /// The official scoring guide (ADR-020) as real Word tables: step | pont | megjegyzés, `Összesen` row, a heavier
     /// rule above a new gondolati egység, alternative headings and `Megjegyzés:` paragraphs.
     fn guide(&mut self, g: &GuideView, task: &Task, out: &mut Vec<String>) {
+        self.nest += 1;
+        self.guide_inner(g, task, out);
+        self.nest -= 1;
+    }
+
+    fn guide_inner(&mut self, g: &GuideView, task: &Task, out: &mut Vec<String>) {
         for part in &g.parts {
             let several = part.solutions.len() > 1;
             for (i, sol) in part.solutions.iter().enumerate() {
@@ -600,15 +609,13 @@ impl DocWriter<'_> {
                     };
                     let mut content = Vec::new();
                     self.blocks(&row.content, task, "HMGuideCell", 0, &mut content);
-                    self.close_wrap(&mut content);
                     let mut note = Vec::new();
                     self.blocks(&row.note, task, "HMGuideNote", 0, &mut note);
-                    self.close_wrap(&mut note);
                     let para = |v: Vec<String>, style: &str| {
                         if v.is_empty() {
                             format!("<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr></w:p>")
                         } else {
-                            merge_anchors(v).concat()
+                            v.concat()
                         }
                     };
                     t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
@@ -671,8 +678,6 @@ impl DocWriter<'_> {
     fn guide_remark(&mut self, blocks: &[Block], task: &Task, out: &mut Vec<String>) {
         let mut paras = Vec::new();
         self.blocks(blocks, task, "HMGuideRemark", 0, &mut paras);
-        self.close_wrap(&mut paras);
-        let mut paras = merge_anchors(paras);
         if let Some(first) = paras.first_mut()
             && let Some(at) = first.find("</w:pPr>")
         {
@@ -872,6 +877,12 @@ impl DocWriter<'_> {
 
     /// Teacher-authored table (`Block::Table`) as a native Word table with OMML formulas inside cells.
     fn doc_table(&mut self, rows: &[TableRow], task: &Task, indent: u32, out: &mut Vec<String>) {
+        self.nest += 1;
+        self.doc_table_inner(rows, task, indent, out);
+        self.nest -= 1;
+    }
+
+    fn doc_table_inner(&mut self, rows: &[TableRow], task: &Task, indent: u32, out: &mut Vec<String>) {
         let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
         if cols == 0 {
             return;
@@ -950,14 +961,13 @@ impl DocWriter<'_> {
                         }
                     }
                 }
-                self.close_wrap(&mut cell_paras);
                 if cell_paras.is_empty() {
                     cell_paras.push("<w:p><w:pPr><w:pStyle w:val=\"HMGuideCell\"/></w:pPr></w:p>".into());
                 }
                 let _ = write!(
                     t,
                     "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>{}</w:tc>",
-                    merge_anchors(cell_paras).concat()
+                    cell_paras.concat()
                 );
             }
             t.push_str("</w:tr>");
@@ -1008,7 +1018,10 @@ impl DocWriter<'_> {
                 out.push(p);
             }
             Block::MathDisplay { latex } => {
-                self.close_wrap(out);
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
                 if let Some(l) = label {
                     // A list item starting with display math: label on its own line.
                     out.push(format!("{}{}</w:p>", para.open(), run(l, lrpr)));
@@ -1048,7 +1061,10 @@ impl DocWriter<'_> {
                 caption,
                 wrap,
             } => {
-                self.close_wrap(out);
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
                 if let Some(fig) = task.figures.get(ref_id) {
                     let width = width_mm
                         .filter(|w| w.is_finite() && *w >= 5.0)
@@ -1056,7 +1072,7 @@ impl DocWriter<'_> {
                         .min(self.column_mm);
                     let fits = width + WRAP_MIN_TEXT_MM + WRAP_GAP_MM
                         <= self.column_mm - f64::from(indent) / 56.692_9;
-                    if *wrap && *align != FigureAlign::Center && fits {
+                    if *wrap && *align != FigureAlign::Center && fits && self.nest == 0 {
                         self.wrapped_figure(fig, width, *align, caption, indent, out);
                         return;
                     }
@@ -1090,7 +1106,10 @@ impl DocWriter<'_> {
                 }
             }
             Block::FigureRow { items, gap_mm } => {
-                self.close_wrap(out);
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
                 self.figure_row(items, *gap_mm, task, indent, out);
             }
             Block::Table { rows } => {
@@ -1303,6 +1322,22 @@ impl DocWriter<'_> {
 
     #[allow(clippy::too_many_arguments)]
     fn list_item(
+        &mut self,
+        item: &[Block],
+        task: &Task,
+        style: &str,
+        indent: u32,
+        label: &str,
+        bold_label: bool,
+        out: &mut Vec<String>,
+    ) {
+        self.nest += 1;
+        self.list_item_inner(item, task, style, indent, label, bold_label, out);
+        self.nest -= 1;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn list_item_inner(
         &mut self,
         item: &[Block],
         task: &Task,

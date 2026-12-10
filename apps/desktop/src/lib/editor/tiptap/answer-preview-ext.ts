@@ -77,7 +77,9 @@ export function partWidgetPositions(doc: PMNode): { pos: number; part: number }[
 
 /** Positions (as in `partWidgetPositions`) of the sub-parts that have an answer space. */
 export function answerEndPositions(doc: PMNode, blocks: readonly AnswerBlock[]): Set<number> {
-  const parts = new Set(blocks.filter((b) => b.part !== null && b.space.kind !== "none").map((b) => b.part));
+  // Zero lines print nothing (the backend treats them as no answer space), so they do not end a wrap region.
+  const prints = (b: AnswerBlock) => b.space.kind !== "none" && !(b.space.kind === "lines" && b.space.count <= 0);
+  const parts = new Set(blocks.filter((b) => b.part !== null && prints(b)).map((b) => b.part));
   return new Set(partWidgetPositions(doc).filter((p) => parts.has(p.part)).map((p) => p.pos));
 }
 

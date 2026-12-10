@@ -120,7 +120,8 @@ export const editor = {
     figureWrapPresetTitle: "Az ábra a jobb szélre kerül, a feladat szövege mellette fut. Ha az ábra túl széles, 55 mm-esre kisebbedik.",
     figureWrapTooWide: (mm: number) =>
       `Az ábra mellett legalább 60 mm kell a szövegnek, ezért az ábra legfeljebb ${mm} mm széles lehet.`,
-    figureWrapNoRoom: "Két hasábos lapon nem fér el szöveg az ábra mellett, ezért az ábra külön sorba kerül.",
+    figureWrapNested: "Felsorolásban és táblázatban nem fut szöveg az ábra mellé, ezért az ábra külön sorba kerül.",
+    figureWrapNoRoom: "Kéthasábos lapon nem fér el szöveg az ábra mellett, ezért az ábra külön sorba kerül.",
     figureWrapShrink: "Kisebb ábra (55 mm)",
     figureWrapShrinkTitle: "Az ábra 55 mm széles lesz, a szöveg mellette fut",
     figureEdit: "Ábra szerkesztése",

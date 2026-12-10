@@ -270,7 +270,10 @@ class FigureView implements NodeView {
 
     // Text wrap (ADR-026): a toggle for left/right figures, the one-click érettségi preset, and the 60 mm guard-rail.
     const editorRoot = this.dom.closest(".hm-editor");
+    const pos = this.#props.getPos();
+    const nested = typeof pos === "number" && this.#props.editor.state.doc.resolve(pos).depth > 0;
     const wc = wrapControls({
+      nested,
       align,
       wrap: this.#node.attrs["wrap"] === true,
       widthMm: w,
@@ -308,7 +311,7 @@ class FigureView implements NodeView {
       el.textContent = text;
       this.#toolbar.appendChild(el);
     };
-    if (wc.noRoom && wc.on) hint(b.figureWrapNoRoom);
+    if (wc.noRoom && wc.on) hint(wc.nested ? b.figureWrapNested : b.figureWrapNoRoom);
     if (wc.showToggle && wc.tooWide) {
       hint(b.figureWrapTooWide(wc.maxWidthMm));
       if (wc.offerShrink) {

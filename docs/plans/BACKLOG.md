@@ -90,6 +90,14 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] **Line-level wrap (Option 1, *meander*)** as a quality upgrade; the data model and UX would not change.
 - [ ] The toolbar of a selected wrapped figure covers the text below it until it is deselected.
 - [ ] Unwrapped figures render at an absolute 96 dpi size in the editor; only wrapped ones follow the sheet scale.
+- [ ] Out-of-range `widthMm` (under 25 mm, e.g. from an import) is replaced by the stored width in the editor but
+  used as is in print, so the editor may call a figure too wide that print wraps (`figure-schema.ts`
+  `figureWidthMm` vs `typst_markup::seq`). Share one width-sanitizing rule.
+- [ ] A first paragraph beside the figure taller than a page cannot break (the region is unbreakable).
+- [ ] Importer: `floating_side` compares `posOffset` with 60 mm whatever `relativeFrom` is (a page-relative offset
+  includes the margin).
+- [ ] Word: a captioned wrapped figure (floating table) directly followed by a table gives two adjacent tables; Word
+  may join them. Add a spacer paragraph.
 - [ ] Wrapped figures in Word only checked structurally (and by re-import), not opened in real Word.
 
 ## Tracks not started

@@ -356,13 +356,13 @@ impl Gen<'_> {
                 let _ = write!(self.out, "#hm-guide-table(total: {total}, notes: {notes}");
                 for row in &sol.rows {
                     self.out.push_str(",\n  (content: [");
-                    self.blocks(&row.content, task);
+                    self.nested_blocks(&row.content, task);
                     let _ = write!(self.out, "], points: {}, note: ", typst_str(&row.points_text));
                     if row.note.is_empty() {
                         self.out.push_str("none");
                     } else {
                         self.out.push('[');
-                        self.blocks(&row.note, task);
+                        self.nested_blocks(&row.note, task);
                         self.out.push(']');
                     }
                     let _ = write!(self.out, ", unit: {})", row.unit_break);
@@ -370,14 +370,14 @@ impl Gen<'_> {
                 self.out.push_str(")\n\n");
                 for remark in &sol.remarks {
                     self.out.push_str("#hm-guide-remark[");
-                    self.blocks(remark, task);
+                    self.nested_blocks(remark, task);
                     self.out.push_str("]\n");
                 }
             }
         }
         for note in &guide.notes {
             self.out.push_str("#hm-guide-remark[");
-            self.blocks(note, task);
+            self.nested_blocks(note, task);
             self.out.push_str("]\n");
         }
     }
@@ -579,8 +579,17 @@ impl Gen<'_> {
         self.out.push_str(if gap { ")\n" } else { "\n" });
     }
 
+    /// A task-level block sequence (statement, solution): wrapped figures form regions.
     fn blocks(&mut self, blocks: &[Block], task: &Task) {
         self.seq(blocks, task, None);
+    }
+
+    /// Blocks inside a list item, a table cell or the scoring guide: wrap is task-level only (as in the editor), so a
+    /// wrapped figure here prints as an ordinary figure on its side.
+    fn nested_blocks(&mut self, blocks: &[Block], task: &Task) {
+        for b in blocks {
+            self.block(b, task);
+        }
     }
 
     fn block(&mut self, b: &Block, task: &Task) {
@@ -605,7 +614,7 @@ impl Gen<'_> {
                         self.out.push_str(", ");
                     }
                     self.out.push_str("[\n");
-                    self.blocks(item, task);
+                    self.nested_blocks(item, task);
                     self.out.push(']');
                 }
                 self.out.push_str(")\n\n");
@@ -641,11 +650,11 @@ impl Gen<'_> {
                 if let Some(cell) = row.cells.get(c) {
                     if cell.header {
                         self.out.push_str(", table.cell(fill: luma(94%))[#strong[");
-                        self.blocks(&cell.content, task);
+                        self.nested_blocks(&cell.content, task);
                         self.out.push_str("]]");
                     } else {
                         self.out.push_str(", [");
-                        self.blocks(&cell.content, task);
+                        self.nested_blocks(&cell.content, task);
                         self.out.push(']');
                     }
                 } else {
@@ -672,7 +681,7 @@ impl Gen<'_> {
         let _ = write!(self.out, "#enum(numbering: {numbering}, start: {}", start.max(1));
         for (k, item) in items.iter().enumerate() {
             self.out.push_str(", [\n");
-            self.blocks(item, task);
+            self.nested_blocks(item, task);
             if let Some((offset, has_more_after)) = answers {
                 let part_idx = offset + k;
                 if let Some(space) = task.answers.part(part_idx) {

@@ -100,7 +100,9 @@ Spike of 2026-12-08 (`crates/export/src/wrap_spike.rs`, kept as a test module):
   the figure, and its answer prints below the region (indented like a sub-part). Display maths, another figure or a
   figure row end the candidates. The Rust side (`typst_markup::wrap_units`, `seq`) is shared by the student body,
   statements and solutions, so the solution sheet has the same layout. A figure wider than the column − 64 mm keeps
-  its width and the template prints it unwrapped. Wrap inside a list item works too (the region is the item's width).
+  its width and the template prints it unwrapped (0,5 pt tolerance at the limit). **Wrap is task-level
+  only**: a wrapped figure inside a list item, table cell or the scoring guide prints as an ordinary figure on its
+  side, in the PDF, in Word and in the editor (whose toolbar offers no wrap there).
 - **One rule, two implementations, one set of vectors.** `crates/export/tests/fixtures/wrap_vectors.json` is run
   against the real `hm-wrap` template (`wrap_tests::shared_vectors_match_the_typst_template`, fixed-height boxes) and
   against the editor's TypeScript twin (Vitest). A change to the rule changes the vectors.

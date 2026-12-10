@@ -143,3 +143,10 @@ describe("figure attributes and the wrap toolbar", () => {
     expect(c).toMatchObject({ showToggle: false, noRoom: true, offerShrink: false });
   });
 });
+
+describe("wrap controls inside a list item or table cell", () => {
+  it("offers nothing: wrap is task-level only, as in print", () => {
+    const c = wrapControls({ align: "right", wrap: true, widthMm: 50, textWidthMm: 170, nested: true });
+    expect(c).toMatchObject({ showToggle: false, nested: true, noRoom: true });
+  });
+});

@@ -33,7 +33,7 @@ export function figureWidthMm(attrWidth: unknown, figureWidth: unknown): number 
   return FIGURE_DEFAULT_WIDTH_MM;
 }
 
-const CAPTION_CONTENT ="(text | mathInline)*";
+const CAPTION_CONTENT = "(text | mathInline)*";
 
 export const FigureBase = Node.create({
   name: "figure",

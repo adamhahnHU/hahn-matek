@@ -153,7 +153,6 @@ export function measureWrapLayouts(root: HTMLElement, regions: WrapRegion[], dom
       const dom = doms[i];
       if (!dom || dom.units.length !== region.units.length) return;
       // Too wide for a 60 mm column: print keeps the teacher's width and prints it unwrapped (the rule says no).
-      // Too wide for a 60 mm column: print keeps the teacher's width and shows it unwrapped.
       if (dom.widthMm > maxWrapWidthMm(textMm)) return;
       const figPx = dom.widthMm * scale;
       const colPx = textPx - figPx - gapPx;

@@ -201,7 +201,8 @@
     block(above: sp, below: sp, u.at(0))
     if u.at(1) != none { u.at(1) }
   }
-  if col < min-text or units.len() == 0 {
+  // 0,5 pt tolerance: a figure exactly at the limit (text width − 64 mm) still wraps, as in the editor.
+  if col < min-text - 0.5pt or units.len() == 0 {
     align(side, block(above: 3mm, below: 3mm, fig))
     flow(units)
     return

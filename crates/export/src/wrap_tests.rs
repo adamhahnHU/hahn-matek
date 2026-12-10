@@ -426,3 +426,36 @@ fn docx_unwrapped_cases_stay_inline() {
         assert!(xml.contains("<wp:inline"));
     }
 }
+
+#[test]
+fn wrap_is_task_level_only() {
+    // A wrapped figure inside a sub-part prints as an ordinary figure on its side (the editor does the same).
+    let body = doc(vec![sub_parts(vec![vec![
+        figure("fig-haromszog", 50.0, "right", true),
+        p(vec![t(LONG)]),
+    ]])]);
+    let ws = sheet(body, None);
+    assert!(!source(&ws, false).contains("#hm-wrap("));
+    let xml = docx_xml(&ws);
+    assert!(!xml.contains("<wp:anchor") && !xml.contains("w:clear"));
+}
+
+#[test]
+fn docx_table_after_the_region_does_not_end_it() {
+    let table = json!({"type": "table", "content": [{"type": "tableRow", "content": [
+        {"type": "tableCell", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "CELLA"}]}]}
+    ]}]});
+    let body = doc(vec![
+        figure("fig-haromszog", 50.0, "right", true),
+        p(vec![t(LONG)]),
+        table,
+        abc(),
+    ]);
+    let answers = vec![AnswerBlock {
+        part: Some(0),
+        space: AnswerSpace::Lines { count: 2 },
+    }];
+    let xml = docx_xml(&sheet(body, Some(answers)));
+    assert!(!paragraph_with(&xml, "CELLA").contains("w:clear"));
+    assert!(paragraph_with(&xml, "ELSOPART").contains("w:clear=\"all\""));
+}

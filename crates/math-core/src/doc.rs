@@ -657,10 +657,11 @@ fn split_wrap_suffix(line: &str) -> (&str, Option<FigureAlign>) {
         ("{wrap=right}", FigureAlign::Right),
         ("{wrap=left}", FigureAlign::Left),
     ] {
-        if let Some(head) = line.strip_suffix(suffix)
+        // A space before the suffix is tolerated (`![](diagram:a) {wrap=right}`).
+        if let Some(head) = line.strip_suffix(suffix).map(str::trim_end)
             && head.ends_with(')')
         {
-            return (head.trim_end(), Some(side));
+            return (head, Some(side));
         }
     }
     (line, None)
@@ -1696,6 +1697,15 @@ b) Egy *téglalap* oldala 10cm.\n\n\
             matches!(&left[0], Block::Figure { wrap: true, align: FigureAlign::Left, caption, .. } if caption.len() == 1)
         );
         // A row never wraps: the suffix leaves the line as text.
+        let spaced = parse(&from_markdown_math("![](asset:q) {wrap=right}").doc).unwrap();
+        assert!(matches!(
+            &spaced[0],
+            Block::Figure {
+                wrap: true,
+                align: FigureAlign::Right,
+                ..
+            }
+        ));
         let row = parse(&from_markdown_math("![](asset:a) ![](asset:b){wrap=left}").doc).unwrap();
         assert!(matches!(&row[0], Block::Paragraph(_)));
         // Documents without wrap are unchanged.

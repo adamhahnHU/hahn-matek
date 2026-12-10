@@ -1382,6 +1382,8 @@ impl Building {
 /// Inline items → blocks (paragraphs, display math, figures). Warnings are collected separately.
 fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
     let mut blocks = Vec::new();
+    // Floating pictures go before the paragraph's first block (`paragraph()` puts them last in `items`).
+    let para_start = 0;
     let mut inlines: Vec<Inline> = Vec::new();
     fn flush(inlines: &mut Vec<Inline>, blocks: &mut Vec<Block>) {
         // trim surrounding whitespace and breaks
@@ -1432,14 +1434,17 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                     wrap: false,
                 });
             }
-            // A floating picture belongs before the text of its paragraph, which flows beside it.
-            Item::Figure(id, Some(side)) => blocks.push(Block::Figure {
-                ref_id: id,
-                width_mm: None,
-                align: side,
-                caption: Vec::new(),
-                wrap: true,
-            }),
+            // A floating picture belongs before everything of its paragraph, which flows beside it.
+            Item::Figure(id, Some(side)) => blocks.insert(
+                para_start,
+                Block::Figure {
+                    ref_id: id,
+                    width_mm: None,
+                    align: side,
+                    caption: Vec::new(),
+                    wrap: true,
+                },
+            ),
             Item::Warning(w) => {
                 if !warnings.contains(&w) {
                     warnings.push(w);

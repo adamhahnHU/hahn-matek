@@ -967,6 +967,32 @@ fn floating_pictures_with_square_or_tight_wrap_become_wrapped_figures() {
 }
 
 #[test]
+fn floating_picture_goes_before_display_maths_of_its_paragraph() {
+    let mut docx = Docx {
+        body: p(&format!(
+            "{}{}<m:oMathPara>{}</m:oMathPara>",
+            floating(
+                "rIdImg1",
+                r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+                "<wp:align>right</wp:align>"
+            ),
+            r("1. Számítsa ki:"),
+            math(&mr("x+1"))
+        )),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, _dir) = import(&docx);
+    let types: Vec<_> = problems[0].content_doc["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["type"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(types.first().map(String::as_str), Some("figure"), "{types:?}");
+}
+
+#[test]
 fn text_picture_layout_table_becomes_a_wrapped_figure() {
     let cell = |c: &str| format!("<w:tc><w:tcPr/>{c}</w:tc>");
     let table = |a: &str, b: &str| format!("<w:tbl><w:tblPr/><w:tr>{}{}</w:tr></w:tbl>", cell(a), cell(b));
