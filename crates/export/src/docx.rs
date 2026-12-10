@@ -544,8 +544,10 @@ impl DocWriter<'_> {
         }
         // Keep compact tasks together on one page; let long multi-subpart tasks break naturally so Word never
         // pushes a tall Task 1 off Page 1 leaving only the header.
-        let paras = separate_tables(merge_anchors(paras));
+        let paras = merge_anchors(paras);
+        // Counted before the spacers between touching tables, which are not content.
         let keep_whole = paras.len() <= 12;
+        let paras = separate_tables(paras);
         let last = paras.len().saturating_sub(1);
         for (i, p) in paras.into_iter().enumerate() {
             let p = if keep_whole && i < last {

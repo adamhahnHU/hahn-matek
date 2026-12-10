@@ -185,7 +185,10 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
     (interval ends, points) and Venn region texts; axis ranges, steps and counts are not tied to the text.
   - (2026-12-10) Probability trees are dynamic: only names, edge probabilities and leaf results change; the branches
     under every node must add up to 1 (`tree_probabilities_sum`) and a leaf `result` must be its path product
-    (`tree_product_mismatch`), rounded decimals within 0,02; symbolic probabilities (`p`) are not checked.
+    (`tree_product_mismatch`), rounded decimals within 0,02; symbolic probabilities (`p`) are not checked, and a tree
+    that already broke these rules in the original is not checked at all (a "find the mistake" task). Triangle labels
+    are compared with the drawn sides (`effective_sides`: right, isosceles, equilateral). A figure moved into a text
+    line fails with `figure_not_on_own_line`.
 - Older kinds keep their behaviour (all leaves, no text check) so existing variants do not change. New kinds (tree,
   revolution) start static.
 

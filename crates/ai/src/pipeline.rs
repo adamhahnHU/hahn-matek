@@ -355,8 +355,37 @@ fn labelled_dimensions(
             }
         }
         Some("triangle") => {
-            for (i, side) in ["a", "b", "c"].iter().enumerate() {
-                push(side, &format!("/side_labels/{i}"), &format!("/sides/{i}"));
+            // The sides the renderer draws (right: c = hypot(a, b); isosceles: b = a; equilateral: all a), not the
+            // stored ones it ignores.
+            let drawn = |v: &Value| -> Option<[f64; 3]> {
+                let t: hm_diagrams::TriangleTemplate =
+                    serde_json::from_value(v.get("template")?.clone()).ok()?;
+                let s: [f64; 3] = serde_json::from_value(v.get("sides")?.clone()).ok()?;
+                hm_diagrams::effective_sides(t, s).ok()
+            };
+            let label = |v: &Value, i: usize| {
+                v.pointer(&format!("/side_labels/{i}"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            match (drawn(original), drawn(new)) {
+                (Some(o), Some(n)) => {
+                    for (i, side) in ["a", "b", "c"].iter().enumerate() {
+                        out.push(LabelledDimension {
+                            what: (*side).to_string(),
+                            old_label: label(original, i),
+                            old_value: o[i],
+                            new_label: label(new, i),
+                            new_value: n[i],
+                        });
+                    }
+                }
+                _ => {
+                    for (i, side) in ["a", "b", "c"].iter().enumerate() {
+                        push(side, &format!("/side_labels/{i}"), &format!("/sides/{i}"));
+                    }
+                }
             }
         }
         _ => {}
@@ -384,7 +413,7 @@ fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figure
     let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("");
     if !matches!(
         kind,
-        "chart" | "graph" | "geometry" | "coordinate" | "number_line" | "venn"
+        "chart" | "graph" | "geometry" | "coordinate" | "number_line" | "venn" | "tree"
     ) {
         return Vec::new();
     }
@@ -480,6 +509,23 @@ fn figure_layout_reasons(original_md: &str, new_md: &str) -> Vec<FailReason> {
                 HU_FIGURE_LAYOUT,
             ));
         }
+    }
+    // A figure that is no longer a figure block (moved into a text line) would print as raw text and lose its caption.
+    for o in old.iter().filter(|o| {
+        find(&o.ref_id).is_none()
+            && ["diagram", "asset"]
+                .iter()
+                .any(|k| new_md.contains(&format!("]({k}:{})", o.ref_id)))
+    }) {
+        out.push(reason(
+            "figure_not_on_own_line",
+            format!(
+                "the figure ![...]({}) must stay on its own paragraph (a blank line before and after), never inside \
+                 a sentence",
+                o.ref_id
+            ),
+            HU_FIGURE_LAYOUT,
+        ));
     }
     let mut rows: Vec<usize> = old.iter().filter_map(|o| o.row).collect();
     rows.dedup();
@@ -1085,10 +1131,13 @@ async fn attempt(
                     Ok(spec) => match verifier.check_figure(id, &spec) {
                         None => {
                             if spec.get("kind").and_then(Value::as_str) == Some("tree") {
-                                reasons.extend(hm_math_core::verify::figures::check_tree(
-                                    id,
-                                    spec.get("branches").unwrap_or(&Value::Null),
-                                ));
+                                use hm_math_core::verify::figures::check_tree;
+                                let branches = |v: &Value| v.get("branches").cloned().unwrap_or(Value::Null);
+                                // A teacher's tree that breaks the rules on purpose ("find the mistake") is not
+                                // held against the variant: only a tree that was consistent must stay so.
+                                if check_tree(id, &branches(&e.original)).is_empty() {
+                                    reasons.extend(check_tree(id, &branches(&spec)));
+                                }
                             }
                             reasons.extend(hm_math_core::verify::figures::check_label_dimensions(
                                 id,
@@ -1553,5 +1602,28 @@ mod figure_tests {
         assert!(leaf_allowed("tree", "branches.1.children.0.result"));
         assert!(leaf_allowed("tree", "root"));
         assert!(!leaf_allowed("tree", "orientation"));
+    }
+
+    #[test]
+    fn triangle_labels_are_checked_against_the_drawn_sides() {
+        use hm_math_core::verify::figures::check_label_dimensions;
+        let tri = |sides: [f64; 3], c: &str| json!({"kind": "triangle", "template": "right", "sides": sides, "side_labels": ["", "", c]});
+        // The model kept the ignored stored hypotenuse 5; the drawn one is 10, as the label says.
+        let dims = labelled_dimensions(&tri([3.0, 4.0, 5.0], "c = 5"), &tri([6.0, 8.0, 5.0], "c = 10"));
+        assert!(check_label_dimensions("t", &dims).is_empty(), "{dims:?}");
+        let dims = labelled_dimensions(&tri([3.0, 4.0, 5.0], "c = 5"), &tri([6.0, 8.0, 5.0], "c = 5"));
+        assert_eq!(check_label_dimensions("t", &dims).len(), 1);
+    }
+
+    #[test]
+    fn a_figure_moved_into_a_sentence_fails() {
+        let codes: Vec<String> = figure_layout_reasons(
+            "Nézd!\n\n![felirat: A](diagram:a)",
+            "Nézd: ![felirat: A](diagram:a)",
+        )
+        .into_iter()
+        .map(|r| r.code)
+        .collect();
+        assert_eq!(codes, ["figure_not_on_own_line"]);
     }
 }

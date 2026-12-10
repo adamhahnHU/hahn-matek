@@ -879,8 +879,10 @@ fn drop_dangling_refs(md: &str, figures: &[DraftFigure]) -> String {
                 return Some(out);
             }
             // After a removal, single spaces keep the remaining figures one row (ADR-028).
+            // The line's indentation stays (a row inside a list item).
+            let indent = &line[..line.len() - line.trim_start().len()];
             let tidy = out.split_whitespace().collect::<Vec<_>>().join(" ");
-            (!tidy.is_empty()).then_some(tidy)
+            (!tidy.is_empty()).then(|| format!("{indent}{tidy}"))
         })
         .collect::<Vec<_>>()
         .join("\n")

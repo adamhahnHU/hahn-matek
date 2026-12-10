@@ -172,3 +172,12 @@ fn figure_row_lines_lose_only_their_unknown_figures() {
     // Lines without figures keep their spacing.
     assert_eq!(drop_dangling_refs("   b)  szöveg", &figs), "   b)  szöveg");
 }
+
+#[test]
+fn an_indented_row_keeps_its_indentation_after_a_removal() {
+    let figs = [draft_figure("a", Vec::new(), 300, 200, "ábra")];
+    assert_eq!(
+        drop_dangling_refs("   ![](asset:a)  ![](asset:x)", &figs),
+        "   ![](asset:a)"
+    );
+}
