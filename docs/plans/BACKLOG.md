@@ -4,6 +4,26 @@ Items that were consciously left out of a finished milestone. Each one names whe
 and where to start. When an item is done, delete it here in the same commit (the commit message is the record).
 Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.md` (§ Status).
 
+## UX layout review (2026-12-10, demo mode at 1280 × 720)
+Layout only (visual design comes later). Settings stay technical on purpose: the teacher's family member runs them.
+Quick wins:
+- [ ] Remove duplicate actions: "Összeállítás kérés alapján" (pane header + empty sheet), "+ Üres feladat
+  hozzáadása" (empty sheet + bottom bar), "+ Ábra" / "+ Kép" under the task vs "Kép" in the text toolbar, "Kész" vs
+  "Szerkesztés befejezése", "Képlet" / "Kiemelt képlet" / "Jelek".
+- [ ] Figure toolbar: one compact row that never covers the task's answer bar (today 3 rows, 12 controls).
+- [ ] Task controls (Fel, Le, Válaszhely, Részfeladatonként, Szerkesztés, + Ábra, + Kép, Másik változat, Törlés) only
+  on the active task; others show just "Szerkesztés".
+Medium:
+- [ ] Sheet height on a laptop: fold the sheet details card (Cím, Típus, Altéma, Dátum, Válaszhely) into a one-line
+  summary; one-row bottom action bar (only ~170 px of paper shows on an empty sheet at 720 px).
+- [ ] Figure gallery (Diagram Studio): a flat grid of the nine kinds, presets on the next step (today one card per
+  category row, nine screens of scrolling).
+- [ ] Answer-space picker: two groups ("Hely a válasznak" / "Kitöltendő"), opened in place or as a side panel instead
+  of an upward popup whose top is clipped.
+Larger:
+- [ ] Feladatbank: filters and topic tree beside or instead of the list (both open push the list off screen); "Új
+  feladat / Duplikátumok / Importálás" into one "Feladatbank kezelése" menu.
+
 ## Track A — figure engine (finished 2026-12-09; these are the leftovers)
 
 ### AI variants (A.9 / A.10)
