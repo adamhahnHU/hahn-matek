@@ -96,5 +96,10 @@ version without them then degrades gracefully instead of failing.
   again; deterministic recomputation is in BACKLOG.
 - Box-plot values are bounded (|v| ≤ 10⁹, at most 200 ticks); a key outside the axis widens it. I/H, table and
   box-plot cells narrow to fit a two-column sheet.
-- Tests: `hm-store` (round trip, `has_key`, unknown kinds), `hm-export::answer_v2_tests` (Typst markup and Word XML
+- Editor: a second row of tiles (Ábra · Táblázat · Doboz-ábra · Betűjel · Igaz/Hamis), offered only in a task's
+  picker (a key makes no sense as a sheet default), each with an in-place editor and a paper preview. Ábra has six
+  blank presets and opens the Diagram Studio for the blank figure and for "Megoldás rajza" (which starts as a copy).
+  Keyless structured spaces show "Megoldókulcs nélkül a megoldólapon nem jelenik meg."; `unreadable_answers` shows
+  a notice under the task. Screenshots: `docs/screenshots/track-d-*.png`.
+- Tests: `apps/desktop/src/lib/editor/answer-space-v2.test.ts`, `hm-store` (round trip, `has_key`, unknown kinds), `hm-export::answer_v2_tests` (Typst markup and Word XML
   for student vs solution sheet, PDF/Word without warnings), `hm-app::convert` (what reaches the model).

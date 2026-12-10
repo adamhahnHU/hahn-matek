@@ -107,8 +107,12 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] Figure work areas are not handed to the AI at all: a blank number line or coordinate grid keeps the original's
   range on a variant.
 - [ ] Merged header cells in fill-in tables (plan §5 "merged headers").
-- [ ] Diagram Studio "kitöltendő" mode with blank presets per kind (plan §5); see the editor notes below for what the
-  picker does today.
+- [ ] Diagram Studio "kitöltendő" mode inside the Studio itself: today the picker offers six blank presets (Venn 2/3,
+  number line, coordinate system, graph vertices, chart axes) and opens the Studio on them.
+- [ ] Box-plot axis taken from the task's data (ADR-027 §3); today the teacher types start / end / step.
+- [ ] Demo mode: the blank graph and chart presets preview as the fixed sample picture (the demo renderer has no
+  graph/chart drawing); the real backend is fine.
+- [ ] I/H key is all-or-nothing (`boolean[] | null`): the first click fills the other statements with Igaz.
 - [ ] Direct manipulation (drag to resize) of the new spaces on the paper preview.
 - [ ] Box-plot axis with a value above 9999 or a very fine step crowds the tick labels (labels every 2nd/5th tick
   only by count, not by text width).

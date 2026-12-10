@@ -827,11 +827,11 @@ impl DocWriter<'_> {
             AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
                 let key = key.as_deref().filter(|_| self.keyed);
                 let labels = [
-                    "minimum",
-                    "alsó kvartilis",
-                    "medián",
-                    "felső kvartilis",
-                    "maximum",
+                    "Minimum",
+                    "Alsó kvartilis",
+                    "Medián",
+                    "Felső kvartilis",
+                    "Maximum",
                 ]
                 .iter()
                 .map(|l| (run(l, "<w:sz w:val=\"19\"/>"), false))

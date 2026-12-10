@@ -196,7 +196,7 @@ fn structured_spaces_in_word_blank_for_students_filled_on_the_solution_sheet() {
     let ws = structured_sheet(true);
     let (student, media) = docx_xml(&ws, Variant::student(0), "student");
     assert!(student.contains("A helyes válasz betűjele:"));
-    assert!(student.contains("alsó kvartilis") && student.contains("w:fill=\"EFEFEF\""));
+    assert!(student.contains("Alsó kvartilis") && student.contains("w:fill=\"EFEFEF\""));
     // Box plot axis + figure work area: a PNG and its SVG original each.
     assert_eq!(media, 4);
     assert!(!student.contains("Kitöltött válaszhelyek") && !student.contains(">5,5<"));

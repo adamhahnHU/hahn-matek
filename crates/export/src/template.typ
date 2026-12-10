@@ -337,7 +337,7 @@
     align: center + horizon,
     stroke: 0.6pt,
     inset: (x: 2mm, y: 1.6mm),
-    ..("minimum", "alsó kvartilis", "medián", "felső kvartilis", "maximum").map(l => text(size: 0.9em, l)),
+    ..("Minimum", "Alsó kvartilis", "Medián", "Felső kvartilis", "Maximum").map(l => text(size: 0.9em, l)),
     ..values.pos().map(v => box(height: 6mm, align(horizon, v))),
   )
   v(2mm)
