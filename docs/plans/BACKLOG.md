@@ -100,5 +100,21 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
   may join them. Add a spacer paragraph.
 - [ ] Wrapped figures in Word only checked structurally (and by re-import), not opened in real Word.
 
+## Track D — answer spaces v2 (finished 2026-12-10; these are the leftovers)
+- [ ] Deterministic recomputation of answer keys for AI variants (box-plot five numbers from the stats data, table
+  cells from trigonometry / the family verifier) instead of trusting the model; `solution_spec` re-derived for kinds
+  that support it. Today letter, I/H and figure keys are dropped on a variant.
+- [ ] Figure work areas are not handed to the AI at all: a blank number line or coordinate grid keeps the original's
+  range on a variant.
+- [ ] Merged header cells in fill-in tables (plan §5 "merged headers").
+- [ ] Diagram Studio "kitöltendő" mode with blank presets per kind (plan §5); see the editor notes below for what the
+  picker does today.
+- [ ] Direct manipulation (drag to resize) of the new spaces on the paper preview.
+- [ ] Box-plot axis with a value above 9999 or a very fine step crowds the tick labels (labels every 2nd/5th tick
+  only by count, not by text width).
+- [ ] Word: the I/H key is a bordered run (Word has no circled run); the letter box is a bordered run, not a fixed
+  square. Check both in real Word.
+- [ ] Packs (`*.hahnpack.zip`) do not carry answer spaces yet, so the new kinds are sheet-only.
+
 ## Tracks not started
-- [ ] **D Answer spaces v2** (plan §5, ADR-027).
+(none in the 2026-12-08 plan)
