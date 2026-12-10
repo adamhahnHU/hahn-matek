@@ -253,7 +253,23 @@ fn outcome(f: &[Flat], leaf: usize) -> String {
     names.join(if short { "" } else { ", " })
 }
 
+/// Longest text printed beside a leaf. Real ones (`P(piros, kék) = 0,12`) are far shorter; four 40-character names
+/// with their probabilities would make the figure wider than any page.
+const MAX_LEAF_TEXT: usize = 48;
+
 fn leaf_text(spec: &TreeSpec, f: &[Flat], leaf: usize) -> Option<String> {
+    leaf_text_full(spec, f, leaf).map(|t| {
+        if t.chars().count() > MAX_LEAF_TEXT {
+            let mut cut: String = t.chars().take(MAX_LEAF_TEXT - 1).collect();
+            cut.push('…');
+            cut
+        } else {
+            t
+        }
+    })
+}
+
+fn leaf_text_full(spec: &TreeSpec, f: &[Flat], leaf: usize) -> Option<String> {
     if !spec.show_product && !spec.show_outcomes {
         return None;
     }

@@ -358,6 +358,9 @@ proptest! {
             support::lint_svg("proptest", &out.svg);
         }
         let _ = hit_regions(&ds);
-        prop_assert!(t.elapsed().as_millis() < 50, "too slow: {:?}", t.elapsed());
+        // Guards against runaway layouts, not micro-timing: the largest trees (64 leaves, long labels) take ~50 ms
+        // in an unoptimized build on a busy machine.
+        let budget_ms = if cfg!(debug_assertions) { 250 } else { 50 };
+        prop_assert!(t.elapsed().as_millis() < budget_ms, "too slow: {:?}", t.elapsed());
     }
 }
