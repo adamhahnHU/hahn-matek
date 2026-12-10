@@ -73,6 +73,7 @@ pub(crate) fn export(
         warnings: &mut warnings,
         task: 0,
         drawing_id: 0,
+        wrap_open: false,
         column_mm: if sheet.two_columns {
             (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
         } else {
@@ -108,6 +109,8 @@ struct DocWriter<'a> {
     task: u32,
     drawing_id: u32,
     column_mm: f64,
+    /// A wrapped figure is floating beside the text written since (ADR-026); [`Self::close_wrap`] ends it.
+    wrap_open: bool,
 }
 
 /// Paragraph properties used by the writer.
@@ -501,13 +504,17 @@ impl DocWriter<'_> {
         let mut paras: Vec<String> = Vec::new();
         if sheet.solutions {
             self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
+            self.close_wrap(&mut paras);
             paras.push(format!(
                 "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
                 run("Megoldás", "")
             ));
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task, &mut paras),
-                (None, Some(sol)) => self.blocks(sol, task, "HMBody", 0, &mut paras),
+                (None, Some(sol)) => {
+                    self.blocks(sol, task, "HMBody", 0, &mut paras);
+                    self.close_wrap(&mut paras);
+                }
                 (None, None) => paras.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMNoSolution\"/></w:pPr>{}</w:p>",
                     run("Ehhez a feladathoz még nincs megoldás.", "")
@@ -515,6 +522,7 @@ impl DocWriter<'_> {
             }
         } else {
             self.student_body(task, &mut paras);
+            self.close_wrap(&mut paras);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
@@ -529,6 +537,7 @@ impl DocWriter<'_> {
         }
         // Keep compact tasks together on one page; let long multi-subpart tasks break naturally so Word never
         // pushes a tall Task 1 off Page 1 leaving only the header.
+        let paras = merge_anchors(paras);
         let keep_whole = paras.len() <= 12;
         let last = paras.len().saturating_sub(1);
         for (i, p) in paras.into_iter().enumerate() {
@@ -591,13 +600,15 @@ impl DocWriter<'_> {
                     };
                     let mut content = Vec::new();
                     self.blocks(&row.content, task, "HMGuideCell", 0, &mut content);
+                    self.close_wrap(&mut content);
                     let mut note = Vec::new();
                     self.blocks(&row.note, task, "HMGuideNote", 0, &mut note);
+                    self.close_wrap(&mut note);
                     let para = |v: Vec<String>, style: &str| {
                         if v.is_empty() {
                             format!("<w:p><w:pPr><w:pStyle w:val=\"{style}\"/></w:pPr></w:p>")
                         } else {
-                            v.concat()
+                            merge_anchors(v).concat()
                         }
                     };
                     t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
@@ -660,6 +671,8 @@ impl DocWriter<'_> {
     fn guide_remark(&mut self, blocks: &[Block], task: &Task, out: &mut Vec<String>) {
         let mut paras = Vec::new();
         self.blocks(blocks, task, "HMGuideRemark", 0, &mut paras);
+        self.close_wrap(&mut paras);
+        let mut paras = merge_anchors(paras);
         if let Some(first) = paras.first_mut()
             && let Some(at) = first.find("</w:pPr>")
         {
@@ -691,6 +704,7 @@ impl DocWriter<'_> {
                         self.list_item(item, task, "HMBody", 0, &l, *style == ListStyle::LowerAlpha, out);
                         let part_idx = offset + k;
                         if let Some(space) = task.answers.part(part_idx) {
+                            self.close_wrap(out);
                             let before = out.len();
                             self.answer(space, PART_INDENT_TW, out);
                             // Solid room before the next sub-part or intervening paragraph.
@@ -705,6 +719,7 @@ impl DocWriter<'_> {
                     if let Some(part_idx) = map.paragraph_end_part(i)
                         && let Some(space) = task.answers.part(part_idx)
                     {
+                        self.close_wrap(out);
                         let before = out.len();
                         self.answer(space, 0, out);
                         if out.len() > before && i < last_idx {
@@ -935,13 +950,14 @@ impl DocWriter<'_> {
                         }
                     }
                 }
+                self.close_wrap(&mut cell_paras);
                 if cell_paras.is_empty() {
                     cell_paras.push("<w:p><w:pPr><w:pStyle w:val=\"HMGuideCell\"/></w:pPr></w:p>".into());
                 }
                 let _ = write!(
                     t,
                     "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>{}</w:tc>",
-                    cell_paras.concat()
+                    merge_anchors(cell_paras).concat()
                 );
             }
             t.push_str("</w:tr>");
@@ -992,6 +1008,7 @@ impl DocWriter<'_> {
                 out.push(p);
             }
             Block::MathDisplay { latex } => {
+                self.close_wrap(out);
                 if let Some(l) = label {
                     // A list item starting with display math: label on its own line.
                     out.push(format!("{}{}</w:p>", para.open(), run(l, lrpr)));
@@ -1029,9 +1046,20 @@ impl DocWriter<'_> {
                 width_mm,
                 align,
                 caption,
-                ..
+                wrap,
             } => {
+                self.close_wrap(out);
                 if let Some(fig) = task.figures.get(ref_id) {
+                    let width = width_mm
+                        .filter(|w| w.is_finite() && *w >= 5.0)
+                        .unwrap_or(fig.width_mm)
+                        .min(self.column_mm);
+                    let fits = width + WRAP_MIN_TEXT_MM + WRAP_GAP_MM
+                        <= self.column_mm - f64::from(indent) / 56.692_9;
+                    if *wrap && *align != FigureAlign::Center && fits {
+                        self.wrapped_figure(fig, width, *align, caption, indent, out);
+                        return;
+                    }
                     let jc = match align {
                         FigureAlign::Left => Some("left"),
                         FigureAlign::Center => Some("center"),
@@ -1061,10 +1089,98 @@ impl DocWriter<'_> {
                     }
                 }
             }
-            Block::FigureRow { items, gap_mm } => self.figure_row(items, *gap_mm, task, indent, out),
+            Block::FigureRow { items, gap_mm } => {
+                self.close_wrap(out);
+                self.figure_row(items, *gap_mm, task, indent, out);
+            }
             Block::Table { rows } => {
                 self.doc_table(rows, task, indent, out);
             }
+        }
+    }
+
+    /// A wrapped figure (ADR-026 §5): without a caption a floating picture with square wrap, anchored in the next
+    /// paragraph (see [`merge_anchors`]); with a caption a floating borderless one-cell table (picture + caption),
+    /// which Word wraps the same way. The following text flows beside it on the other side.
+    fn wrapped_figure(
+        &mut self,
+        fig: &ResolvedFigure,
+        width: f64,
+        align: FigureAlign,
+        caption: &[Inline],
+        indent: u32,
+        out: &mut Vec<String>,
+    ) {
+        let side = if align == FigureAlign::Left {
+            "left"
+        } else {
+            "right"
+        };
+        let gap = mm_to_twips(WRAP_GAP_MM);
+        if hm_math_core::doc::caption_is_blank(caption) {
+            let inline = self.figure(fig, Some(width));
+            let anchor = inline_to_anchor(&inline, side, mm_to_emu(WRAP_GAP_MM), self.drawing_id);
+            let fallback = Para {
+                style: Some("HMFigure"),
+                indent_left: indent,
+                align: Some(side),
+                ..Para::default()
+            };
+            out.push(format!(
+                "{ANCHOR_MARK}{anchor}{ANCHOR_MARK}{}{inline}</w:p>",
+                fallback.open()
+            ));
+            self.wrap_open = true;
+            return;
+        }
+        let w = mm_to_twips(width);
+        let (from_l, from_r) = if side == "right" { (gap, 0) } else { (0, gap) };
+        let drawing = self.figure(fig, Some(width));
+        let img = Para {
+            style: Some("HMFigure"),
+            keep_next: true,
+            align: Some("center"),
+            ..Para::default()
+        };
+        let cap = Para {
+            style: Some("HMFigure"),
+            align: Some("center"),
+            ..Para::default()
+        };
+        let mut c = cap.open();
+        self.caption_runs(caption, &mut c);
+        c.push_str("</w:p>");
+        out.push(format!(
+            "<w:tbl><w:tblPr><w:tblpPr w:leftFromText=\"{from_l}\" w:rightFromText=\"{from_r}\" w:bottomFromText=\"{gap}\" \
+             w:vertAnchor=\"text\" w:horzAnchor=\"margin\" w:tblpXSpec=\"{side}\" w:tblpY=\"1\"/>\
+             <w:tblOverlap w:val=\"never\"/><w:tblW w:w=\"{w}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>\
+             <w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"0\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid><w:gridCol w:w=\"{w}\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>\
+             <w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr>{}{drawing}</w:p>{c}</w:tc></w:tr></w:tbl>",
+            img.open()
+        ));
+        self.wrap_open = true;
+    }
+
+    /// Ends a wrap region: what follows starts below the floating figure (Word's "clear all" line break at the end
+    /// of the last paragraph beside it). A wrapped figure with nothing after it prints as an ordinary figure.
+    fn close_wrap(&mut self, out: &mut Vec<String>) {
+        if !std::mem::take(&mut self.wrap_open) {
+            return;
+        }
+        let Some(last) = out.pop() else { return };
+        if let Some(rest) = last.strip_prefix(ANCHOR_MARK) {
+            out.push(rest.split_once(ANCHOR_MARK).map_or(rest, |(_, f)| f).to_string());
+            return;
+        }
+        let mut last = last;
+        if last.ends_with("</w:p>") {
+            last.insert_str(last.len() - "</w:p>".len(), WRAP_CLEAR);
+            out.push(last);
+        } else {
+            out.push(last);
+            out.push(format!("<w:p>{WRAP_CLEAR}</w:p>"));
         }
     }
 
@@ -1379,6 +1495,90 @@ impl DocWriter<'_> {
             section_props(cols, sheet.style.page_numbers, sheet.two_columns)
         );
     }
+}
+
+/// Narrowest text column beside a wrapped figure and the gap to it (ADR-026, same as the PDF).
+const WRAP_MIN_TEXT_MM: f64 = 60.0;
+const WRAP_GAP_MM: f64 = 4.0;
+
+/// A line break that moves what follows below every floating object.
+const WRAP_CLEAR: &str = "<w:r><w:br w:type=\"textWrapping\" w:clear=\"all\"/></w:r>";
+
+/// Marks a wrapped figure's entry: `MARK anchor-run MARK fallback-paragraph` (resolved by [`merge_anchors`]).
+const ANCHOR_MARK: &str = "\u{1}hm-anchor\u{1}";
+
+/// Turns an inline picture run into a floating one (`wp:anchor`, square wrap, text on the other side). A placeholder
+/// run (no drawing) stays as it is.
+fn inline_to_anchor(inline: &str, side: &str, gap_emu: u64, id: u32) -> String {
+    let Some(start) = inline.find("<wp:inline") else {
+        return inline.to_string();
+    };
+    let Some(open_end) = inline[start..].find('>').map(|e| start + e + 1) else {
+        return inline.to_string();
+    };
+    let Some(ext_end) = inline.find("<wp:docPr") else {
+        return inline.to_string();
+    };
+    // `<wp:extent …/><wp:effectExtent …/>` between the opening tag and `docPr`.
+    let extents = &inline[open_end..ext_end];
+    let text_side = if side == "right" { "left" } else { "right" };
+    let (dist_l, dist_r) = if side == "right" {
+        (gap_emu, 0)
+    } else {
+        (0, gap_emu)
+    };
+    let head = format!(
+        "<wp:anchor distT=\"0\" distB=\"{gap_emu}\" distL=\"{dist_l}\" distR=\"{dist_r}\" simplePos=\"0\" \
+         relativeHeight=\"{}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"0\">\
+         <wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"column\"><wp:align>{side}</wp:align></wp:positionH>\
+         <wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>0</wp:posOffset></wp:positionV>\
+         {extents}<wp:wrapSquare wrapText=\"{text_side}\"/>",
+        251_658_240 + id
+    );
+    format!(
+        "{}{head}{}",
+        &inline[..start],
+        inline[ext_end..].replace("</wp:inline>", "</wp:anchor>")
+    )
+}
+
+/// Resolves wrapped-figure entries: the floating picture goes into the paragraph that follows it, so the text of
+/// that paragraph and the next ones flows beside it. With no paragraph after it (end of the task, or a table follows)
+/// it prints as an ordinary figure paragraph instead.
+fn merge_anchors(paras: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(paras.len());
+    let mut pending: Option<(String, String)> = None;
+    for p in paras {
+        if let Some(rest) = p.strip_prefix(ANCHOR_MARK) {
+            if let Some((_, fallback)) = pending.take() {
+                out.push(fallback);
+            }
+            let (anchor, fallback) = rest.split_once(ANCHOR_MARK).unwrap_or((rest, ""));
+            pending = Some((anchor.to_string(), fallback.to_string()));
+            continue;
+        }
+        match pending.take() {
+            Some((anchor, _)) if p.starts_with("<w:p>") || p.starts_with("<w:p ") => {
+                let at = match (p.find("</w:pPr>"), p.find("<w:r")) {
+                    (Some(e), Some(r)) if e < r => e + "</w:pPr>".len(),
+                    (Some(e), None) => e + "</w:pPr>".len(),
+                    _ => p.find('>').map_or(0, |e| e + 1),
+                };
+                let mut p = p;
+                p.insert_str(at, &anchor);
+                out.push(p);
+            }
+            Some((_, fallback)) => {
+                out.push(fallback);
+                out.push(p);
+            }
+            None => out.push(p),
+        }
+    }
+    if let Some((_, fallback)) = pending {
+        out.push(fallback);
+    }
+    out
 }
 
 fn placeholder_run() -> String {

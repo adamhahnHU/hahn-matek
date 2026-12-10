@@ -182,7 +182,7 @@ fn markup(f: &Fixture, wrap: bool) -> String {
     format!("{PREAMBLE}{HM_WRAP}\n{}{body}\n", f.before)
 }
 
-fn compile(src: &str) -> PagedDocument {
+pub(crate) fn compile(src: &str) -> PagedDocument {
     let world = ExamWorld::new(src.to_string(), vec![], Datetime::from_ymd(2026, 1, 1).unwrap()).unwrap();
     match typst::compile::<PagedDocument>(&world).output {
         Ok(d) => d,
@@ -194,7 +194,7 @@ fn compile(src: &str) -> PagedDocument {
 }
 
 /// (page, text, x0, x1, y) of every text run, in points.
-fn runs(doc: &PagedDocument) -> Vec<(usize, String, f64, f64, f64)> {
+pub(crate) fn runs(doc: &PagedDocument) -> Vec<(usize, String, f64, f64, f64)> {
     fn walk(frame: &Frame, o: Point, page: usize, out: &mut Vec<(usize, String, f64, f64, f64)>) {
         for (pos, item) in frame.items() {
             let p = o + *pos;
