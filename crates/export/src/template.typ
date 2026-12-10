@@ -163,10 +163,13 @@
 // A caption (ADR-028) is centered under the figure, smaller, and never separated from it by a page break.
 #let hm-caption(body) = align(center, text(size: 0.88em, body))
 
+// `alignment: none` = the bare figure block (used inside `hm-wrap`, which places it itself).
+#let hm-align(alignment, body) = if alignment == none { body } else { align(alignment, body) }
+
 #let hm-figure(path, width, alt, alignment: center, caption: none) = if caption == none {
-  align(alignment, block(above: 3mm, below: 3mm, image(path, width: width, alt: alt)))
+  hm-align(alignment, block(above: 3mm, below: 3mm, image(path, width: width, alt: alt)))
 } else {
-  align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
+  hm-align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
     image(path, width: width, alt: alt)
     v(1.5mm)
     hm-caption(caption)
@@ -174,15 +177,53 @@
 }
 
 #let hm-placeholder(width, height, alignment: center, caption: none) = if caption == none {
-  align(alignment, block(above: 3mm, below: 3mm,
+  hm-align(alignment, block(above: 3mm, below: 3mm,
     width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed")))
 } else {
-  align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
+  hm-align(alignment, block(above: 3mm, below: 3mm, breakable: false, width: width, {
     block(width: width, height: height, stroke: (paint: hm-muted, thickness: 0.5pt, dash: "dashed"))
     v(1.5mm)
     hm-caption(caption)
   }))
 }
+
+// Text wrapped around a figure (ADR-026, block-level). `units` are `(body, after)` pairs: a paragraph or one list
+// item, and the answer space printed under it (`none` if it has none). Greedy rule, the same as the editor's
+// (`crates/export/tests/fixtures/wrap_vectors.json`): units go beside the figure while the text so far is lower than
+// the figure; a later unit that would end more than `max(¼ figure height, 2,4 em)` below it continues at full width,
+// and a unit with an answer space is the last one beside (the answer starts below the figure). The figure and the text
+// beside it stay on one page. A column narrower than `min-text` prints the figure unwrapped.
+#let hm-wrap(fig, side: right, gap: 4mm, min-text: 60mm, units) = layout(size => {
+  let fsz = measure(fig)
+  let col = size.width - fsz.width - gap
+  let sp = par.spacing.to-absolute()
+  let flow(us) = for u in us {
+    block(above: sp, below: sp, u.at(0))
+    if u.at(1) != none { u.at(1) }
+  }
+  if col < min-text or units.len() == 0 {
+    align(side, block(above: 3mm, below: 3mm, fig))
+    flow(units)
+    return
+  }
+  let slack = calc.max(fsz.height * 0.25, 2.4em.to-absolute())
+  let n = 0
+  let acc = 0pt
+  while n < units.len() and acc < fsz.height {
+    let h = measure(block(width: col, units.at(n).at(0))).height
+    if n > 0 and acc + h > fsz.height + slack { break }
+    acc += h + sp
+    n += 1
+    if units.at(n - 1).at(1) != none { break }
+  }
+  let beside = units.slice(0, n)
+  let text-col = stack(spacing: sp, ..beside.map(u => block(width: col, u.at(0))))
+  let cells = if side == right { (text-col, fig) } else { (fig, text-col) }
+  let cols = if side == right { (col, fsz.width) } else { (fsz.width, col) }
+  block(above: 3mm, below: sp, breakable: false, grid(columns: cols, column-gutter: gap, align: top, ..cells))
+  if beside.last().at(1) != none { beside.last().at(1) }
+  flow(units.slice(n))
+})
 
 // Several small figures side by side (ADR-028); more than fits wraps to the next grid row.
 #let hm-figure-row(gap, cols, ..cells) = block(above: 3mm, below: 3mm, breakable: false, width: 100%,

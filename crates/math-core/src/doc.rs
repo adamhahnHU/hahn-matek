@@ -12,7 +12,8 @@
 //! orderedList  { attrs: { start: 1, type: "a"|"1" }, content: listItem[] }   "a" = sub-parts a) b) c)
 //! bulletList   { content: listItem[] }
 //! listItem     { content: Block[] }
-//! figure       { attrs: { ref: "<figure id>", widthMm?: number, align?: "left"|"center"|"right" }, content?: Caption[] }
+//! figure       { attrs: { ref: "<figure id>", widthMm?: number, align?: "left"|"center"|"right", wrap?: boolean },
+//!                content?: Caption[] }                       wrap = text flows beside a left/right figure (ADR-026)
 //! figureRow    { attrs: { gapMm?: number }, content: figureRowItem[] }          2–6 small figures side by side
 //! figureRowItem { attrs: { ref: "<figure id>" }, content?: Caption[] }
 //! Caption      = (text | mathInline)* — the figure caption (ADR-028); no content = no caption
@@ -25,7 +26,8 @@
 //! `$$…$$` display math (own paragraph), lines starting `a) b) …` form a sub-part list, `1. 2. …` a numbered list,
 //! `- ` a bullet list, `| a | b |` pipe tables, `![alt](diagram:<id>)` or `![alt](asset:<id>)` a figure reference.
 //! An alt text starting with `felirat:` is the figure's caption (`![felirat: A $\cup$ B](diagram:x)`); two or more
-//! image tokens on one line form a figure row (ADR-028).
+//! image tokens on one line form a figure row (ADR-028). A single figure followed by `{wrap=right}` or `{wrap=left}`
+//! is a figure on that side with the following text beside it (ADR-026).
 //! A single newline inside a paragraph is a `hardBreak`; `\$` and `\*` are literal characters.
 
 use serde::{Deserialize, Serialize};
@@ -60,6 +62,11 @@ impl FigureAlign {
             _ => Self::Center,
         }
     }
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// One figure of a [`Block::FigureRow`] with its optional caption.
@@ -106,6 +113,10 @@ pub enum Block {
         /// Caption printed under the figure (ADR-028); empty = none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         caption: Vec<Inline>,
+        /// The blocks after the figure flow beside it (ADR-026). Only with `align` left/right; a centred figure never
+        /// wraps (normalized on parse).
+        #[serde(default, skip_serializing_if = "is_false")]
+        wrap: bool,
     },
     /// Several small figures side by side, each with its own caption (ADR-028).
     FigureRow {
@@ -274,11 +285,13 @@ fn parse_block(v: &Value) -> Result<Block, DocError> {
                 .to_string();
             let width_mm = attr(v, "widthMm").and_then(Value::as_f64);
             let align = FigureAlign::from_opt_str(attr(v, "align").and_then(Value::as_str));
+            let wrap = align != FigureAlign::Center && attr(v, "wrap").and_then(Value::as_bool) == Some(true);
             Ok(Block::Figure {
                 ref_id,
                 width_mm,
                 align,
                 caption: content(v)?.iter().map(parse_inline).collect::<Result<_, _>>()?,
+                wrap,
             })
         }
         "figureRow" => {
@@ -386,6 +399,7 @@ fn block_json(b: &Block) -> Value {
             width_mm,
             align,
             caption,
+            wrap,
         } => {
             let mut attrs = serde_json::Map::new();
             attrs.insert("ref".into(), Value::String(ref_id.clone()));
@@ -394,6 +408,9 @@ fn block_json(b: &Block) -> Value {
             }
             if *align != FigureAlign::Center {
                 attrs.insert("align".into(), Value::String(align.as_str().into()));
+                if *wrap {
+                    attrs.insert("wrap".into(), Value::Bool(true));
+                }
             }
             let mut node = json!({"type": "figure", "attrs": Value::Object(attrs)});
             if !caption.is_empty() {
@@ -632,6 +649,21 @@ pub fn caption_text(alt: &str) -> Option<&str> {
     }
     let c = t[8..].trim();
     if c.is_empty() { None } else { Some(c) }
+}
+
+/// A figure line ending in `{wrap=right}` / `{wrap=left}` (ADR-026) → the line without it and the side.
+fn split_wrap_suffix(line: &str) -> (&str, Option<FigureAlign>) {
+    for (suffix, side) in [
+        ("{wrap=right}", FigureAlign::Right),
+        ("{wrap=left}", FigureAlign::Left),
+    ] {
+        if let Some(head) = line.strip_suffix(suffix)
+            && head.ends_with(')')
+        {
+            return (head.trim_end(), Some(side));
+        }
+    }
+    (line, None)
 }
 
 /// The tokens of a line of one figure (1 token) or of a figure row (2 or more).
@@ -917,7 +949,8 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                 }
             }
         }
-        if let Some(tokens) = figure_tokens(trimmed) {
+        let (fig_line, wrap_side) = split_wrap_suffix(trimmed);
+        if let Some(tokens) = figure_tokens(fig_line).filter(|t| wrap_side.is_none() || t.len() == 1) {
             flush_para(&mut b, &mut para, &mut blocks);
             flush_list(&mut b, &mut list, &mut blocks);
             let mut caps: Vec<Vec<Inline>> = tokens
@@ -928,8 +961,9 @@ pub fn from_markdown_math(md: &str) -> NormalizedDoc {
                 blocks.push(Block::Figure {
                     ref_id: figure_id(&tokens[0].1),
                     width_mm: None,
-                    align: FigureAlign::Center,
+                    align: wrap_side.unwrap_or(FigureAlign::Center),
                     caption: caps.pop().unwrap_or_default(),
+                    wrap: wrap_side.is_some(),
                 });
             } else {
                 let items = tokens
@@ -1116,7 +1150,20 @@ fn block_md(b: &Block) -> String {
             .map(|i| item_md("- ", i))
             .collect::<Vec<_>>()
             .join("\n"),
-        Block::Figure { ref_id, caption, .. } => image_md(ref_id, caption),
+        Block::Figure {
+            ref_id,
+            caption,
+            wrap,
+            align,
+            ..
+        } => {
+            let img = image_md(ref_id, caption);
+            match (wrap, align) {
+                (true, FigureAlign::Right) => format!("{img}{{wrap=right}}"),
+                (true, FigureAlign::Left) => format!("{img}{{wrap=left}}"),
+                _ => img,
+            }
+        }
         Block::FigureRow { items, .. } => items
             .iter()
             .map(|it| image_md(&it.ref_id, &it.caption))
@@ -1607,6 +1654,54 @@ b) Egy *téglalap* oldala 10cm.\n\n\
             matches!(&parse(&lenient).unwrap()[0], Block::Paragraph(i) if matches!(&i[0], Inline::Text { bold: true, .. }))
         );
         assert_eq!(parse(&json!({"type": "paragraph"})), Err(DocError::NotADoc));
+    }
+
+    #[test]
+    fn figure_wrap_json_and_markdown_round_trip() {
+        let d = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "a", "align": "right", "wrap": true}},
+            {"type": "paragraph", "content": [{"type": "text", "text": "Szöveg."}]},
+            {"type": "figure", "attrs": {"ref": "b", "align": "center", "wrap": true}},
+            {"type": "figure", "attrs": {"ref": "c", "align": "left", "wrap": false}}
+        ]});
+        let blocks = parse(&d).unwrap();
+        assert!(matches!(
+            &blocks[0],
+            Block::Figure {
+                wrap: true,
+                align: FigureAlign::Right,
+                ..
+            }
+        ));
+        // A centred figure never wraps; `wrap: false` is not written back.
+        assert!(matches!(&blocks[2], Block::Figure { wrap: false, .. }));
+        let re = to_json(&blocks);
+        assert_eq!(re.pointer("/content/0/attrs/wrap"), Some(&json!(true)));
+        assert_eq!(re.pointer("/content/2/attrs/wrap"), None);
+        assert_eq!(re.pointer("/content/3/attrs/wrap"), None);
+
+        let md = to_markdown_math(&re);
+        assert!(md.contains("](diagram:a){wrap=right}"), "{md}");
+        let back = parse(&from_markdown_math(&md).doc).unwrap();
+        assert!(matches!(
+            &back[0],
+            Block::Figure {
+                wrap: true,
+                align: FigureAlign::Right,
+                ..
+            }
+        ));
+        let left = parse(&from_markdown_math("![felirat: $x$](asset:q){wrap=left}\n\nSzöveg").doc).unwrap();
+        assert!(
+            matches!(&left[0], Block::Figure { wrap: true, align: FigureAlign::Left, caption, .. } if caption.len() == 1)
+        );
+        // A row never wraps: the suffix leaves the line as text.
+        let row = parse(&from_markdown_math("![](asset:a) ![](asset:b){wrap=left}").doc).unwrap();
+        assert!(matches!(&row[0], Block::Paragraph(_)));
+        // Documents without wrap are unchanged.
+        let plain =
+            json!({"type": "doc", "content": [{"type": "figure", "attrs": {"ref": "x", "align": "right"}}]});
+        assert_eq!(to_json(&parse(&plain).unwrap()), plain);
     }
 
     #[test]

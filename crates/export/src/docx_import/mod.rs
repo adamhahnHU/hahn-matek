@@ -1320,6 +1320,7 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                     width_mm: None,
                     align: hm_math_core::doc::FigureAlign::Center,
                     caption: Vec::new(),
+                    wrap: false,
                 });
             }
             Item::Warning(w) => {

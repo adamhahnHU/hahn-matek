@@ -1029,6 +1029,7 @@ impl DocWriter<'_> {
                 width_mm,
                 align,
                 caption,
+                ..
             } => {
                 if let Some(fig) = task.figures.get(ref_id) {
                     let jc = match align {

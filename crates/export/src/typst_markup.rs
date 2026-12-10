@@ -23,6 +23,9 @@ pub(crate) const TEMPLATE: &str = include_str!("template.typ");
 /// Width of one column in two-column mode (8 mm gutter).
 const TWO_COLUMN_WIDTH_MM: f64 = ((A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64 - 8.0) / 2.0;
 const ONE_COLUMN_WIDTH_MM: f64 = (A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64;
+/// Narrowest text column beside a wrapped figure, and the gap between them (ADR-026; same as `hm-wrap`).
+const WRAP_MIN_TEXT_MM: f64 = 60.0;
+const WRAP_GAP_MM: f64 = 4.0;
 /// Indent of a sub-part's text (label `a)` + `body-indent` of the template's `enum`), for answer areas inside it.
 const PART_INDENT_MM: f64 = 6.0;
 
@@ -388,16 +391,79 @@ impl Gen<'_> {
         } else {
             crate::content::SubPartMap::None
         };
-        let last_idx = task.body.len().saturating_sub(1);
-        for (i, b) in task.body.iter().enumerate() {
-            match b {
-                Block::OrderedList { style, start, items } if map.alpha_list_offset(i).is_some() => {
-                    let offset = map.alpha_list_offset(i).unwrap_or(0);
-                    self.ordered_list(*style, *start, items, task, Some((offset, i < last_idx)));
+        self.seq(&task.body, task, Some(&map));
+    }
+
+    /// A block sequence; with `map`, sub-parts get their answer spaces (student sheet). A wrapped figure (ADR-026)
+    /// takes the blocks after it into an `hm-wrap` region.
+    fn seq(&mut self, blocks: &[Block], task: &Task, map: Option<&crate::content::SubPartMap>) {
+        let last_idx = blocks.len().saturating_sub(1);
+        let mut i = 0;
+        // Items of a list already printed inside a wrap region: `(block index, first item left)`.
+        let mut resume: Option<(usize, usize)> = None;
+        while i < blocks.len() {
+            let from = match resume.take() {
+                Some((idx, k)) if idx == i => k,
+                _ => 0,
+            };
+            if let Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+                caption,
+                wrap: true,
+            } = &blocks[i]
+                && *align != FigureAlign::Center
+                && let Some(fig) = task.figures.get(ref_id)
+            {
+                let units = wrap_units(blocks, i + 1, map, |p| task.answers.part(p).is_some());
+                if !units.is_empty() {
+                    let fig = fig.clone();
+                    let max = self.column_width_mm - WRAP_MIN_TEXT_MM - WRAP_GAP_MM;
+                    let side = if *align == FigureAlign::Left {
+                        "left"
+                    } else {
+                        "right"
+                    };
+                    let _ = write!(self.out, "\n#hm-wrap(side: {side}, [");
+                    // Too wide for a 60 mm column: the template prints it unwrapped; keep the teacher's width then.
+                    let fits = width_mm.unwrap_or(fig.width_mm).min(self.column_width_mm) <= max;
+                    let limit = if fits { max } else { self.column_width_mm };
+                    self.figure_with(ref_id, &fig, *width_mm, None, caption, limit);
+                    self.out.push_str("], (");
+                    for u in &units {
+                        self.wrap_unit(blocks, u, task, last_idx);
+                    }
+                    self.out.push_str("))\n\n");
+                    let next = units.last().map_or(i + 1, |u| u.block + 1);
+                    if let Some(u) = units.last()
+                        && let (Some(k), Block::OrderedList { items, .. }) = (u.item, &blocks[u.block])
+                        && k + 1 < items.len()
+                    {
+                        resume = Some((u.block, k + 1));
+                        i = u.block;
+                        continue;
+                    }
+                    i = next;
+                    continue;
                 }
-                _ => {
+            }
+            match (&blocks[i], map) {
+                (Block::OrderedList { style, start, items }, Some(map))
+                    if map.alpha_list_offset(i).is_some() =>
+                {
+                    let offset = map.alpha_list_offset(i).unwrap_or(0) + from;
+                    let start = *start + u32::try_from(from).unwrap_or(0);
+                    self.ordered_list(*style, start, &items[from..], task, Some((offset, i < last_idx)));
+                }
+                (Block::OrderedList { style, start, items }, _) if from > 0 => {
+                    let start = *start + u32::try_from(from).unwrap_or(0);
+                    self.ordered_list(*style, start, &items[from..], task, None);
+                }
+                (b, _) => {
                     self.block(b, task);
-                    if let Some(part_idx) = map.paragraph_end_part(i)
+                    if let Some(map) = map
+                        && let Some(part_idx) = map.paragraph_end_part(i)
                         && let Some(space) = task.answers.part(part_idx)
                     {
                         let slot = part_slot_name(part_idx);
@@ -405,7 +471,35 @@ impl Gen<'_> {
                     }
                 }
             }
+            i += 1;
         }
+    }
+
+    /// One `([body], after)` element of an `hm-wrap` region.
+    fn wrap_unit(&mut self, blocks: &[Block], u: &WrapUnit, task: &Task, last_idx: usize) {
+        self.out.push_str("([\n");
+        match (&blocks[u.block], u.item) {
+            (Block::OrderedList { style, start, items }, Some(k)) => {
+                let start = *start + u32::try_from(k).unwrap_or(0);
+                self.ordered_list(*style, start, &items[k..=k], task, None);
+            }
+            (b, _) => self.block(b, task),
+        }
+        self.out.push_str("], ");
+        match u.answer {
+            Some(part_idx) => {
+                let space = task.answers.part(part_idx).cloned().unwrap_or(AnswerSpace::None);
+                // `more`: something follows, so the answer keeps a little room before the next part.
+                let more = u.block < last_idx
+                    || matches!((&blocks[u.block], u.item), (Block::OrderedList { items, .. }, Some(k)) if k + 1 < items.len());
+                let indent = if u.item.is_some() { PART_INDENT_MM } else { 0.0 };
+                let _ = write!(self.out, "pad(left: {indent:.1}mm)[");
+                self.answer(&space, &part_slot_name(part_idx), u.item.is_some(), more);
+                self.out.push(']');
+            }
+            None => self.out.push_str("none"),
+        }
+        self.out.push_str("),\n");
     }
 
     /// One answer space. `slot` makes the generated file names unique within the task (`""`, `"a"`, `"-1"`);
@@ -486,9 +580,7 @@ impl Gen<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block], task: &Task) {
-        for b in blocks {
-            self.block(b, task);
-        }
+        self.seq(blocks, task, None);
     }
 
     fn block(&mut self, b: &Block, task: &Task) {
@@ -523,6 +615,7 @@ impl Gen<'_> {
                 width_mm,
                 align,
                 caption,
+                ..
             } => {
                 if let Some(fig) = task.figures.get(ref_id) {
                     let max = self.column_width_mm;
@@ -682,6 +775,19 @@ impl Gen<'_> {
         caption: &[Inline],
         max_width: f64,
     ) {
+        self.figure_with(id, fig, width_override, Some(align), caption, max_width);
+    }
+
+    /// A figure call; `align: None` = the bare figure block (inside `hm-wrap`).
+    fn figure_with(
+        &mut self,
+        id: &str,
+        fig: &ResolvedFigure,
+        width_override: Option<f64>,
+        align: Option<FigureAlign>,
+        caption: &[Inline],
+        max_width: f64,
+    ) {
         let index = self.figures.len();
         let start = self.out.len();
         let width = width_override
@@ -690,9 +796,10 @@ impl Gen<'_> {
             .min(max_width);
         let height = width * fig.aspect();
         let alignment = match align {
-            FigureAlign::Left => "left",
-            FigureAlign::Center => "center",
-            FigureAlign::Right => "right",
+            Some(FigureAlign::Left) => "left",
+            Some(FigureAlign::Center) => "center",
+            Some(FigureAlign::Right) => "right",
+            None => "none",
         };
         let placeholder = self.fallbacks.figures.contains(&index);
         let file = match (&fig.data, placeholder) {
@@ -740,6 +847,60 @@ impl Gen<'_> {
         }
         self.out.push(']');
     }
+}
+
+/// One candidate of a wrap region: a whole block, or one item of a list (`item`), with the sub-part whose answer
+/// space it carries (`answer`), which ends the region.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WrapUnit {
+    block: usize,
+    item: Option<usize>,
+    answer: Option<usize>,
+}
+
+/// The blocks after a wrapped figure that may go beside it (ADR-026 §2, §6): paragraphs, lists (item by item),
+/// bullet lists and tables, up to and including the first one with an answer space. Display maths, another figure
+/// or a figure row end the candidates (they always start below the figure).
+fn wrap_units(
+    blocks: &[Block],
+    from: usize,
+    map: Option<&crate::content::SubPartMap>,
+    has_answer: impl Fn(usize) -> bool,
+) -> Vec<WrapUnit> {
+    let mut out = Vec::new();
+    for (j, b) in blocks.iter().enumerate().skip(from) {
+        match b {
+            Block::MathDisplay { .. } | Block::Figure { .. } | Block::FigureRow { .. } => break,
+            Block::OrderedList { items, .. } => {
+                let offset = map.and_then(|m| m.alpha_list_offset(j));
+                for k in 0..items.len() {
+                    let answer = offset.map(|o| o + k).filter(|&p| has_answer(p));
+                    out.push(WrapUnit {
+                        block: j,
+                        item: Some(k),
+                        answer,
+                    });
+                    if answer.is_some() {
+                        return out;
+                    }
+                }
+            }
+            _ => {
+                let answer = map
+                    .and_then(|m| m.paragraph_end_part(j))
+                    .filter(|&p| has_answer(p));
+                out.push(WrapUnit {
+                    block: j,
+                    item: None,
+                    answer,
+                });
+                if answer.is_some() {
+                    return out;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn part_slot_name(part_idx: usize) -> String {

@@ -101,46 +101,55 @@ pub(crate) fn data_answer_spaces(item: &SheetItem) -> Vec<(usize, AnswerSpaceFor
         .collect()
 }
 
-/// Copies `widthMm` of every figure node in `original` onto the figure nodes with the same `ref` in `doc` (the
-/// Markdown-math round trip does not carry print widths).
+/// Copies the print layout (`widthMm`, `align`, `wrap`, ADR-026) of every figure node in `original` onto the figure
+/// nodes with the same `ref` in `doc`: the Markdown-math round trip does not carry widths and alignment, and the
+/// teacher's layout wins over whatever the model wrote. A figure the original did not wrap is not wrapped.
 pub(crate) fn keep_figure_widths(doc: &mut Value, original: &Value) {
-    fn widths(v: &Value, out: &mut Vec<(String, Value)>) {
+    type Layout = (String, Option<Value>, Option<Value>, Option<Value>);
+    fn layouts(v: &Value, out: &mut Vec<Layout>) {
         match v {
             Value::Object(m) => {
                 if m.get("type").and_then(Value::as_str) == Some("figure")
                     && let Some(attrs) = m.get("attrs")
-                    && let (Some(r), Some(w)) =
-                        (attrs.get("ref").and_then(Value::as_str), attrs.get("widthMm"))
-                    && !w.is_null()
+                    && let Some(r) = attrs.get("ref").and_then(Value::as_str)
                 {
-                    out.push((r.to_string(), w.clone()));
+                    let get = |k: &str| attrs.get(k).filter(|w| !w.is_null()).cloned();
+                    out.push((r.to_string(), get("widthMm"), get("align"), get("wrap")));
                 }
-                m.values().for_each(|c| widths(c, out));
+                m.values().for_each(|c| layouts(c, out));
             }
-            Value::Array(a) => a.iter().for_each(|c| widths(c, out)),
+            Value::Array(a) => a.iter().for_each(|c| layouts(c, out)),
             _ => {}
         }
     }
-    fn apply(v: &mut Value, w: &[(String, Value)]) {
+    fn apply(v: &mut Value, l: &[Layout]) {
         match v {
             Value::Object(m) => {
                 if m.get("type").and_then(Value::as_str) == Some("figure")
                     && let Some(Value::Object(attrs)) = m.get_mut("attrs")
                     && let Some(r) = attrs.get("ref").and_then(Value::as_str).map(str::to_string)
-                    && let Some((_, width)) = w.iter().find(|(id, _)| *id == r)
+                    && let Some((_, width, align, wrap)) = l.iter().find(|(id, ..)| *id == r)
                 {
-                    attrs.insert("widthMm".into(), width.clone());
+                    if let Some(w) = width {
+                        attrs.insert("widthMm".into(), w.clone());
+                    }
+                    for (k, val) in [("align", align), ("wrap", wrap)] {
+                        match val {
+                            Some(x) => attrs.insert(k.into(), x.clone()),
+                            None => attrs.remove(k),
+                        };
+                    }
                 }
-                m.values_mut().for_each(|c| apply(c, w));
+                m.values_mut().for_each(|c| apply(c, l));
             }
-            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, w)),
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, l)),
             _ => {}
         }
     }
-    let mut w = Vec::new();
-    widths(original, &mut w);
-    if !w.is_empty() {
-        apply(doc, &w);
+    let mut l = Vec::new();
+    layouts(original, &mut l);
+    if !l.is_empty() {
+        apply(doc, &l);
     }
 }
 
@@ -491,5 +500,21 @@ mod tests {
             {"type": "figure", "attrs": {"ref": "f1"}}]});
         keep_figure_widths(&mut doc, &original);
         assert_eq!(doc["content"][1]["attrs"]["widthMm"], 55);
+    }
+
+    #[test]
+    fn figure_alignment_and_wrap_are_copied_by_ref() {
+        let original = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "f1", "align": "right", "wrap": true}},
+            {"type": "figure", "attrs": {"ref": "f2"}}]});
+        let mut doc = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "f2", "align": "left", "wrap": true}},
+            {"type": "figure", "attrs": {"ref": "f1"}}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(
+            doc["content"][1]["attrs"],
+            json!({"ref": "f1", "align": "right", "wrap": true})
+        );
+        assert_eq!(doc["content"][0]["attrs"], json!({"ref": "f2"}));
     }
 }
