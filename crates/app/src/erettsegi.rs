@@ -846,7 +846,8 @@ fn drop_dangling_refs(md: &str, figures: &[DraftFigure]) -> String {
             let l = line.trim();
             match l.strip_prefix("![").and_then(|r| r.split_once("](asset:")) {
                 Some((_, rest)) => {
-                    let id = rest.trim_end_matches(')');
+                    // Up to the closing parenthesis: a `{wrap=right}` suffix (ADR-026) is not part of the id.
+                    let id = rest.split(')').next().unwrap_or(rest);
                     figures.iter().any(|f| f.id == id)
                 }
                 None => true,

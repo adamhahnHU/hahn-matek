@@ -141,3 +141,13 @@ fn source_ids_tell_papers_of_a_session_apart() {
         serde_json::from_str(r#"{"exam_year":2011,"exam_session":"oktober","exam_level":"emelt"}"#).unwrap();
     assert_eq!(source_id(&old), "erettsegi-2011-oktober-emelt");
 }
+
+#[test]
+fn dangling_figure_lines_are_dropped_and_wrapped_ones_kept() {
+    let figs = [draft_figure("ut-1-a", Vec::new(), 300, 200, "ábra")];
+    let md = "Szöveg\n![](asset:ut-1-a){wrap=right}\n![](asset:ut-1-b)\n![](asset:ut-1-a)";
+    assert_eq!(
+        drop_dangling_refs(md, &figs),
+        "Szöveg\n![](asset:ut-1-a){wrap=right}\n![](asset:ut-1-a)"
+    );
+}

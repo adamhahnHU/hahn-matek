@@ -87,6 +87,39 @@ Spike of 2026-12-08 (`crates/export/src/wrap_spike.rs`, kept as a test module):
   separate blocks (so `a)` can sit beside the figure and `c)` below it) while numbering continues. Display maths and
   answer spaces stay outside the region (answer spaces start below it, §1).
 
+### 8. Implementation notes (Phase 5, 2026-12-10)
+
+- **Model and markdown.** `Block::Figure { wrap }` (`#[serde(default)]`, written only when true; centre + wrap is
+  dropped on parse). Markdown-math: a single figure line ending in `{wrap=right}` or `{wrap=left}`
+  (`![felirat: …](diagram:x){wrap=right}`); a figure row never takes the suffix (the line stays text). AI variants keep
+  the original `widthMm`, `align` and `wrap` by figure id (`keep_figure_widths` in `hm-app::convert`), so a model can
+  neither drop nor invent a wrap. The érettségi importer's dangling-reference filter reads the id up to `)`.
+- **Typst.** The production `hm-wrap(fig, side:, gap: 4mm, min-text: 60mm, units)` in `template.typ` takes
+  `(body, after)` units: a paragraph, bullet list or table, or **one item of a numbered/sub-part list** (numbering
+  continues through `enum(start: n)`). `after` is the sub-part's answer space; a unit with one is the last unit beside
+  the figure, and its answer prints below the region (indented like a sub-part). Display maths, another figure or a
+  figure row end the candidates. The Rust side (`typst_markup::wrap_units`, `seq`) is shared by the student body,
+  statements and solutions, so the solution sheet has the same layout. A figure wider than the column − 64 mm keeps
+  its width and the template prints it unwrapped. Wrap inside a list item works too (the region is the item's width).
+- **One rule, two implementations, one set of vectors.** `crates/export/tests/fixtures/wrap_vectors.json` is run
+  against the real `hm-wrap` template (`wrap_tests::shared_vectors_match_the_typst_template`, fixed-height boxes) and
+  against the editor's TypeScript twin (Vitest). A change to the rule changes the vectors.
+- **Word.** A captionless wrapped figure is a `wp:anchor` (square wrap, text on the other side; the gap is 4 mm
+  like the PDF, not the 3 mm of §5), anchored in the next paragraph of the same sequence. A captioned one is a floating borderless one-cell
+  table (`w:tblpPr`, picture + caption), because a floating picture cannot carry a caption paragraph. The region is
+  closed with a "clear all" line break (`w:br w:clear="all"`) at the end of the last paragraph before an answer space,
+  display maths, a figure or the end of the statement, so those start below the figure as in the PDF. A wrapped figure
+  with no paragraph after it prints as an ordinary inline figure. Word decides itself how much text goes beside the
+  picture (line-level); the PDF stays the reference.
+- **Importer.** `wp:anchor` with `wrapSquare`/`wrapTight`/`wrapThrough` → wrapped figure; the side from
+  `positionH/align` (`left`/`inside` = left, others right) or, with an offset, right when it starts past 60 mm. The
+  figure is placed before the text of its paragraph. A one-row, two-cell table with a picture-only cell and a text
+  cell becomes a wrapped figure on the picture's side followed by the text cell's paragraphs (no "táblázat" warning).
+  Our own `.docx` output round-trips (`our_wrapped_figure_survives_a_word_round_trip`).
+- **Timing.** The export gate sheet with every figure wrapped: +0,9 % fresh-compile time (budget 10 %,
+  `wrapped_figures_cost_under_ten_percent_export_time`, run by `verify.sh full`).
+- **Not done yet** (in `docs/plans/BACKLOG.md`): wrapping a `figureRow` as a whole; Option 1 line-level wrap.
+
 ## Options considered
 
 | Option | For | Against |
