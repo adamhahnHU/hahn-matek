@@ -28,6 +28,8 @@ mod xml;
 #[cfg(test)]
 extern crate self as hm_export;
 #[cfg(test)]
+mod answer_v2_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod probe;

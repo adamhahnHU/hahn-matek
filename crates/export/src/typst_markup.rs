@@ -80,6 +80,8 @@ struct Gen<'a> {
     precheck_failures: Vec<(usize, u32, String)>,
     column_width_mm: f64,
     task: u32,
+    /// Printing the solution sheet's keys: structured spaces show their filled version (ADR-027 §2).
+    keyed: bool,
 }
 
 pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> Markup {
@@ -97,6 +99,7 @@ pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> 
             ONE_COLUMN_WIDTH_MM
         },
         task: 0,
+        keyed: false,
     };
     g.out.push_str(TEMPLATE);
     g.out.push_str("\n// ---- generated body ----\n");
@@ -313,6 +316,7 @@ impl Gen<'_> {
                 (None, Some(sol)) => self.blocks(sol, task),
                 (None, None) => self.out.push_str("#hm-no-solution()\n"),
             }
+            self.answer_keys(task);
         } else {
             self.student_body(task);
             if sheet.style.show_source_on_student_sheet
@@ -326,6 +330,35 @@ impl Gen<'_> {
             }
         }
         self.out.push_str("]\n");
+    }
+
+    /// The filled structured answer spaces of a task (ADR-027 §2): those with a key, in print order, each with its
+    /// sub-part label. Nothing when no space has a key.
+    fn answer_keys(&mut self, task: &Task) {
+        let keyed: Vec<(Option<usize>, &AnswerSpace)> = task
+            .answers
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|s| (Some(i), s)))
+            .chain(task.answers.end.iter().map(|s| (None, s)))
+            .filter(|(_, s)| s.has_key())
+            .collect();
+        if keyed.is_empty() {
+            return;
+        }
+        self.keyed = true;
+        self.out.push_str("#hm-keys-label()\n");
+        for (k, (part, space)) in keyed.into_iter().enumerate() {
+            let label = part.map_or_else(String::new, |p| {
+                format!("{}) ", char::from(b'a' + u8::try_from(p % 26).unwrap_or(0)))
+            });
+            let _ = write!(self.out, "#hm-key-part({}, [", typst_str(&label));
+            let slot = format!("-key{k}");
+            self.answer(space, &slot, false, false);
+            self.out.push_str("])\n");
+        }
+        self.keyed = false;
     }
 
     /// The official scoring guide (ADR-020): per part / alternative a heading and a point table, then remarks.
@@ -516,12 +549,90 @@ impl Gen<'_> {
         self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
-            // ADR-027 structured spaces: rendered in a following commit.
-            AnswerSpace::Choice { .. }
-            | AnswerSpace::TrueFalse { .. }
-            | AnswerSpace::Table { .. }
-            | AnswerSpace::BoxPlotTemplate { .. }
-            | AnswerSpace::Figure { .. } => self.out.push_str("[]"),
+            AnswerSpace::Choice { label, key } => {
+                self.out.push_str("hm-choice(");
+                if let Some(l) = label {
+                    let _ = write!(self.out, "label: {}, ", typst_str(l));
+                }
+                if let (true, Some(k)) = (self.keyed, key) {
+                    let _ = write!(self.out, "key: {}", typst_str(k));
+                }
+                self.out.push(')');
+            }
+            AnswerSpace::TrueFalse { count, key } => {
+                let _ = write!(self.out, "hm-true-false({count}");
+                if let (true, Some(k)) = (self.keyed, key) {
+                    let list: Vec<&str> = k.iter().map(|b| if *b { "true" } else { "false" }).collect();
+                    let _ = write!(self.out, ", key: ({},)", list.join(", "));
+                }
+                self.out.push(')');
+            }
+            AnswerSpace::Table {
+                header_row,
+                header_col,
+                cells,
+            } => {
+                let cols = cells.first().map_or(0, Vec::len);
+                let _ = write!(self.out, "hm-answer-table({cols}, (");
+                let mut hdr = Vec::new();
+                for (r, row) in cells.iter().enumerate() {
+                    for (c, cell) in row.iter().enumerate() {
+                        hdr.push((*header_row && r == 0) || (*header_col && c == 0));
+                        self.out.push('[');
+                        match (&cell.given, &cell.key) {
+                            (Some(g), _) => self.formula(g, false),
+                            (None, Some(k)) if self.keyed => self.formula(k, false),
+                            _ => {}
+                        }
+                        self.out.push_str("], ");
+                    }
+                }
+                let hdr: Vec<&str> = hdr.iter().map(|h| if *h { "true" } else { "false" }).collect();
+                let _ = write!(self.out, "), ({},))", hdr.join(", "));
+            }
+            AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let (svg, w, _) = answer::box_plot_svg(*min, *max, *step, key, width.min(150.0));
+                let path = format!(
+                    "answer/{}{slot}-boxplot{}.svg",
+                    self.task,
+                    if self.keyed { "-key" } else { "" }
+                );
+                let _ = write!(self.out, "hm-box-plot({}, {w:.2}mm", typst_str(&path));
+                for i in 0..5 {
+                    match key {
+                        Some(k) => {
+                            let _ = write!(self.out, ", [#{}]", typst_str(&answer::hu_number(k[i])));
+                        }
+                        None => self.out.push_str(", []"),
+                    }
+                }
+                self.out.push(')');
+                self.files.push((path, svg.into_bytes()));
+            }
+            AnswerSpace::Figure {
+                spec,
+                solution_spec,
+                width_mm,
+            } => {
+                let spec = match (self.keyed, solution_spec) {
+                    (true, Some(sol)) => sol,
+                    _ => spec,
+                };
+                match answer::figure_svg(self.engines.render_diagram, spec, *width_mm, width) {
+                    Some((svg, w)) => {
+                        let path = format!(
+                            "answer/{}{slot}-fig{}.svg",
+                            self.task,
+                            if self.keyed { "-key" } else { "" }
+                        );
+                        let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                        self.files.push((path, svg.into_bytes()));
+                    }
+                    // A spec that does not render leaves an empty work area of the same purpose.
+                    None => self.out.push_str("hm-blank-space(40mm)"),
+                }
+            }
             AnswerSpace::Lines { count } => {
                 let _ = write!(self.out, "hm-lines({count})");
             }

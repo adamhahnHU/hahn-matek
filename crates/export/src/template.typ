@@ -295,6 +295,59 @@
   }))
 }
 
+// ---- structured answer spaces (ADR-027); `key` = the solution sheet's filled version
+
+// `A helyes válasz betűjele:` and the érettségi box, right-aligned; the key letter sits in the box.
+#let hm-choice(label: none, key: none) = hm-answer(align(right, box[
+  #(if label == none [A helyes válasz betűjele:] else { label })#h(2.5mm)#box(width: 9mm, height: 9mm,
+    stroke: 0.8pt, baseline: 2.6mm, align(center + horizon, if key == none [] else { strong(key) }))]))
+
+// I/H grid for statements A, B, C, … (the student circles one). `key`: array of bools, the right answer circled.
+#let hm-ring(body) = box(stroke: 0.7pt, radius: 50%, inset: (x: 1.3mm, y: 0.5mm), outset: (y: 0.6mm), body)
+#let hm-true-false(count, key: none) = hm-answer(align(center, table(
+  columns: (13mm,) * count,
+  align: center + horizon,
+  stroke: 0.6pt,
+  inset: (x: 1.5mm, y: 2mm),
+  ..range(count).map(i => strong(str.from-unicode(65 + i))),
+  ..range(count).map(i => {
+    let k = if key == none or i >= key.len() { none } else { key.at(i) }
+    let i-mark = if k == true { hm-ring[I] } else [I]
+    let h-mark = if k == false { hm-ring[H] } else [H]
+    [#i-mark#h(2.5mm)#h-mark]
+  }),
+)))
+
+// Fill-in table: `cells` row by row; `hdr` = per cell whether it is a header (shaded, bold). Blank cells are 9 mm tall.
+#let hm-answer-table(cols, cells, hdr) = hm-answer(align(center, table(
+  columns: (auto,) * cols,
+  align: center + horizon,
+  stroke: 0.6pt,
+  inset: (x: 2.4mm, y: 1.6mm),
+  ..cells.zip(hdr).map(((c, h)) => {
+    let body = box(width: 0pt, height: 6mm) + box(c)
+    if h { table.cell(fill: luma(94%), strong(body)) } else { body }
+  }),
+)))
+
+// Box plot template: the five labelled cells (values or blank) above the scaled axis picture.
+#let hm-box-plot(path, width, ..values) = hm-answer(align(center, {
+  table(
+    columns: (auto,) * 5,
+    align: center + horizon,
+    stroke: 0.6pt,
+    inset: (x: 2mm, y: 1.6mm),
+    ..("minimum", "alsó kvartilis", "medián", "felső kvartilis", "maximum").map(l => text(size: 0.9em, l)),
+    ..values.pos().map(v => box(height: 6mm, align(horizon, v))),
+  )
+  v(2mm)
+  image(path, width: width)
+}))
+
+// Keys on the solution sheet: a small heading, then each filled space (with its sub-part label).
+#let hm-keys-label() = block(above: 3.4mm, below: 1mm, sticky: true, text(weight: "bold")[Kitöltött válaszhelyek])
+#let hm-key-part(label, body) = block(above: 1.6mm, below: 0pt, breakable: false, [#strong(label)#body])
+
 // ---------------------------------------------------------------- solutions sheet pieces
 
 // Source line under a task on the student sheet (only when the teacher asks for it).

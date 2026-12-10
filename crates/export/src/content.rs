@@ -286,10 +286,9 @@ pub(crate) fn prepare(
             engines,
             warnings,
         );
-        if !variant.solutions {
-            let parts = sub_part_map(&task.body).count();
-            task.answers = crate::answer::resolve(item, ws, prefs, parts);
-        }
+        // Solution sheets use the answer spaces only for their keys (ADR-027 §2).
+        let parts = sub_part_map(&task.body).count();
+        task.answers = crate::answer::resolve(item, ws, prefs, parts);
         tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
