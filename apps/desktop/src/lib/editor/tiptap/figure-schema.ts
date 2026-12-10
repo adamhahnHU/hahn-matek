@@ -25,10 +25,19 @@ export function clampFigureMm(v: number): number {
   return Math.max(FIGURE_MIN_WIDTH_MM, Math.min(FIGURE_MAX_WIDTH_MM, Math.round(v)));
 }
 
-/** The width a figure is shown at: its own `widthMm`, else the figure's stored width, else 75 mm. */
+/**
+ * Smallest width print accepts (`hm-export`: `width_override.filter(|w| w >= 5.0)`). The 25 mm minimum above only
+ * limits dragging the resize handle; a narrower stored width (e.g. a small imported picture) is shown as printed.
+ */
+export const FIGURE_PRINT_MIN_WIDTH_MM = 5;
+
+/**
+ * The width a figure is shown at, by the same rule as print: its own `widthMm`, else the figure's stored width
+ * (each used when at least 5 mm), else 75 mm; at most 170 mm (the column limit is applied by the layout).
+ */
 export function figureWidthMm(attrWidth: unknown, figureWidth: unknown): number {
   for (const w of [attrWidth, figureWidth]) {
-    if (typeof w === "number" && Number.isFinite(w) && w >= FIGURE_MIN_WIDTH_MM) return clampFigureMm(w);
+    if (typeof w === "number" && Number.isFinite(w) && w >= FIGURE_PRINT_MIN_WIDTH_MM) return Math.min(FIGURE_MAX_WIDTH_MM, w);
   }
   return FIGURE_DEFAULT_WIDTH_MM;
 }

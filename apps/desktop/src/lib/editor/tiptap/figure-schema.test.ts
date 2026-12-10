@@ -18,6 +18,7 @@ import {
 } from "./figure-schema";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
 import { toEditorDoc, toStoredDoc } from "../sheet-logic";
+import { figureWidthMm } from "./figure-schema";
 
 const MathInline = Node.create({
   name: "mathInline",
@@ -176,6 +177,16 @@ describe("loading stored documents", () => {
       type: "doc",
       content: [{ type: "paragraph" }],
     });
+  });
+});
+
+describe("figure width", () => {
+  it("follows the print rule: widths from 5 mm count, at most 170 mm", () => {
+    expect(figureWidthMm(15, 60)).toBe(15);
+    expect(figureWidthMm(3, 60)).toBe(60);
+    expect(figureWidthMm(undefined, 12.5)).toBe(12.5);
+    expect(figureWidthMm(null, 2)).toBe(75);
+    expect(figureWidthMm(400, 60)).toBe(170);
   });
 });
 

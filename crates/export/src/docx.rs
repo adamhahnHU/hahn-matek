@@ -544,7 +544,7 @@ impl DocWriter<'_> {
         }
         // Keep compact tasks together on one page; let long multi-subpart tasks break naturally so Word never
         // pushes a tall Task 1 off Page 1 leaving only the header.
-        let paras = merge_anchors(paras);
+        let paras = separate_tables(merge_anchors(paras));
         let keep_whole = paras.len() <= 12;
         let last = paras.len().saturating_sub(1);
         for (i, p) in paras.into_iter().enumerate() {
@@ -1827,6 +1827,26 @@ fn plain_table(widths: &[u32], rows: Vec<Vec<(String, bool)>>, min_h: Option<u32
     t
 }
 
+/// Word joins two tables that touch into one (a captioned wrapped figure is a floating table; a table right after it
+/// would merge into it): a thin empty paragraph between them keeps both.
+fn separate_tables(paras: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(paras.len());
+    for p in paras {
+        if p.starts_with("<w:tbl>")
+            && out
+                .last()
+                .is_some_and(|prev| prev.trim_end().ends_with("</w:tbl>"))
+        {
+            out.push(TABLE_SPACER_PARA.to_string());
+        }
+        out.push(p);
+    }
+    out
+}
+
+const TABLE_SPACER_PARA: &str =
+    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+
 fn mm_to_twips(mm: f64) -> u32 {
     let v = (mm * 1440.0 / 25.4).round();
     if v.is_finite() && v >= 0.0 {
@@ -2109,6 +2129,14 @@ mod tests {
         assert_eq!(mm_to_emu(25.4), 914_400); // one inch
         assert_eq!(mm_to_emu(-3.0), 1);
         assert_eq!(mm_to_emu(f64::NAN), 1);
+    }
+
+    #[test]
+    fn touching_tables_get_a_spacer() {
+        let t = "<w:tbl><w:tr/></w:tbl>".to_string();
+        let out = separate_tables(vec![t.clone(), t.clone(), "<w:p/>".into(), t.clone()]);
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[1], TABLE_SPACER_PARA);
     }
 
     #[test]

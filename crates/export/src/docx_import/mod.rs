@@ -932,15 +932,26 @@ fn floating_side(d: Node<'_, '_>) -> Option<FigureAlign> {
         .map(str::trim);
     match aligned {
         Some("left" | "inside") => Some(FigureAlign::Left),
+        Some("center") => None,
         Some(_) => Some(FigureAlign::Right),
         None => {
-            // An offset from the column: right side when the picture starts past a third of the text width (60 mm).
+            // An offset: which half of the text column the picture's centre falls in. A page-relative offset
+            // includes the left margin (Word's default 25 mm is assumed; the section's own margin is not read here).
             let off = pos
                 .and_then(|p| child(p, Ns::Wp, "posOffset"))
                 .and_then(|o| o.text())
                 .and_then(|t| t.trim().parse::<f64>().ok())
-                .unwrap_or(0.0);
-            Some(if emu_to_mm(off) > 60.0 {
+                .map_or(0.0, emu_to_mm);
+            let from = pos.and_then(|p| p.attribute("relativeFrom")).unwrap_or("column");
+            let left_edge = match from {
+                "page" | "leftMargin" | "insideMargin" => off - IMPORT_ASSUMED_MARGIN_MM,
+                _ => off,
+            };
+            let width = child(anchor, Ns::Wp, "extent")
+                .and_then(|e| e.attribute("cx"))
+                .and_then(|c| c.parse::<f64>().ok())
+                .map_or(0.0, emu_to_mm);
+            Some(if left_edge + width / 2.0 > IMPORT_TEXT_WIDTH_MM / 2.0 {
                 FigureAlign::Right
             } else {
                 FigureAlign::Left
@@ -948,6 +959,10 @@ fn floating_side(d: Node<'_, '_>) -> Option<FigureAlign> {
         }
     }
 }
+
+/// Left margin and text width assumed for a floating picture's position (A4 with Word's 25 mm margins ≈ 160 mm).
+const IMPORT_ASSUMED_MARGIN_MM: f64 = 25.0;
+const IMPORT_TEXT_WIDTH_MM: f64 = 160.0;
 
 /// All `w:t` text of a node (for structural checks only).
 fn c_text(n: Node<'_, '_>) -> String {

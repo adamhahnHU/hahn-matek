@@ -1058,3 +1058,40 @@ fn our_wrapped_figure_survives_a_word_round_trip() {
         .collect();
     assert_eq!(layouts, [("right".to_string(), true)], "{:#?}", res.problems);
 }
+
+#[test]
+fn a_page_relative_offset_counts_the_margin_and_the_picture_width() {
+    // 62 mm from the page edge is 37 mm into the text, and a 20 mm picture ends at 57 mm: the left half.
+    let left = floating(
+        "rIdImg1",
+        r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+        "<wp:posOffset>2232000</wp:posOffset>",
+    )
+    .replace(r#"relativeFrom="column""#, r#"relativeFrom="page""#)
+    .replace(r#"cx="1800000""#, r#"cx="720000""#);
+    // 50 mm from the column with a 100 mm picture: its centre is at 100 mm, the right half.
+    let right = floating(
+        "rIdImg1",
+        r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+        "<wp:posOffset>1800000</wp:posOffset>",
+    )
+    .replace(r#"cx="1800000""#, r#"cx="3600000""#);
+    let mut docx = Docx {
+        body: [
+            p(&format!("{}{left}", r("1. Első feladat szövege."))),
+            p(&format!("{}{right}", r("2. Második feladat szövege."))),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, _dir) = import(&docx);
+    assert_eq!(
+        figure_layouts(&problems[0].content_doc),
+        [("left".to_string(), true)]
+    );
+    assert_eq!(
+        figure_layouts(&problems[1].content_doc),
+        [("right".to_string(), true)]
+    );
+}
