@@ -7,11 +7,6 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 ## Track A — figure engine (finished 2026-12-09; these are the leftovers)
 
 ### AI variants (A.9 / A.10)
-- [ ] **A.9 for the older kinds.** The figure ↔ text check covers chart, graph and geometry only. The plan also
-  lists coordinate points and lines against the equations in the text, and Venn/number line numbers.
-- [ ] **Probability tree AI check** (tree is static now): the probabilities under one node sum to 1, the leaf
-  products are consistent, and the numbers match the statement. Then make it dynamic.
-
 ### Figures (A.6–A.8)
 - [ ] **Bodies of revolution (`revolution` kind):** rotate a profile (rectangle, right triangle, trapezoid,
   composite cylinder + cone) around an axis, hidden contours dashed. Corpus: the érettségi tank problem.

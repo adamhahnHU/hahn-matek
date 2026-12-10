@@ -312,6 +312,8 @@ fn leaf_allowed(kind: &str, name: &str) -> bool {
                 && idx(1)
                 && parts[2] == "label"
         }
+        // A tree keeps its shape: only node names, edge probabilities, leaf results and the start label change.
+        "tree" => name == "root" || matches!(parts.last(), Some(&"label" | &"prob" | &"result")),
         "chart" => match parts[0] {
             "categories" | "raw" | "points" | "five_number" => true,
             "series" => parts.len() >= 3 && idx(1) && (parts[2] == "values" || parts[2] == "name"),
@@ -362,14 +364,32 @@ fn labelled_dimensions(
     out
 }
 
+/// Which figure quantities are data the statement may quote (A.9). Axis ranges, steps and counts are drawing
+/// choices: a "5" in the text must not tie them to the statement.
+fn text_checked(kind: &str, name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    match kind {
+        // Marked points (coordinates and labels) and the plotted formulas.
+        "coordinate" => matches!(parts.first(), Some(&"points" | &"functions")),
+        // Interval endpoints, marked points and their labels.
+        "number_line" => matches!(parts.first(), Some(&"intervals" | &"points")),
+        // Numbers written into the regions (element counts).
+        "venn" => parts.first() == Some(&"region_texts"),
+        _ => true,
+    }
+}
+
 fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figures::FigureNumber> {
     use hm_math_core::verify::figures::{FigureNumber, label_numbers};
     let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("");
-    if !matches!(kind, "chart" | "graph" | "geometry") {
+    if !matches!(
+        kind,
+        "chart" | "graph" | "geometry" | "coordinate" | "number_line" | "venn"
+    ) {
         return Vec::new();
     }
     let mut out = Vec::new();
-    for l in &e.leaves {
+    for l in e.leaves.iter().filter(|l| text_checked(kind, &l.name)) {
         let (Some(a), Some(b)) = (e.original.pointer(&l.pointer), new.pointer(&l.pointer)) else {
             continue;
         };
@@ -1064,6 +1084,12 @@ async fn attempt(
                 match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
                     Ok(spec) => match verifier.check_figure(id, &spec) {
                         None => {
+                            if spec.get("kind").and_then(Value::as_str) == Some("tree") {
+                                reasons.extend(hm_math_core::verify::figures::check_tree(
+                                    id,
+                                    spec.get("branches").unwrap_or(&Value::Null),
+                                ));
+                            }
                             reasons.extend(hm_math_core::verify::figures::check_label_dimensions(
                                 id,
                                 &labelled_dimensions(&e.original, &spec),
@@ -1508,5 +1534,24 @@ mod figure_tests {
         let tri = |c: f64, label: &str| json!({"kind": "triangle", "sides": [3.0, 4.0, c], "side_labels": ["", "", label]});
         let bad = check_label_dimensions("t", &labelled_dimensions(&tri(5.0, "c = 5"), &tri(6.0, "c = 5")));
         assert_eq!(bad[0].code, "figure_label_mismatch");
+    }
+
+    #[test]
+    fn older_figure_kinds_check_only_their_data_against_the_text() {
+        assert!(text_checked("coordinate", "points.0.x"));
+        assert!(!text_checked("coordinate", "x_max"));
+        assert!(text_checked("number_line", "intervals.0.from.value"));
+        assert!(!text_checked("number_line", "step"));
+        assert!(text_checked("venn", "region_texts.ab"));
+        assert!(!text_checked("venn", "set_count"));
+        assert!(text_checked("chart", "x_min"));
+    }
+
+    #[test]
+    fn a_tree_variant_changes_names_and_probabilities_only() {
+        assert!(leaf_allowed("tree", "branches.0.prob"));
+        assert!(leaf_allowed("tree", "branches.1.children.0.result"));
+        assert!(leaf_allowed("tree", "root"));
+        assert!(!leaf_allowed("tree", "orientation"));
     }
 }

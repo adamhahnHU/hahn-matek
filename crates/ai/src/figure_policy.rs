@@ -37,8 +37,9 @@ pub fn figure_policy(spec: &DiagramSpec) -> FigurePolicy {
         // Plan A.9: data and labels only (see `pipeline::leaf_allowed`), checked against the statement by
         // `hm_math_core::verify::figures`. A geometry scene keeps its construction; only its labels change.
         DiagramSpec::Chart(_) | DiagramSpec::Graph(_) | DiagramSpec::Geometry(_) => FigurePolicy::Dynamic,
-        // Static until its checker lands (A.8): probabilities would need the sum-to-1 and product checks.
-        DiagramSpec::Tree(_) => FigurePolicy::Static,
+        // A.8: branch sums and leaf products are checked by `hm_math_core::verify::figures::check_tree`, the
+        // probabilities against the statement like any figure number; the tree's shape stays (`leaf_allowed`).
+        DiagramSpec::Tree(_) => FigurePolicy::Dynamic,
     }
 }
 
@@ -61,7 +62,7 @@ mod tests {
         ] {
             assert_eq!(figure_policy(&spec(kind)), FigurePolicy::Dynamic, "{kind}");
         }
-        assert_eq!(figure_policy(&spec("tree")), FigurePolicy::Static);
+        assert_eq!(figure_policy(&spec("tree")), FigurePolicy::Dynamic);
         let DiagramSpec::Coordinate(mut c) = spec("coordinate") else {
             unreachable!()
         };

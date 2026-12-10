@@ -181,6 +181,11 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
   - (2026-12-10) Solids (`shape`, label keys `a b c m r`) and triangles (side labels): a label with one number must
     state the drawn dimension wherever the original's did (`figure_label_mismatch`). Captions and figure rows of the
     original must survive (`figure_caption_missing`, `figure_row_split`, ADR-028).
+  - (2026-12-10) The figure ↔ text check also covers coordinate systems (marked points, formulas), number lines
+    (interval ends, points) and Venn region texts; axis ranges, steps and counts are not tied to the text.
+  - (2026-12-10) Probability trees are dynamic: only names, edge probabilities and leaf results change; the branches
+    under every node must add up to 1 (`tree_probabilities_sum`) and a leaf `result` must be its path product
+    (`tree_product_mismatch`), rounded decimals within 0,02; symbolic probabilities (`p`) are not checked.
 - Older kinds keep their behaviour (all leaves, no text check) so existing variants do not change. New kinds (tree,
   revolution) start static.
 

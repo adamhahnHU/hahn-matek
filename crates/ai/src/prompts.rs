@@ -63,7 +63,9 @@ in the same order:
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
    texts; number line ends and range; chart values, categories and axis range; graph edge weights and vertex names;
-   geometry figure labels — its points stay where they are). A number written both in the statement and in the figure
+   geometry figure labels — its points stay where they are; probability tree node names, edge probabilities and
+   leaf results — the tree keeps its shape, the probabilities under every node add up to 1 and a leaf `result` is the
+   product along its path). A number written both in the statement and in the figure
    (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. For
    solids (`shape`): the dimensions `a`, `b`, `c`, `h`, `r` match the labels, and
    the optional fields `a2` (top edge of a truncated pyramid) and `r2` (top radius of a truncated cone) stay smaller

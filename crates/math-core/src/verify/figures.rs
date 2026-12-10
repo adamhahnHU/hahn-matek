@@ -242,6 +242,94 @@ pub fn check_label_dimensions(figure: &str, dims: &[LabelledDimension]) -> Vec<F
     out
 }
 
+/// Probability tree (plan A.8): the probabilities on the branches under one node add up to 1, and a leaf's own
+/// `result` equals the product along its path. A group with a non-numeric probability (`p`, `1 − p`) is skipped, as
+/// is a leaf whose path has one. `branches` is the tree's first level (`TreeSpec.branches`, nodes with `prob`,
+/// `children`, `result`).
+pub fn check_tree(figure: &str, branches: &serde_json::Value) -> Vec<FailReason> {
+    use super::util::parse_num;
+    use serde_json::Value as Json;
+    fn prob(n: &Json) -> Option<(f64, f64)> {
+        let s = n.get("prob")?.as_str()?.trim();
+        if s.is_empty() {
+            return None;
+        }
+        let num = parse_num(&Json::String(s.to_string()))?;
+        let v = num.f();
+        v.is_finite().then_some((v, num.tol))
+    }
+    fn walk(
+        figure: &str,
+        nodes: &[Json],
+        path: &str,
+        product: Option<(f64, f64)>,
+        out: &mut Vec<FailReason>,
+    ) {
+        let probs: Vec<Option<(f64, f64)>> = nodes.iter().map(prob).collect();
+        if !nodes.is_empty() && probs.iter().all(Option::is_some) {
+            let (sum, tol) = probs
+                .iter()
+                .flatten()
+                .fold((0.0, 0.0), |(s, t), (v, e)| (s + v, t + e));
+            // Rounded decimals (`0,33` three times) may miss 1 by their rounding, but never by more than 0,02.
+            if (sum - 1.0).abs() > tol.min(0.02) + 1e-9 {
+                out.push(reason(
+                    "tree_probabilities_sum",
+                    format!(
+                        "figure `{figure}`: the probabilities on the branches {} add up to {}, not 1",
+                        if path.is_empty() {
+                            "from the start".to_string()
+                        } else {
+                            format!("after {path}")
+                        },
+                        fmt(sum)
+                    ),
+                    "A valószínűségi fa egyik elágazásán a valószínűségek összege nem 1.",
+                ));
+            }
+        }
+        for (n, p) in nodes.iter().zip(&probs) {
+            let label = n.get("label").and_then(Json::as_str).unwrap_or("?");
+            let here = if path.is_empty() {
+                label.to_string()
+            } else {
+                format!("{path} → {label}")
+            };
+            let prod = match (product, p) {
+                (Some((a, ea)), Some((b, eb))) => Some((a * b, ea * b.abs() + eb * a.abs() + ea * eb)),
+                _ => None,
+            };
+            let children = n
+                .get("children")
+                .and_then(Json::as_array)
+                .map_or(&[][..], Vec::as_slice);
+            if children.is_empty() {
+                let result = n.get("result").and_then(Json::as_str).unwrap_or("").trim();
+                if let (Some((want, tol)), false) = (prod, result.is_empty())
+                    && let Some(got) = parse_num(&Json::String(result.to_string()))
+                    && (got.f() - want).abs() > (got.tol + tol).min(0.02) + 1e-9
+                {
+                    out.push(reason(
+                        "tree_product_mismatch",
+                        format!(
+                            "figure `{figure}`: the leaf {here} shows {result}, but the product along its path is {}",
+                            fmt(want)
+                        ),
+                        "A valószínűségi fa egyik végpontjánál a szorzat nem egyezik az ágak valószínűségével.",
+                    ));
+                }
+            } else {
+                walk(figure, children, &here, prod, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    if let Some(nodes) = branches.as_array() {
+        walk(figure, nodes, "", Some((1.0, 0.0)), &mut out);
+    }
+    out
+}
+
 /// The numbers written in a figure label (`c = 13 cm`, `0,3`, `12 km`) in order.
 pub fn label_numbers(label: &str) -> Vec<f64> {
     numbers_in_text(label).into_iter().map(|w| w.value).collect()
@@ -250,6 +338,27 @@ pub fn label_numbers(label: &str) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn probability_trees_sum_to_one_and_leaves_show_their_product() {
+        let ok = serde_json::json!([
+            {"label": "F", "prob": "0,3", "children": [
+                {"label": "F", "prob": "0,3", "result": "0,09"}, {"label": "I", "prob": "0,7"}]},
+            {"label": "I", "prob": "0,7"}
+        ]);
+        assert!(check_tree("t", &ok).is_empty());
+        let fractions = serde_json::json!([{"prob": "1/6"}, {"prob": "5/6"}]);
+        assert!(check_tree("t", &fractions).is_empty());
+        let bad_sum = serde_json::json!([{"label": "F", "prob": "0,3"}, {"label": "I", "prob": "0,6"}]);
+        assert_eq!(check_tree("t", &bad_sum)[0].code, "tree_probabilities_sum");
+        let bad_leaf = serde_json::json!([
+            {"label": "F", "prob": "0,5", "children": [{"prob": "0,5", "result": "0,5"}, {"prob": "0,5"}]},
+            {"prob": "0,5"}
+        ]);
+        assert_eq!(check_tree("t", &bad_leaf)[0].code, "tree_product_mismatch");
+        // Symbols are not checked.
+        assert!(check_tree("t", &serde_json::json!([{"prob": "p"}, {"prob": "1 - p"}])).is_empty());
+    }
 
     #[test]
     fn labels_must_state_the_drawn_dimension_where_the_original_did() {
