@@ -186,9 +186,24 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
         }
         AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
             let (lo, hi) = if min <= max { (*min, *max) } else { (*max, *min) };
-            if !lo.is_finite() || !hi.is_finite() || hi - lo < 1e-9 {
+            // Bounded magnitudes keep `hi - lo` finite and the tick loop short.
+            let sane = |v: f64| v.is_finite() && v.abs() <= MAX_BOX_PLOT_VALUE;
+            if !sane(lo) || !sane(hi) || hi - lo < 1e-9 {
                 return None;
             }
+            let key = key
+                .as_ref()
+                .filter(|k| k.len() == 5 && k.iter().all(|v| sane(*v)))
+                .map(|k| {
+                    let mut k = k.clone();
+                    k.sort_by(f64::total_cmp);
+                    k
+                });
+            // A key outside the axis widens it, so the drawn box stays on the paper.
+            let (lo, hi) = match &key {
+                Some(k) => (lo.min(k[0]), hi.max(k[4])),
+                None => (lo, hi),
+            };
             // At most 40 ticks; a missing or absurd step becomes a sensible one.
             let step = if step.is_finite() && *step > 0.0 && (hi - lo) / step <= 40.0 {
                 *step
@@ -199,14 +214,7 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
                 min: lo,
                 max: hi,
                 step,
-                key: key
-                    .as_ref()
-                    .filter(|k| k.len() == 5 && k.iter().all(|v| v.is_finite()))
-                    .map(|k| {
-                        let mut k = k.clone();
-                        k.sort_by(f64::total_cmp);
-                        k
-                    }),
+                key,
             }
         }
         AnswerSpace::Figure {
@@ -232,6 +240,9 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
         }
     })
 }
+
+/// Largest absolute box-plot value accepted (axis ends and key).
+const MAX_BOX_PLOT_VALUE: f64 = 1e9;
 
 /// 1, 2 or 5 × a power of ten, at least `raw`.
 fn nice_step(raw: f64) -> f64 {
@@ -453,7 +464,7 @@ pub(crate) fn box_plot_svg(
         n(axis_y + 0.9)
     );
     // Ticks; labels only as often as they fit (at least 7 mm apart).
-    let ticks = ((max - min) / step).round().max(1.0) as usize;
+    let ticks = ((max - min) / step).round().clamp(1.0, 200.0) as usize;
     let every = ((7.0 / ((w - 2.0 * pad) / ticks as f64)).ceil() as usize).max(1);
     for k in 0..=ticks {
         let v = min + step * k as f64;
@@ -552,6 +563,18 @@ mod tests {
         let (svg, w, _) = box_plot_svg(0.0, 20.0, 1.0, Some(&[2.0, 5.0, 8.0, 12.0, 19.0]), 140.0);
         roxmltree::Document::parse(&svg).unwrap();
         assert_eq!(w, 140.0);
+        // Review: huge ranges are refused (they used to loop for ever); a key outside the axis widens it.
+        let bp = |min: f64, max: f64, key: Option<Vec<f64>>| AnswerSpace::BoxPlotTemplate {
+            min,
+            max,
+            step: 1.0,
+            key,
+        };
+        assert_eq!(sanitize(&bp(-1e308, 1e308, None)), None);
+        assert!(matches!(
+            sanitize(&bp(0.0, 10.0, Some(vec![-2.0, 1.0, 3.0, 5.0, 12.0]))),
+            Some(AnswerSpace::BoxPlotTemplate { min, max, .. }) if min == -2.0 && max == 12.0
+        ));
         assert!(svg.contains("<rect x=") && svg.contains(">20</text>"));
         let (blank, ..) = box_plot_svg(0.0, 20.0, 1.0, None, 140.0);
         assert_eq!(blank.matches("<rect").count(), 1, "only the white background");

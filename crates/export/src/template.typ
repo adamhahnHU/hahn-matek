@@ -304,8 +304,8 @@
 
 // I/H grid for statements A, B, C, … (the student circles one). `key`: array of bools, the right answer circled.
 #let hm-ring(body) = box(stroke: 0.7pt, radius: 50%, inset: (x: 1.3mm, y: 0.5mm), outset: (y: 0.6mm), body)
-#let hm-true-false(count, key: none) = hm-answer(align(center, table(
-  columns: (13mm,) * count,
+#let hm-true-false(count, key: none, cell: 13mm) = hm-answer(align(center, table(
+  columns: (cell,) * count,
   align: center + horizon,
   stroke: 0.6pt,
   inset: (x: 1.5mm, y: 2mm),
@@ -314,7 +314,7 @@
     let k = if key == none or i >= key.len() { none } else { key.at(i) }
     let i-mark = if k == true { hm-ring[I] } else [I]
     let h-mark = if k == false { hm-ring[H] } else [H]
-    [#i-mark#h(2.5mm)#h-mark]
+    [#i-mark#h(if cell < 11mm { 1mm } else { 2.5mm })#h-mark]
   }),
 )))
 

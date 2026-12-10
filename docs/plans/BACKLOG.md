@@ -102,8 +102,8 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 
 ## Track D — answer spaces v2 (finished 2026-12-10; these are the leftovers)
 - [ ] Deterministic recomputation of answer keys for AI variants (box-plot five numbers from the stats data, table
-  cells from trigonometry / the family verifier) instead of trusting the model; `solution_spec` re-derived for kinds
-  that support it. Today letter, I/H and figure keys are dropped on a variant.
+  cells from trigonometry / the family verifier); `solution_spec` re-derived for kinds that support it. Today a
+  variant drops every answer key and the teacher fills them in again.
 - [ ] Figure work areas are not handed to the AI at all: a blank number line or coordinate grid keeps the original's
   range on a variant.
 - [ ] Merged header cells in fill-in tables (plan §5 "merged headers").

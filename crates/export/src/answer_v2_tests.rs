@@ -141,7 +141,7 @@ fn structured_spaces_print_blank_and_keys_go_to_the_solution_sheet() {
     let student = typst(&ws, Variant::student(0));
     for call in [
         "hm-choice(",
-        "hm-true-false(4)",
+        "hm-true-false(4, cell: 13.0mm",
         "hm-answer-table(4",
         "hm-box-plot(",
         "hm-answer-image(",

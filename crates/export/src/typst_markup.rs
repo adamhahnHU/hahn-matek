@@ -350,9 +350,7 @@ impl Gen<'_> {
         self.keyed = true;
         self.out.push_str("#hm-keys-label()\n");
         for (k, (part, space)) in keyed.into_iter().enumerate() {
-            let label = part.map_or_else(String::new, |p| {
-                format!("{}) ", char::from(b'a' + u8::try_from(p % 26).unwrap_or(0)))
-            });
+            let label = part.map_or_else(String::new, |p| format!("{}) ", crate::docx::alpha_label(p + 1)));
             let _ = write!(self.out, "#hm-key-part({}, [", typst_str(&label));
             let slot = format!("-key{k}");
             self.answer(space, &slot, false, false);
@@ -560,7 +558,9 @@ impl Gen<'_> {
                 self.out.push(')');
             }
             AnswerSpace::TrueFalse { count, key } => {
-                let _ = write!(self.out, "hm-true-false({count}");
+                // 13 mm per statement, narrower when twelve do not fit the column (two columns: 81 mm).
+                let cell = ((width - 4.0) / f64::from((*count).max(1))).clamp(6.0, 13.0);
+                let _ = write!(self.out, "hm-true-false({count}, cell: {cell:.1}mm");
                 if let (true, Some(k)) = (self.keyed, key) {
                     let list: Vec<&str> = k.iter().map(|b| if *b { "true" } else { "false" }).collect();
                     let _ = write!(self.out, ", key: ({},)", list.join(", "));

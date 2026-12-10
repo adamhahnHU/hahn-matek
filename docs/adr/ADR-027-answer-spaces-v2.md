@@ -90,8 +90,11 @@ version without them then degrades gracefully instead of failing.
   sub-part letter. Spaces without a key, and every older kind, still print nothing there (ADR-019 unchanged).
 - Word: the same content as native Word objects: a bordered run for the letter box, ruled tables (I/H, fill-in,
   box-plot cells; header cells shaded), the box-plot axis and figure work areas as PNG + SVG pictures.
-- AI variants: fill-in tables with values and box plots are handed to the model as editable answer-space values (the
-  prompt says how to recompute them); letter, I/H and figure keys cannot be recomputed, so a variant drops them
-  instead of printing a stale key. Deterministic recomputation (stats, trigonometry) is in BACKLOG.
+- AI variants: fill-in tables with given values and box plots are handed to the model without their keys (it
+  rewrites the given cells and the axis); a variant then drops every answer key (letter, I/H, table cells, five
+  numbers, filled figure), because a model-written key would be printed unchecked. The teacher fills the keys in
+  again; deterministic recomputation is in BACKLOG.
+- Box-plot values are bounded (|v| ≤ 10⁹, at most 200 ticks); a key outside the axis widens it. I/H, table and
+  box-plot cells narrow to fit a two-column sheet.
 - Tests: `hm-store` (round trip, `has_key`, unknown kinds), `hm-export::answer_v2_tests` (Typst markup and Word XML
   for student vs solution sheet, PDF/Word without warnings), `hm-app::convert` (what reaches the model).

@@ -793,8 +793,10 @@ impl DocWriter<'_> {
                         (format!("{}{}{}", mark("\u{2009}I\u{2009}", k == Some(true)), run("\u{2003}", ""), mark("\u{2009}H\u{2009}", k == Some(false))), false)
                     })
                     .collect();
+                // 13 mm per statement, narrower when they do not fit the column (two columns: 81 mm).
+                let cell = ((width_mm - 4.0) / n.max(1) as f64).clamp(6.0, 13.0);
                 out.push(plain_table(
-                    &vec![mm_to_twips(13.0); n],
+                    &vec![mm_to_twips(cell); n],
                     vec![letters, marks],
                     None,
                 ));
@@ -819,7 +821,7 @@ impl DocWriter<'_> {
                     }
                     rows.push(out_row);
                 }
-                let cell_w = mm_to_twips(((width_mm - 10.0) / cols.max(1) as f64).clamp(10.0, 24.0));
+                let cell_w = mm_to_twips(((width_mm - 4.0) / cols.max(1) as f64).clamp(6.0, 24.0));
                 out.push(plain_table(&vec![cell_w; cols], rows, Some(510)));
             }
             AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
@@ -842,8 +844,9 @@ impl DocWriter<'_> {
                         )
                     })
                     .collect();
+                let cell = ((width_mm - 4.0) / 5.0).min(25.0);
                 out.push(plain_table(
-                    &[mm_to_twips(22.0); 5],
+                    &[mm_to_twips(cell); 5],
                     vec![labels, values],
                     Some(510),
                 ));
@@ -958,7 +961,7 @@ impl DocWriter<'_> {
         self.keyed = true;
         for (part, space) in keyed {
             if let Some(p) = part {
-                let label = format!("{})", char::from(b'a' + u8::try_from(p % 26).unwrap_or(0)));
+                let label = format!("{})", alpha_label(p + 1));
                 out.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMBody\"/><w:keepNext/></w:pPr>{}</w:p>",
                     run(&label, "<w:b/>")
@@ -1812,11 +1815,6 @@ fn plain_table(widths: &[u32], rows: Vec<Vec<(String, bool)>>, min_h: Option<u32
             } else {
                 ""
             };
-            let content = if hdr {
-                content.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>")
-            } else {
-                content
-            };
             let _ = write!(
                 t,
                 "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>\
@@ -1846,7 +1844,7 @@ const PART_INDENT_TW: u32 = 360;
 const PART_GAP_PARA: &str =
     "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"220\" w:lineRule=\"exact\"/></w:pPr></w:p>";
 
-fn alpha_label(n: usize) -> String {
+pub(crate) fn alpha_label(n: usize) -> String {
     let mut n = n.max(1);
     let mut s = Vec::new();
     while n > 0 {

@@ -85,13 +85,16 @@ fn has_problem_data(a: &AnswerSpace) -> bool {
     }
 }
 
-/// Keys the model cannot rewrite (a letter, I/H marks, a filled figure) belong to the original's numbers: a variant
-/// drops them rather than print a wrong key on its solution sheet; the teacher fills them in again.
+/// Answer keys belong to the original's numbers, and a model-written key would be printed unchecked (math-core rule:
+/// never trust a model-claimed answer). A variant drops every key, and the model never sees them; the teacher fills
+/// them in again (deterministic recomputation: BACKLOG).
 fn drop_unrecomputable_keys(space: &mut AnswerSpace) {
     match space {
         AnswerSpace::Choice { key, .. } => *key = None,
         AnswerSpace::TrueFalse { key, .. } => *key = None,
         AnswerSpace::Figure { solution_spec, .. } => *solution_spec = None,
+        AnswerSpace::BoxPlotTemplate { key, .. } => *key = None,
+        AnswerSpace::Table { cells, .. } => cells.iter_mut().flatten().for_each(|c| c.key = None),
         _ => {}
     }
 }
@@ -112,7 +115,11 @@ pub(crate) fn data_answer_spaces(item: &SheetItem) -> Vec<(usize, AnswerSpaceFor
                 i,
                 AnswerSpaceForAi {
                     place,
-                    space: serde_json::to_value(&b.space).ok()?,
+                    space: {
+                        let mut space = b.space.clone();
+                        drop_unrecomputable_keys(&mut space);
+                        serde_json::to_value(&space).ok()?
+                    },
                 },
             ))
         })
@@ -538,6 +545,14 @@ mod tests {
         assert!(!has_problem_data(&choice));
         drop_unrecomputable_keys(&mut choice);
         assert!(!choice.has_key());
+        let mut keyed = AnswerSpace::BoxPlotTemplate {
+            min: 0.0,
+            max: 10.0,
+            step: 1.0,
+            key: Some(vec![1.0, 2.0, 3.0, 4.0, 5.0]),
+        };
+        drop_unrecomputable_keys(&mut keyed);
+        assert!(!keyed.has_key());
     }
 
     #[test]
