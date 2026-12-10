@@ -70,7 +70,11 @@ export function toStoredDoc(doc: JsonValue): JsonValue {
     } else if (n.type === "figure" && n.attrs) {
       const attrs: Record<string, unknown> = { ref: n.attrs["ref"] };
       if (typeof n.attrs["widthMm"] === "number") attrs["widthMm"] = n.attrs["widthMm"];
-      if (n.attrs["align"] === "left" || n.attrs["align"] === "right") attrs["align"] = n.attrs["align"];
+      if (n.attrs["align"] === "left" || n.attrs["align"] === "right") {
+        attrs["align"] = n.attrs["align"];
+        // Text wrap (ADR-026): written only when on; a centered figure never wraps.
+        if (n.attrs["wrap"] === true) attrs["wrap"] = true;
+      }
       out.attrs = attrs;
     } else if (n.type === "figureRow") {
       const gap = n.attrs?.["gapMm"];
