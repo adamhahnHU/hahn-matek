@@ -53,8 +53,17 @@ function inlines(src: string): Node[] {
 
 function block(par: string): Node {
   const t = par.trim();
-  const fig = /^\[\[fig:([\w-]+)\]\]$/.exec(t);
-  if (fig) return { type: "figure", attrs: { ref: fig[1] } };
+  // `[[fig:t1]]`, or with layout: `[[fig:t1 right wrap 45]]` (align, text wrap ADR-026, width in mm).
+  const fig = /^\[\[fig:([\w-]+)((?: [\w]+)*)\]\]$/.exec(t);
+  if (fig) {
+    const attrs: Record<string, unknown> = { ref: fig[1] };
+    for (const opt of (fig[2] ?? "").trim().split(" ").filter(Boolean)) {
+      if (opt === "left" || opt === "right") attrs["align"] = opt;
+      else if (opt === "wrap") attrs["wrap"] = true;
+      else if (/^\d+$/.test(opt)) attrs["widthMm"] = Number(opt);
+    }
+    return { type: "figure", attrs };
+  }
   if (t.startsWith("$$") && t.endsWith("$$")) return { type: "mathDisplay", attrs: { latex: t.slice(2, -2).trim() } };
   return { type: "paragraph", content: inlines(t) };
 }
@@ -298,6 +307,11 @@ const SEEDS: Seed[] = [
   { id: 1028, ev: 12, sz: "kozepszint", tem: "geometria", al: "Henger", neh: 2, src: "sokszinu-mat-12", ref: "160/4", ch: "V. Térgeometria", pts: 4,
     q: "Egy henger alakú konzervdoboz alapkörének sugara $r = 4\\text{ cm}$, magassága $m = 10\\text{ cm}$. Hány $\\text{cm}^3$ a térfogata?\n\n[[fig:h1]]",
     sol: "$V = r^2 \\pi \\cdot m = 16\\pi \\cdot 10 = 160\\pi \\approx 502{,}7\\text{ cm}^3$", figs: [FIG.cylinder("h1")] },
+  // Text wrap around a figure (ADR-026): the érettségi layout, figure right, statement and sub-parts beside it.
+  { id: 1029, ev: 12, sz: "kozepszint", tem: "geometria", al: "Henger", neh: 2, src: "sajat-feladatok", pts: 8, tags: ["12.B"],
+    q: "[[fig:h2 right wrap 45]]\n\nEgy henger alakú vizesflakon alapkörének sugara $r = 4\\text{ cm}$, magassága $m = 10\\text{ cm}$. A flakont teletöltjük vízzel.\n\na) Hány $\\text{cm}^3$ víz fér a flakonba?\nb) Mekkora a flakon palástjának területe?\nc) Hány liter víz fér 12 ilyen flakonba?\nd) A vizet egy $8\\text{ cm}$ élű kocka alakú edénybe öntjük. Milyen magasan áll benne a víz?",
+    sol: "a) $V = r^2 \\pi \\cdot m = 160\\pi \\approx 502{,}7\\text{ cm}^3$\nb) $P = 2 r \\pi \\cdot m = 80\\pi \\approx 251{,}3\\text{ cm}^2$\nc) $12 \\cdot 502{,}7 \\approx 6032\\text{ cm}^3 \\approx 6{,}03$ liter\nd) $x = \\frac{502{,}7}{64} \\approx 7{,}85\\text{ cm}$",
+    figs: [FIG.cylinder("h2")] },
 
   // Érettségi 2011. május – Középszint
   { id: 1101, ev: 12, sz: "kozepszint", tem: "geometria", al: "Háromszög szögei", neh: 1, src: "erettsegi-2011-majus-kozep", ref: "2011. május I/3", part: "I.", num: 3, off: 2,

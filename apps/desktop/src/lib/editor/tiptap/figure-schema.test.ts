@@ -16,6 +16,8 @@ import {
   mergeFiguresIntoRow,
   splitFigureRow,
 } from "./figure-schema";
+import type { JsonValue } from "../../bindings/serde_json/JsonValue";
+import { toStoredDoc } from "../sheet-logic";
 
 const MathInline = Node.create({
   name: "mathInline",
@@ -53,12 +55,35 @@ describe("figure captions and rows (ADR-028)", () => {
       content: [
         {
           type: "figure",
-          attrs: { ref: "a", widthMm: null, align: "center" },
+          attrs: { ref: "a", widthMm: null, align: "center", wrap: false },
           content: [{ type: "text", text: "1. ábra: " }, { type: "mathInline", attrs: { latex: "A \\cup B" } }],
         },
       ],
     };
     expect(PMNode.fromJSON(schema, doc).toJSON()).toEqual(doc);
+  });
+
+  it("the text wrap attribute (ADR-026) defaults to off and is stored only when on", () => {
+    const wrapped = PMNode.fromJSON(schema, {
+      type: "doc",
+      content: [
+        { type: "figure", attrs: { ref: "a", widthMm: 45, align: "right", wrap: true } },
+        { type: "figure", attrs: { ref: "b", align: "left" } },
+        { type: "figure", attrs: { ref: "c", align: "center", wrap: true } },
+        para("Szöveg"),
+      ],
+    });
+    expect(wrapped.child(0).attrs["wrap"]).toBe(true);
+    expect(wrapped.child(1).attrs["wrap"]).toBe(false);
+    const stored = toStoredDoc(wrapped.toJSON() as JsonValue) as unknown as { content: { attrs?: unknown }[] };
+    expect(stored.content[0]?.attrs).toEqual({ ref: "a", widthMm: 45, align: "right", wrap: true });
+    expect(stored.content[1]?.attrs).toEqual({ ref: "b", align: "left" });
+    // A centered figure never wraps (the backend normalizes it the same way).
+    expect(stored.content[2]?.attrs).toEqual({ ref: "c" });
+    // And back: the stored document loads with the same attributes.
+    const again = PMNode.fromJSON(schema, stored);
+    expect(again.child(0).attrs).toMatchObject({ align: "right", wrap: true, widthMm: 45 });
+    expect(again.child(1).attrs["wrap"]).toBe(false);
   });
 
   it("merges selected consecutive figures into one row and keeps the captions", () => {

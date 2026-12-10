@@ -2,7 +2,7 @@
  * Schema and commands of figures with captions and figure rows (ADR-028), free of any node view so they can be unit
  * tested headlessly.
  *
- *   figure        { attrs: ref, widthMm?, align? }  content: (text | mathInline)*   (the caption; empty = none)
+ *   figure        { attrs: ref, widthMm?, align?, wrap? } content: (text | mathInline)*   (the caption; empty = none)
  *   figureRow     { attrs: gapMm? }                 content: figureRowItem+
  *   figureRowItem { attrs: ref }                    content: (text | mathInline)*
  *
@@ -16,7 +16,24 @@ import { NodeSelection, TextSelection, type EditorState, type Transaction } from
 /** Most figures side by side in one row (ADR-028). */
 export const MAX_ROW_ITEMS = 6;
 
-const CAPTION_CONTENT = "(text | mathInline)*";
+export const FIGURE_MIN_WIDTH_MM = 25;
+export const FIGURE_MAX_WIDTH_MM = 170;
+/** Width of a figure without an explicit or stored width. */
+export const FIGURE_DEFAULT_WIDTH_MM = 75;
+
+export function clampFigureMm(v: number): number {
+  return Math.max(FIGURE_MIN_WIDTH_MM, Math.min(FIGURE_MAX_WIDTH_MM, Math.round(v)));
+}
+
+/** The width a figure is shown at: its own `widthMm`, else the figure's stored width, else 75 mm. */
+export function figureWidthMm(attrWidth: unknown, figureWidth: unknown): number {
+  for (const w of [attrWidth, figureWidth]) {
+    if (typeof w === "number" && Number.isFinite(w) && w >= FIGURE_MIN_WIDTH_MM) return clampFigureMm(w);
+  }
+  return FIGURE_DEFAULT_WIDTH_MM;
+}
+
+const CAPTION_CONTENT ="(text | mathInline)*";
 
 export const FigureBase = Node.create({
   name: "figure",
@@ -34,6 +51,8 @@ export const FigureBase = Node.create({
       },
       widthMm: { default: null, renderHTML: () => ({}) },
       align: { default: "center", renderHTML: () => ({}) },
+      // Text wrap (ADR-026): only meaningful with align left/right; stored only when true (`toStoredDoc`).
+      wrap: { default: false, renderHTML: () => ({}) },
     };
   },
   parseHTML() {

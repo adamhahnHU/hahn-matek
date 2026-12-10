@@ -15,9 +15,11 @@
     variant: "card" | "paper";
     /** Caption printed under the figure (ADR-028). */
     caption?: Snippet;
+    /** Index of the block in its document (text wrap, ADR-026). */
+    blk?: number | undefined;
   }
 
-  let { figure, widthMm = null, align = "center", variant, caption }: Props = $props();
+  let { figure, widthMm = null, align = "center", variant, caption, blk }: Props = $props();
 
   // `undefined` = loading, `null` = failed.
   let img = $state<FigureImage | null | undefined>(undefined);
@@ -47,7 +49,7 @@
   );
 </script>
 
-<figure class="my-2 {alignClass}" style:width="{widthPx}px" style:max-width="100%">
+<figure class="my-2 {alignClass}" data-blk={blk} style:width="{widthPx}px" style:max-width="100%">
   {#if img}
     <img src={img.src} {alt} class="block h-auto w-full" draggable="false" />
   {:else if img === undefined}
