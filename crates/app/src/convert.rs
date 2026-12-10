@@ -176,6 +176,61 @@ pub(crate) fn keep_figure_widths(doc: &mut Value, original: &Value) {
     if !l.is_empty() {
         apply(doc, &l);
     }
+    keep_row_gaps(doc, original);
+}
+
+/// A figure row's `gapMm` does not survive the markdown round trip: copy it from the original row that starts with
+/// the same figure.
+fn keep_row_gaps(doc: &mut Value, original: &Value) {
+    fn first_ref(row: &Value) -> Option<&str> {
+        row.pointer("/content/0/attrs/ref").and_then(Value::as_str)
+    }
+    fn rows<'a>(v: &'a Value, out: &mut Vec<(String, &'a Value)>) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figureRow")
+                    && let (Some(r), Some(g)) =
+                        (first_ref(v), v.pointer("/attrs/gapMm").filter(|g| !g.is_null()))
+                {
+                    out.push((r.to_string(), g));
+                }
+                m.values().for_each(|c| rows(c, out));
+            }
+            Value::Array(a) => a.iter().for_each(|c| rows(c, out)),
+            _ => {}
+        }
+    }
+    fn apply(v: &mut Value, gaps: &[(String, &Value)]) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figureRow")
+                    && let Some(r) = m
+                        .get("content")
+                        .and_then(|c| c.pointer("/0/attrs/ref"))
+                        .and_then(Value::as_str)
+                    && let Some((_, g)) = gaps.iter().find(|(id, _)| id == r)
+                {
+                    let g = (*g).clone();
+                    match m.get_mut("attrs") {
+                        Some(Value::Object(a)) => {
+                            a.insert("gapMm".into(), g);
+                        }
+                        _ => {
+                            m.insert("attrs".into(), serde_json::json!({ "gapMm": g }));
+                        }
+                    }
+                }
+                m.values_mut().for_each(|c| apply(c, gaps));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, gaps)),
+            _ => {}
+        }
+    }
+    let mut gaps = Vec::new();
+    rows(original, &mut gaps);
+    if !gaps.is_empty() {
+        apply(doc, &gaps);
+    }
 }
 
 /// Builds the B item mirroring `a` from a mutation outcome.
@@ -553,6 +608,16 @@ mod tests {
         };
         drop_unrecomputable_keys(&mut keyed);
         assert!(!keyed.has_key());
+    }
+
+    #[test]
+    fn figure_row_gaps_are_copied_by_first_figure() {
+        let original = json!({"type": "doc", "content": [{"type": "figureRow", "attrs": {"gapMm": 7.5}, "content": [
+            {"type": "figureRowItem", "attrs": {"ref": "a"}}, {"type": "figureRowItem", "attrs": {"ref": "b"}}]}]});
+        let mut doc = json!({"type": "doc", "content": [{"type": "figureRow", "content": [
+            {"type": "figureRowItem", "attrs": {"ref": "a"}}, {"type": "figureRowItem", "attrs": {"ref": "b"}}]}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(doc["content"][0]["attrs"]["gapMm"], 7.5);
     }
 
     #[test]

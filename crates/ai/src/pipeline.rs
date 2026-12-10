@@ -141,6 +141,8 @@ const HU_DIAGRAM_MISMATCH: &str = "Az ábra adatai nem frissültek megfelelően 
 const HU_FIGURE_INVALID: &str =
     "Az ábra az új számokkal nem rajzolható meg (például nem teljesül a háromszög-egyenlőtlenség).";
 const HU_FIGURE_REF: &str = "Az új feladatszövegből kimaradt az ábra helye.";
+const HU_FIGURE_LAYOUT: &str =
+    "Az új feladatszövegből kimaradt egy ábrafelirat, vagy szétesett az egymás mellé tett ábrák sora.";
 const HU_IDENTICAL: &str = "A változat szövege megegyezik az eredetivel.";
 const HU_ANSWER_SPACE: &str = "A válaszhely adatai (például az értéktáblázat) nem frissültek megfelelően.";
 
@@ -393,6 +395,58 @@ fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figure
         };
         for ((what, a, _), (_, b, _)) in sums(&e.original).into_iter().zip(sums(new)) {
             out.push(FigureNumber { what, old: a, new: b });
+        }
+    }
+    out
+}
+
+/// ADR-028: every caption and every figure row of the original survives the rewrite (the model may reword a caption,
+/// never drop it, and may not split a row into single figures).
+fn figure_layout_reasons(original_md: &str, new_md: &str) -> Vec<FailReason> {
+    use hm_math_core::doc::{figure_slots, from_markdown_math, parse};
+    let slots = |md: &str| {
+        parse(&from_markdown_math(md).doc)
+            .map(|b| figure_slots(&b))
+            .unwrap_or_default()
+    };
+    let (old, new) = (slots(original_md), slots(new_md));
+    let find = |id: &str| new.iter().find(|s| s.ref_id == id);
+    let mut out = Vec::new();
+    for o in old.iter().filter(|o| o.captioned) {
+        if find(&o.ref_id).is_some_and(|n| !n.captioned) {
+            out.push(reason(
+                "figure_caption_missing",
+                format!(
+                    "the figure ![...]({}) had a caption `felirat: ...` in the original: keep the caption (adapt \
+                     its numbers to the new data)",
+                    o.ref_id
+                ),
+                HU_FIGURE_LAYOUT,
+            ));
+        }
+    }
+    let mut rows: Vec<usize> = old.iter().filter_map(|o| o.row).collect();
+    rows.dedup();
+    for r in rows {
+        let members: Vec<&str> = old
+            .iter()
+            .filter(|o| o.row == Some(r))
+            .map(|o| o.ref_id.as_str())
+            .collect();
+        let placed: Vec<Option<usize>> = members.iter().filter_map(|id| find(id)).map(|n| n.row).collect();
+        let together = placed
+            .first()
+            .is_some_and(|f| f.is_some() && placed.iter().all(|p| p == f));
+        if !placed.is_empty() && !together {
+            out.push(reason(
+                "figure_row_split",
+                format!(
+                    "the figures {} stood side by side on ONE line in the original: keep them on one line, \
+                     separated by a single space",
+                    members.join(", ")
+                ),
+                HU_FIGURE_LAYOUT,
+            ));
         }
     }
     out
@@ -1010,6 +1064,8 @@ async fn attempt(
         }
     }
 
+    reasons.extend(figure_layout_reasons(&problem.statement_md, &statement_md));
+
     let draft = Draft {
         statement_md,
         solution_md,
@@ -1367,6 +1423,28 @@ mod figure_tests {
                 &nums
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn captions_and_figure_rows_must_survive_a_variant() {
+        let original = "Nézd meg!\n\n![felirat: 1. ábra: $a = 3$](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)";
+        let kept =
+            "Új!\n\n![felirat: 1. ábra: $a = 5$](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)";
+        assert!(figure_layout_reasons(original, kept).is_empty());
+        let codes = |md: &str| -> Vec<String> {
+            figure_layout_reasons(original, md)
+                .into_iter()
+                .map(|r| r.code)
+                .collect()
+        };
+        assert_eq!(
+            codes("Új!\n\n![](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)"),
+            ["figure_caption_missing"]
+        );
+        assert_eq!(
+            codes("Új!\n\n![felirat: 1. ábra](diagram:f1)\n\n![felirat: A](diagram:a)\n\n![](diagram:b)"),
+            ["figure_row_split"]
         );
     }
 }

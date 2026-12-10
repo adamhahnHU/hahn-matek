@@ -7,11 +7,6 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 ## Track A — figure engine (finished 2026-12-09; these are the leftovers)
 
 ### AI variants (A.9 / A.10)
-- [ ] **Captions and figure rows survive AI variants.** The pipeline checks only that `diagram:<id>` references
-  stay. If the model drops a `felirat:` caption or splits a one-line row, it is lost silently, and a row's `gapMm`
-  is lost in the markdown round trip. Fix: check that every original caption and row structure is present (new
-  `FailReason`), and carry `gapMm` over like `keep_figure_widths`. Files: `crates/ai/src/pipeline.rs` (around the
-  `figure_reference_missing` check), `crates/app/src/convert.rs` (`keep_figure_widths`).
 - [ ] **Solids: labels must match dimensions.** `shape` is dynamic, but nothing checks that "a = 7 cm" agrees
   with `a = 7`. Add a deterministic label ↔ dimension check (like `verify::figures`) or make solids static until
   it exists. Same for `triangle` side labels.

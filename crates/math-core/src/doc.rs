@@ -1560,6 +1560,59 @@ pub fn subpart_count(doc: &Value) -> usize {
     subpart_paragraph_end_indices(&blocks).map_or(0, |v| v.len())
 }
 
+/// Layout facts of one figure reference that a rewrite (AI variant) must keep: whether it has a caption, and which
+/// figure row it sits in (index in document order, `None` = on its own).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FigureSlot {
+    pub ref_id: String,
+    pub captioned: bool,
+    pub row: Option<usize>,
+}
+
+/// Every figure reference of `blocks` (nested lists and tables included) with its caption / row facts.
+pub fn figure_slots(blocks: &[Block]) -> Vec<FigureSlot> {
+    fn has_text(c: &[Inline]) -> bool {
+        !plain_inlines(c).trim().is_empty()
+    }
+    fn walk(blocks: &[Block], rows: &mut usize, out: &mut Vec<FigureSlot>) {
+        for b in blocks {
+            match b {
+                Block::Figure { ref_id, caption, .. } => out.push(FigureSlot {
+                    ref_id: ref_id.clone(),
+                    captioned: has_text(caption),
+                    row: None,
+                }),
+                Block::FigureRow { items, .. } => {
+                    for it in items {
+                        out.push(FigureSlot {
+                            ref_id: it.ref_id.clone(),
+                            captioned: has_text(&it.caption),
+                            row: Some(*rows),
+                        });
+                    }
+                    *rows += 1;
+                }
+                Block::OrderedList { items, .. } | Block::BulletList { items } => {
+                    for it in items {
+                        walk(it, rows, out);
+                    }
+                }
+                Block::Table { rows: trs } => {
+                    for r in trs {
+                        for c in &r.cells {
+                            walk(&c.content, rows, out);
+                        }
+                    }
+                }
+                Block::Paragraph(_) | Block::MathDisplay { .. } => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(blocks, &mut 0, &mut out);
+    out
+}
+
 /// Ids referenced by `figure` and `figureRowItem` nodes, in document order.
 pub fn figure_refs(doc: &Value) -> Vec<String> {
     fn walk(v: &Value, out: &mut Vec<String>) {
