@@ -633,6 +633,32 @@ export function pruneRegions(
   return shaded.filter((id) => valid.has(id));
 }
 
+/** What a layout switch pruned, so switching straight back restores it. */
+export interface VennLayoutStash {
+  layout: VennLayout;
+  before: string[];
+  after: string[];
+}
+
+/**
+ * Shading after switching from `from` to `to`. Regions the new layout lacks are pruned, but remembered: switching
+ * straight back (with no shading edit in between) restores them, so standard → nested → standard loses nothing.
+ */
+export function switchVennLayout(
+  shaded: readonly string[],
+  setCount: number,
+  universe: boolean,
+  from: VennLayout,
+  to: VennLayout,
+  stash: VennLayoutStash | null,
+): { shaded: string[]; stash: VennLayoutStash | null } {
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((x) => b.includes(x));
+  const source = stash && stash.layout === to && same(shaded, stash.after) ? stash.before : shaded;
+  const next = pruneRegions(source, setCount, universe, to);
+  return { shaded: next, stash: { layout: from, before: [...shaded], after: next } };
+}
+
 // ---------------------------------------------------------------- E. number line
 
 const MINUS = "−";

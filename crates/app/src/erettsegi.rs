@@ -841,17 +841,46 @@ fn draft_figure(id: &str, png: Vec<u8>, w: u32, h: u32, alt: &str) -> DraftFigur
 
 /// Removes `![…](asset:x)` lines whose figure does not exist.
 fn drop_dangling_refs(md: &str, figures: &[DraftFigure]) -> String {
+    let known = |id: &str| figures.iter().any(|f| f.id == id);
     md.lines()
-        .filter(|line| {
-            let l = line.trim();
-            match l.strip_prefix("![").and_then(|r| r.split_once("](asset:")) {
-                Some((_, rest)) => {
-                    // Up to the closing parenthesis: a `{wrap=right}` suffix (ADR-026) is not part of the id.
-                    let id = rest.split(')').next().unwrap_or(rest);
-                    figures.iter().any(|f| f.id == id)
-                }
-                None => true,
+        .filter_map(|line| {
+            if !line.contains("](asset:") {
+                return Some(line.to_string());
             }
+            // Each `![alt](asset:id)` (with an optional `{wrap=…}` suffix, ADR-026) on its own: a figure row line
+            // (ADR-028) keeps its known figures and loses only the unknown ones. The alt may contain `]` and `(`.
+            let mut out = String::new();
+            let mut rest = line;
+            let mut removed = false;
+            while let Some(start) = rest.find("![") {
+                let Some(mid) = rest[start..].find("](asset:").map(|m| start + m) else {
+                    break;
+                };
+                let Some(close) = rest[mid..].find(')').map(|e| mid + e) else {
+                    break;
+                };
+                let id = &rest[mid + "](asset:".len()..close];
+                let mut end = close + 1;
+                if rest[end..].starts_with("{wrap=")
+                    && let Some(c) = rest[end..].find('}')
+                {
+                    end += c + 1;
+                }
+                out.push_str(&rest[..start]);
+                if known(id) {
+                    out.push_str(&rest[start..end]);
+                } else {
+                    removed = true;
+                }
+                rest = &rest[end..];
+            }
+            out.push_str(rest);
+            if !removed {
+                return Some(out);
+            }
+            // After a removal, single spaces keep the remaining figures one row (ADR-028).
+            let tidy = out.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!tidy.is_empty()).then_some(tidy)
         })
         .collect::<Vec<_>>()
         .join("\n")

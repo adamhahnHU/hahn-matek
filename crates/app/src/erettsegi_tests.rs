@@ -151,3 +151,24 @@ fn dangling_figure_lines_are_dropped_and_wrapped_ones_kept() {
         "Szöveg\n![](asset:ut-1-a){wrap=right}\n![](asset:ut-1-a)"
     );
 }
+
+#[test]
+fn figure_row_lines_lose_only_their_unknown_figures() {
+    let figs = [
+        draft_figure("a", Vec::new(), 300, 200, "ábra"),
+        draft_figure("c", Vec::new(), 300, 200, "ábra"),
+    ];
+    // Captions may contain `]` and `(`; the whole row survives when every figure is known.
+    let row = "![felirat: $]a; b[$ (1)](asset:a) ![felirat: B](asset:c)";
+    assert_eq!(drop_dangling_refs(row, &figs), row);
+    assert_eq!(
+        drop_dangling_refs("![](asset:a) ![](asset:b) ![](asset:c)", &figs),
+        "![](asset:a) ![](asset:c)"
+    );
+    assert_eq!(
+        drop_dangling_refs("![](asset:x) ![](asset:y)\nSzöveg", &figs),
+        "Szöveg"
+    );
+    // Lines without figures keep their spacing.
+    assert_eq!(drop_dangling_refs("   b)  szöveg", &figs), "   b)  szöveg");
+}

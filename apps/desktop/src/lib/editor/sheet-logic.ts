@@ -57,6 +57,23 @@ export function isDocEmpty(doc: JsonValue | null | undefined): boolean {
 }
 
 /**
+ * A stored document made safe for the editor schema. The schema needs at least one figure in a `figureRow`; an
+ * empty row (possible from older data or an import) would make the editor reject the whole document and open it
+ * empty. It carries nothing, so it is dropped here.
+ */
+export function toEditorDoc(doc: JsonValue | null | undefined): JsonValue {
+  if (!doc || typeof doc !== "object") return emptyDoc();
+  const clean = (n: Node): Node | null => {
+    if (n.type === "figureRow" && !(n.content ?? []).some((c) => c.type === "figureRowItem")) return null;
+    if (!n.content) return n;
+    return { ...n, content: n.content.map(clean).filter((c): c is Node => c !== null) };
+  };
+  const out = clean(doc as Node) as Node;
+  if (out.type === "doc" && (out.content ?? []).length === 0) return emptyDoc();
+  return out as JsonValue;
+}
+
+/**
  * Brings an editor (Tiptap) document into the stored vocabulary of `hm_math_core::doc`: ordered lists always carry
  * `{start, type: "a" | "1"}` (Tiptap leaves `type` null for lists it creates — those are sub-parts `a)`), figure
  * attrs drop a null width, and unknown attrs are left alone.

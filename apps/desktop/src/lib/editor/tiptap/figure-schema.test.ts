@@ -17,7 +17,7 @@ import {
   splitFigureRow,
 } from "./figure-schema";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
-import { toStoredDoc } from "../sheet-logic";
+import { toEditorDoc, toStoredDoc } from "../sheet-logic";
 
 const MathInline = Node.create({
   name: "mathInline",
@@ -155,3 +155,27 @@ describe("figure captions and rows (ADR-028)", () => {
     expect(clearCaptionAt(cleared, 0)).toBeNull();
   });
 });
+
+describe("loading stored documents", () => {
+  it("drops an empty figure row instead of losing the whole document", () => {
+    const stored = {
+      type: "doc",
+      content: [
+        { type: "paragraph", content: [{ type: "text", text: "Megmarad" }] },
+        { type: "figureRow", attrs: { gapMm: 4 }, content: [] },
+        { type: "figureRow" },
+      ],
+    } as unknown as JsonValue;
+    // As stored, the schema refuses it (an editor would open empty).
+    expect(() => PMNode.fromJSON(schema, stored as never).check()).toThrow();
+    const doc = PMNode.fromJSON(schema, toEditorDoc(stored) as never);
+    doc.check();
+    expect(doc.childCount).toBe(1);
+    expect(doc.textContent).toBe("Megmarad");
+    expect(toEditorDoc({ type: "doc", content: [{ type: "figureRow", content: [] }] } as unknown as JsonValue)).toEqual({
+      type: "doc",
+      content: [{ type: "paragraph" }],
+    });
+  });
+});
+

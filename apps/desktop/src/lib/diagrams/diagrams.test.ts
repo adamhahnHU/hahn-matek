@@ -9,6 +9,7 @@ import {
   inputsFromSides,
   presetRegions,
   pruneRegions,
+  switchVennLayout,
   regionIds,
   setBounded,
   sidesFromInputs,
@@ -384,6 +385,16 @@ describe("A.7: Venn layouts and number line extensions (demo renderer)", () => {
     expect(regionIds(3, true)).toHaveLength(8);
     expect(pruneRegions(["b", "ab"], 2, true, "nested")).toEqual(["ab"]);
     expect(toggleRegion([], "ab", 2, "nested")).toEqual(["ab"]);
+  });
+
+  it("restores the shading a layout switch pruned when switching straight back", () => {
+    const there = switchVennLayout(["b", "ab"], 2, true, "standard", "nested", null);
+    expect(there.shaded).toEqual(["ab"]);
+    const back = switchVennLayout(there.shaded, 2, true, "nested", "standard", there.stash);
+    expect(back.shaded).toEqual(["b", "ab"]);
+    // An edit in between wins: the stash is not used.
+    const edited = switchVennLayout(["a"], 2, true, "nested", "standard", there.stash);
+    expect(edited.shaded).toEqual(["a"]);
   });
 
   it("draws every layout and boxed names", () => {

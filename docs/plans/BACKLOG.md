@@ -23,8 +23,7 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
   around a solid.
 - [ ] **Angle markings on solids.** Only the space diagonal against the base exists. Add an edge against a face,
   and the angle between two faces.
-- [ ] **Venn: general nesting `nested(child, parent)`** (today only B ⊂ A and C ⊂ B ⊂ A). Also: switching
-  layout standard → nested → standard loses the shading, because `setLayout` prunes it.
+- [ ] **Venn: general nesting `nested(child, parent)`** (today only B ⊂ A and C ⊂ B ⊂ A).
 - [ ] **"Két kocka kimenetei" table action** in the editor (inserts a normal 6×6 `Block::Table`).
 - [ ] **Tree:**
   - a clickable preview (the node hit regions exist);
@@ -44,12 +43,7 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] **Editor click test in a real browser.** `figure` is no longer an atom node. Check that clicking the image
   still gives a NodeSelection (toolbar, resize handle). Check that arrowing into an empty caption shows the caret
   at once. Only headless tests cover this today.
-- [ ] **The editor drops empty figure rows.** Rust and ts-rs accept `figureRow` with 0 or 7+ items; the
-  ProseMirror schema rejects an empty row on load.
 - [ ] **Word output opened in real Word** (captions with OMML, row tables). It is only checked structurally.
-- [ ] **Exam import parses rows correctly:** `drop_dangling_refs` in `crates/app/src/erettsegi.rs` misreads a row
-  line `![](asset:a) ![](asset:b)` and drops it. Latent: the importer prompt does not produce rows today.
-
 ### Geometry (Phase 2)
 - [ ] One IPC call that returns render + hit regions + frame (three calls per edit today; also keeps them in step).
 - [ ] Roving tabindex in the preview (up to ~180 tab stops per figure today).

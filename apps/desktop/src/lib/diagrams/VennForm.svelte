@@ -14,7 +14,17 @@
   import type { VennLayout } from "../bindings/VennLayout";
   import { hu } from "../i18n/hu";
   import Group from "./Group.svelte";
-  import { VENN_PRESETS, presetRegions, pruneRegions, regionIds, toggleRegion, type SpecOf, type VennPreset } from "./model";
+  import {
+    VENN_PRESETS,
+    presetRegions,
+    pruneRegions,
+    regionIds,
+    switchVennLayout,
+    toggleRegion,
+    type SpecOf,
+    type VennLayoutStash,
+    type VennPreset,
+  } from "./model";
   import { presetLabel, regionName } from "./names";
   import { fill } from "./num";
   import type { Problem } from "./problems";
@@ -57,10 +67,15 @@
     spec.shaded = pruneRegions(presetRegions(p, spec.set_count), spec.set_count, spec.universe, layout);
   }
 
+  // What the last layout switch pruned (not saved with the figure): switching straight back restores it.
+  let layoutStash: VennLayoutStash | null = null;
+
   function setLayout(v: VennLayout) {
+    const r = switchVennLayout(spec.shaded, spec.set_count, spec.universe, layout, v, layoutStash);
+    layoutStash = r.stash;
     if (v === "standard") delete spec.layout;
     else spec.layout = v;
-    spec.shaded = pruneRegions(spec.shaded, spec.set_count, spec.universe, v);
+    spec.shaded = r.shaded;
   }
 
   function setBoxed(on: boolean) {
