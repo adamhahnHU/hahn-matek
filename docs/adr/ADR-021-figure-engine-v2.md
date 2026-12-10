@@ -178,6 +178,9 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
   - Written precision sets the tolerance: `3,33` matches 10/3.
   - Unchanged numbers, and numbers the text never quoted, are not checked.
   - A failure is `figure_text_mismatch`, which gives the amber state and is fed back to the model on retry.
+  - (2026-12-10) Solids (`shape`, label keys `a b c m r`) and triangles (side labels): a label with one number must
+    state the drawn dimension wherever the original's did (`figure_label_mismatch`). Captions and figure rows of the
+    original must survive (`figure_caption_missing`, `figure_row_split`, ADR-028).
 - Older kinds keep their behaviour (all leaves, no text check) so existing variants do not change. New kinds (tree,
   revolution) start static.
 

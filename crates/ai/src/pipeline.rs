@@ -326,6 +326,42 @@ fn leaf_allowed(kind: &str, name: &str) -> bool {
 
 /// Figure quantities before and after the variant for the figure ↔ text check (plan A.9): numeric data leaves, the
 /// numbers inside labels, and chart totals and counts. Only for the kinds the check covers.
+/// Labelled dimensions of a solid (`shape`: label keys `a b c m r`) or a triangle (side labels against `sides`).
+fn labelled_dimensions(
+    original: &Value,
+    new: &Value,
+) -> Vec<hm_math_core::verify::figures::LabelledDimension> {
+    use hm_math_core::verify::figures::LabelledDimension;
+    let mut out = Vec::new();
+    let mut push = |what: &str, lp: &str, vp: &str| {
+        let s = |v: &Value, p: &str| v.pointer(p).and_then(Value::as_str).unwrap_or("").to_string();
+        let f = |v: &Value, p: &str| v.pointer(p).and_then(Value::as_f64);
+        if let (Some(old_value), Some(new_value)) = (f(original, vp), f(new, vp)) {
+            out.push(LabelledDimension {
+                what: what.to_string(),
+                old_label: s(original, lp),
+                old_value,
+                new_label: s(new, lp),
+                new_value,
+            });
+        }
+    };
+    match original.get("kind").and_then(Value::as_str) {
+        Some("shape") => {
+            for (key, field) in [("a", "a"), ("b", "b"), ("c", "c"), ("m", "h"), ("r", "r")] {
+                push(key, &format!("/labels/{key}"), &format!("/{field}"));
+            }
+        }
+        Some("triangle") => {
+            for (i, side) in ["a", "b", "c"].iter().enumerate() {
+                push(side, &format!("/side_labels/{i}"), &format!("/sides/{i}"));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
 fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figures::FigureNumber> {
     use hm_math_core::verify::figures::{FigureNumber, label_numbers};
     let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -1028,6 +1064,10 @@ async fn attempt(
                 match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
                     Ok(spec) => match verifier.check_figure(id, &spec) {
                         None => {
+                            reasons.extend(hm_math_core::verify::figures::check_label_dimensions(
+                                id,
+                                &labelled_dimensions(&e.original, &spec),
+                            ));
                             reasons.extend(hm_math_core::verify::figures::check_figure_text(
                                 id,
                                 &problem.statement_md,
@@ -1446,5 +1486,27 @@ mod figure_tests {
             codes("Új!\n\n![felirat: 1. ábra](diagram:f1)\n\n![felirat: A](diagram:a)\n\n![](diagram:b)"),
             ["figure_row_split"]
         );
+    }
+
+    #[test]
+    fn solid_and_triangle_labels_follow_their_dimensions() {
+        use hm_math_core::verify::figures::check_label_dimensions;
+        let shape =
+            |a: f64, label: &str| json!({"kind": "shape", "shape": "cube", "a": a, "labels": {"a": label}});
+        assert!(
+            check_label_dimensions(
+                "k",
+                &labelled_dimensions(&shape(4.0, "a = 4 cm"), &shape(6.0, "a = 6 cm"))
+            )
+            .is_empty()
+        );
+        let bad = check_label_dimensions(
+            "k",
+            &labelled_dimensions(&shape(4.0, "a = 4 cm"), &shape(6.0, "a = 4 cm")),
+        );
+        assert_eq!(bad.len(), 1);
+        let tri = |c: f64, label: &str| json!({"kind": "triangle", "sides": [3.0, 4.0, c], "side_labels": ["", "", label]});
+        let bad = check_label_dimensions("t", &labelled_dimensions(&tri(5.0, "c = 5"), &tri(6.0, "c = 5")));
+        assert_eq!(bad[0].code, "figure_label_mismatch");
     }
 }

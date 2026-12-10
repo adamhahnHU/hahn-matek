@@ -7,9 +7,6 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 ## Track A — figure engine (finished 2026-12-09; these are the leftovers)
 
 ### AI variants (A.9 / A.10)
-- [ ] **Solids: labels must match dimensions.** `shape` is dynamic, but nothing checks that "a = 7 cm" agrees
-  with `a = 7`. Add a deterministic label ↔ dimension check (like `verify::figures`) or make solids static until
-  it exists. Same for `triangle` side labels.
 - [ ] **A.9 for the older kinds.** The figure ↔ text check covers chart, graph and geometry only. The plan also
   lists coordinate points and lines against the equations in the text, and Venn/number line numbers.
 - [ ] **Probability tree AI check** (tree is static now): the probabilities under one node sum to 1, the leaf

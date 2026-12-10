@@ -198,6 +198,50 @@ pub fn check_figure_text(
     out
 }
 
+/// A dimension label and the dimension it names, before and after the variant (`"a = 7 cm"` ↔ `a = 7`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelledDimension {
+    pub what: String,
+    pub old_label: String,
+    pub old_value: f64,
+    pub new_label: String,
+    pub new_value: f64,
+}
+
+/// A label printed on a solid or a triangle must state the dimension the figure is drawn with. Only labels with one
+/// number are checked, and only where the original agreed (a teacher may label a figure that is not to scale, e.g.
+/// "120 m" on a 5 unit side): then the new label must name the new value.
+pub fn check_label_dimensions(figure: &str, dims: &[LabelledDimension]) -> Vec<FailReason> {
+    let one = |l: &str| match numbers_in_text(l).as_slice() {
+        [w] => Some(*w),
+        _ => None,
+    };
+    let mut out = Vec::new();
+    for d in dims {
+        let (Some(o), Some(n)) = (one(&d.old_label), one(&d.new_label)) else {
+            continue;
+        };
+        if !d.old_value.is_finite() || !d.new_value.is_finite() || !written(&[o], d.old_value) {
+            continue;
+        }
+        if !written(&[n], d.new_value) {
+            out.push(reason(
+                "figure_label_mismatch",
+                format!(
+                    "figure `{figure}`: the label of {} says \"{}\" but the figure is drawn with {} = {}; the label \
+                     must state the dimension's value",
+                    d.what,
+                    d.new_label,
+                    d.what,
+                    fmt(d.new_value)
+                ),
+                "Az ábra egyik felirata nem egyezik az ábra méretével.",
+            ));
+        }
+    }
+    out
+}
+
 /// The numbers written in a figure label (`c = 13 cm`, `0,3`, `12 km`) in order.
 pub fn label_numbers(label: &str) -> Vec<f64> {
     numbers_in_text(label).into_iter().map(|w| w.value).collect()
@@ -206,6 +250,24 @@ pub fn label_numbers(label: &str) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn labels_must_state_the_drawn_dimension_where_the_original_did() {
+        let d = |old_label: &str, old_value: f64, new_label: &str, new_value: f64| LabelledDimension {
+            what: "a".into(),
+            old_label: old_label.into(),
+            old_value,
+            new_label: new_label.into(),
+            new_value,
+        };
+        assert!(check_label_dimensions("f", &[d("a = 7 cm", 7.0, "a = 9 cm", 9.0)]).is_empty());
+        assert!(check_label_dimensions("f", &[d("a = 7{,}5 cm", 7.5, "a = 9,5 cm", 9.5)]).is_empty());
+        let bad = check_label_dimensions("f", &[d("a = 7 cm", 7.0, "a = 7 cm", 9.0)]);
+        assert_eq!(bad[0].code, "figure_label_mismatch");
+        // Not to scale in the original: not checked. No number: not checked.
+        assert!(check_label_dimensions("f", &[d("120 m", 5.0, "150 m", 5.0)]).is_empty());
+        assert!(check_label_dimensions("f", &[d("a", 7.0, "a", 9.0)]).is_empty());
+    }
 
     fn vals(t: &str) -> Vec<f64> {
         numbers_in_text(t).into_iter().map(|w| w.value).collect()
