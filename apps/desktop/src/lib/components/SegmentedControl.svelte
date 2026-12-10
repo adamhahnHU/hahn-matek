@@ -40,7 +40,7 @@
       type="button"
       role="radio"
       aria-checked={on}
-      tabindex={on ? 0 : -1}
+      tabindex={on || (i === 0 && !options.some((o) => o.value === value)) ? 0 : -1}
       title={opt.title}
       class="h-8 rounded-control px-3.5 text-base whitespace-nowrap transition-colors {on
         ? 'bg-primary font-semibold text-on-primary'

@@ -16,14 +16,17 @@
   import SegmentedControl from "../../components/SegmentedControl.svelte";
   import TextField from "../../components/TextField.svelte";
   import { hu } from "../../i18n/hu";
+  import { ui } from "../../state/ui.svelte";
   import {
     ANSWER_KINDS,
     AXIS_LIMIT,
+    STRUCTURED_KINDS,
     HEIGHT_PRESETS,
     MAX_LINES,
     MIN_LINES,
     answerSummary,
     clamp,
+    hasKey,
     heightMm,
     presetOf,
     stepLines,
@@ -35,7 +38,12 @@
   } from "../answer-space";
   import AnswerGlyph from "./AnswerGlyph.svelte";
   import AnswerSpacePreview from "./AnswerSpacePreview.svelte";
+  import BoxPlotEditor from "./BoxPlotEditor.svelte";
+  import ChoiceEditor from "./ChoiceEditor.svelte";
+  import FigureEditor from "./FigureEditor.svelte";
+  import GridEditor from "./GridEditor.svelte";
   import Stepper from "./Stepper.svelte";
+  import TrueFalseEditor from "./TrueFalseEditor.svelte";
   import ValueTableEditor from "./ValueTableEditor.svelte";
 
   interface Props {
@@ -51,9 +59,18 @@
     defaultLabel?: string;
     /** Hover hint for the button. */
     title?: string;
+    /**
+     * Offer the structured kinds with an answer key (Ábra, Táblázat, Doboz-ábra, Betűjel, Igaz/Hamis; ADR-027).
+     * Only for a task's own spaces, not for the sheet-wide or print-preference default.
+     */
+    structured?: boolean;
+    /** Statements / sub-parts found in the task text: the starting count of an Igaz/Hamis row. */
+    statements?: number;
+    /** The task text, handed to the Diagram Studio when a figure is edited. */
+    context?: unknown;
   }
 
-  let { value, fallback, onchange, allowDefault = false, label, defaultLabel, title }: Props = $props();
+  let { value, fallback, onchange, allowDefault = false, label, defaultLabel, title, structured = false, statements = 0, context }: Props = $props();
 
   const a = hu.editor.answer;
   const uid = $props.id();
@@ -151,6 +168,10 @@
     void shown;
     void tick().then(place);
   });
+  // The Diagram Studio (Ábra → "Üres ábra szerkesztése") is a modal dialog: make way for it.
+  $effect(() => {
+    if (open && ui.diagramStudio) close();
+  });
   $effect(() => {
     if (!open) return;
     const again = (): void => place();
@@ -163,7 +184,7 @@
   });
 
   function pickKind(kind: (typeof ANSWER_KINDS)[number]): void {
-    onchange(switchKind(shown, kind));
+    onchange(switchKind(shown, kind, { statements }));
   }
 
   const presetOptions = HEIGHT_PRESETS.map((p) => ({ value: p.id as string, label: a.presets[p.id] }));
@@ -190,7 +211,10 @@
   }
 
   const triggerText = $derived(`${label ?? a.label}${(label ?? a.label).endsWith(")") ? "" : ":"}`);
-  const wide = $derived(shown.kind === "value_table");
+  const wide = $derived(["value_table", "table", "figure", "box_plot_template"].includes(shown.kind));
+  const keyed = $derived(value === null ? null : hasKey(shown));
+  /** With two rows of tiles and a kind's settings open, the tiles drop their descriptions (kept as hover text). */
+  const compact = $derived(structured && kindNow !== null && kindNow !== "none");
 </script>
 
 <svelte:window onpointerdown={onWindowPointer} onkeydown={onWindowKey} />
@@ -220,7 +244,7 @@
     role="dialog"
     data-hm-keep-editing
     aria-label={a.popoverLabel}
-    class="fixed z-50 flex flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-paper p-3 text-ink shadow-paper {wide ? 'w-[40rem]' : 'w-[27rem]'} max-w-[calc(100vw-16px)]"
+    class="fixed z-50 flex flex-col gap-3 overflow-y-auto rounded-card border border-line-strong bg-paper p-3 text-ink shadow-paper {wide ? 'w-[44rem]' : 'w-[27rem]'} max-w-[calc(100vw-16px)]"
     style:left="{pos.left}px"
     style:top="{pos.top}px"
     style:max-height="{pos.maxHeight}px"
@@ -237,23 +261,36 @@
       </label>
     {/if}
 
-    <div role="group" aria-label={a.kindLabel} class="grid grid-cols-2 gap-2">
-      {#each ANSWER_KINDS as kind (kind)}
-        {@const on = kindNow === kind}
-        <button
-          type="button"
-          aria-pressed={on}
-          class="flex items-center gap-2.5 rounded-control border px-2 py-1 text-left leading-tight {on ? 'border-primary bg-primary-subtle text-primary' : 'border-line text-ink hover:bg-archive'}"
-          onclick={() => pickKind(kind)}
-        >
-          <AnswerGlyph {kind} />
-          <span class="flex min-w-0 flex-col">
-            <span class="text-base font-semibold">{a.kinds[kind]}</span>
-            <span class="text-sm font-normal text-ink-muted">{a.kindHints[kind]}</span>
-          </span>
-        </button>
-      {/each}
-    </div>
+    {#snippet tiles(kinds: typeof ANSWER_KINDS, groupLabel: string)}
+      <div role="group" aria-label={groupLabel} class="grid {compact ? (wide ? 'grid-cols-4 gap-1.5' : 'grid-cols-3 gap-1.5') : 'grid-cols-2 gap-2'}">
+        {#each kinds as kind (kind)}
+          {@const on = kindNow === kind}
+          <button
+            type="button"
+            aria-pressed={on}
+            data-answer-kind={kind}
+            title={compact ? a.kindHints[kind] : undefined}
+            class="flex items-center rounded-control border text-left leading-tight {compact ? 'gap-1.5 px-1.5 py-1' : 'gap-2.5 px-2 py-1'} {on
+              ? 'border-primary bg-primary-subtle text-primary'
+              : 'border-line text-ink hover:bg-archive'}"
+            onclick={() => pickKind(kind)}
+          >
+            <AnswerGlyph {kind} small={compact} />
+            <span class="flex min-w-0 flex-col">
+              <span class="text-base font-semibold">{a.kinds[kind]}</span>
+              {#if !compact}<span class="text-sm font-normal text-ink-muted">{a.kindHints[kind]}</span>{/if}
+            </span>
+          </button>
+        {/each}
+      </div>
+    {/snippet}
+    {@render tiles(ANSWER_KINDS, a.kindLabel)}
+    {#if structured}
+      <div class="flex flex-col gap-1.5">
+        <span class="text-sm font-semibold text-ink-muted">{a.structuredLabel}</span>
+        {@render tiles(STRUCTURED_KINDS, a.structuredLabel)}
+      </div>
+    {/if}
 
     {#if kindNow && kindNow !== "none"}
       <div class="flex flex-col gap-2.5 border-t border-line pt-3">
@@ -319,6 +356,22 @@
             <p class="pl-7 text-sm text-ink-muted">{a.boxedHint}</p>
           </div>
           <div class="rounded-control border border-line bg-paper px-3 pb-3" style="--mm: 1px"><AnswerSpacePreview space={sa} /></div>
+        {:else if shown.kind === "choice"}
+          <ChoiceEditor space={shown} {onchange} />
+          <div class="rounded-control border border-line bg-paper px-3 pb-3"><AnswerSpacePreview space={shown} /></div>
+        {:else if shown.kind === "true_false"}
+          <TrueFalseEditor space={shown} {onchange} />
+          <div class="rounded-control border border-line bg-paper px-3 pb-3"><AnswerSpacePreview space={shown} /></div>
+        {:else if shown.kind === "table"}
+          <GridEditor table={shown} {onchange} />
+        {:else if shown.kind === "box_plot_template"}
+          <BoxPlotEditor space={shown} {onchange} />
+          <div class="rounded-control border border-line bg-paper px-3 pb-3"><AnswerSpacePreview space={shown} /></div>
+        {:else if shown.kind === "figure"}
+          <FigureEditor space={shown} {onchange} {context} />
+        {/if}
+        {#if keyed === false}
+          <p class="text-sm text-ink-muted" data-no-key>{a.noKeyHint}</p>
         {/if}
       </div>
     {/if}
