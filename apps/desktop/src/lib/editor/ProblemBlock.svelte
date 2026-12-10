@@ -13,6 +13,7 @@
   import CircleCheck from "@lucide/svelte/icons/circle-check";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import ImagePlus from "@lucide/svelte/icons/image-plus";
+  import Info from "@lucide/svelte/icons/info";
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
@@ -415,6 +416,12 @@
   {/if}
 
   {#if !confirming}<AnswerBar bind:this={answerBar} {group} {item} {parts} />{/if}
+  {#if (item.unreadable_answers ?? 0) > 0}
+    <p class="mt-1.5 flex items-start gap-1.5 text-sm text-ink-muted" role="status" data-unreadable-answers>
+      <Info size={15} aria-hidden="true" class="mt-0.5 shrink-0" />
+      <span>{hu.editor.answer.unreadable(item.unreadable_answers ?? 0)}</span>
+    </p>
+  {/if}
 
   <div class="mt-2.5 flex min-h-9 flex-wrap items-center gap-1 border-t border-dashed border-line pt-2">
     {#if confirming}

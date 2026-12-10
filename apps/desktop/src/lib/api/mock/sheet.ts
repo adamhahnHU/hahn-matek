@@ -228,6 +228,18 @@ function renderPageImages(req: ExportRequest, dpi: number): string[] {
         ensure(30);
         y += 24;
         text("Válasz: ………………………………", 76, 15);
+      } else if (a.kind === "choice") {
+        ensure(40);
+        c.setLineDash([]);
+        c.strokeRect(W - 76 - 40, y + 4, 34, 34);
+        y += 40;
+      } else if (a.kind === "table" || a.kind === "true_false" || a.kind === "box_plot_template" || a.kind === "figure") {
+        // Demo mode only sketches the space of the structured templates (ADR-027).
+        const h = a.kind === "figure" ? mm(50) : a.kind === "table" ? 30 * a.cells.length : 60;
+        ensure(h);
+        c.setLineDash([]);
+        c.strokeRect(76, y + 4, a.kind === "figure" ? mm(a.width_mm ?? 70) : 300, h - 8);
+        y += h;
       }
       c.setLineDash([]);
     }
