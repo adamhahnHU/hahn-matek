@@ -256,6 +256,7 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
         // A variant never inherits the official guide (its numbers changed, ADR-020).
         scoring_guide: None,
         solution_origin: solution_present.then_some(SolutionOrigin::Ai),
+        unreadable_answers: None,
     };
     // Updated answer spaces replace their blocks; one that does not deserialize keeps the original.
     let mut item = item;
@@ -359,6 +360,7 @@ pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
         pair_id: None,
         verification: None,
         scoring_guide: p.scoring_guide.clone(),
+        unreadable_answers: None,
         solution_origin: p.solution_origin,
     }
 }

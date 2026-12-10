@@ -20,6 +20,8 @@ const MIN_HEIGHT_MM: u16 = 5;
 const MAX_HEIGHT_MM: u16 = 240;
 const MAX_AXIS: i8 = 20;
 const MAX_TABLE_VALUES: usize = 12;
+/// Fill-in tables and I/H grids: at most 12 rows / columns / statements (ADR-027).
+const MAX_CELLS: usize = 12;
 
 /// The answer spaces of one task, already clamped (ADR-019).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -134,6 +136,88 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
                 row_label: row_label.clone(),
             }
         }
+        AnswerSpace::Choice { label, key } => AnswerSpace::Choice {
+            label: label
+                .as_deref()
+                .map(crate::content::clean_text)
+                .filter(|l| !l.is_empty()),
+            // One letter (or a short code such as `B` / `AC`), upper case.
+            key: key
+                .as_deref()
+                .map(|k| crate::content::clean_text(k).to_uppercase())
+                .filter(|k| !k.is_empty())
+                .map(|k| k.chars().take(4).collect()),
+        },
+        AnswerSpace::TrueFalse { count, key } => {
+            let count = (*count).min(MAX_CELLS as u8);
+            if count == 0 {
+                return None;
+            }
+            AnswerSpace::TrueFalse {
+                count,
+                key: key
+                    .as_ref()
+                    .map(|k| k.iter().copied().take(usize::from(count)).collect()),
+            }
+        }
+        AnswerSpace::Table {
+            header_row,
+            header_col,
+            cells,
+        } => {
+            let cols = cells.iter().map(Vec::len).max().unwrap_or(0).min(MAX_CELLS);
+            let cells: Vec<Vec<hm_store::model::AnswerCell>> = cells
+                .iter()
+                .take(MAX_CELLS)
+                .map(|r| {
+                    let mut r: Vec<_> = r.iter().take(cols).cloned().collect();
+                    r.resize(cols, hm_store::model::AnswerCell::default());
+                    r
+                })
+                .collect();
+            if cols == 0 || cells.is_empty() {
+                return None;
+            }
+            AnswerSpace::Table {
+                header_row: *header_row,
+                header_col: *header_col,
+                cells,
+            }
+        }
+        AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+            let (lo, hi) = if min <= max { (*min, *max) } else { (*max, *min) };
+            if !lo.is_finite() || !hi.is_finite() || hi - lo < 1e-9 {
+                return None;
+            }
+            // At most 40 ticks; a missing or absurd step becomes a sensible one.
+            let step = if step.is_finite() && *step > 0.0 && (hi - lo) / step <= 40.0 {
+                *step
+            } else {
+                nice_step((hi - lo) / 10.0)
+            };
+            AnswerSpace::BoxPlotTemplate {
+                min: lo,
+                max: hi,
+                step,
+                key: key
+                    .as_ref()
+                    .filter(|k| k.len() == 5 && k.iter().all(|v| v.is_finite()))
+                    .map(|k| {
+                        let mut k = k.clone();
+                        k.sort_by(f64::total_cmp);
+                        k
+                    }),
+            }
+        }
+        AnswerSpace::Figure {
+            spec,
+            solution_spec,
+            width_mm,
+        } => AnswerSpace::Figure {
+            spec: spec.clone(),
+            solution_spec: solution_spec.clone(),
+            width_mm: width_mm.map(|w| w.clamp(20, 170)),
+        },
         AnswerSpace::ShortAnswer { unit, label, boxed } => {
             let clean = |s: &Option<String>| {
                 s.as_deref()
@@ -147,6 +231,19 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
             }
         }
     })
+}
+
+/// 1, 2 or 5 × a power of ten, at least `raw`.
+fn nice_step(raw: f64) -> f64 {
+    if !raw.is_finite() || raw <= 0.0 {
+        return 1.0;
+    }
+    let p = 10f64.powf(raw.log10().floor());
+    [1.0, 2.0, 5.0, 10.0]
+        .iter()
+        .map(|m| m * p)
+        .find(|s| *s >= raw)
+        .unwrap_or(10.0 * p)
 }
 
 /// An axis range that contains 0 (the axes always cross at the origin), has at least one unit on each side and

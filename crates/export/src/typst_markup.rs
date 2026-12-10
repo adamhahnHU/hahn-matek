@@ -516,6 +516,12 @@ impl Gen<'_> {
         self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
+            // ADR-027 structured spaces: rendered in a following commit.
+            AnswerSpace::Choice { .. }
+            | AnswerSpace::TrueFalse { .. }
+            | AnswerSpace::Table { .. }
+            | AnswerSpace::BoxPlotTemplate { .. }
+            | AnswerSpace::Figure { .. } => self.out.push_str("[]"),
             AnswerSpace::Lines { count } => {
                 let _ = write!(self.out, "hm-lines({count})");
             }

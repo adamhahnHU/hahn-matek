@@ -745,7 +745,12 @@ impl DocWriter<'_> {
         };
         let width_mm = self.column_mm - f64::from(indent) / 56.692_9;
         match space {
-            AnswerSpace::None => {}
+            AnswerSpace::None
+            | AnswerSpace::Choice { .. }
+            | AnswerSpace::TrueFalse { .. }
+            | AnswerSpace::Table { .. }
+            | AnswerSpace::BoxPlotTemplate { .. }
+            | AnswerSpace::Figure { .. } => {}
             AnswerSpace::Lines { count } => {
                 // Same look as the PDF: the first line has a little room above it.
                 for k in 0..*count {

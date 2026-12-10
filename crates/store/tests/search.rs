@@ -849,6 +849,7 @@ fn item(id: &str, points: Option<u32>) -> SheetItem {
         verification: None,
         scoring_guide: None,
         solution_origin: None,
+        unreadable_answers: None,
     }
 }
 

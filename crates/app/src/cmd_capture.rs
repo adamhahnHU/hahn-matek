@@ -543,6 +543,7 @@ impl AppService {
             verification: None,
             scoring_guide: None,
             solution_origin: None,
+            unreadable_answers: None,
         }
     }
 

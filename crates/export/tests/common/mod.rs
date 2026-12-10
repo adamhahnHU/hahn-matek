@@ -186,6 +186,7 @@ fn item(
         verification: None,
         scoring_guide: None,
         solution_origin: None,
+        unreadable_answers: None,
     }
 }
 
