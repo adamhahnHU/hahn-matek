@@ -1,5 +1,5 @@
 /**
- * `figure { ref, widthMm?, align? }` block atom: shows the item's figure (parametric SVG or uploaded image),
+ * `figure { ref, widthMm?, align?, wrap? }` block atom: shows the item's figure (parametric SVG or uploaded image),
  * aligned left / center / right (default center, matching PDF & Word). Clicking selects the figure and reveals
  * intuitive size presets, mm −/+ controls, corner drag-resize, alignment buttons, parametric edit, and delete.
  */
@@ -13,8 +13,13 @@ import type { FigureAlign } from "../../doc/doc";
 import { loadFigure } from "../../doc/figures";
 import { hu } from "../../i18n/hu";
 import { editing } from "../editing.svelte";
+import { textWidthMmOf } from "../wrap-dom";
+import { ONE_COLUMN_MM, WRAP_SHRINK_MM, figureAttrsPatch, wrapControls } from "../wrap-layout";
 import {
+  FIGURE_MIN_WIDTH_MM,
   FigureBase,
+  clampFigureMm,
+  figureWidthMm,
   canMergeFigures,
   clearCaptionAt,
   focusCaptionAt,
@@ -22,8 +27,7 @@ import {
 } from "./figure-schema";
 
 const MM = 96 / 25.4;
-const MIN_WIDTH_MM = 25;
-const MAX_WIDTH_MM = 170;
+const MIN_WIDTH_MM = FIGURE_MIN_WIDTH_MM;
 const PRESETS: { id: "small" | "medium" | "large" | "full"; mm: number }[] = [
   { id: "small", mm: 45 },
   { id: "medium", mm: 75 },
@@ -31,9 +35,7 @@ const PRESETS: { id: "small" | "medium" | "large" | "full"; mm: number }[] = [
   { id: "full", mm: 165 },
 ];
 
-function clampMm(v: number): number {
-  return Math.max(MIN_WIDTH_MM, Math.min(MAX_WIDTH_MM, Math.round(v)));
-}
+const clampMm = clampFigureMm;
 
 class FigureView implements NodeView {
   dom: HTMLElement;
@@ -113,11 +115,7 @@ class FigureView implements NodeView {
   }
 
   #widthMm(): number {
-    const attrW = this.#node.attrs["widthMm"];
-    if (typeof attrW === "number" && Number.isFinite(attrW) && attrW >= MIN_WIDTH_MM) return clampMm(attrW);
-    const figW = this.#figure()?.width_mm;
-    if (typeof figW === "number" && Number.isFinite(figW) && figW >= MIN_WIDTH_MM) return clampMm(figW);
-    return 75;
+    return figureWidthMm(this.#node.attrs["widthMm"], this.#figure()?.width_mm);
   }
 
   #align(): FigureAlign {
@@ -129,7 +127,7 @@ class FigureView implements NodeView {
     const pos = this.#props.getPos();
     if (typeof pos !== "number") return;
     const { state, dispatch } = this.#props.editor.view;
-    const tr = state.tr.setNodeMarkup(pos, undefined, { ...this.#node.attrs, ...patch });
+    const tr = state.tr.setNodeMarkup(pos, undefined, figureAttrsPatch(this.#node.attrs, patch));
     dispatch(tr);
   }
 
@@ -181,23 +179,26 @@ class FigureView implements NodeView {
     e.stopPropagation();
     const startX = e.clientX;
     const startPx = this.#box.getBoundingClientRect().width;
+    // A wrapped figure is drawn at the sheet's scale (ADR-026), the others at 96 dpi.
+    const wrapped = this.dom.hasAttribute("data-hm-wrap-fig");
+    const k = wrapped ? startPx / this.#widthMm() : MM;
     const align = this.#align();
     const dir = align === "right" ? -1 : 1;
     const mult = align === "center" ? 2 : 1;
 
     const onMove = (ev: MouseEvent) => {
       const dx = (ev.clientX - startX) * dir * mult;
-      const nextPx = Math.max(MIN_WIDTH_MM * MM, Math.min(520, startPx + dx));
-      const nextMm = clampMm(nextPx / MM);
-      this.#box.style.width = `${Math.min(520, nextMm * MM)}px`;
+      const nextPx = Math.max(MIN_WIDTH_MM * k, Math.min(520, startPx + dx));
+      const nextMm = clampMm(nextPx / k);
+      if (!wrapped) this.#box.style.width = `${Math.min(520, nextMm * MM)}px`;
       this.#sizeLabel.textContent = `${nextMm} mm`;
     };
     const onUp = (ev: MouseEvent) => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       const dx = (ev.clientX - startX) * dir * mult;
-      const nextPx = Math.max(MIN_WIDTH_MM * MM, Math.min(520, startPx + dx));
-      const nextMm = clampMm(Math.round(nextPx / MM / 5) * 5);
+      const nextPx = Math.max(MIN_WIDTH_MM * k, Math.min(520, startPx + dx));
+      const nextMm = clampMm(Math.round(nextPx / k / 5) * 5);
       this.#updateAttrs({ widthMm: nextMm });
     };
     window.addEventListener("mousemove", onMove);
@@ -211,9 +212,17 @@ class FigureView implements NodeView {
     const fig = this.#figure();
     this.#toolbar.replaceChildren();
 
-    const makeBtn = (label: string, active: boolean, onClick: () => void, danger = false, title = ""): HTMLButtonElement => {
+    const makeBtn = (
+      label: string,
+      active: boolean,
+      onClick: () => void,
+      danger = false,
+      title = "",
+      disabled = false,
+    ): HTMLButtonElement => {
       const btn = document.createElement("button");
       btn.type = "button";
+      btn.disabled = disabled;
       btn.className = `hm-figbtn${active ? " hm-figbtn-on" : ""}${danger ? " hm-figbtn-danger" : ""}`;
       btn.textContent = label;
       if (title) btn.title = title;
@@ -257,6 +266,62 @@ class FigureView implements NodeView {
     ];
     for (const [val, lbl] of aligns) {
       this.#toolbar.appendChild(makeBtn(lbl, align === val, () => this.#updateAttrs({ align: val })));
+    }
+
+    // Text wrap (ADR-026): a toggle for left/right figures, the one-click érettségi preset, and the 60 mm guard-rail.
+    const editorRoot = this.dom.closest(".hm-editor");
+    const wc = wrapControls({
+      align,
+      wrap: this.#node.attrs["wrap"] === true,
+      widthMm: w,
+      textWidthMm: editorRoot ? textWidthMmOf(editorRoot) : ONE_COLUMN_MM,
+    });
+    this.#toolbar.appendChild(sep());
+    if (wc.showToggle) {
+      this.#toolbar.appendChild(
+        makeBtn(
+          b.figureWrap,
+          wc.on && !wc.tooWide,
+          () => this.#updateAttrs({ wrap: !wc.on }),
+          false,
+          wc.tooWide ? b.figureWrapTooWide(wc.maxWidthMm) : b.figureWrapTitle,
+          wc.tooWide,
+        ),
+      );
+    }
+    // With the guard-rail showing, "Kisebb ábra" below does the same; the preset would only repeat it.
+    if (!wc.presetActive && !wc.noRoom && !(wc.showToggle && wc.tooWide)) {
+      const shrink = wc.tooWide && wc.offerShrink;
+      this.#toolbar.appendChild(
+        makeBtn(
+          b.figureWrapPreset,
+          false,
+          () => this.#updateAttrs({ align: "right", wrap: true, ...(shrink ? { widthMm: WRAP_SHRINK_MM } : {}) }),
+          false,
+          b.figureWrapPresetTitle,
+        ),
+      );
+    }
+    const hint = (text: string) => {
+      const el = document.createElement("span");
+      el.className = "hm-figbar-hint";
+      el.textContent = text;
+      this.#toolbar.appendChild(el);
+    };
+    if (wc.noRoom && wc.on) hint(b.figureWrapNoRoom);
+    if (wc.showToggle && wc.tooWide) {
+      hint(b.figureWrapTooWide(wc.maxWidthMm));
+      if (wc.offerShrink) {
+        this.#toolbar.appendChild(
+          makeBtn(
+            b.figureWrapShrink,
+            false,
+            () => this.#updateAttrs({ widthMm: WRAP_SHRINK_MM, wrap: true }),
+            false,
+            b.figureWrapShrinkTitle,
+          ),
+        );
+      }
     }
 
     this.#toolbar.appendChild(sep());

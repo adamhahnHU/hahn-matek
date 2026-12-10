@@ -36,7 +36,7 @@ function paragraphSubpartLetter(node: PMNode): number | null {
 }
 
 /** Computes `(insertPos, partIndex)` pairs matching `DocView.svelte`'s exact sub-part placement. */
-function partWidgetPositions(doc: PMNode): { pos: number; part: number }[] {
+export function partWidgetPositions(doc: PMNode): { pos: number; part: number }[] {
   const out: { pos: number; part: number }[] = [];
   let partOffset = 0;
 
@@ -73,6 +73,12 @@ function partWidgetPositions(doc: PMNode): { pos: number; part: number }[] {
     if (pos !== undefined) out.push({ pos, part: i });
   }
   return out;
+}
+
+/** Positions (as in `partWidgetPositions`) of the sub-parts that have an answer space. */
+export function answerEndPositions(doc: PMNode, blocks: readonly AnswerBlock[]): Set<number> {
+  const parts = new Set(blocks.filter((b) => b.part !== null && b.space.kind !== "none").map((b) => b.part));
+  return new Set(partWidgetPositions(doc).filter((p) => parts.has(p.part)).map((p) => p.pos));
 }
 
 const mountedInstances = new WeakMap<HTMLElement, ReturnType<typeof mount>>();
