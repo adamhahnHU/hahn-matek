@@ -620,7 +620,7 @@ impl Gen<'_> {
                     _ => spec,
                 };
                 match answer::figure_svg(self.engines.render_diagram, spec, *width_mm, width) {
-                    Some((svg, w)) => {
+                    Some((svg, w, _)) => {
                         let path = format!(
                             "answer/{}{slot}-fig{}.svg",
                             self.task,

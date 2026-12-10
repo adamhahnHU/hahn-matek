@@ -20,14 +20,8 @@ fn cell(given: Option<&str>, key: Option<&str>) -> AnswerCell {
 
 pub(crate) fn venn_spec(shaded: bool) -> Box<hm_diagrams::DiagramSpec> {
     let mut v = serde_json::to_value(hm_diagrams::default_spec("venn").unwrap()).unwrap();
-    if !shaded {
-        if let Some(o) = v.as_object_mut() {
-            for (k, val) in o.iter_mut() {
-                if k.contains("shad") {
-                    *val = serde_json::json!([]);
-                }
-            }
-        }
+    if !shaded && let Some(shaded) = v.get_mut("shaded") {
+        *shaded = serde_json::json!([]);
     }
     Box::new(serde_json::from_value(v).unwrap())
 }
@@ -175,4 +169,44 @@ fn structured_spaces_print_blank_and_keys_go_to_the_solution_sheet() {
 fn without_keys_the_solution_sheet_prints_no_answer_spaces() {
     let sol = typst(&structured_sheet(false), Variant::solutions(0));
     assert!(!sol.contains("hm-keys-label") && !sol.contains("hm-choice("));
+}
+
+fn docx_xml(ws: &Worksheet, variant: Variant, name: &str) -> (String, usize) {
+    use std::io::Read;
+    let out = export_docx_with(ws, variant, &PrintPrefs::default(), &assets()).unwrap();
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+    if let Ok(dir) = std::env::var("HM_ANSWER_DUMP") {
+        std::fs::write(format!("{dir}/{name}.docx"), &out.bytes).unwrap();
+    }
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(out.bytes)).unwrap();
+    let media = (0..z.len())
+        .filter(|&i| z.by_index(i).unwrap().name().unwrap().starts_with("word/media/"))
+        .count();
+    let mut s = String::new();
+    z.by_name("word/document.xml")
+        .unwrap()
+        .read_to_string(&mut s)
+        .unwrap();
+    roxmltree::Document::parse(&s).unwrap();
+    (s, media)
+}
+
+#[test]
+fn structured_spaces_in_word_blank_for_students_filled_on_the_solution_sheet() {
+    let ws = structured_sheet(true);
+    let (student, media) = docx_xml(&ws, Variant::student(0), "student");
+    assert!(student.contains("A helyes válasz betűjele:"));
+    assert!(student.contains("alsó kvartilis") && student.contains("w:fill=\"EFEFEF\""));
+    // Box plot axis + figure work area: a PNG and its SVG original each.
+    assert_eq!(media, 4);
+    assert!(!student.contains("Kitöltött válaszhelyek") && !student.contains(">5,5<"));
+
+    let (sol, media) = docx_xml(&ws, Variant::solutions(0), "solution");
+    assert!(sol.contains("Kitöltött válaszhelyek"));
+    assert!(sol.contains(">\u{2002}C\u{2002}<"), "choice key in the box");
+    assert!(sol.contains(">5,5<") && sol.contains(">19<"));
+    assert_eq!(media, 4);
+
+    let (sol, _) = docx_xml(&structured_sheet(false), Variant::solutions(0), "solution-nokey");
+    assert!(!sol.contains("Kitöltött válaszhelyek"));
 }

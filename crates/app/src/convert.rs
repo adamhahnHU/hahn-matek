@@ -74,7 +74,25 @@ fn has_problem_data(a: &AnswerSpace) -> bool {
     match a {
         AnswerSpace::ValueTable { .. } | AnswerSpace::Coordinate { .. } => true,
         AnswerSpace::ShortAnswer { unit, .. } => unit.is_some(),
+        // ADR-027: the given values and keys of a fill-in table and the axis / five numbers of a box plot follow the
+        // new data; the model rewrites them like any other answer-space value.
+        AnswerSpace::Table { cells, .. } => cells
+            .iter()
+            .flatten()
+            .any(|c| c.given.is_some() || c.key.is_some()),
+        AnswerSpace::BoxPlotTemplate { .. } => true,
         _ => false,
+    }
+}
+
+/// Keys the model cannot rewrite (a letter, I/H marks, a filled figure) belong to the original's numbers: a variant
+/// drops them rather than print a wrong key on its solution sheet; the teacher fills them in again.
+fn drop_unrecomputable_keys(space: &mut AnswerSpace) {
+    match space {
+        AnswerSpace::Choice { key, .. } => *key = None,
+        AnswerSpace::TrueFalse { key, .. } => *key = None,
+        AnswerSpace::Figure { solution_spec, .. } => *solution_spec = None,
+        _ => {}
     }
 }
 
@@ -261,6 +279,9 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
     // Updated answer spaces replace their blocks; one that does not deserialize keeps the original.
     let mut item = item;
     if let Some(blocks) = item.answers.as_mut() {
+        for b in blocks.iter_mut() {
+            drop_unrecomputable_keys(&mut b.space);
+        }
         for (k, new) in outcome.answer_spaces.iter().enumerate() {
             if let (Some(&i), Some(new)) = (data_blocks.get(k), new)
                 && let Ok(space) = serde_json::from_value::<AnswerSpace>(new.clone())
@@ -491,6 +512,32 @@ mod tests {
         };
         assert!(has_problem_data(&short(Some("cm"))));
         assert!(!has_problem_data(&short(None)));
+        // Structured spaces (ADR-027): tables with values and box plots go to the model; letters do not.
+        let cell = |given: Option<&str>| hm_store::model::AnswerCell {
+            given: given.map(str::to_string),
+            key: None,
+        };
+        let table = |c| AnswerSpace::Table {
+            header_row: false,
+            header_col: false,
+            cells: vec![vec![c]],
+        };
+        assert!(has_problem_data(&table(cell(Some("2")))));
+        assert!(!has_problem_data(&table(cell(None))));
+        let bp = AnswerSpace::BoxPlotTemplate {
+            min: 0.0,
+            max: 10.0,
+            step: 1.0,
+            key: None,
+        };
+        assert!(has_problem_data(&bp));
+        let mut choice = AnswerSpace::Choice {
+            label: None,
+            key: Some("B".into()),
+        };
+        assert!(!has_problem_data(&choice));
+        drop_unrecomputable_keys(&mut choice);
+        assert!(!choice.has_key());
     }
 
     #[test]

@@ -422,8 +422,6 @@ pub(crate) fn hu_number(v: f64) -> String {
     }
 }
 
-/// The five labels of the official box plot template (ADR-027), in key order.
-
 /// Height (mm) of the box plot axis area.
 const BOX_PLOT_H_MM: f64 = 24.0;
 
@@ -493,17 +491,18 @@ pub(crate) fn box_plot_svg(
 }
 
 /// A diagram used as an answer area (ADR-027): its SVG and print width in mm (`width_mm`, else its natural size),
-/// at most `column_mm`. `None` when it does not render.
+/// at most `column_mm`, and the matching height. `None` when it does not render.
 pub(crate) fn figure_svg(
     render: fn(&hm_diagrams::DiagramSpec) -> Result<hm_diagrams::RenderedDiagram, hm_diagrams::DiagramError>,
     spec: &hm_diagrams::DiagramSpec,
     width_mm: Option<u16>,
     column_mm: f64,
-) -> Option<(String, f64)> {
+) -> Option<(String, f64, f64)> {
     let r = render(spec).ok().filter(|r| r.width > 0.0 && r.height > 0.0)?;
     let natural = r.width / PX_PER_MM;
     let w = width_mm.map_or(natural, f64::from).min(column_mm).max(10.0);
-    Some((r.svg, w))
+    let h = w * r.height / r.width;
+    Some((r.svg, w, h))
 }
 
 #[cfg(test)]

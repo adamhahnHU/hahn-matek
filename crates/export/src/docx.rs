@@ -75,6 +75,7 @@ pub(crate) fn export(
         drawing_id: 0,
         wrap_open: false,
         nest: 0,
+        keyed: false,
         column_mm: if sheet.two_columns {
             (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
         } else {
@@ -114,6 +115,8 @@ struct DocWriter<'a> {
     wrap_open: bool,
     /// Depth inside list items, table cells and the scoring guide: wrap is task-level only (as in the editor).
     nest: u32,
+    /// Printing the solution sheet's filled answer spaces (ADR-027): keys go in.
+    keyed: bool,
 }
 
 /// Paragraph properties used by the writer.
@@ -523,6 +526,7 @@ impl DocWriter<'_> {
                     run("Ehhez a feladathoz még nincs megoldás.", "")
                 )),
             }
+            self.answer_keys(task, &mut paras);
         } else {
             self.student_body(task, &mut paras);
             self.close_wrap(&mut paras);
@@ -745,12 +749,129 @@ impl DocWriter<'_> {
         };
         let width_mm = self.column_mm - f64::from(indent) / 56.692_9;
         match space {
-            AnswerSpace::None
-            | AnswerSpace::Choice { .. }
-            | AnswerSpace::TrueFalse { .. }
-            | AnswerSpace::Table { .. }
-            | AnswerSpace::BoxPlotTemplate { .. }
-            | AnswerSpace::Figure { .. } => {}
+            AnswerSpace::None => {}
+            AnswerSpace::Choice { label, key } => {
+                // The érettségi letter box: a bordered run, the key letter inside on the solution sheet.
+                let key = key.as_deref().filter(|_| self.keyed);
+                let mut p = format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{ind}<w:jc w:val=\"right\"/></w:pPr>"
+                );
+                p.push_str(&run(
+                    &format!(
+                        "{}\u{2002}",
+                        label.as_deref().unwrap_or("A helyes válasz betűjele:")
+                    ),
+                    "",
+                ));
+                p.push_str(&run(
+                    &format!("\u{2002}{}\u{2002}", key.unwrap_or("\u{2002}\u{2002}")),
+                    "<w:b/><w:bdr w:val=\"single\" w:sz=\"8\" w:space=\"2\" w:color=\"000000\"/>",
+                ));
+                p.push_str("</w:p>");
+                out.push(p);
+            }
+            AnswerSpace::TrueFalse { count, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let n = usize::from(*count);
+                let letters = (0..n)
+                    .map(|i| {
+                        (
+                            run(
+                                &char::from(b'A' + u8::try_from(i % 26).unwrap_or(0)).to_string(),
+                                "<w:b/>",
+                            ),
+                            false,
+                        )
+                    })
+                    .collect();
+                let marks = (0..n)
+                    .map(|i| {
+                        let k = key.and_then(|k| k.get(i)).copied();
+                        let mark = |t: &str, on: bool| {
+                            run(t, if on { "<w:b/><w:bdr w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>" } else { "" })
+                        };
+                        (format!("{}{}{}", mark("\u{2009}I\u{2009}", k == Some(true)), run("\u{2003}", ""), mark("\u{2009}H\u{2009}", k == Some(false))), false)
+                    })
+                    .collect();
+                out.push(plain_table(
+                    &vec![mm_to_twips(13.0); n],
+                    vec![letters, marks],
+                    None,
+                ));
+            }
+            AnswerSpace::Table {
+                header_row,
+                header_col,
+                cells,
+            } => {
+                let cols = cells.first().map_or(0, Vec::len);
+                let mut rows = Vec::new();
+                for (r, row) in cells.iter().enumerate() {
+                    let mut out_row = Vec::new();
+                    for (c, cell) in row.iter().enumerate() {
+                        let hdr = (*header_row && r == 0) || (*header_col && c == 0);
+                        let content = match (&cell.given, &cell.key) {
+                            (Some(g), _) => self.omml(g, false),
+                            (None, Some(k)) if self.keyed => self.omml(k, false),
+                            _ => String::new(),
+                        };
+                        out_row.push((content, hdr));
+                    }
+                    rows.push(out_row);
+                }
+                let cell_w = mm_to_twips(((width_mm - 10.0) / cols.max(1) as f64).clamp(10.0, 24.0));
+                out.push(plain_table(&vec![cell_w; cols], rows, Some(510)));
+            }
+            AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let labels = [
+                    "minimum",
+                    "alsó kvartilis",
+                    "medián",
+                    "felső kvartilis",
+                    "maximum",
+                ]
+                .iter()
+                .map(|l| (run(l, "<w:sz w:val=\"19\"/>"), false))
+                .collect();
+                let values = (0..5)
+                    .map(|i| {
+                        (
+                            key.map_or_else(String::new, |k| run(&answer::hu_number(k[i]), "")),
+                            false,
+                        )
+                    })
+                    .collect();
+                out.push(plain_table(
+                    &[mm_to_twips(22.0); 5],
+                    vec![labels, values],
+                    Some(510),
+                ));
+                let (svg, w, h) = answer::box_plot_svg(*min, *max, *step, key, width_mm.min(150.0));
+                let drawing = self.answer_image(svg, w, h);
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
+                ));
+            }
+            AnswerSpace::Figure {
+                spec,
+                solution_spec,
+                width_mm: fig_w,
+            } => {
+                let spec = match (self.keyed, solution_spec) {
+                    (true, Some(sol)) => sol,
+                    _ => spec,
+                };
+                match answer::figure_svg(self.engines.render_diagram, spec, *fig_w, width_mm) {
+                    Some((svg, w, h)) => {
+                        let drawing = self.answer_image(svg, w, h);
+                        out.push(format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
+                        ));
+                    }
+                    None => self.answer(&AnswerSpace::Blank { height_mm: 40 }, indent, out),
+                }
+            }
             AnswerSpace::Lines { count } => {
                 // Same look as the PDF: the first line has a little room above it.
                 for k in 0..*count {
@@ -814,6 +935,38 @@ impl DocWriter<'_> {
                 out.push(p);
             }
         }
+    }
+
+    /// The solution sheet's filled answer spaces (ADR-027): a label, then every keyed space with its sub-part letter.
+    fn answer_keys(&mut self, task: &Task, out: &mut Vec<String>) {
+        let keyed: Vec<(Option<usize>, &AnswerSpace)> = task
+            .answers
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|s| (Some(i), s)))
+            .chain(task.answers.end.iter().map(|s| (None, s)))
+            .filter(|(_, s)| s.has_key())
+            .collect();
+        if keyed.is_empty() {
+            return;
+        }
+        out.push(format!(
+            "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
+            run("Kitöltött válaszhelyek", "")
+        ));
+        self.keyed = true;
+        for (part, space) in keyed {
+            if let Some(p) = part {
+                let label = format!("{})", char::from(b'a' + u8::try_from(p % 26).unwrap_or(0)));
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMBody\"/><w:keepNext/></w:pPr>{}</w:p>",
+                    run(&label, "<w:b/>")
+                ));
+            }
+            self.answer(space, 0, out);
+        }
+        self.keyed = false;
     }
 
     /// A generated SVG answer area (grid / coordinate system) as a 300 DPI PNG plus the vector original.
@@ -1626,6 +1779,56 @@ fn placeholder_run() -> String {
 }
 
 /// Millimetres → twips (1/20 pt), rounded.
+/// A centred, fully ruled Word table of fixed column widths; each cell is (paragraph content, header?). Header cells
+/// are shaded (formulas keep their own run style); `min_h` (twips) gives blank rows room to write in. A thin paragraph follows, as Word needs one.
+fn plain_table(widths: &[u32], rows: Vec<Vec<(String, bool)>>, min_h: Option<u32>) -> String {
+    let total: u32 = widths.iter().sum();
+    let line =
+        |side: &str| format!("<w:{side} w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>");
+    let borders: String = ["top", "left", "bottom", "right", "insideH", "insideV"]
+        .iter()
+        .map(|s| line(s))
+        .collect();
+    let mut t = format!(
+        "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/><w:jc w:val=\"center\"/>\
+         <w:tblLayout w:type=\"fixed\"/><w:tblBorders>{borders}</w:tblBorders>\
+         <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+         </w:tblPr><w:tblGrid>"
+    );
+    for w in widths {
+        let _ = write!(t, "<w:gridCol w:w=\"{w}\"/>");
+    }
+    t.push_str("</w:tblGrid>");
+    for row in rows {
+        t.push_str("<w:tr><w:trPr><w:cantSplit/>");
+        if let Some(h) = min_h {
+            let _ = write!(t, "<w:trHeight w:val=\"{h}\" w:hRule=\"atLeast\"/>");
+        }
+        t.push_str("</w:trPr>");
+        for (i, (content, hdr)) in row.into_iter().enumerate() {
+            let w = widths.get(i).copied().unwrap_or(0);
+            let shd = if hdr {
+                "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"EFEFEF\"/>"
+            } else {
+                ""
+            };
+            let content = if hdr {
+                content.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>")
+            } else {
+                content
+            };
+            let _ = write!(
+                t,
+                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>\
+                 <w:p><w:pPr><w:pStyle w:val=\"HMTableCell\"/><w:keepNext/></w:pPr>{content}</w:p></w:tc>"
+            );
+        }
+        t.push_str("</w:tr>");
+    }
+    t.push_str("</w:tbl><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>");
+    t
+}
+
 fn mm_to_twips(mm: f64) -> u32 {
     let v = (mm * 1440.0 / 25.4).round();
     if v.is_finite() && v >= 0.0 {

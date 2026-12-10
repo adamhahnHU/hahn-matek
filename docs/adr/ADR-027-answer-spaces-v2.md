@@ -71,3 +71,27 @@ version without them then degrades gracefully instead of failing.
 - Worksheets cover the "fill in / draw / circle" tasks of the corpus with print-clean templates.
 - Solution sheets show filled templates, a step towards complete answer keys.
 - Phase 4 depends on the Phase 1 kinds (chart, graph, coordinate extensions) for blank figures and their keys.
+
+## Implementation notes (Phase 5, 2026-12-10)
+- Model (`hm-store::model`): `choice { label?, key? }`, `true_false { count, key?: [bool] }`,
+  `table { header_row, header_col, cells: [[{ given?, key? }]] }`, `box_plot_template { min, max, step, key?: [5] }`,
+  `figure { spec, solution_spec?, width_mm? }`. `AnswerSpace::has_key()` decides whether the solution sheet prints it.
+  Merged header cells were not built (see BACKLOG).
+- Tolerant loading: every answer block is parsed on its own; an unknown kind is dropped and counted in
+  `SheetItem.unreadable_answers` (never written back), and the editor shows a Hungarian notice. An unknown
+  `default_answer` reads as none.
+- `hm-export::answer::sanitize` clamps the new kinds: key letters upper-cased (at most 4 characters), at most 12
+  statements, tables padded to a rectangle and capped at 12 × 12, box-plot axis ordered with a "nice" step when the
+  stored one is unusable, keys kept only when they are 5 finite numbers (then sorted), figure width 20–170 mm.
+- PDF (`template.typ`): `hm-choice`, `hm-true-false` (the key is circled), `hm-answer-table` (header cells shaded),
+  `hm-box-plot` (the five labelled cells above a generated axis SVG; the key also draws whiskers, box and median),
+  figures as `hm-answer-image`. A figure spec that does not render leaves a 40 mm blank work area.
+- Solution sheets: after the solution, a "Kitöltött válaszhelyek" block prints every keyed space filled in, with its
+  sub-part letter. Spaces without a key, and every older kind, still print nothing there (ADR-019 unchanged).
+- Word: the same content as native Word objects: a bordered run for the letter box, ruled tables (I/H, fill-in,
+  box-plot cells; header cells shaded), the box-plot axis and figure work areas as PNG + SVG pictures.
+- AI variants: fill-in tables with values and box plots are handed to the model as editable answer-space values (the
+  prompt says how to recompute them); letter, I/H and figure keys cannot be recomputed, so a variant drops them
+  instead of printing a stale key. Deterministic recomputation (stats, trigonometry) is in BACKLOG.
+- Tests: `hm-store` (round trip, `has_key`, unknown kinds), `hm-export::answer_v2_tests` (Typst markup and Word XML
+  for student vs solution sheet, PDF/Word without warnings), `hm-app::convert` (what reaches the model).

@@ -73,7 +73,9 @@ in the same order:
    LaTeX.
 5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
    labels, coordinate ranges or answer unit fitting the
-   new data.
+   new data; fill-in table cells (`given` = printed, `key` = the cell's correct entry, both LaTeX) and box-plot axis
+   `min`/`max`/`step` with its five `key` values (minimum, lower quartile, median, upper quartile, maximum) recomputed
+   from the new data.
 6. `solution_md` — a complete Hungarian worked solution of the NEW version (same style as the original).
 7. `final_answers` — every final result, one per sub-part or asked quantity: `label` (\"a\", \"b\", \"x_1\", \"fiúk\") and
    `value` as a LaTeX number or exact expression (\"48\", \"\\\\frac{5}{36}\", \"5\\\\sqrt{3}\", \"-2\", \"20\\\\,400\");
