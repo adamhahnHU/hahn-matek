@@ -1,9 +1,10 @@
 # Plan — Figure engine expansion, érettségi-aware dedup, topic tree, text wrap, answer spaces
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 
-Done: Phase 0, Phase 1 (A.1–A.3), Phase 1B (B.1–B.3), Phase 2 (A.4, A.5), Phase 3 (A.6–A.8, A.10), A.9 and
-B.4 topic tree (migration 0006). Not started: Track C text wrap, Track D answer spaces v2. **Deferred leftovers of finished items are
+Done: Phase 0, Phase 1 (A.1–A.3), Phase 1B (B.1–B.3), Phase 2 (A.4, A.5), Phase 3 (A.6–A.8, A.10), A.9,
+B.4 topic tree (migration 0006) and Phase 5 Track C text wrap (block-level, ADR-026 §8). Not started: Track D answer
+spaces v2. **Deferred leftovers of finished items are
 tracked in [`BACKLOG.md`](BACKLOG.md); check it before planning new work.**
 
 

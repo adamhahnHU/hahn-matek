@@ -118,7 +118,15 @@ Spike of 2026-12-08 (`crates/export/src/wrap_spike.rs`, kept as a test module):
   Our own `.docx` output round-trips (`our_wrapped_figure_survives_a_word_round_trip`).
 - **Timing.** The export gate sheet with every figure wrapped: +0,9 % fresh-compile time (budget 10 %,
   `wrapped_figures_cost_under_ten_percent_export_time`, run by `verify.sh full`).
-- **Not done yet** (in `docs/plans/BACKLOG.md`): wrapping a `figureRow` as a whole; Option 1 line-level wrap.
+- **Editor.** `wrap-layout.ts` is the TypeScript twin (`wrapSplit` = the rule, `wrapRegions` = `wrap_units`), run on
+  the shared vectors. `wrap-dom.ts` measures the figure and the candidate blocks as hidden clones at the column width,
+  with mm → px from the sheet scale, so whether the 60 mm column fits is decided exactly as in print. A ProseMirror
+  plugin (`tiptap/wrap-ext.ts`) applies node decorations: the figure floats to its side, beside blocks get a margin,
+  the first block below clears. The same code drives the read-only paper view (`DocView`). Toolbar: "Szöveg
+  körbefuttatása", "Ábra jobbra, szöveg mellette", and when the figure is too wide a hint and "Kisebb ábra (55 mm)".
+  In a two-column sheet the widest wrappable figure (17 mm) is below the minimum figure width, so wrap is not offered.
+- **Not done yet** (in `docs/plans/BACKLOG.md`): drag-to-edge snapping; wrapping a `figureRow` as a whole; Option 1
+  line-level wrap; the editor's beside/below split uses screen heights and can differ from print in borderline cases.
 
 ## Options considered
 

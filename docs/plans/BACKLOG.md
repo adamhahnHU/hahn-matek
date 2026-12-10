@@ -78,6 +78,19 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] Settings page: grade hint (`grade_hint`) is stored but not editable or shown.
 - [ ] Undo journal snapshots the whole branch per edit; fine for hundreds of nodes, revisit if trees get large.
 
+## Track C — text wrap (finished 2026-12-10; these are the leftovers)
+- [ ] **Drag a figure to the left/right edge to wrap it** (ADR-026 §1). Figures can only be dragged vertically
+  between blocks today (ProseMirror's own drag), so there is nothing to snap. Needs a horizontal drag handle with a
+  ghost of the wrapped layout first. Files: `apps/desktop/src/lib/editor/tiptap/figure-node.ts`.
+- [ ] **Editor split can differ from print in borderline cases.** Whether a figure wraps is decided in mm (always as
+  in print), but the beside/below split uses screen heights: the paper font is 17,5 px at any sheet width, print is
+  11 pt on A4. A block near the slack limit can land differently. Fix: measure at print scale, or ask the backend for
+  its split. Files: `apps/desktop/src/lib/editor/wrap-dom.ts`.
+- [ ] **Wrap a `figureRow` as a whole** (ADR-026 §6). No data model yet: only `figure` has `wrap`; a row has no width.
+- [ ] **Line-level wrap (Option 1, *meander*)** as a quality upgrade; the data model and UX would not change.
+- [ ] The toolbar of a selected wrapped figure covers the text below it until it is deselected.
+- [ ] Unwrapped figures render at an absolute 96 dpi size in the editor; only wrapped ones follow the sheet scale.
+- [ ] Wrapped figures in Word only checked structurally (and by re-import), not opened in real Word.
+
 ## Tracks not started
-- [ ] **C Text wrap around figures** (plan §4, ADR-026; the spike result is in the ADR).
 - [ ] **D Answer spaces v2** (plan §5, ADR-027).
