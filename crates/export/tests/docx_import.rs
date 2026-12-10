@@ -889,3 +889,146 @@ fn file_topic_and_grade_helpers() {
     );
     assert_eq!(grade_from_folder(std::path::Path::new("a.docx")), None);
 }
+
+// ------------------------------------------------------------------ text wrap (ADR-026)
+
+fn floating(rid: &str, wrap: &str, pos_h: &str) -> String {
+    format!(
+        r#"<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column">{pos_h}</wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="1800000" cy="900000"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrap}<wp:docPr id="1" name="Kép 1"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:embed="{rid}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+    )
+}
+
+/// `(align, wrap)` of every figure node, in order.
+fn figure_layouts(doc: &Value) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    fn walk(v: &Value, out: &mut Vec<(String, bool)>) {
+        if v["type"] == "figure" {
+            out.push((
+                v["attrs"]["align"].as_str().unwrap_or("center").to_string(),
+                v["attrs"]["wrap"].as_bool().unwrap_or(false),
+            ));
+        }
+        if let Some(c) = v["content"].as_array() {
+            c.iter().for_each(|c| walk(c, out));
+        }
+    }
+    walk(doc, &mut out);
+    out
+}
+
+#[test]
+fn floating_pictures_with_square_or_tight_wrap_become_wrapped_figures() {
+    let mut docx = Docx {
+        body: [
+            p(&format!(
+                "{}{}",
+                r("1. Mekkora a háromszög területe?"),
+                floating(
+                    "rIdImg1",
+                    r#"<wp:wrapSquare wrapText="bothSides"/>"#,
+                    "<wp:align>right</wp:align>"
+                )
+            )),
+            p(&format!(
+                "{}{}",
+                floating(
+                    "rIdImg1",
+                    "<wp:wrapTight wrapText=\"bothSides\"/>",
+                    "<wp:posOffset>0</wp:posOffset>"
+                ),
+                r("2. Olvasd le az ábráról!")
+            )),
+            p(&format!(
+                "{}{}",
+                r("3. Fent és lent szöveg."),
+                floating("rIdImg1", "<wp:wrapTopAndBottom/>", "<wp:align>center</wp:align>")
+            )),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, _, _dir) = import(&docx);
+    assert_eq!(problems.len(), 3);
+    assert_eq!(
+        figure_layouts(&problems[0].content_doc),
+        [("right".to_string(), true)]
+    );
+    assert_eq!(
+        figure_layouts(&problems[1].content_doc),
+        [("left".to_string(), true)]
+    );
+    assert_eq!(
+        figure_layouts(&problems[2].content_doc),
+        [("center".to_string(), false)]
+    );
+    // The floating figure comes before the text that flows beside it.
+    assert_eq!(problems[0].content_doc["content"][0]["type"], "figure");
+}
+
+#[test]
+fn text_picture_layout_table_becomes_a_wrapped_figure() {
+    let cell = |c: &str| format!("<w:tc><w:tcPr/>{c}</w:tc>");
+    let table = |a: &str, b: &str| format!("<w:tbl><w:tblPr/><w:tr>{}{}</w:tr></w:tbl>", cell(a), cell(b));
+    let mut docx = Docx {
+        body: [
+            table(
+                &[
+                    p(&r("1. Egy derékszögű háromszög befogói 6 cm és 8 cm.")),
+                    p(&r("a) Mekkora az átfogó?")),
+                ]
+                .concat(),
+                &p(&drawing("rIdImg1", "")),
+            ),
+            table(
+                &p(&drawing("rIdImg1", "")),
+                &p(&r("2. A bal oldali ábra alapján válaszolj!")),
+            ),
+            // A real two-column table stays a table (and is reported).
+            table(&p(&r("3. x")), &p(&r("y"))),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(
+        problems.len(),
+        3,
+        "{:#?}",
+        problems.iter().map(|p| &p.label).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        figure_layouts(&problems[0].content_doc),
+        [("right".to_string(), true)]
+    );
+    assert!(text(&problems[0].content_doc).contains("átfogó"));
+    assert_eq!(
+        figure_layouts(&problems[1].content_doc),
+        [("left".to_string(), true)]
+    );
+    assert!(warnings.iter().any(|w| w.contains("táblázat")), "{warnings:?}");
+}
+
+#[test]
+fn our_wrapped_figure_survives_a_word_round_trip() {
+    use serde_json::json;
+    let mut ws = common::fixture_exam();
+    let g = &mut ws.doc.groups[0];
+    let mut it = g.items.remove(3);
+    it.content_doc = json!({"type": "doc", "content": [
+        {"type": "figure", "attrs": {"ref": "fig-haromszog", "widthMm": 50.0, "align": "right", "wrap": true}},
+        {"type": "paragraph", "content": [{"type": "text", "text": "Számítsd ki a háromszög hegyesszögeit!"}]}
+    ]});
+    g.items = vec![it];
+    let out =
+        hm_export::export_docx(&ws, hm_export::Variant::student(0), &common::FixtureAssets::new()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let res = import_docx_bytes(&out.bytes, dir.path()).unwrap();
+    let layouts: Vec<_> = res
+        .problems
+        .iter()
+        .flat_map(|p| figure_layouts(&p.content_doc))
+        .collect();
+    assert_eq!(layouts, [("right".to_string(), true)], "{:#?}", res.problems);
+}

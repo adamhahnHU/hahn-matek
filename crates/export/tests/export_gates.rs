@@ -932,3 +932,83 @@ fn figure_captions_and_rows_export_to_pdf_and_docx() {
     );
     save("figure-captions-rows.docx", &docx.bytes);
 }
+
+/// Track C (ADR-026): every figure of the fixture exam wrapped (right side, text beside it). Both exports are clean,
+/// the PDF keeps all the text, the `.docx` has native floating pictures, and wrapping costs < 10 % export time.
+fn wrapped_fixture() -> hm_store::model::Worksheet {
+    fn wrap_all(v: &mut serde_json::Value) {
+        if v["type"] == "figure" {
+            v["attrs"]["align"] = "right".into();
+            v["attrs"]["wrap"] = true.into();
+            v["attrs"]["widthMm"] = 50.into();
+        }
+        if let Some(c) = v["content"].as_array_mut() {
+            c.iter_mut().for_each(wrap_all);
+        }
+    }
+    let mut ws = common::fixture_exam();
+    for item in &mut ws.doc.groups[0].items {
+        wrap_all(&mut item.content_doc);
+    }
+    ws
+}
+
+#[test]
+fn wrapped_figures_export_to_pdf_and_docx() {
+    let ws = wrapped_fixture();
+    let assets = common::FixtureAssets::new();
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(pdf.warnings.is_empty(), "PDF warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    assert!(text.contains("hegyesszögeit"), "{text}");
+    save("wrapped-figures.pdf", &pdf.bytes);
+    let sol = export_pdf(&ws, Variant::solutions(0), &assets).expect("solutions");
+    assert!(sol.warnings.is_empty(), "{:#?}", sol.warnings);
+
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(docx.warnings.is_empty(), "docx warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let doc = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let anchors: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "anchor")
+        .collect();
+    assert!(!anchors.is_empty());
+    for a in anchors {
+        assert!(a.children().any(|c| c.tag_name().name() == "wrapSquare"));
+        // Anchored in a text paragraph, which is what flows beside it.
+        let p = a.ancestors().find(|n| n.tag_name().name() == "p").unwrap();
+        assert!(p.descendants().any(|n| n.tag_name().name() == "t"));
+    }
+    save("wrapped-figures.docx", &docx.bytes);
+}
+
+/// ADR-026 §7: wrapping must not slow the export by 10 % or more (fresh compiles, medians of 9).
+#[test]
+#[ignore = "timing; part of `scripts/verify.sh full`"]
+fn wrapped_figures_cost_under_ten_percent_export_time() {
+    let assets = common::FixtureAssets::new();
+    let (plain, wrapped) = (common::fixture_exam(), wrapped_fixture());
+    hm_export::warm_up();
+    let time = |ws: &hm_store::model::Worksheet| {
+        let mut v: Vec<f64> = (0..9)
+            .map(|_| {
+                typst::comemo::evict(0);
+                let t = Instant::now();
+                export_pdf(ws, STUDENT_A, &assets).unwrap();
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v[4]
+    };
+    let _ = (time(&plain), time(&wrapped));
+    let (p, w) = (time(&plain), time(&wrapped));
+    println!(
+        "fixture export: plain {p:.1} ms, wrapped {w:.1} ms ({:+.1} %)",
+        (w / p - 1.0) * 100.0
+    );
+    // 2 ms absolute slack for timer noise on a ~50 ms export.
+    assert!(w <= p * 1.10 + 2.0, "plain {p:.1} ms, wrapped {w:.1} ms");
+}

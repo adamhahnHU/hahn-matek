@@ -23,13 +23,13 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use hm_math_core::doc::{Block, Inline, ListStyle};
+use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle};
 use hm_store::model::Figure;
 use roxmltree::{Document, Node};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use ns::{Ns, attr, child, descendant, in_ns, is, on_off};
+use ns::{Ns, attr, child, children, descendant, in_ns, is, on_off};
 
 /// Warning for an equation object that could not be decoded (its preview image is imported instead).
 pub const EQUATION_FAILED_HU: &str = "Ezt a képletet nem sikerült beolvasni – érdemes újraírni.";
@@ -468,7 +468,9 @@ enum Item {
     Break,
     Math(String),
     Display(String),
-    Figure(String),
+    /// A picture; `Some(side)` = the text flows beside it (a floating picture with square/tight wrap, or the picture
+    /// cell of a "text | picture" layout table; ADR-026).
+    Figure(String, Option<FigureAlign>),
     Warning(String),
 }
 
@@ -506,6 +508,10 @@ impl Walker<'_, '_> {
             if is(c, Ns::W, "p") {
                 out.push(self.paragraph(c));
             } else if is(c, Ns::W, "tbl") {
+                if let Some(paras) = self.layout_table(c) {
+                    out.extend(paras);
+                    continue;
+                }
                 self.saw_table = true;
                 for p in c.descendants().filter(|d| is(*d, Ns::W, "p")) {
                     out.push(self.paragraph(p));
@@ -526,6 +532,58 @@ impl Walker<'_, '_> {
                 });
             }
         }
+    }
+
+    /// A two-cell "text | picture" (or "picture | text") layout table, a very common way to put a figure beside the
+    /// statement in Word (ADR-026): the picture becomes a wrapped figure on its side, followed by the text cell's
+    /// paragraphs. `None` for any other table.
+    fn layout_table(&mut self, tbl: Node<'_, '_>) -> Option<Vec<Para>> {
+        let rows: Vec<_> = children(tbl, Ns::W, "tr").collect();
+        let [row] = rows.as_slice() else { return None };
+        let cells: Vec<_> = children(*row, Ns::W, "tc").collect();
+        let [a, b] = cells.as_slice() else { return None };
+        // Cheap structural check first, so ordinary tables are not parsed twice.
+        let has_pic = |c: Node<'_, '_>| {
+            c.descendants()
+                .any(|n| is(n, Ns::A, "blip") || is(n, Ns::V, "imagedata"))
+        };
+        let (pic_cell, text_cell, side) = match (has_pic(*a), has_pic(*b)) {
+            (false, true) => (*b, *a, FigureAlign::Right),
+            (true, false) => (*a, *b, FigureAlign::Left),
+            _ => return None,
+        };
+        if c_text(text_cell).trim().is_empty() || !c_text(pic_cell).trim().is_empty() {
+            return None;
+        }
+        if text_cell.descendants().any(|n| is(n, Ns::W, "tbl")) {
+            return None;
+        }
+        let mut figure_paras = Vec::new();
+        for p in pic_cell.descendants().filter(|d| is(*d, Ns::W, "p")) {
+            let mut para = self.paragraph(p);
+            for it in &mut para.items {
+                if let Item::Figure(_, wrap) = it {
+                    *wrap = Some(side);
+                }
+            }
+            para.items
+                .retain(|it| !matches!(it, Item::Text { text, .. } if text.trim().is_empty()));
+            if !para.items.is_empty() {
+                figure_paras.push(para);
+            }
+        }
+        let mut text_paras: Vec<Para> = text_cell
+            .descendants()
+            .filter(|d| is(*d, Ns::W, "p"))
+            .map(|p| self.paragraph(p))
+            .collect();
+        // The figure goes with the first text paragraph (often the numbered task line), after its text so the
+        // numbering logic still sees the label first; it prints before that paragraph.
+        let Some(first) = text_paras.first_mut() else {
+            return Some(figure_paras);
+        };
+        first.items.extend(figure_paras.into_iter().flat_map(|p| p.items));
+        Some(text_paras)
     }
 
     fn paragraph(&mut self, p: Node<'_, '_>) -> Para {
@@ -559,6 +617,12 @@ impl Walker<'_, '_> {
                     .filter(|l| *l < 9)
                     .map(|l| l + 1)
             });
+        // Word puts a floating picture's anchor run anywhere in its paragraph, usually first; it is printed before
+        // the paragraph either way (`items_to_blocks`), and at the end it does not hide a leading `2.` label.
+        let (mut items, floats): (Vec<Item>, Vec<Item>) = items
+            .into_iter()
+            .partition(|it| !matches!(it, Item::Figure(_, Some(_))));
+        items.extend(floats);
         Para { num, items, heading }
     }
 
@@ -744,7 +808,10 @@ impl Walker<'_, '_> {
             if let Some(rid) = attr(blip, Ns::R, "embed")
                 && let Some(item) = self.image(rid, alt.clone(), width_mm, out)
             {
-                out.push(item);
+                out.push(match item {
+                    Item::Figure(id, _) => Item::Figure(id, floating_side(d)),
+                    other => other,
+                });
                 if native {
                     out.push(Item::Warning(NATIVE_DRAWING_HU.into()));
                 }
@@ -844,8 +911,50 @@ impl Walker<'_, '_> {
         if legacy {
             out.push(Item::Warning(LEGACY_IMAGE_HU.into()));
         }
-        Some(Item::Figure(id))
+        Some(Item::Figure(id, None))
     }
+}
+
+/// The side of a floating picture that text wraps around (`wp:anchor` with square or tight/through wrap); `None` for
+/// an inline picture or any other wrap (top-and-bottom, behind or in front of the text).
+fn floating_side(d: Node<'_, '_>) -> Option<FigureAlign> {
+    let anchor = descendant(d, Ns::Wp, "anchor")?;
+    let wraps = anchor
+        .children()
+        .any(|c| matches!(c.tag_name().name(), "wrapSquare" | "wrapTight" | "wrapThrough"));
+    if !wraps {
+        return None;
+    }
+    let pos = child(anchor, Ns::Wp, "positionH");
+    let aligned = pos
+        .and_then(|p| child(p, Ns::Wp, "align"))
+        .and_then(|a| a.text())
+        .map(str::trim);
+    match aligned {
+        Some("left" | "inside") => Some(FigureAlign::Left),
+        Some(_) => Some(FigureAlign::Right),
+        None => {
+            // An offset from the column: right side when the picture starts past a third of the text width (60 mm).
+            let off = pos
+                .and_then(|p| child(p, Ns::Wp, "posOffset"))
+                .and_then(|o| o.text())
+                .and_then(|t| t.trim().parse::<f64>().ok())
+                .unwrap_or(0.0);
+            Some(if emu_to_mm(off) > 60.0 {
+                FigureAlign::Right
+            } else {
+                FigureAlign::Left
+            })
+        }
+    }
+}
+
+/// All `w:t` text of a node (for structural checks only).
+fn c_text(n: Node<'_, '_>) -> String {
+    n.descendants()
+        .filter(|d| is(*d, Ns::W, "t"))
+        .filter_map(|d| d.text())
+        .collect()
 }
 
 /// A DrawingML drawing that shows something without being a picture: a shape (`wps:wsp`), group, drawing
@@ -1313,16 +1422,24 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                 flush(&mut inlines, &mut blocks);
                 blocks.push(Block::MathDisplay { latex });
             }
-            Item::Figure(id) => {
+            Item::Figure(id, None) => {
                 flush(&mut inlines, &mut blocks);
                 blocks.push(Block::Figure {
                     ref_id: id,
                     width_mm: None,
-                    align: hm_math_core::doc::FigureAlign::Center,
+                    align: FigureAlign::Center,
                     caption: Vec::new(),
                     wrap: false,
                 });
             }
+            // A floating picture belongs before the text of its paragraph, which flows beside it.
+            Item::Figure(id, Some(side)) => blocks.push(Block::Figure {
+                ref_id: id,
+                width_mm: None,
+                align: side,
+                caption: Vec::new(),
+                wrap: true,
+            }),
             Item::Warning(w) => {
                 if !warnings.contains(&w) {
                     warnings.push(w);
