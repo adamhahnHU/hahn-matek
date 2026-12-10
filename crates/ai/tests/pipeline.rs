@@ -164,7 +164,7 @@ fn responder(r: &Request) -> ResponseTemplate {
     let mut ans = variant_answer(&marker, a, "quadratic_eq");
     if body.contains("FIGURE `figure_1`") {
         ans["figures"] =
-            json!({"figure_1": triangle_leaves([6.0, 8.0, 10.0], ["a = 6 cm", "b = 8.5 cm", "c"])});
+            json!({"figure_1": triangle_leaves([6.0, 8.0, 10.0], ["a = 6 cm", "b = 8.0 cm", "c"])});
         ans["statement_md"] = json!(format!(
             "B változat {marker}: $x^2 - 7x + 12 = 0$\n\n![](diagram:fig1)"
         ));
@@ -393,7 +393,7 @@ async fn story_mode_figures_and_answer_space_move_in_lockstep() {
         "structure comes from the original, never from the model"
     );
     assert_eq!(
-        spec["side_labels"][1], "b = 8,5 cm",
+        spec["side_labels"][1], "b = 8,0 cm",
         "decimal comma in figure labels"
     );
     assert_eq!(out.answer_spaces.len(), 1);
