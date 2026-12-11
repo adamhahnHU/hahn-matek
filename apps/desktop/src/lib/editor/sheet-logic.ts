@@ -71,7 +71,7 @@ export function toEditorDoc(doc: JsonValue | null | undefined): JsonValue {
     if (n.type === "figureRow" && !(n.content ?? []).some((c) => c.type === "figureRowItem")) return null;
     if (!n.content) return n;
     const content = n.content.map(clean).filter((c): c is Node => c !== null);
-    if (content.length === 0 && n.content.length > 0 && NEEDS_PARAGRAPH.has(n.type)) {
+    if (content.length === 0 && n.content.length > 0 && NEEDS_PARAGRAPH.has(n.type ?? "")) {
       content.push({ type: "paragraph" });
     }
     return { ...n, content };
