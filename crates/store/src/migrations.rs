@@ -9,6 +9,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_erettsegi.sql"),
     include_str!("../migrations/0003_doc_types.sql"),
     include_str!("../migrations/0004_scoring_guide.sql"),
+    include_str!("../migrations/0005_paper_identity_merges.sql"),
+    include_str!("../migrations/0006_topic_tree.sql"),
 ];
 
 /// Schema version after all embedded migrations are applied.

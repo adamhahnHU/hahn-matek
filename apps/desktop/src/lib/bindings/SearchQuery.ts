@@ -13,7 +13,11 @@ export type SearchQuery = {
 /**
  * Free text, accent-insensitive prefix search (FTS5).
  */
-text: string | null, scope: Scope, evfolyam: Array<number>, szint: Szint | null, temakor_fo: TemakorFo | null, nehezseg: Array<number>, source_id: string | null, tag: string | null, exam_year: number | null, exam_session: ExamSession | null, exam_level: ExamLevel | null, exam_part: ExamPart | null, offset: number, 
+text: string | null, scope: Scope, evfolyam: Array<number>, szint: Szint | null, temakor_fo: TemakorFo | null, nehezseg: Array<number>, source_id: string | null, tag: string | null, exam_year: number | null, exam_session: ExamSession | null, exam_level: ExamLevel | null, exam_part: ExamPart | null, 
+/**
+ * Topic tree node (ADR-025); its whole subtree matches.
+ */
+topic_id?: number, offset: number, 
 /**
  * Page size (default 100 when 0).
  */

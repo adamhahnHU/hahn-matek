@@ -3,7 +3,8 @@
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 
 use crate::model::{
-    ExamLevel, ExamPart, ExamSession, SolutionOrigin, SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
+    ExamLevel, ExamPart, ExamSession, ExamVariant, SolutionOrigin, SourceCategory, SourceKind, Szint,
+    TemakorFo, Tipus,
 };
 
 /// Enum ⇄ database code.
@@ -45,6 +46,7 @@ db_code!(SourceCategory {
 db_code!(SourceKind { Textbook => "textbook", Erettsegi => "erettsegi", Own => "own", Worksheet => "worksheet" });
 db_code!(ExamSession { Majus => "majus", Oktober => "oktober", Februar => "februar" });
 db_code!(ExamLevel { Kozep => "kozep", Emelt => "emelt" });
+db_code!(ExamVariant { Fo => "fo", Id => "id", Potlo => "potlo", Minta => "minta" });
 db_code!(ExamPart { I => "I.", II => "II.", IIA => "II/A.", IIB => "II/B." });
 db_code!(SolutionOrigin { Official => "official", Ai => "ai", Teacher => "teacher" });
 

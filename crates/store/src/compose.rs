@@ -27,6 +27,8 @@ pub struct CandidateFilter {
     pub exam_part: Option<ExamPart>,
     /// Accent-insensitive FTS5 prefix search.
     pub keywords: Option<String>,
+    /// Topic-tree node; its whole subtree matches (ADR-025).
+    pub topic_id: Option<i32>,
     /// 1..=[`MAX_CANDIDATES`] (0 → 20).
     pub limit: u32,
 }
@@ -35,7 +37,7 @@ impl Store {
     /// Problems matching every filter, easiest first (FTS rank breaks ties when keywords are given), then by id.
     pub fn compose_candidates(&self, f: &CandidateFilter) -> Result<Vec<Problem>> {
         let mut from = "FROM problems p LEFT JOIN sources s ON s.id = p.source_id".to_string();
-        let mut wheres: Vec<String> = Vec::new();
+        let mut wheres: Vec<String> = vec!["p.merged_into IS NULL".to_string()];
         let mut values: Vec<SqlValue> = Vec::new();
         let bind = |values: &mut Vec<SqlValue>, v: SqlValue| -> String {
             values.push(v);
@@ -94,6 +96,17 @@ impl Store {
         if let Some(v) = f.exam_part {
             wheres.push(format!("p.exam_part = {}", bind(&mut values, text(v.db_code()))));
             wheres.push("s.kind = 'erettsegi'".into());
+        }
+        if let Some(t) = f.topic_id {
+            let ids = crate::topics::subtree_ids(self.conn(), t)?;
+            if ids.is_empty() {
+                wheres.push("0".into());
+            } else {
+                let list = ids.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
+                wheres.push(format!(
+                    "EXISTS (SELECT 1 FROM problem_topics ptp WHERE ptp.problem_id = p.id AND ptp.topic_id IN ({list}))"
+                ));
+            }
         }
         let limit = match f.limit {
             0 => 20,

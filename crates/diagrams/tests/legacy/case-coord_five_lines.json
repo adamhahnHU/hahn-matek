@@ -1,0 +1,52 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [],
+    "grid": true,
+    "kind": "coordinate",
+    "lines": [
+      {
+        "a": 1.0,
+        "b": -1.0,
+        "c": -2.0,
+        "label": "a",
+        "style": "solid"
+      },
+      {
+        "a": 2.0,
+        "b": 1.0,
+        "c": 3.0,
+        "label": "b",
+        "style": "dashed"
+      },
+      {
+        "a": 0.0,
+        "b": 1.0,
+        "c": -4.0,
+        "label": "c",
+        "style": "dotted"
+      },
+      {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 3.0,
+        "label": "d",
+        "style": "dash_dot"
+      },
+      {
+        "a": 1.0,
+        "b": 2.0,
+        "c": 0.0,
+        "label": "e",
+        "style": "solid"
+      }
+    ],
+    "points": [],
+    "tick_labels": true,
+    "x_max": 6.0,
+    "x_min": -6.0,
+    "y_max": 6.0,
+    "y_min": -6.0
+  },
+  "svg_sha256": "c6b321898442317888b0070bceeeffb460b8c1f1569175581d9a6ecf84292055"
+}

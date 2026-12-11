@@ -26,7 +26,9 @@ TEXT FORMAT (Markdown-math, mandatory for every *_md field):
 - Sub-parts are lines starting with a) b) c), one per line with NO blank line between them; numbered lists
   1. 2.; bullet lists '- '.
 - Simple data tables may use Markdown pipe tables (`| Col 1 | Col 2 |` with `| --- | --- |`), math allowed in cells.
-- Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph.";
+- Figure references stay exactly as given: ![alt](diagram:<id>) or ![alt](asset:<id>) on their own paragraph. A caption
+  is an alt text starting with `felirat:` (keep it, adapting numbers if the problem data changed); several figures on one
+  line stay on one line.";
 
 /// JSON-in-JSON escaping: the most common cause of broken answers (`"\frac"` is a valid JSON string with a form feed).
 pub const JSON_ESCAPING_RULE: &str = "\
@@ -60,11 +62,20 @@ in the same order:
 4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
-   texts; number line ends and range). Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
+   texts; number line ends and range; chart values, categories and axis range; graph edge weights and vertex names;
+   geometry figure labels — its points stay where they are; probability tree node names, edge probabilities and
+   leaf results — the tree keeps its shape, the probabilities under every node add up to 1 and a leaf `result` is the
+   product along its path). A number written both in the statement and in the figure
+   (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. For
+   solids (`shape`): the dimensions `a`, `b`, `c`, `h`, `r` match the labels, and
+   the optional fields `a2` (top edge of a truncated pyramid) and `r2` (top radius of a truncated cone) stay smaller
+   than `a` and `r`; the optional `n` (3-8 base sides), `space_diagonal`, `face_diagonal`, `diagonal_angle`,
+   `inscribed_sphere` and `section` are kept exactly as they are, and the optional labels `t` (face diagonal) and
+   `w` (angle) are updated like the others. Labels are plain text with a decimal comma (\"c = 13 cm\", \"α = 30°\"), never
    LaTeX.
 5. `answer_spaces` — only when the request lists answer spaces (otherwise omit the field): the value-table x values /
    labels, coordinate ranges or answer unit fitting the
-   new data.
+   new data; fill-in table `given` cells (LaTeX) and the box-plot axis `min`/`max`/`step` fitting the new data.
 6. `solution_md` — a complete Hungarian worked solution of the NEW version (same style as the original).
 7. `final_answers` — every final result, one per sub-part or asked quantity: `label` (\"a\", \"b\", \"x_1\", \"fiúk\") and
    `value` as a LaTeX number or exact expression (\"48\", \"\\\\frac{5}{36}\", \"5\\\\sqrt{3}\", \"-2\", \"20\\\\,400\");

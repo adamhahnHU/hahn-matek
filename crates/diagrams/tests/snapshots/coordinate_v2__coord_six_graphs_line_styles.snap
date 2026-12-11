@@ -1,0 +1,90 @@
+---
+source: crates/diagrams/tests/coordinate_v2.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="499px" height="422px" viewBox="-15 -24 499 422">
+<rect x="-15" y="-24" width="499" height="422" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="0" y1="0" x2="0" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="38.33" y1="0" x2="38.33" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="76.67" y1="0" x2="76.67" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="115" y1="0" x2="115" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="153.33" y1="0" x2="153.33" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="191.67" y1="0" x2="191.67" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="230" y1="0" x2="230" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="268.33" y1="0" x2="268.33" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="306.67" y1="0" x2="306.67" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="345" y1="0" x2="345" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="383.33" y1="0" x2="383.33" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="421.67" y1="0" x2="421.67" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="460" y1="0" x2="460" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="383.33" x2="460" y2="383.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="345" x2="460" y2="345" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="306.67" x2="460" y2="306.67" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="268.33" x2="460" y2="268.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="230" x2="460" y2="230" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="191.67" x2="460" y2="191.67" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="153.33" x2="460" y2="153.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="115" x2="460" y2="115" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="76.67" x2="460" y2="76.67" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="38.33" x2="460" y2="38.33" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="0" x2="460" y2="0" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="230" x2="470" y2="230" fill="none" stroke="#000" stroke-width="1.2"/>
+<line x1="230" y1="383.33" x2="230" y2="-10" fill="none" stroke="#000" stroke-width="1.2"/>
+<polygon points="474,230 465,233.5 465,226.5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<polygon points="230,-14 233.5,-5 226.5,-5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="472" y="222" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="238" y="-5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">y</tspan></text>
+<text x="225" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="14" text-anchor="end" fill="#000"><tspan font-style="italic">O</tspan></text>
+<line x1="0" y1="227" x2="0" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="0" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−6</text>
+<line x1="38.33" y1="227" x2="38.33" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="38.33" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−5</text>
+<line x1="76.67" y1="227" x2="76.67" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="76.67" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−4</text>
+<line x1="115" y1="227" x2="115" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="115" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−3</text>
+<line x1="153.33" y1="227" x2="153.33" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="153.33" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−2</text>
+<line x1="191.67" y1="227" x2="191.67" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="191.67" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−1</text>
+<line x1="268.33" y1="227" x2="268.33" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="268.33" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">1</text>
+<line x1="306.67" y1="227" x2="306.67" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="306.67" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">2</text>
+<line x1="345" y1="227" x2="345" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="345" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">3</text>
+<line x1="383.33" y1="227" x2="383.33" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="383.33" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">4</text>
+<line x1="421.67" y1="227" x2="421.67" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="421.67" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">5</text>
+<line x1="460" y1="227" x2="460" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="460" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">6</text>
+<line x1="227" y1="383.33" x2="233" y2="383.33" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="387.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−4</text>
+<line x1="227" y1="345" x2="233" y2="345" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="349" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−3</text>
+<line x1="227" y1="306.67" x2="233" y2="306.67" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="310.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−2</text>
+<line x1="227" y1="268.33" x2="233" y2="268.33" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="272.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−1</text>
+<line x1="227" y1="191.67" x2="233" y2="191.67" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="195.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">1</text>
+<line x1="227" y1="153.33" x2="233" y2="153.33" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="157.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">2</text>
+<line x1="227" y1="115" x2="233" y2="115" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="119" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">3</text>
+<line x1="227" y1="76.67" x2="233" y2="76.67" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="80.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">4</text>
+<line x1="227" y1="38.33" x2="233" y2="38.33" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="42.33" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">5</text>
+<line x1="227" y1="0" x2="233" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">6</text>
+<polyline points="0,95.83 134.05,229.88 134.41,229.76 364.17,0" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,76.67 172.5,249.17 421.67,0" fill="none" stroke="#000" stroke-width="1.6" stroke-dasharray="7 4" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,57.5 210.59,268.09 210.95,268.21 460,19.17" fill="none" stroke="#000" stroke-width="1.6" stroke-dasharray="0.5 3.5" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,38.33 249.05,287.38 249.41,287.26 460,76.67" fill="none" stroke="#000" stroke-width="1.6" stroke-dasharray="8 3 1 3" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,19.17 287.5,306.67 460,134.17" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="0,0 325.59,325.59 325.95,325.71 460,191.67" fill="none" stroke="#000" stroke-width="1.6" stroke-dasharray="7 4" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="321.76" y="28.41" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000"><tspan font-style="italic">f</tspan>(<tspan font-style="italic">x</tspan>) = |<tspan font-style="italic">x</tspan> + 2,5|</text>
+<text x="373.5" y="60.17" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000"><tspan font-style="italic">g</tspan>(<tspan font-style="italic">x</tspan>) = |<tspan font-style="italic">x</tspan> + 1,5| − 0,5</text>
+</svg>

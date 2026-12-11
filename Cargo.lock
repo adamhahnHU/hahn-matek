@@ -2658,10 +2658,13 @@ dependencies = [
 name = "hm-diagrams"
 version = "0.1.0"
 dependencies = [
+ "hm-math-core",
  "insta",
+ "proptest",
  "roxmltree 0.21.2",
  "serde",
  "serde_json",
+ "sha2 0.11.2",
  "thiserror 2.0.21",
  "ts-rs",
 ]
@@ -5323,12 +5326,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c"
 dependencies = [
  "bytemuck",
+ "gif",
+ "image-webp",
  "log",
  "pico-args",
  "rgb",
  "svgtypes",
  "tiny-skia",
  "usvg 0.50.0",
+ "zune-jpeg",
 ]
 
 [[package]]

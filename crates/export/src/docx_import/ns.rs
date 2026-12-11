@@ -14,7 +14,7 @@ pub(crate) enum Ns {
 }
 
 impl Ns {
-    fn uris(self) -> &'static [&'static str] {
+    pub(crate) fn uris(self) -> &'static [&'static str] {
         match self {
             Ns::W => &[
                 "http://schemas.openxmlformats.org/wordprocessingml/2006/main",

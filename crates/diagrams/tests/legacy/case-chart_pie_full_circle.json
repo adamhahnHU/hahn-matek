@@ -1,0 +1,26 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "egész"
+    ],
+    "chart": "pie",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "",
+        "values": [
+          5.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "",
+    "y_title": "darab"
+  },
+  "svg_sha256": "a4705df4d869e191e21413f310f9c36e5730567181e9b9bce324497073a41634"
+}

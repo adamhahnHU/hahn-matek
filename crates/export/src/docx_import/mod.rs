@@ -11,10 +11,15 @@
 //!
 //! Nothing here touches the database: the result is staged for the teacher's approval.
 
+pub mod images;
+pub mod metafile;
 pub mod mtef;
 mod ns;
 pub mod ole;
 pub mod omml;
+mod plain_math;
+mod shapes;
+mod svgout;
 mod tex;
 pub mod word_com;
 
@@ -23,23 +28,36 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use hm_math_core::doc::{Block, Inline, ListStyle};
+use hm_math_core::doc::{Block, FigureAlign, FigureItem, Inline, ListStyle, TableCell, TableRow};
 use hm_store::model::Figure;
 use roxmltree::{Document, Node};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use ns::{Ns, attr, child, descendant, is, on_off};
+use ns::{Ns, attr, child, descendant, in_ns, is, on_off};
 
 /// Warning for an equation object that could not be decoded (its preview image is imported instead).
 pub const EQUATION_FAILED_HU: &str = "Ezt a képletet nem sikerült beolvasni – érdemes újraírni.";
-/// Warning for EMF/WMF/TIFF pictures, which may not display or print.
-pub const LEGACY_IMAGE_HU: &str = "Az egyik ábra régi Word-formátumú, ezért lehet, hogy nem jelenik meg. Érdemes képként újra beilleszteni.";
+/// A picture in an old drawing format (or an unknown one) that could not be converted: a placeholder stands in.
+pub const LEGACY_IMAGE_HU: &str = "Az egyik ábrát nem sikerült átalakítani, ezért egy jelzés áll a helyén. Érdemes \
+     az ábrát képként újra beilleszteni.";
+/// A picture in an old drawing format that was converted, but not every detail could be kept.
+pub const LEGACY_IMAGE_PARTIAL_HU: &str = "Az egyik régi formátumú ábrát átalakítottuk, de lehet, hogy nem minden \
+     részlete látszik. Érdemes összevetni az eredetivel.";
+/// A picture that was only linked from the Word file, not stored in it.
+pub const LINKED_IMAGE_HU: &str = "Az egyik kép nem volt a Word-fájlba mentve (csak hivatkozás volt rá), ezért nem \
+     tudtuk átvenni. Illeszd be újra a képet!";
+/// A drawing made of Word shapes that was converted into a picture, with some parts missing.
+pub const NATIVE_DRAWING_PARTIAL_HU: &str = "Az eredeti fájlban rajzolt ábra volt, ezt nem tudtuk teljesen átvenni. \
+     Érdemes összevetni az eredetivel, és szükség esetén újrarajzolni.";
 const OBJECT_AS_IMAGE_HU: &str = "Egy beágyazott objektumot (például táblázatot) képként vettünk át.";
 const NO_NUMBERING_HU: &str =
     "Nem találtunk számozott feladatokat, ezért az egész fájlt egy feladatként vettük át.";
 const PREAMBLE_HU: &str = "A fájl elején lévő szöveget (például a címet) nem vettük fel feladatként.";
-const TABLE_HU: &str = "A táblázatok tartalmát sima bekezdésekként vettük át.";
+const TABLE_HU: &str = "Egy keretként használt táblázat tartalmát sima bekezdésekként vettük át.";
+/// A figure drawn with Word's own shapes (lines, arrows, text boxes, groups, charts) has no picture we could keep.
+pub const NATIVE_DRAWING_HU: &str = "Az eredeti fájlban Wordben rajzolt ábra (vonalak, alakzatok, szövegdobozok vagy \
+     diagram) volt, ezt nem tudtuk átvenni. Érdemes újrarajzolni az ábrakészítővel, vagy képként beilleszteni.";
 
 const MAX_XML: u64 = 64 << 20;
 const MAX_MEDIA: u64 = 32 << 20;
@@ -61,6 +79,19 @@ pub struct ImportedProblem {
     pub points: Option<u32>,
     /// Teacher-facing Hungarian notes.
     pub warnings_hu: Vec<String>,
+    /// The érettségi source code of a coded label (`3/050528/7.)`, ADR-024 §2); resolved by the caller, which
+    /// knows the level hint.
+    pub source_code: Option<SourceCode>,
+    /// Section headings above the problem in the file (outermost first), e.g. `["Mértani sorozat"]` (ADR-025 §3).
+    /// Roman numerals are stripped. Empty when the file has no headings.
+    pub heading_path: Vec<String>,
+}
+
+/// A source-coded label as found in the file: its text (kept as `source_ref`) and its parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceCode {
+    pub raw: String,
+    pub parsed: hm_store::exam_ref::CodedLabel,
 }
 
 /// Result of reading one Word file.
@@ -94,6 +125,52 @@ impl From<word_com::WordComError> for WordImportError {
             word_com::WordComError::Failed => WordImportError::Unreadable,
         }
     }
+}
+
+/// Main topic from a collection's file name: `1Halmazok, logika, százalékszámítás.docx` → `Halmazok, logika,
+/// százalékszámítás`. Drops the Word extension and a leading 1–2 digit number glued to the text (or followed by
+/// `.`, `-`, `_`, `)`).
+pub fn file_topic(file_name: &str) -> Option<String> {
+    let name = file_name.rsplit(['/', '\\']).next().unwrap_or(file_name);
+    let stem = match name.rsplit_once('.') {
+        Some((stem, ext)) if matches!(ext.to_lowercase().as_str(), "docx" | "doc" | "docm" | "dotx") => stem,
+        _ => name,
+    };
+    let digits = stem.chars().take_while(char::is_ascii_digit).count();
+    let mut rest = stem;
+    if (1..=2).contains(&digits) {
+        let after = &stem[digits..];
+        let trimmed = after.trim_start_matches(['.', '-', '_', ')', ' ']);
+        let glued = after.starts_with(|c: char| c.is_alphabetic());
+        let sep = after.starts_with(['.', '-', '_', ')']) && trimmed.starts_with(|c: char| c.is_alphabetic());
+        if glued || sep {
+            rest = trimmed;
+        }
+    }
+    let cleaned = rest
+        .replace('_', " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    (cleaned.chars().any(char::is_alphabetic) && !is_sheet_title(&cleaned)).then_some(cleaned)
+}
+
+/// School year from a folder name on the path: `9.évfolyam`, `9. évfolyam`, `9.evf`, `10. osztály` → 9 / 10.
+/// The nearest folder wins; the file name itself is ignored.
+pub fn grade_from_folder(path: &Path) -> Option<u8> {
+    let parent = path.parent()?;
+    parent.components().rev().find_map(|c| {
+        let name = c.as_os_str().to_str()?.to_lowercase();
+        let digits = name.chars().take_while(char::is_ascii_digit).count();
+        if !(1..=2).contains(&digits) {
+            return None;
+        }
+        let n: u8 = name[..digits].parse().ok()?;
+        let rest = name[digits..].trim_start_matches(['.', ' ', '-', '_']);
+        ((5..=12).contains(&n)
+            && (rest.starts_with("évf") || rest.starts_with("evf") || rest.starts_with("oszt")))
+        .then_some(n)
+    })
 }
 
 /// Reads a `.docx` or `.doc` file (`.doc` is converted with Microsoft Word first; detection is by content).
@@ -202,6 +279,18 @@ fn parse_xml(text: &str) -> Option<Document<'_>> {
     .ok()
 }
 
+/// Ids of relationships that point outside the package (linked pictures).
+fn parse_external_rels(text: &str) -> std::collections::HashSet<String> {
+    let Some(doc) = parse_xml(text) else {
+        return std::collections::HashSet::new();
+    };
+    doc.descendants()
+        .filter(|n| n.tag_name().name() == "Relationship")
+        .filter(|r| r.attribute("TargetMode") == Some("External"))
+        .filter_map(|r| r.attribute("Id").map(str::to_string))
+        .collect()
+}
+
 /// Relationship id → target part name (resolved against `base_dir`), internal targets only.
 fn parse_rels(text: &str, base_dir: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
@@ -306,6 +395,10 @@ impl Numbering {
 struct Styles {
     num: HashMap<String, (Option<u32>, Option<u8>)>,
     based_on: HashMap<String, String>,
+    /// Style id → display name (`heading 1`, `Címsor 1`).
+    names: HashMap<String, String>,
+    /// Style id → `outlineLvl` (0-based).
+    outline: HashMap<String, u8>,
 }
 
 impl Styles {
@@ -324,6 +417,16 @@ impl Styles {
             if let Some(np) = child(st, Ns::W, "pPr").and_then(|p| child(p, Ns::W, "numPr")) {
                 s.num.insert(id.to_string(), num_pr(np));
             }
+            if let Some(n) = child(st, Ns::W, "name").and_then(|n| attr(n, Ns::W, "val")) {
+                s.names.insert(id.to_string(), n.to_string());
+            }
+            if let Some(l) = child(st, Ns::W, "pPr")
+                .and_then(|p| child(p, Ns::W, "outlineLvl"))
+                .and_then(|o| attr(o, Ns::W, "val"))
+                .and_then(|v| v.parse().ok())
+            {
+                s.outline.insert(id.to_string(), l);
+            }
         }
         s
     }
@@ -340,6 +443,35 @@ impl Styles {
     }
 }
 
+impl Styles {
+    /// Word heading level (1-based) of a paragraph style: by id/name (`Heading1`, `Címsor 1`) or `outlineLvl`,
+    /// following `basedOn`.
+    fn heading_level(&self, style: &str) -> Option<u8> {
+        let mut cur = style.to_string();
+        for _ in 0..12 {
+            let name = self.names.get(&cur).map(String::as_str);
+            if let Some(l) = heading_level_of_name(&cur).or_else(|| name.and_then(heading_level_of_name)) {
+                return Some(l);
+            }
+            if let Some(l) = self.outline.get(&cur) {
+                return (*l < 9).then_some(l + 1);
+            }
+            cur = self.based_on.get(&cur)?.clone();
+        }
+        None
+    }
+}
+
+/// `Heading1`, `heading 2`, `Címsor3`, `Cmsor 1` → level.
+fn heading_level_of_name(name: &str) -> Option<u8> {
+    let lower = name.to_lowercase();
+    let rest = ["heading", "címsor", "cmsor", "cimsor"]
+        .iter()
+        .find_map(|p| lower.strip_prefix(p))?;
+    let n: u8 = rest.trim().parse().ok()?;
+    (1..=9).contains(&n).then_some(n)
+}
+
 fn num_pr(np: Node<'_, '_>) -> (Option<u32>, Option<u8>) {
     let id = child(np, Ns::W, "numId")
         .and_then(|c| attr(c, Ns::W, "val"))
@@ -352,6 +484,45 @@ fn num_pr(np: Node<'_, '_>) -> (Option<u32>, Option<u8>) {
 
 // ------------------------------------------------------------------ paragraphs & inline items
 
+/// Block-level children of a container (`w:body`, `w:tc`), looking through content controls and custom XML.
+fn block_children<'a, 'i>(n: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
+    let mut out = Vec::new();
+    for c in n.children().filter(Node::is_element) {
+        if is(c, Ns::W, "sdt") {
+            if let Some(content) = child(c, Ns::W, "sdtContent") {
+                out.extend(block_children(content));
+            }
+        } else if is(c, Ns::W, "customXml") {
+            out.extend(block_children(c));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn table_rows<'a, 'i>(tbl: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
+    block_children(tbl)
+        .into_iter()
+        .filter(|c| is(*c, Ns::W, "tr"))
+        .collect()
+}
+
+fn table_cells<'a, 'i>(row: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
+    block_children(row)
+        .into_iter()
+        .filter(|c| is(*c, Ns::W, "tc"))
+        .collect()
+}
+
+/// The paragraphs of a table cell (not those of text boxes inside it).
+fn cell_paragraphs<'a, 'i>(cell: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
+    block_children(cell)
+        .into_iter()
+        .filter(|c| is(*c, Ns::W, "p"))
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 enum Item {
     Text {
@@ -363,14 +534,30 @@ enum Item {
     Break,
     Math(String),
     Display(String),
-    Figure(String),
+    /// A picture; `Some(side)` = the text flows beside it (a floating picture with square/tight wrap, or the picture
+    /// cell of a "text | picture" layout table; ADR-026).
+    Figure(String, Option<FigureAlign>),
     Warning(String),
+    /// A Word superscript/subscript run (resolved into maths or text by [`plain_math`] at the end of the paragraph).
+    Script {
+        text: String,
+        sup: bool,
+        bold: bool,
+        italic: bool,
+        underline: bool,
+    },
+    /// Shapes drawn with Word's own tools; all drawings of a paragraph become one picture.
+    Drawing(Box<shapes::Drawing>, Option<FigureAlign>),
+    /// A finished block (a data table).
+    Block(Block),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct Para {
     num: Option<(u32, u8)>,
     items: Vec<Item>,
+    /// Word heading level (1-based) from the paragraph style or its outline level.
+    heading: Option<u8>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -385,7 +572,11 @@ struct Fmt {
 struct Walker<'p, 'b> {
     pkg: &'p mut Package<'b>,
     rels: HashMap<String, String>,
+    /// Relationship ids of external (linked) targets.
+    external: std::collections::HashSet<String>,
     styles: Styles,
+    numbering: &'p Numbering,
+    shapetypes: shapes::ShapeTypes,
     assets_root: PathBuf,
     figures: HashMap<String, Figure>,
     next_figure: u32,
@@ -399,10 +590,7 @@ impl Walker<'_, '_> {
             if is(c, Ns::W, "p") {
                 out.push(self.paragraph(c));
             } else if is(c, Ns::W, "tbl") {
-                self.saw_table = true;
-                for p in c.descendants().filter(|d| is(*d, Ns::W, "p")) {
-                    out.push(self.paragraph(p));
-                }
+                self.table(c, out);
             } else if is(c, Ns::W, "sdt") {
                 if let Some(content) = child(c, Ns::W, "sdtContent") {
                     self.body(content, out);
@@ -412,9 +600,341 @@ impl Walker<'_, '_> {
             } else if is(c, Ns::M, "oMathPara") {
                 let mut items = Vec::new();
                 self.math_para(c, &mut items);
-                out.push(Para { num: None, items });
+                out.push(Para {
+                    num: None,
+                    items,
+                    heading: None,
+                });
             }
         }
+    }
+
+    /// A Word table (gap analysis P1/5): "text | picture" layout tables become wrapped figures (ADR-026), tables of
+    /// pictures become figure rows with captions, frames (one column) and tables holding whole problems are
+    /// flattened into paragraphs, everything else becomes a real table block (ADR-030 §2).
+    fn table(&mut self, tbl: Node<'_, '_>, out: &mut Vec<Para>) {
+        if let Some(paras) = self.layout_table(tbl) {
+            out.extend(paras);
+            return;
+        }
+        let rows: Vec<Node<'_, '_>> = table_rows(tbl);
+        let grid: Vec<Vec<Node<'_, '_>>> = rows.iter().map(|r| table_cells(*r)).collect();
+        let span = |c: Node<'_, '_>| -> usize {
+            child(c, Ns::W, "tcPr")
+                .and_then(|p| child(p, Ns::W, "gridSpan"))
+                .and_then(|g| attr(g, Ns::W, "val"))
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 63)
+        };
+        let cols = grid
+            .iter()
+            .map(|r| r.iter().map(|c| span(*c)).sum::<usize>())
+            .max()
+            .unwrap_or(0);
+        let nested = tbl.descendants().skip(1).any(|n| is(n, Ns::W, "tbl"));
+        if cols <= 1 || nested || grid.is_empty() {
+            self.flatten_table(tbl, out);
+            return;
+        }
+        // Read every cell once.
+        let mut cells: Vec<Vec<(Vec<Para>, usize)>> = Vec::new();
+        for row in &grid {
+            let mut r = Vec::new();
+            for c in row {
+                let paras: Vec<Para> = cell_paragraphs(*c)
+                    .into_iter()
+                    .map(|p| self.paragraph(p))
+                    .collect();
+                r.push((paras, span(*c)));
+            }
+            cells.push(r);
+        }
+        // Problems typed inside the cells (a table used to lay out the worksheet): keep the old flat reading, so the
+        // problems still split.
+        let holds_problems = cells.iter().flatten().flat_map(|(ps, _)| ps).any(|p| {
+            let lead = leading_text(&p.items);
+            let numbered = p.num.is_some_and(|(id, ilvl)| {
+                ilvl == 0
+                    && self.numbering.level(id, ilvl).is_some_and(|l| {
+                        !matches!(l.fmt.as_str(), "bullet" | "none" | "lowerLetter" | "upperLetter")
+                    })
+            });
+            // A label with its statement, or a bare label cell (`1.` | statement in the next cell).
+            numbered
+                || matches!(
+                    match_label(&lead),
+                    Some((Label::Problem { .. } | Label::Coded(_), _))
+                )
+        });
+        // Sub-parts laid out in a grid (`a) 3·4 =` | `b) 12:3 =`): flat, so they stay the task's a), b) list.
+        let subpart_cells = cells
+            .iter()
+            .flatten()
+            .filter(|(ps, _)| {
+                ps.first()
+                    .is_some_and(|p| matches!(match_label(&leading_text(&p.items)), Some((Label::Sub(_), _))))
+            })
+            .count();
+        if holds_problems || subpart_cells >= 2 {
+            self.saw_table = true;
+            for p in cells.into_iter().flatten().flat_map(|(ps, _)| ps) {
+                out.push(p);
+            }
+            return;
+        }
+        let header_row = rows.first().is_some_and(|r| {
+            child(*r, Ns::W, "trPr")
+                .and_then(|p| child(p, Ns::W, "tblHeader"))
+                .is_some_and(|h| on_off(h, Ns::W))
+        }) || cells.first().is_some_and(|r| {
+            let mut any = false;
+            let all_bold = r
+                .iter()
+                .flat_map(|(ps, _)| ps)
+                .flat_map(|p| &p.items)
+                .all(|it| match it {
+                    Item::Text { text, bold, .. } => {
+                        any |= !text.trim().is_empty();
+                        *bold || text.trim().is_empty()
+                    }
+                    Item::Break | Item::Warning(_) => true,
+                    _ => false,
+                });
+            any && all_bold && cells.len() > 1
+        });
+        let mut warnings: Vec<Item> = Vec::new();
+        if let Some(rows) = self.picture_table(&cells) {
+            out.push(Para {
+                num: None,
+                items: rows,
+                heading: None,
+            });
+            return;
+        }
+        let mut hoisted: Vec<Item> = Vec::new();
+        let mut table_rows_out = Vec::new();
+        for (ri, row) in cells.into_iter().enumerate() {
+            let mut out_cells = Vec::new();
+            for (paras, n) in row {
+                let mut content = Vec::new();
+                for p in paras {
+                    let mut items = Vec::new();
+                    for it in p.items {
+                        match it {
+                            Item::Figure(id, _) => hoisted.push(Item::Figure(id, None)),
+                            Item::Warning(_) => warnings.push(it),
+                            other => items.push(other),
+                        }
+                    }
+                    let mut ws = Vec::new();
+                    for b in items_to_blocks(items, &mut ws) {
+                        match b {
+                            Block::Paragraph(inl) => content.push(Block::Paragraph(inl)),
+                            Block::MathDisplay { latex } => {
+                                content.push(Block::Paragraph(vec![Inline::Math { latex }]));
+                            }
+                            // Editor table cells hold paragraphs only: anything else goes after the table.
+                            other => hoisted.push(Item::Block(other)),
+                        }
+                    }
+                    warnings.extend(ws.into_iter().map(Item::Warning));
+                }
+                out_cells.push(TableCell {
+                    header: ri == 0 && header_row,
+                    content,
+                });
+                for _ in 1..n {
+                    out_cells.push(TableCell {
+                        header: ri == 0 && header_row,
+                        content: Vec::new(),
+                    });
+                }
+            }
+            while out_cells.len() < cols {
+                out_cells.push(TableCell {
+                    header: ri == 0 && header_row,
+                    content: Vec::new(),
+                });
+            }
+            table_rows_out.push(TableRow { cells: out_cells });
+        }
+        let mut items = vec![Item::Block(Block::Table { rows: table_rows_out })];
+        items.extend(hoisted);
+        items.extend(warnings);
+        out.push(Para {
+            num: None,
+            items,
+            heading: None,
+        });
+    }
+
+    /// Old reading for frames and layout tables: every paragraph of every cell, in order.
+    fn flatten_table(&mut self, tbl: Node<'_, '_>, out: &mut Vec<Para>) {
+        let single_frame = table_rows(tbl).len() <= 1;
+        if !single_frame {
+            self.saw_table = true;
+        }
+        for row in table_rows(tbl) {
+            for cell in table_cells(row) {
+                for c in block_children(cell) {
+                    if is(c, Ns::W, "p") {
+                        out.push(self.paragraph(c));
+                    } else if is(c, Ns::W, "tbl") {
+                        self.flatten_table(c, out);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A table whose every non-empty cell holds a picture (with at most a short caption): one figure row per table
+    /// row (gap analysis §3, the four graph options A–D). `None` for any other table.
+    fn picture_table(&mut self, cells: &[Vec<(Vec<Para>, usize)>]) -> Option<Vec<Item>> {
+        let mut out = Vec::new();
+        let mut any = false;
+        let mut rows_items: Vec<Vec<FigureItem>> = Vec::new();
+        for row in cells {
+            let mut items = Vec::new();
+            for (paras, _) in row {
+                let figs: Vec<&String> = paras
+                    .iter()
+                    .flat_map(|p| &p.items)
+                    .filter_map(|it| match it {
+                        Item::Figure(id, _) => Some(id),
+                        _ => None,
+                    })
+                    .collect();
+                let other = paras.iter().flat_map(|p| &p.items).any(|it| {
+                    matches!(
+                        it,
+                        Item::Math(_) | Item::Display(_) | Item::Block(_) | Item::Drawing(..)
+                    )
+                });
+                let text: String = paras
+                    .iter()
+                    .flat_map(|p| &p.items)
+                    .filter_map(|it| match it {
+                        Item::Text { text, .. } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                match figs.as_slice() {
+                    [] if text.is_empty() && !other => {}
+                    [id] if !other && text.chars().count() <= 40 => {
+                        any = true;
+                        let caption = if text.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![Inline::Text {
+                                text,
+                                bold: false,
+                                italic: false,
+                                underline: false,
+                            }]
+                        };
+                        items.push(FigureItem {
+                            ref_id: (*id).clone(),
+                            caption,
+                        });
+                    }
+                    _ => return None,
+                }
+                for it in paras.iter().flat_map(|p| &p.items) {
+                    if let Item::Warning(_) = it {
+                        out.push(it.clone());
+                    }
+                }
+            }
+            rows_items.push(items);
+        }
+        if !any {
+            return None;
+        }
+        let mut blocks = Vec::new();
+        for items in rows_items {
+            match items.len() {
+                0 => {}
+                1 => {
+                    let Some(it) = items.into_iter().next() else {
+                        continue;
+                    };
+                    blocks.push(Item::Block(Block::Figure {
+                        ref_id: it.ref_id,
+                        width_mm: None,
+                        align: FigureAlign::Center,
+                        caption: it.caption,
+                        wrap: false,
+                    }));
+                }
+                _ => blocks.push(Item::Block(Block::FigureRow { items, gap_mm: None })),
+            }
+        }
+        blocks.extend(out);
+        Some(blocks)
+    }
+
+    /// "text | picture" (or "picture | text") layout tables, a very common way to put a figure beside the statement
+    /// in Word (ADR-026): in every row the picture becomes a wrapped figure on its side, followed by the text cell's
+    /// paragraphs. `None` for any other table.
+    fn layout_table(&mut self, tbl: Node<'_, '_>) -> Option<Vec<Para>> {
+        let rows = table_rows(tbl);
+        if rows.is_empty() {
+            return None;
+        }
+        // Cheap structural check of every row first, so ordinary tables are not parsed twice.
+        let has_pic = |c: Node<'_, '_>| {
+            c.descendants()
+                .any(|n| is(n, Ns::A, "blip") || is(n, Ns::V, "imagedata"))
+        };
+        let mut plan = Vec::new();
+        for row in &rows {
+            let cells = table_cells(*row);
+            let [a, b] = cells.as_slice() else { return None };
+            let (pic_cell, text_cell, side) = match (has_pic(*a), has_pic(*b)) {
+                (false, true) => (*b, *a, FigureAlign::Right),
+                (true, false) => (*a, *b, FigureAlign::Left),
+                _ => return None,
+            };
+            if c_text(text_cell).trim().is_empty() || !c_text(pic_cell).trim().is_empty() {
+                return None;
+            }
+            if text_cell.descendants().any(|n| is(n, Ns::W, "tbl")) {
+                return None;
+            }
+            plan.push((pic_cell, text_cell, side));
+        }
+        let mut out = Vec::new();
+        for (pic_cell, text_cell, side) in plan {
+            let mut figure_paras = Vec::new();
+            for p in cell_paragraphs(pic_cell) {
+                let mut para = self.paragraph(p);
+                for it in &mut para.items {
+                    if let Item::Figure(_, wrap) = it {
+                        *wrap = Some(side);
+                    }
+                }
+                para.items
+                    .retain(|it| !matches!(it, Item::Text { text, .. } if text.trim().is_empty()));
+                if !para.items.is_empty() {
+                    figure_paras.push(para);
+                }
+            }
+            let mut text_paras: Vec<Para> = cell_paragraphs(text_cell)
+                .into_iter()
+                .map(|p| self.paragraph(p))
+                .collect();
+            // The figure goes with the first text paragraph (often the numbered task line), after its text so the
+            // numbering logic still sees the label first; it prints before that paragraph.
+            match text_paras.first_mut() {
+                Some(first) => first.items.extend(figure_paras.into_iter().flat_map(|p| p.items)),
+                None => text_paras = figure_paras,
+            }
+            out.extend(text_paras);
+        }
+        Some(out)
     }
 
     fn paragraph(&mut self, p: Node<'_, '_>) -> Para {
@@ -435,7 +955,27 @@ impl Walker<'_, '_> {
         };
         let mut items = Vec::new();
         self.inline_children(p, Fmt::default(), &mut items);
-        Para { num, items }
+        let mut items = self.finish_items(items);
+        // Warnings carry no layout; keep them out of the way of label detection (`9.` after a drawn arrow).
+        items.sort_by_key(|i| matches!(i, Item::Warning(_)));
+        let heading = ppr
+            .and_then(|pr| child(pr, Ns::W, "pStyle"))
+            .and_then(|s| attr(s, Ns::W, "val"))
+            .and_then(|s| self.styles.heading_level(s))
+            .or_else(|| {
+                ppr.and_then(|pr| child(pr, Ns::W, "outlineLvl"))
+                    .and_then(|o| attr(o, Ns::W, "val"))
+                    .and_then(|v| v.parse::<u8>().ok())
+                    .filter(|l| *l < 9)
+                    .map(|l| l + 1)
+            });
+        // Word puts a floating picture's anchor run anywhere in its paragraph, usually first; it is printed before
+        // the paragraph either way (`items_to_blocks`), and at the end it does not hide a leading `2.` label.
+        let (mut items, floats): (Vec<Item>, Vec<Item>) = items
+            .into_iter()
+            .partition(|it| !matches!(it, Item::Figure(_, Some(_))));
+        items.extend(floats);
+        Para { num, items, heading }
     }
 
     fn inline_children(&mut self, node: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
@@ -481,13 +1021,37 @@ impl Walker<'_, '_> {
 
     fn alternate(&mut self, c: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
         let before = out.len();
+        let in_run = c.parent().is_some_and(|p| is(p, Ns::W, "r"));
+        let branch = |this: &mut Self, b: Node<'_, '_>, out: &mut Vec<Item>| {
+            if in_run {
+                this.run_content(b, fmt, out);
+            } else {
+                this.inline_children(b, fmt, out);
+            }
+        };
         if let Some(choice) = c.children().find(|n| n.tag_name().name() == "Choice") {
-            self.inline_children(choice, fmt, out);
+            branch(self, choice, out);
         }
-        if out.len() == before
-            && let Some(fb) = c.children().find(|n| n.tag_name().name() == "Fallback")
+        // Only warnings or a shape drawing so far: a rendered picture of the same content in the fallback is more
+        // faithful than our conversion.
+        let only_drawn = out[before..]
+            .iter()
+            .all(|i| matches!(i, Item::Warning(_) | Item::Drawing(..)));
+        let fallback = c.children().find(|n| n.tag_name().name() == "Fallback");
+        let fallback_has_picture = fallback.is_some_and(|fb| {
+            fb.descendants()
+                .any(|n| is(n, Ns::V, "imagedata") || is(n, Ns::A, "blip"))
+        });
+        let choice_empty = out.len() == before || out[before..].iter().all(|i| matches!(i, Item::Warning(_)));
+        if only_drawn
+            && (fallback_has_picture || choice_empty)
+            && let Some(fb) = fallback
         {
-            self.inline_children(fb, fmt, out);
+            let held: Vec<Item> = out.drain(before..).collect();
+            branch(self, fb, out);
+            if out.len() == before {
+                out.extend(held);
+            }
         }
     }
 
@@ -518,6 +1082,12 @@ impl Walker<'_, '_> {
                 _ => {}
             }
         }
+        self.run_content(r, fmt, out);
+    }
+
+    /// The content elements of a run (text, breaks, pictures, equations). Also used for the `Choice`/`Fallback`
+    /// branches of an `mc:AlternateContent` that sits inside a run, where Word puts shapes and pictures.
+    fn run_content(&mut self, r: Node<'_, '_>, fmt: Fmt, out: &mut Vec<Item>) {
         for c in r.children().filter(Node::is_element) {
             if is(c, Ns::W, "t") {
                 self.text(c.text().unwrap_or_default(), fmt, out);
@@ -540,7 +1110,7 @@ impl Walker<'_, '_> {
             } else if is(c, Ns::W, "drawing") {
                 self.drawing(c, out);
             } else if is(c, Ns::W, "pict") {
-                self.vml_picture(c, out);
+                self.pict(c, out);
             } else if is(c, Ns::W, "object") {
                 self.object(c, out);
             } else if is(c, Ns::M, "oMath") {
@@ -555,13 +1125,23 @@ impl Walker<'_, '_> {
         if s.is_empty() {
             return;
         }
-        let text = if fmt.sup {
-            to_script(s, true)
-        } else if fmt.sub {
-            to_script(s, false)
-        } else {
-            s.to_string()
-        };
+        if fmt.sup || fmt.sub {
+            // Resolved at the end of the paragraph: `a` + subscript `n` is a formula, `cm` + superscript `2` is text.
+            if let Some(Item::Script { text, sup, .. }) = out.last_mut()
+                && *sup == fmt.sup
+            {
+                text.push_str(s);
+                return;
+            }
+            out.push(Item::Script {
+                text: s.to_string(),
+                sup: fmt.sup,
+                bold: fmt.bold,
+                italic: fmt.italic,
+                underline: fmt.underline,
+            });
+            return;
+        }
         if let Some(Item::Text {
             text: prev,
             bold,
@@ -572,15 +1152,87 @@ impl Walker<'_, '_> {
             && *italic == fmt.italic
             && *underline == fmt.underline
         {
-            prev.push_str(&text);
+            prev.push_str(s);
             return;
         }
         out.push(Item::Text {
-            text,
+            text: s.to_string(),
             bold: fmt.bold,
             italic: fmt.italic,
             underline: fmt.underline,
         });
+    }
+
+    /// End of a paragraph: typed formulas and script runs become maths ([`plain_math`]); all Word drawings of the
+    /// paragraph become one picture.
+    fn finish_items(&mut self, items: Vec<Item>) -> Vec<Item> {
+        let items = resolve_plain_math(items);
+        if !items.iter().any(|i| matches!(i, Item::Drawing(..))) {
+            return items;
+        }
+        let mut merged: Option<(shapes::Drawing, Option<FigureAlign>)> = None;
+        let mut slot = None;
+        let mut rest = Vec::with_capacity(items.len());
+        for it in items {
+            match it {
+                Item::Drawing(d, side) => {
+                    let d = *d;
+                    match merged.as_mut() {
+                        None => {
+                            slot = Some(rest.len());
+                            merged = Some((d, side));
+                        }
+                        Some((m, _)) => {
+                            let mut d = d;
+                            if d.inline
+                                && let Some(b) = svgout::bbox(&m.elems)
+                                && let Some(db) = svgout::bbox(&d.elems)
+                            {
+                                // inline drawings sit side by side
+                                d.translate(b.x1 + 6.0 - db.x0, b.y0 - db.y0);
+                            }
+                            m.elems.extend(d.elems);
+                            m.partial |= d.partial;
+                        }
+                    }
+                }
+                other => rest.push(other),
+            }
+        }
+        let Some((drawing, side)) = merged else {
+            return rest;
+        };
+        let mut produced = Vec::new();
+        if shapes::is_empty(&drawing) {
+            produced.push(Item::Warning(NATIVE_DRAWING_HU.into()));
+        } else {
+            match self.store_drawing(&drawing) {
+                Some(id) => produced.push(Item::Figure(id, side)),
+                None => produced.push(Item::Warning(NATIVE_DRAWING_HU.into())),
+            }
+            if drawing.partial {
+                produced.push(Item::Warning(NATIVE_DRAWING_PARTIAL_HU.into()));
+            }
+        }
+        // After the text: a drawing anchored at the start of the line must not hide a `2.` label.
+        let _ = slot;
+        rest.extend(produced);
+        rest
+    }
+
+    /// Writes a converted drawing as an SVG asset; returns its figure id.
+    fn store_drawing(&mut self, d: &shapes::Drawing) -> Option<String> {
+        let b = svgout::bbox(&d.elems)?;
+        let pad = 3.0;
+        let view = svgout::BBox {
+            x0: b.x0 - pad,
+            y0: b.y0 - pad,
+            x1: b.x1 + pad,
+            y1: b.y1 + pad,
+        };
+        let svg = svgout::write_svg(&d.elems, view, None, 0.5);
+        let width_mm = view.width() * 25.4 / 72.0;
+        self.store_asset(svg.as_bytes(), "svg", "image/svg+xml", None, Some(width_mm))
     }
 
     fn drawing(&mut self, d: Node<'_, '_>, out: &mut Vec<Item>) {
@@ -593,25 +1245,64 @@ impl Walker<'_, '_> {
             .and_then(|e| e.attribute("cx"))
             .and_then(|cx| cx.parse::<f64>().ok())
             .map(emu_to_mm);
+        // Shapes, groups and canvases (possibly with pictures inside) are converted as one drawing (ADR-030).
+        if drawing_has_native_content(d) {
+            let mut resolve = |rid: &str| self.image_data_url(rid);
+            let drawing = shapes::from_drawingml(d, &mut resolve);
+            out.push(Item::Drawing(Box::new(drawing), floating_side(d)));
+            return;
+        }
         for blip in d.descendants().filter(|n| is(*n, Ns::A, "blip")) {
-            if let Some(rid) = attr(blip, Ns::R, "embed")
-                && let Some(item) = self.image(rid, alt.clone(), width_mm, out)
-            {
-                out.push(item);
+            if let Some(rid) = attr(blip, Ns::R, "embed") {
+                if let Some(item) = self.image(rid, alt.clone(), width_mm, out) {
+                    out.push(match item {
+                        Item::Figure(id, _) => Item::Figure(id, floating_side(d)),
+                        other => other,
+                    });
+                    return;
+                }
+            } else if attr(blip, Ns::R, "link").is_some() {
+                out.push(Item::Warning(LINKED_IMAGE_HU.into()));
                 return;
             }
         }
     }
 
+    /// `w:pict`: picture frames (`v:shape` with `v:imagedata`) directly in it are pictures; drawn shapes (and pictures
+    /// grouped with them) become one drawing.
+    fn pict(&mut self, p: Node<'_, '_>, out: &mut Vec<Item>) {
+        self.vml_picture(p, out);
+        if vml_has_native_shapes(p) {
+            let types = std::mem::take(&mut self.shapetypes);
+            let mut resolve = |rid: &str| self.image_data_url(rid);
+            let drawing = shapes::from_vml(p, &types, &mut resolve);
+            self.shapetypes = types;
+            out.push(Item::Drawing(Box::new(drawing), None));
+        }
+    }
+
     fn vml_picture(&mut self, p: Node<'_, '_>, out: &mut Vec<Item>) {
-        if let Some(img) = descendant(p, Ns::V, "imagedata")
-            && let Some(rid) = attr(img, Ns::R, "id")
-        {
-            let width = descendant(p, Ns::V, "shape")
-                .and_then(|s| s.attribute("style"))
-                .and_then(vml_width_mm);
-            if let Some(item) = self.image(rid, None, width, out) {
-                out.push(item);
+        // Only frames that are not part of a group (those are drawn with the group).
+        let frames: Vec<Node<'_, '_>> = p
+            .descendants()
+            .filter(|n| is(*n, Ns::V, "imagedata"))
+            .filter(|n| !n.ancestors().any(|a| is(a, Ns::V, "group")))
+            .collect();
+        for img in frames {
+            let shape = img.parent().filter(|s| in_ns(*s, Ns::V));
+            let width = shape.and_then(|s| s.attribute("style")).and_then(vml_width_mm);
+            let alt = img
+                .attributes()
+                .find(|a| a.name() == "title")
+                .map(|a| a.value().trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if let Some(rid) = attr(img, Ns::R, "id").or_else(|| attr(img, Ns::O, "relid")) {
+                if let Some(item) = self.image(rid, alt, width, out) {
+                    out.push(item);
+                }
+            } else if attr(img, Ns::R, "href").is_some() || img.attribute("src").is_some() {
+                out.push(Item::Warning(LINKED_IMAGE_HU.into()));
             }
         }
     }
@@ -649,7 +1340,8 @@ impl Walker<'_, '_> {
         ));
     }
 
-    /// Copies an image part into `assets/import/` and registers its figure; returns the figure item.
+    /// Copies an image part into `assets/import/` (converted to a displayable format, ADR-030) and registers its
+    /// figure; returns the figure item.
     fn image(
         &mut self,
         rid: &str,
@@ -657,10 +1349,48 @@ impl Walker<'_, '_> {
         width_mm: Option<f64>,
         out: &mut Vec<Item>,
     ) -> Option<Item> {
+        if self.external.contains(rid) {
+            out.push(Item::Warning(LINKED_IMAGE_HU.into()));
+            return None;
+        }
         let part = self.rels.get(rid)?.clone();
         let bytes = self.pkg.read(&part, MAX_MEDIA)?;
-        let (ext, mime, legacy) = sniff_image(&bytes, &part)?;
-        let sha = hex(&Sha256::digest(&bytes));
+        let prepared = images::prepare(&bytes, &part);
+        if let Some((orig, ext)) = &prepared.original {
+            // Keep the untouched original next to the placeholder, so nothing is lost.
+            let _ = self.write_asset(orig, ext);
+        }
+        let width = match prepared.outcome {
+            images::Outcome::Failed => prepared.width_mm,
+            _ => width_mm.or(prepared.width_mm),
+        };
+        let id = self.store_asset(&prepared.bytes, prepared.ext, prepared.mime, alt, width)?;
+        match prepared.outcome {
+            images::Outcome::Ok => {}
+            images::Outcome::Partial => out.push(Item::Warning(LEGACY_IMAGE_PARTIAL_HU.into())),
+            images::Outcome::Failed => out.push(Item::Warning(LEGACY_IMAGE_HU.into())),
+        }
+        Some(Item::Figure(id, None))
+    }
+
+    /// A picture part as a `data:` URL for drawings that embed it (PNG/JPEG/SVG only).
+    fn image_data_url(&mut self, rid: &str) -> Option<String> {
+        use base64::Engine as _;
+        let part = self.rels.get(rid)?.clone();
+        let bytes = self.pkg.read(&part, MAX_MEDIA)?;
+        let p = images::prepare(&bytes, &part);
+        (p.outcome != images::Outcome::Failed).then(|| {
+            format!(
+                "data:{};base64,{}",
+                p.mime,
+                base64::engine::general_purpose::STANDARD.encode(&p.bytes)
+            )
+        })
+    }
+
+    /// Content-addressed write into `assets/import/`; returns the relative path.
+    fn write_asset(&mut self, bytes: &[u8], ext: &str) -> Option<String> {
+        let sha = hex(&Sha256::digest(bytes));
         let rel_path = format!("{ASSET_SUBDIR}/{sha}.{ext}");
         let dest = self.assets_root.join(ASSET_SUBDIR).join(format!("{sha}.{ext}"));
         if !dest.exists() {
@@ -669,13 +1399,26 @@ impl Walker<'_, '_> {
                 .is_some_and(|dir| std::fs::create_dir_all(dir).is_ok())
                 && {
                     let tmp = dest.with_extension("part");
-                    std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &dest).is_ok()
+                    std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, &dest).is_ok()
                 };
             if !ok {
                 self.io_error = true;
                 return None;
             }
         }
+        Some(rel_path)
+    }
+
+    /// Writes an asset and registers a figure for it; returns the figure id.
+    fn store_asset(
+        &mut self,
+        bytes: &[u8],
+        ext: &str,
+        mime: &str,
+        alt: Option<String>,
+        width_mm: Option<f64>,
+    ) -> Option<String> {
+        let rel_path = self.write_asset(bytes, ext)?;
         self.next_figure += 1;
         let id = format!("kep-{}", self.next_figure);
         self.figures.insert(
@@ -688,11 +1431,166 @@ impl Walker<'_, '_> {
                 width_mm: width_mm.map(|w| w.clamp(10.0, 170.0)),
             },
         );
-        if legacy {
-            out.push(Item::Warning(LEGACY_IMAGE_HU.into()));
-        }
-        Some(Item::Figure(id))
+        Some(id)
     }
+}
+
+/// Resolves Word script runs and typed formulas in a paragraph's items ([`plain_math`]).
+fn resolve_plain_math(items: Vec<Item>) -> Vec<Item> {
+    type Format = (bool, bool, bool);
+    let mut out = Vec::with_capacity(items.len());
+    let mut toks: Vec<plain_math::Tok> = Vec::new();
+    let mut formats: Vec<Format> = Vec::new();
+    let flush = |toks: &mut Vec<plain_math::Tok>, formats: &[Format], out: &mut Vec<Item>| {
+        if toks.is_empty() {
+            return;
+        }
+        for piece in plain_math::convert(std::mem::take(toks)) {
+            match piece {
+                plain_math::Piece::Math(latex) => out.push(Item::Math(latex)),
+                plain_math::Piece::Text(text, f) => {
+                    let (bold, italic, underline) = formats.get(f).copied().unwrap_or_default();
+                    out.push(Item::Text {
+                        text,
+                        bold,
+                        italic,
+                        underline,
+                    });
+                }
+            }
+        }
+    };
+    let format_index = |formats: &mut Vec<Format>, f: Format| -> usize {
+        formats.iter().position(|x| *x == f).unwrap_or_else(|| {
+            formats.push(f);
+            formats.len() - 1
+        })
+    };
+    for it in items {
+        match it {
+            Item::Text {
+                text,
+                bold,
+                italic,
+                underline,
+            } => {
+                let f = format_index(&mut formats, (bold, italic, underline));
+                toks.extend(text.chars().map(|c| plain_math::Tok::Char(c, f)));
+            }
+            Item::Script {
+                text,
+                sup,
+                bold,
+                italic,
+                underline,
+            } => {
+                let f = format_index(&mut formats, (bold, italic, underline));
+                toks.push(plain_math::Tok::Script(text, sup, f));
+            }
+            other => {
+                flush(&mut toks, &formats, &mut out);
+                out.push(other);
+            }
+        }
+    }
+    flush(&mut toks, &formats, &mut out);
+    out
+}
+
+/// The side of a floating picture that text wraps around (`wp:anchor` with square or tight/through wrap); `None` for
+/// an inline picture or any other wrap (top-and-bottom, behind or in front of the text).
+fn floating_side(d: Node<'_, '_>) -> Option<FigureAlign> {
+    let anchor = descendant(d, Ns::Wp, "anchor")?;
+    let wraps = anchor
+        .children()
+        .any(|c| matches!(c.tag_name().name(), "wrapSquare" | "wrapTight" | "wrapThrough"));
+    if !wraps {
+        return None;
+    }
+    let pos = child(anchor, Ns::Wp, "positionH");
+    let aligned = pos
+        .and_then(|p| child(p, Ns::Wp, "align"))
+        .and_then(|a| a.text())
+        .map(str::trim);
+    match aligned {
+        Some("left" | "inside") => Some(FigureAlign::Left),
+        Some("center") => None,
+        Some(_) => Some(FigureAlign::Right),
+        None => {
+            // An offset: which half of the text column the picture's centre falls in. A page-relative offset
+            // includes the left margin (Word's default 25 mm is assumed; the section's own margin is not read here).
+            let off = pos
+                .and_then(|p| child(p, Ns::Wp, "posOffset"))
+                .and_then(|o| o.text())
+                .and_then(|t| t.trim().parse::<f64>().ok())
+                .map_or(0.0, emu_to_mm);
+            let from = pos.and_then(|p| p.attribute("relativeFrom")).unwrap_or("column");
+            let left_edge = match from {
+                "page" | "leftMargin" | "insideMargin" => off - IMPORT_ASSUMED_MARGIN_MM,
+                _ => off,
+            };
+            let width = child(anchor, Ns::Wp, "extent")
+                .and_then(|e| e.attribute("cx"))
+                .and_then(|c| c.parse::<f64>().ok())
+                .map_or(0.0, emu_to_mm);
+            Some(if left_edge + width / 2.0 > IMPORT_TEXT_WIDTH_MM / 2.0 {
+                FigureAlign::Right
+            } else {
+                FigureAlign::Left
+            })
+        }
+    }
+}
+
+/// Left margin and text width assumed for a floating picture's position (A4 with Word's 25 mm margins ≈ 160 mm).
+const IMPORT_ASSUMED_MARGIN_MM: f64 = 25.0;
+const IMPORT_TEXT_WIDTH_MM: f64 = 160.0;
+
+/// All `w:t` text of a node (for structural checks only).
+fn c_text(n: Node<'_, '_>) -> String {
+    n.descendants()
+        .filter(|d| is(*d, Ns::W, "t"))
+        .filter_map(|d| d.text())
+        .collect()
+}
+
+/// A DrawingML drawing that shows something without being a picture: a shape (`wps:wsp`), group, drawing
+/// canvas, chart, SmartArt or ink. Matched by element name; these parts have several namespace versions.
+fn drawing_has_native_content(d: Node<'_, '_>) -> bool {
+    d.descendants().filter(Node::is_element).any(|n| {
+        let name = n.tag_name().name();
+        let uri = n.tag_name().namespace().unwrap_or_default();
+        matches!(name, "wsp" | "wgp" | "wpc" | "chart" | "relIds" | "contentPart")
+            && (uri.contains("wordprocessingShape")
+                || uri.contains("wordprocessingGroup")
+                || uri.contains("wordprocessingCanvas")
+                || uri.contains("drawingml/2006/chart")
+                || uri.contains("drawingml/2006/diagram")
+                || uri.contains("wordprocessingInk")
+                || uri.contains("2010/wordml"))
+    })
+}
+
+/// A VML picture (`w:pict`) made of drawn shapes rather than an embedded image. Word's horizontal rule
+/// (`v:rect o:hr="t"`) is a separator, not a figure, and is ignored.
+fn vml_has_native_shapes(p: Node<'_, '_>) -> bool {
+    p.descendants().filter(|n| in_ns(*n, Ns::V)).any(|n| {
+        let name = n.tag_name().name();
+        let horizontal_rule = n.attributes().any(|a| {
+            a.name() == "hr" && a.namespace().is_some_and(|u| Ns::O.uris().contains(&u)) && a.value() == "t"
+        });
+        if horizontal_rule {
+            return false;
+        }
+        match name {
+            "line" | "polyline" | "oval" | "rect" | "roundrect" | "arc" | "curve" | "group" | "textbox" => {
+                true
+            }
+            // A plain `v:shape` is a picture frame when it holds `v:imagedata` (already handled by the caller).
+            "shape" => descendant(n, Ns::V, "imagedata").is_none(),
+            _ => false,
+        }
+    })
 }
 
 fn emu_to_mm(emu: f64) -> f64 {
@@ -722,70 +1620,14 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `(extension, mime, legacy format?)`.
-fn sniff_image(b: &[u8], part: &str) -> Option<(&'static str, &'static str, bool)> {
-    if b.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return Some(("png", "image/png", false));
-    }
-    if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        return Some(("jpg", "image/jpeg", false));
-    }
-    if b.starts_with(b"GIF8") {
-        return Some(("gif", "image/gif", false));
-    }
-    if b.starts_with(b"BM") {
-        return Some(("bmp", "image/bmp", false));
-    }
-    if b.len() > 44 && b.starts_with(&[1, 0, 0, 0]) && &b[40..44] == b" EMF" {
-        return Some(("emf", "image/x-emf", true));
-    }
-    if b.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A])
-        || b.starts_with(&[1, 0, 9, 0])
-        || b.starts_with(&[2, 0, 9, 0])
-    {
-        return Some(("wmf", "image/x-wmf", true));
-    }
-    if b.starts_with(b"II*\0") || b.starts_with(b"MM\0*") {
-        return Some(("tif", "image/tiff", true));
-    }
-    let head = String::from_utf8_lossy(&b[..b.len().min(2048)]);
-    if head.contains("<svg") {
-        return Some(("svg", "image/svg+xml", false));
-    }
-    let lower = part.to_ascii_lowercase();
-    if lower.ends_with(".emf") {
-        return Some(("emf", "image/x-emf", true));
-    }
-    if lower.ends_with(".wmf") {
-        return Some(("wmf", "image/x-wmf", true));
-    }
-    None
-}
-
-fn to_script(s: &str, sup: bool) -> String {
-    let map = |c: char| -> Option<char> {
-        let (digits, plus, minus) = if sup {
-            ("⁰¹²³⁴⁵⁶⁷⁸⁹", '⁺', '⁻')
-        } else {
-            ("₀₁₂₃₄₅₆₇₈₉", '₊', '₋')
-        };
-        match c {
-            '0'..='9' => digits.chars().nth(c as usize - '0' as usize),
-            '+' => Some(plus),
-            '-' => Some(minus),
-            _ => None,
-        }
-    };
-    let mapped: Option<String> = s.chars().map(map).collect();
-    mapped.unwrap_or_else(|| s.to_string())
-}
-
 // ------------------------------------------------------------------ typed numbering & point hints
 
 #[derive(Debug, Clone, PartialEq)]
 enum Label {
     /// `1.`, `1)`, `1.)`, `2. feladat`; `sub` for `1/a`.
     Problem { label: String, sub: Option<char> },
+    /// `3/050528/7.)`: the teacher's problem 3 is problem 7 of an érettségi paper (ADR-024 §2).
+    Coded(SourceCode),
     /// `a)`
     Sub(char),
     /// `Megoldás:`
@@ -820,6 +1662,17 @@ fn match_label(s: &str) -> Option<(Label, usize)> {
             }
             return Some((Label::Solution, skip_ws(j)));
         }
+    }
+    // source-coded labels (before `1/a`, which would reject them)
+    if let Some(c) = hm_store::exam_ref::parse_label(&s[start..]) {
+        let raw = s[start..start + c.len].trim_end().to_string();
+        return Some((
+            Label::Coded(SourceCode {
+                raw,
+                parsed: c.clone(),
+            }),
+            start + c.len,
+        ));
     }
     // number-led labels
     let digits_end = (start..b.len())
@@ -1046,6 +1899,8 @@ impl Section {
 #[derive(Debug, Default)]
 struct Building {
     label: String,
+    heading_path: Vec<String>,
+    code: Option<SourceCode>,
     statement: Section,
     solution: Section,
     in_solution: bool,
@@ -1066,6 +1921,8 @@ impl Building {
 /// Inline items → blocks (paragraphs, display math, figures). Warnings are collected separately.
 fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
     let mut blocks = Vec::new();
+    // Floating pictures go before the paragraph's first block (`paragraph()` puts them last in `items`).
+    let para_start = 0;
     let mut inlines: Vec<Inline> = Vec::new();
     fn flush(inlines: &mut Vec<Inline>, blocks: &mut Vec<Block>) {
         // trim surrounding whitespace and breaks
@@ -1106,19 +1963,44 @@ fn items_to_blocks(items: Vec<Item>, warnings: &mut Vec<String>) -> Vec<Block> {
                 flush(&mut inlines, &mut blocks);
                 blocks.push(Block::MathDisplay { latex });
             }
-            Item::Figure(id) => {
+            Item::Figure(id, None) => {
                 flush(&mut inlines, &mut blocks);
                 blocks.push(Block::Figure {
                     ref_id: id,
                     width_mm: None,
-                    align: hm_math_core::doc::FigureAlign::Center,
+                    align: FigureAlign::Center,
+                    caption: Vec::new(),
+                    wrap: false,
                 });
             }
+            // A floating picture belongs before everything of its paragraph, which flows beside it.
+            Item::Figure(id, Some(side)) => blocks.insert(
+                para_start,
+                Block::Figure {
+                    ref_id: id,
+                    width_mm: None,
+                    align: side,
+                    caption: Vec::new(),
+                    wrap: true,
+                },
+            ),
             Item::Warning(w) => {
                 if !warnings.contains(&w) {
                     warnings.push(w);
                 }
             }
+            Item::Script { text, .. } => inlines.push(Inline::Text {
+                text,
+                bold: false,
+                italic: false,
+                underline: false,
+            }),
+            Item::Block(b) => {
+                flush(&mut inlines, &mut blocks);
+                blocks.push(b);
+            }
+            // Drawings are turned into figures at the end of their paragraph (`finish_items`).
+            Item::Drawing(..) => {}
         }
     }
     flush(&mut inlines, &mut blocks);
@@ -1168,7 +2050,11 @@ fn roman(mut n: u32) -> String {
 }
 
 enum ParaKind {
-    Problem { label: String, sub: Option<char> },
+    Problem {
+        label: String,
+        sub: Option<char>,
+        code: Option<SourceCode>,
+    },
     Sub(char),
     Bullet,
     Solution,
@@ -1182,9 +2068,288 @@ struct Splitter<'n> {
     done: Vec<Building>,
     preamble: Vec<Block>,
     preamble_warnings: Vec<String>,
+    headings: Vec<HeadingEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeadingHow {
+    /// Word heading style / outline level.
+    Style(u8),
+    /// `II. Mértani sorozat`.
+    Roman,
+    /// Whole paragraph bold or underlined.
+    Format,
+}
+
+#[derive(Debug, Clone)]
+struct HeadingEntry {
+    rank: u8,
+    how: HeadingHow,
+    text: String,
+}
+
+/// A paragraph that looks like a section heading (ADR-025 §3).
+#[derive(Debug, Clone)]
+struct HeadingShape {
+    text: String,
+    how: HeadingHow,
+}
+
+fn roman_value(s: &str) -> Option<u32> {
+    if s.is_empty() || s.len() > 6 {
+        return None;
+    }
+    let mut total = 0;
+    let mut prev = 0;
+    for c in s.chars().rev() {
+        let v = match c {
+            'I' => 1,
+            'V' => 5,
+            'X' => 10,
+            'L' => 50,
+            _ => return None,
+        };
+        if v < prev {
+            total -= v;
+        } else {
+            total += v;
+            prev = v;
+        }
+    }
+    (1..=49).contains(&total).then_some(total)
+}
+
+/// Splits `II. Mértani sorozat` into the title (roman numeral and its punctuation removed).
+fn strip_roman(text: &str) -> Option<&str> {
+    let end = text.find(|c: char| !matches!(c, 'I' | 'V' | 'X' | 'L'))?;
+    roman_value(&text[..end])?;
+    let rest = text[end..].strip_prefix(['.', ')'])?;
+    if !rest.starts_with([' ', '\t']) {
+        return None;
+    }
+    let rest = rest.trim_start();
+    rest.chars().next().filter(|c| c.is_uppercase())?;
+    Some(rest)
+}
+
+/// Pure shape check: is this paragraph, taken alone, a heading candidate? Problem labels always win.
+fn heading_shape(para: &Para) -> Option<HeadingShape> {
+    if para.num.is_some() && para.heading.is_none() {
+        return None;
+    }
+    let mut text = String::new();
+    let (mut all_bold, mut all_underline) = (true, true);
+    for it in &para.items {
+        match it {
+            Item::Text {
+                text: t,
+                bold,
+                underline,
+                ..
+            } => {
+                text.push_str(t);
+                if !t.trim().is_empty() {
+                    all_bold &= *bold;
+                    all_underline &= *underline;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() || match_label(&text).is_some() {
+        return None;
+    }
+    let text = text
+        .strip_suffix(':')
+        .map_or(text.as_str(), str::trim_end)
+        .to_string();
+    if text.is_empty() || text.chars().count() > 80 {
+        return None;
+    }
+    if text.ends_with(['.', '?', '!', '…', ',', ';']) {
+        return None;
+    }
+    if text.contains(['=', '<', '>', '^', '$', '\\', '∑', '∫', '√', '≤', '≥', '≠', '±']) {
+        return None;
+    }
+    if !take_points(&text).1.is_empty() {
+        return None;
+    }
+    let roman = strip_roman(&text).map(str::to_string);
+    let how = if let Some(l) = para.heading {
+        HeadingHow::Style(l)
+    } else if roman.is_some() {
+        HeadingHow::Roman
+    } else if (all_bold || all_underline) && text.chars().next().is_some_and(char::is_uppercase) {
+        HeadingHow::Format
+    } else {
+        return None;
+    };
+    Some(HeadingShape {
+        text: roman.unwrap_or(text),
+        how,
+    })
+}
+
+/// Titles of a test or worksheet rather than a topic (also applied to file names): kind of paper, class, group, date or name line.
+pub(crate) fn is_sheet_title(text: &str) -> bool {
+    let folded = hm_math_core::fold(text);
+    const WORDS: &[&str] = &[
+        "dolgozat",
+        "temazaro",
+        "feladatlap",
+        "felmero",
+        "zarthelyi",
+        "szamonkeres",
+        "gyakorlolap",
+        "hazi feladat",
+        "csoport",
+        "osztaly",
+        "nev:",
+        "datum",
+    ];
+    if WORDS.iter().any(|w| folded.contains(w)) {
+        return true;
+    }
+    // A class code ("10.B", "9. c") or a school year ("2024/25", "2025.").
+    let tokens: Vec<&str> = folded.split_whitespace().collect();
+    let class_code = |t: &str, next: Option<&&str>| {
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        if !(1..=2).contains(&digits) {
+            return false;
+        }
+        let rest = &t[digits..];
+        let letter = |s: &str| s.chars().count() == 1 && s.chars().all(|c| c.is_ascii_lowercase());
+        rest.strip_prefix('.')
+            .is_some_and(|r| letter(r) || (r.is_empty() && next.is_some_and(|n| letter(n))))
+    };
+    let year = |t: &str| {
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
+        digits == 4 && t[..4].starts_with("20")
+    };
+    tokens
+        .iter()
+        .enumerate()
+        .any(|(i, t)| class_code(t, tokens.get(i + 1)) || year(t))
+}
+
+fn is_blank(p: &Para) -> bool {
+    p.items.iter().all(|i| match i {
+        Item::Text { text, .. } => text.trim().is_empty(),
+        Item::Break => true,
+        _ => false,
+    })
 }
 
 impl Splitter<'_> {
+    /// Would this paragraph open a problem (without touching the counters)?
+    fn starts_problem(&self, p: &Para) -> bool {
+        if let Some((id, ilvl)) = p.num
+            && let Some(level) = self.numbering.level(id, ilvl)
+            && level.fmt != "none"
+        {
+            return ilvl == 0 && !matches!(level.fmt.as_str(), "bullet" | "lowerLetter" | "upperLetter");
+        }
+        matches!(
+            match_label(&leading_text(&p.items)),
+            Some((Label::Problem { .. } | Label::Coded(_), _))
+        )
+    }
+
+    /// Bold/underlined-only headings are accepted only when the next real paragraph opens a problem (or is
+    /// itself such a heading), so emphasised lines inside a statement stay with their problem.
+    fn heading_follows(&self, rest: &[Para]) -> bool {
+        for p in rest {
+            if is_blank(p) {
+                continue;
+            }
+            if self.starts_problem(p) {
+                return true;
+            }
+            if heading_shape(p).is_none() {
+                return false;
+            }
+        }
+        false
+    }
+
+    fn heading_of(&self, para: &Para, rest: &[Para]) -> Option<HeadingShape> {
+        if let Some(t) = self.numbered_title(para, rest) {
+            return Some(t);
+        }
+        let shape = heading_shape(para)?;
+        (shape.how != HeadingHow::Format || self.heading_follows(rest)).then_some(shape)
+    }
+
+    /// A bold, title-like line with a typed number (`12. Sorozatok összefoglalás`) right before source-coded
+    /// problems (`1/050528/7.)`) is the sheet's title, not problem 12.
+    fn numbered_title(&self, para: &Para, rest: &[Para]) -> Option<HeadingShape> {
+        if para.num.is_some() {
+            return None;
+        }
+        let lead = leading_text(&para.items);
+        let (Label::Problem { sub: None, .. }, n) = match_label(&lead)? else {
+            return None;
+        };
+        let all_bold = para.items.iter().all(|it| match it {
+            Item::Text { text, bold, .. } => *bold || text.trim().is_empty(),
+            _ => false,
+        });
+        let title = lead[n..].split_whitespace().collect::<Vec<_>>().join(" ");
+        if !all_bold
+            || !(3..=80).contains(&title.chars().count())
+            || !title.chars().next().is_some_and(char::is_uppercase)
+            || title.ends_with(['.', '?', '!', ':', ',', ';'])
+            || !take_points(&title).1.is_empty()
+        {
+            return None;
+        }
+        let next = rest.iter().find(|p| !is_blank(p))?;
+        matches!(
+            match_label(&leading_text(&next.items)),
+            Some((Label::Coded(_), _))
+        )
+        .then_some(HeadingShape {
+            text: title,
+            how: HeadingHow::Format,
+        })
+    }
+
+    fn apply_heading(&mut self, h: HeadingShape) {
+        // A worksheet title ("Témazáró dolgozat – 10.B") is not a topic: it is dropped like before, not recorded.
+        if is_sheet_title(&h.text) {
+            return;
+        }
+        let top = self.headings.last().map_or(0, |e| e.rank);
+        let rank = match h.how {
+            HeadingHow::Style(l) => l,
+            how => self
+                .headings
+                .iter()
+                .find(|e| e.how == how)
+                // a roman title outranks plain bold sub-headings
+                .or_else(|| {
+                    (how == HeadingHow::Roman)
+                        .then(|| self.headings.iter().find(|e| e.how == HeadingHow::Format))
+                        .flatten()
+                })
+                .map_or(top.saturating_add(1).min(9), |e| e.rank),
+        };
+        while self.headings.last().is_some_and(|e| e.rank >= rank) {
+            self.headings.pop();
+        }
+        self.headings.push(HeadingEntry {
+            rank,
+            how: h.how,
+            text: h.text,
+        });
+    }
+
+    fn heading_path(&self) -> Vec<String> {
+        self.headings.iter().map(|e| e.text.clone()).collect()
+    }
+
     fn classify(&mut self, para: &mut Para) -> ParaKind {
         if let Some((num_id, ilvl)) = para.num
             && let Some(level) = self.numbering.level(num_id, ilvl).cloned()
@@ -1225,14 +2390,27 @@ impl Splitter<'_> {
             } else {
                 label.trim().to_string()
             };
-            return ParaKind::Problem { label, sub: None };
+            return ParaKind::Problem {
+                label,
+                sub: None,
+                code: None,
+            };
         }
         let lead = leading_text(&para.items);
         match match_label(&lead) {
             Some((label, consumed)) => {
                 strip_leading(&mut para.items, consumed);
                 match label {
-                    Label::Problem { label, sub } => ParaKind::Problem { label, sub },
+                    Label::Problem { label, sub } => ParaKind::Problem {
+                        label,
+                        sub,
+                        code: None,
+                    },
+                    Label::Coded(code) => ParaKind::Problem {
+                        label: format!("{}.", code.parsed.own_number),
+                        sub: None,
+                        code: Some(code),
+                    },
                     Label::Sub(c) => ParaKind::Sub(c),
                     Label::Solution => ParaKind::Solution,
                 }
@@ -1241,7 +2419,15 @@ impl Splitter<'_> {
         }
     }
 
-    fn push(&mut self, mut para: Para) {
+    fn push(&mut self, mut para: Para, rest: &[Para]) {
+        if let Some(h) = self.heading_of(&para, rest) {
+            if para.num.is_some() {
+                // keep the list counters in step
+                let _ = self.classify(&mut para.clone());
+            }
+            self.apply_heading(h);
+            return;
+        }
         let kind = self.classify(&mut para);
         // point hints
         let mut points = Vec::new();
@@ -1259,12 +2445,14 @@ impl Splitter<'_> {
         let mut warnings = Vec::new();
         let blocks = items_to_blocks(para.items, &mut warnings);
         match kind {
-            ParaKind::Problem { label, sub } => {
+            ParaKind::Problem { label, sub, code } => {
                 if let Some(done) = self.current.take() {
                     self.done.push(done);
                 }
                 let mut b = Building {
                     label,
+                    code,
+                    heading_path: self.heading_path(),
                     ..Default::default()
                 };
                 if let Some(letter) = sub {
@@ -1276,8 +2464,10 @@ impl Splitter<'_> {
                 self.current = Some(b);
             }
             ParaKind::Sub(letter) => {
+                let path = self.heading_path();
                 let cur = self.current.get_or_insert_with(|| Building {
                     label: "1.".into(),
+                    heading_path: path,
                     ..Default::default()
                 });
                 let section = cur.section();
@@ -1351,10 +2541,12 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
     } else {
         format!("{dir}/_rels/{file}.rels")
     };
-    let rels = pkg
-        .read_text(&rels_name)
-        .map(|t| parse_rels(&t, dir))
+    let rels_text = pkg.read_text(&rels_name);
+    let rels = rels_text
+        .as_deref()
+        .map(|t| parse_rels(t, dir))
         .unwrap_or_default();
+    let external = rels_text.as_deref().map(parse_external_rels).unwrap_or_default();
     let numbering = rels_target(&rels_name, &mut pkg, dir, "/numbering")
         .and_then(|p| pkg.read_text(&p))
         .map(|t| Numbering::parse(&t))
@@ -1371,10 +2563,14 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
         .find(|c| is(*c, Ns::W, "body"))
         .ok_or(WordImportError::Unreadable)?;
 
+    let shapetypes = shapes::collect_shapetypes(doc.root_element());
     let mut walker = Walker {
         pkg: &mut pkg,
         rels,
+        external,
         styles,
+        numbering: &numbering,
+        shapetypes,
         assets_root: assets_root.to_path_buf(),
         figures: HashMap::new(),
         next_figure: 0,
@@ -1396,19 +2592,23 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
         done: Vec::new(),
         preamble: Vec::new(),
         preamble_warnings: Vec::new(),
+        headings: Vec::new(),
     };
-    for p in paras {
-        splitter.push(p);
+    for i in 0..paras.len() {
+        let p = std::mem::take(&mut paras[i]);
+        splitter.push(p, &paras[i + 1..]);
     }
     if let Some(cur) = splitter.current.take() {
         splitter.done.push(cur);
     }
     let mut result = WordImport::default();
+    let final_path = splitter.heading_path();
     let mut buildings = splitter.done;
     if buildings.is_empty() {
         if !splitter.preamble.is_empty() {
             buildings.push(Building {
                 label: "1.".into(),
+                heading_path: final_path,
                 statement: Section {
                     blocks: std::mem::take(&mut splitter.preamble),
                     list: None,
@@ -1418,8 +2618,15 @@ pub fn import_docx_bytes(bytes: &[u8], assets_root: &Path) -> Result<WordImport,
             });
             result.warnings_hu.push(NO_NUMBERING_HU.into());
         }
-    } else if !splitter.preamble.is_empty() {
-        result.warnings_hu.push(PREAMBLE_HU.into());
+    } else {
+        if !splitter.preamble.is_empty() {
+            result.warnings_hu.push(PREAMBLE_HU.into());
+        }
+        for w in std::mem::take(&mut splitter.preamble_warnings) {
+            if !result.warnings_hu.contains(&w) {
+                result.warnings_hu.push(w);
+            }
+        }
     }
     if saw_table {
         result.warnings_hu.push(TABLE_HU.into());
@@ -1484,12 +2691,38 @@ fn finish_problem(b: Building, figures: &HashMap<String, Figure>) -> ImportedPro
         diagrams,
         points,
         warnings_hu: warnings,
+        source_code: b.code,
+        heading_path: b.heading_path,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sheet_titles_are_not_topics() {
+        for t in [
+            "Témazáró dolgozat – 10.B",
+            "Röpdolgozat",
+            "A csoport",
+            "9. c osztály",
+            "Felmérő 2024/25",
+            "Név:",
+            "11.A",
+        ] {
+            assert!(is_sheet_title(t), "{t}");
+        }
+        for t in [
+            "Halmazok",
+            "Mértani sorozat",
+            "Logikai szita",
+            "Szöveges feladatok",
+            "Pitagorasz-tétel",
+        ] {
+            assert!(!is_sheet_title(t), "{t}");
+        }
+    }
 
     #[test]
     fn typed_labels() {
@@ -1570,7 +2803,6 @@ mod tests {
         assert_eq!(resolve_part("word", "../customXml/x.xml"), "customXml/x.xml");
         assert_eq!(resolve_part("word", "/word/media/a.png"), "word/media/a.png");
         assert_eq!(vml_width_mm("width:72pt;height:10pt"), Some(25.4));
-        assert_eq!(to_script("2", true), "²");
         assert_eq!(format_counter(4, "upperRoman"), "IV");
     }
 }

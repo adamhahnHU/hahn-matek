@@ -1,0 +1,24 @@
+---
+source: crates/diagrams/tests/venn_number_line.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="358px" height="242px" viewBox="-179 -121 358 242">
+<rect x="-179" y="-121" width="358" height="242" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hmec8d0b62-in0"><circle cx="0" cy="0" r="96" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hmec8d0b62-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-96,0 A96,96 0 1 0 96,0 A96,96 0 1 0 -96,0 Z"/></clipPath>
+<clipPath id="hmec8d0b62-in1"><circle cx="30" cy="0" r="50" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hmec8d0b62-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-20,0 A50,50 0 1 0 80,0 A50,50 0 1 0 -20,0 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hmec8d0b62-in0)"><g clip-path="url(#hmec8d0b62-out1)">
+<path d="M-96,-96 L-96,-96 M-96,-90 L-90,-96 M-96,-84 L-84,-96 M-96,-78 L-78,-96 M-96,-72 L-72,-96 M-96,-66 L-66,-96 M-96,-60 L-60,-96 M-96,-54 L-54,-96 M-96,-48 L-48,-96 M-96,-42 L-42,-96 M-96,-36 L-36,-96 M-96,-30 L-30,-96 M-96,-24 L-24,-96 M-96,-18 L-18,-96 M-96,-12 L-12,-96 M-96,-6 L-6,-96 M-96,0 L0,-96 M-96,6 L6,-96 M-96,12 L12,-96 M-96,18 L18,-96 M-96,24 L24,-96 M-96,30 L30,-96 M-96,36 L36,-96 M-96,42 L42,-96 M-96,48 L48,-96 M-96,54 L54,-96 M-96,60 L60,-96 M-96,66 L66,-96 M-96,72 L72,-96 M-96,78 L78,-96 M-96,84 L84,-96 M-96,90 L90,-96 M-96,96 L96,-96 M-90,96 L96,-90 M-84,96 L96,-84 M-78,96 L96,-78 M-72,96 L96,-72 M-66,96 L96,-66 M-60,96 L96,-60 M-54,96 L96,-54 M-48,96 L96,-48 M-42,96 L96,-42 M-36,96 L96,-36 M-30,96 L96,-30 M-24,96 L96,-24 M-18,96 L96,-18 M-12,96 L96,-12 M-6,96 L96,-6 M0,96 L96,0 M6,96 L96,6 M12,96 L96,12 M18,96 L96,18 M24,96 L96,24 M30,96 L96,30 M36,96 L96,36 M42,96 L96,42 M48,96 L96,48 M54,96 L96,54 M60,96 L96,60 M66,96 L96,66 M72,96 L96,72 M78,96 L96,78 M84,96 L96,84 M90,96 L96,90 M96,96 L96,96" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g>
+<circle cx="0" cy="0" r="96" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="30" cy="0" r="50" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-170" y="-112" width="340" height="224" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-161" y="-91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">U</tspan></text>
+<text x="-77.51" y="-71.73" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<rect x="22.22" y="-69.94" width="15.56" height="19.64" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="30" y="-56.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="30" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+</svg>

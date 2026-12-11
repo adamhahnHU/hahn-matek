@@ -51,6 +51,10 @@ export const imports = {
   doneHeading: "Kész",
   closeAfter: "Bezárás",
   warningsHeading: "Megjegyzések",
+  review: {
+    heading: "Automatikus ellenőrzés",
+    failed: (reason: string) => `Az ok: ${reason}`,
+  },
 
   staged: {
     heading: (n: number) => `${num(n)} feladatot találtunk`,
@@ -63,6 +67,7 @@ export const imports = {
     points: "Pontszám",
     pointsUnit: "pont",
     warnings: "Ellenőrizendő",
+    review: "Automatikus ellenőrzés",
     figures: (n: number) => `${num(n)} kép / ábra`,
     solution: "Megoldással együtt",
     edit: "Szöveg javítása",
@@ -74,6 +79,15 @@ export const imports = {
     grade: "Évfolyam",
     gradeOption: (g: number) => `${g}. évfolyam`,
     branch: "Témakör",
+    topic: "Hová kerül",
+    topicNone: "csak a fő témakörbe",
+    topicNew: "új",
+    topicNewHint: "Ez a témakör még nincs meg, a mentéskor létrehozzuk.",
+    topicByHand: "kézzel választva",
+    topicChange: "Másik témakör…",
+    topicPickerLabel: "Témakör választása ehhez a feladathoz",
+    topicReset: "A fájl szerinti hely",
+    topicDone: "Kész",
     approve: (n: number) => `Kijelöltek mentése a Feladatbankba (${n})`,
     approving: "Mentés…",
     approveDone: (saved: number, failed: number) =>
@@ -82,5 +96,15 @@ export const imports = {
     failedOne: "Ezt nem sikerült elmenteni.",
     defaultsNote: "Az évfolyamot és a témakört később a Feladatbankban is átállíthatod.",
     emptyStatement: "Üres feladatszöveg — kattints ide, és írd be.",
+    examFrom: "Érettségiből",
+    examNumber: (n: number, sub: string | null) => `${num(n)}. feladat${sub ? `, ${sub}) rész` : ""}`,
+    examPick: "Melyik érettségi feladatsorból való?",
+    examPickOption: "Válassz feladatsort…",
+    examNone: "Nem érettségi feladat",
+    examNotListed: "(nincs a beépített listában)",
+    examAmbiguous:
+      "A kód több feladatsorra is illik. Válaszd ki, melyikből való — addig egyikhez sem kötjük, csak a kódot jegyezzük fel.",
+    examUnknown: (code: string) =>
+      `A(z) ${code} kódhoz nem találtunk érettségi feladatsort. A feladat a kóddal együtt mentődik.`,
   },
 } as const;

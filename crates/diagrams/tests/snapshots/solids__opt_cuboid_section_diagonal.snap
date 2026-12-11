@@ -1,0 +1,37 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="346px" height="262px" viewBox="-23 -24 346 262">
+<rect x="-23" y="-24" width="346" height="262" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hmsef0c84b1"><path fill="#000" stroke="none" stroke-width="0" d="M0,211.08 L300,148.2 L300,0 L0,62.88 Z"/></clipPath>
+</defs>
+<line x1="300" y1="148.2" x2="62.88" y2="148.2" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="211.08" x2="62.88" y2="148.2" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="62.88" y1="148.2" x2="62.88" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="211.08" x2="237.12" y2="211.08" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="237.12" y1="211.08" x2="300" y2="148.2" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="62.88" x2="237.12" y2="62.88" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="237.12" y1="62.88" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="300" y1="0" x2="62.88" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="62.88" x2="62.88" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="237.12" y1="211.08" x2="237.12" y2="62.88" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="211.08" x2="0" y2="62.88" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="300" y1="148.2" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<g clip-path="url(#hmsef0c84b1)">
+<path d="M-1,1 L1,-1 M-1,9.49 L9.49,-1 M-1,17.97 L17.97,-1 M-1,26.46 L26.46,-1 M-1,34.94 L34.94,-1 M-1,43.43 L43.43,-1 M-1,51.91 L51.91,-1 M-1,60.4 L60.4,-1 M-1,68.88 L68.88,-1 M-1,77.37 L77.37,-1 M-1,85.85 L85.85,-1 M-1,94.34 L94.34,-1 M-1,102.82 L102.82,-1 M-1,111.31 L111.31,-1 M-1,119.79 L119.79,-1 M-1,128.28 L128.28,-1 M-1,136.76 L136.76,-1 M-1,145.25 L145.25,-1 M-1,153.74 L153.74,-1 M-1,162.22 L162.22,-1 M-1,170.71 L170.71,-1 M-1,179.19 L179.19,-1 M-1,187.68 L187.68,-1 M-1,196.16 L196.16,-1 M-1,204.65 L204.65,-1 M0.05,212.08 L213.13,-1 M8.54,212.08 L221.62,-1 M17.02,212.08 L230.1,-1 M25.51,212.08 L238.59,-1 M33.99,212.08 L247.07,-1 M42.48,212.08 L255.56,-1 M50.96,212.08 L264.04,-1 M59.45,212.08 L272.53,-1 M67.94,212.08 L281.01,-1 M76.42,212.08 L289.5,-1 M84.91,212.08 L297.98,-1 M93.39,212.08 L301,4.47 M101.88,212.08 L301,12.96 M110.36,212.08 L301,21.44 M118.85,212.08 L301,29.93 M127.33,212.08 L301,38.41 M135.82,212.08 L301,46.9 M144.3,212.08 L301,55.38 M152.79,212.08 L301,63.87 M161.27,212.08 L301,72.35 M169.76,212.08 L301,80.84 M178.24,212.08 L301,89.32 M186.73,212.08 L301,97.81 M195.21,212.08 L301,106.29 M203.7,212.08 L301,114.78 M212.19,212.08 L301,123.26 M220.67,212.08 L301,131.75 M229.16,212.08 L301,140.23 M237.64,212.08 L301,148.72 M246.13,212.08 L301,157.21 M254.61,212.08 L301,165.69 M263.1,212.08 L301,174.18 M271.58,212.08 L301,182.66 M280.07,212.08 L301,191.15 M288.55,212.08 L301,199.63 M297.04,212.08 L301,208.12" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<line x1="0" y1="62.88" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="211.08" x2="300" y2="148.2" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="211.08" x2="0" y2="62.88" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="300" y1="148.2" x2="300" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-8.12" y="224.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="241.46" y="226.64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="309.56" y="157.26" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="67.21" y="163.77" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="-9.56" y="64.02" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="246.69" y="71.94" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">F</tspan></text>
+<text x="308.12" y="-3.02" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">G</tspan></text>
+<text x="58.54" y="-5.36" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+</svg>

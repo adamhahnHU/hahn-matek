@@ -1,0 +1,29 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "circle",
+    "show_degrees": false,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "A",
+        "label": ""
+      },
+      {
+        "id": "B",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "222fe1ae3656c69b23299f8f4bb7b2b6058f19f61b0d8bde2d2944a09e6a1384"
+}

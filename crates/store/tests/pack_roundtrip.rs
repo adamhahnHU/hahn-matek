@@ -327,12 +327,15 @@ fn dedup_rules_update_keep_local_and_hash_duplicates() {
         exam_part: None,
         exam_number: None,
         official_points: None,
+        exam_paper: None,
         cimkek: p.cimkek.clone(),
         content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Saját átírás"}]}]}),
         solution_doc: p.solution_doc.clone(),
         diagrams: p.diagrams.clone(),
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     };
     store.save_problem(&input).unwrap();
 
@@ -479,12 +482,15 @@ fn edited_bank_and_v2(dir: &Path, store: &mut Store) -> (PathBuf, i32) {
         exam_part: None,
         exam_number: None,
         official_points: None,
+        exam_paper: None,
         cimkek: p.cimkek.clone(),
         content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Saját átírás"}]}]}),
         solution_doc: p.solution_doc.clone(),
         diagrams: p.diagrams.clone(),
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     };
     store.save_problem(&input).unwrap();
     let mut v2 = ten_problems();
@@ -683,6 +689,39 @@ fn erettsegi_fields_round_trip() {
 }
 
 #[test]
+fn erettsegi_paper_identity_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut manifest = erettsegi_manifest();
+    manifest["source"]["id"] = json!("erettsegi-2024-majus-kozep-id");
+    manifest["source"]["exam_variant"] = json!("id");
+    manifest["pack_id"] = json!("erettsegi-2024-majus-kozep-id");
+    let zip = write_zip(
+        dir.path(),
+        "id.hahnpack.zip",
+        &manifest,
+        &[erettsegi_line("1", json!("I."), json!(1), json!(2))],
+    );
+    let mut store = Store::open_in_memory().unwrap();
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 1, "{s:?}");
+    let src = store.get_source("erettsegi-2024-majus-kozep-id").unwrap();
+    assert_eq!(src.exam_variant, Some(ExamVariant::Id));
+    assert_eq!(src.exam_date, None);
+
+    // An unknown variant is refused with a Hungarian reason.
+    manifest["source"]["exam_variant"] = json!("pot");
+    let zip = write_zip(dir.path(), "bad.hahnpack.zip", &manifest, &[]);
+    let err = import_pack_zip(
+        &mut store,
+        &zip,
+        &AssetTarget::packs(&dir.path().join("assets")),
+        &mut |_| {},
+    )
+    .unwrap_err();
+    assert!(format!("{err:?}").contains("fajtája"), "{err:?}");
+}
+
+#[test]
 fn invalid_erettsegi_values_are_rejected_with_hungarian_reasons() {
     let dir = tempfile::tempdir().unwrap();
     let lines = vec![
@@ -749,4 +788,102 @@ fn invalid_erettsegi_values_are_rejected_with_hungarian_reasons() {
         }
         assert_eq!(store.counts().unwrap().problems, 0);
     }
+}
+
+/// ADR-024 §5, both directions: the teacher's retyped copy came first; importing the official paper keeps the
+/// official (fuller) version and merges the copy into it instead of skipping the official problem.
+#[test]
+fn official_paper_absorbs_an_earlier_teacher_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open_in_memory().unwrap();
+    let text = "Egy háromszög két szöge 40° és 75°. Hány fokos a harmadik szöge?";
+    let copy = store
+        .save_problem(&ProblemInput {
+            id: None,
+            evfolyam: 12,
+            szint: Szint::Kozepszint,
+            temakor_fo: TemakorFo::Geometria,
+            temakor_al: None,
+            nehezseg: 1,
+            tipus: Tipus::Temazaro,
+            source_id: None,
+            source_ref: Some("3/2405/13.)".into()),
+            chapter_hint: Some("Háromszögek".into()),
+            ajanlott_pontszam: Some(2),
+            exam_part: None,
+            exam_number: None,
+            official_points: None,
+            exam_paper: None,
+            cimkek: vec!["12.A".into()],
+            content_doc: json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]}),
+            solution_doc: None,
+            diagrams: vec![],
+            scoring_guide: None,
+            solution_origin: None,
+            topic_ids: None,
+            topic_path: None,
+        })
+        .unwrap()
+        .problem
+        .id;
+    let mut line = erettsegi_line("13", json!("II/A."), json!(13), json!(12));
+    line["statement_markdown_math"] = json!(text);
+    let mut manifest = erettsegi_manifest();
+    manifest["problem_count"] = json!(1);
+    let zip = write_zip(dir.path(), "e.hahnpack.zip", &manifest, &[line]);
+    let (s, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(s.inserted, 1, "{s:?}");
+    assert!(s.skipped_duplicates.is_empty());
+    assert!(
+        s.warnings.iter().any(|(_, w)| w.contains("hiányosabb változata")),
+        "{:?}",
+        s.warnings
+    );
+    let official = ext_id(&store, "13").unwrap();
+    assert_eq!(store.get_problem(copy).unwrap().merged_into, Some(official));
+    let p = store.get_problem(official).unwrap();
+    assert_eq!(p.cimkek, ["12.A"]);
+    assert_eq!(p.chapter_hint.as_deref(), Some("Háromszögek"));
+
+    // Importing the same paper again changes nothing.
+    let (again, _) = import(&mut store, &zip, &dir.path().join("assets"));
+    assert_eq!(
+        (again.inserted, again.skipped_duplicates.len()),
+        (0, 1),
+        "{again:?}"
+    );
+}
+
+#[test]
+fn pack_topic_path_places_problems_in_the_tree() {
+    let dir = tempfile::tempdir().unwrap();
+    let assets = dir.path().join("assets");
+    let mut lines = ten_problems();
+    lines.truncate(3);
+    lines[0]["topic_path"] = json!(["Térgeometria", "Hengerek"]);
+    lines[1]["topic_path"] = json!(["Térgeometria", "Hengerek"]);
+    // lines[2] has no topic_path: it follows temakor_al as before
+    let zip = write_zip(dir.path(), "t.hahnpack.zip", &manifest(1, lines.len()), &lines);
+    let mut store = Store::open(&dir.path().join("matek.db")).unwrap();
+    let (summary, _) = import(&mut store, &zip, &assets);
+    assert_eq!(summary.inserted, 3, "{summary:?}");
+    assert!(summary.invalid.is_empty(), "{:?}", summary.invalid);
+
+    let ids: Vec<i32> = ["145/1", "145/2", "145/3"]
+        .iter()
+        .map(|e| ext_id(&store, e).unwrap())
+        .collect();
+    let a = store.get_problem(ids[0]).unwrap();
+    let b = store.get_problem(ids[1]).unwrap();
+    let c = store.get_problem(ids[2]).unwrap();
+    assert_eq!(
+        a.topics[0].path[1..],
+        ["Térgeometria", "Hengerek"],
+        "{:?}",
+        a.topics
+    );
+    assert_eq!(a.topics[0].id, b.topics[0].id);
+    assert_eq!(a.temakor_al.as_deref(), Some("Hengerek"));
+    assert_ne!(c.topics[0].id, a.topics[0].id);
+    assert_eq!(c.temakor_al.as_deref(), Some("Térgeometria"));
 }

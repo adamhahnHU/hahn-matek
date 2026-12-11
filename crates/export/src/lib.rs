@@ -28,11 +28,17 @@ mod xml;
 #[cfg(test)]
 extern crate self as hm_export;
 #[cfg(test)]
+mod answer_v2_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod probe;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wrap_spike;
+#[cfg(test)]
+mod wrap_tests;
 
 use std::path::{Component, Path, PathBuf};
 

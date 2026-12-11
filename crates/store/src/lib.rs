@@ -8,6 +8,9 @@
 //! - sources: [`Store::list_sources`], [`Store::get_source`], [`Store::save_source`], [`Store::delete_source`]
 //! - problems: [`Store::search`], [`Store::get_problem`], [`Store::save_problem`], [`Store::delete_problem`],
 //!   [`Store::facets`]
+//! - topic tree (ADR-025): [`Store::topic_tree`], [`Store::create_topic`], [`Store::rename_topic`],
+//!   [`Store::move_topic`], [`Store::merge_topics`], [`Store::delete_topic`], [`Store::undo_topic_change`],
+//!   [`Store::set_problem_topics`], [`Store::preview_topic_path`]
 //! - worksheets: [`Store::list_worksheets`], [`Store::get_worksheet`], [`Store::latest_draft`],
 //!   [`Store::save_worksheet`], [`Store::delete_worksheet`], [`Store::duplicate_worksheet`]
 //! - capture inbox: [`inbox`] (`ingest_inbox_batch`, `list_inbox_jobs`, …)
@@ -16,7 +19,9 @@
 
 mod codes;
 pub mod compose;
+pub mod dedup;
 mod doctypes;
+pub mod exam_ref;
 pub mod inbox;
 mod migrations;
 pub mod model;
@@ -25,6 +30,7 @@ mod problems;
 pub mod search;
 pub mod seed;
 mod sources;
+pub mod topics;
 mod worksheets;
 
 use std::path::Path;
@@ -70,6 +76,13 @@ impl StoreError {
 
 pub type Result<T> = std::result::Result<T, StoreError>;
 
+/// `matek.db` → `matek.db.bak-v4`.
+pub fn backup_path(path: &Path, version: i64) -> std::path::PathBuf {
+    let mut name = path.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    name.push(format!(".bak-v{version}"));
+    path.with_file_name(name)
+}
+
 /// Handle to the local database.
 pub struct Store {
     conn: Connection,
@@ -77,8 +90,28 @@ pub struct Store {
 
 impl Store {
     /// Opens (or creates) the database file, applies pragmas and pending migrations.
+    ///
+    /// Before migrating an existing database, a copy is written next to it (`<file>.bak-v<old version>`,
+    /// ADR-024 §6); it is removed at the next start that finds the database already current.
     pub fn open(path: &Path) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+        let conn = Connection::open(path)?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        if version > 0 && version < SCHEMA_VERSION {
+            let backup = backup_path(path, version);
+            if backup.exists() {
+                std::fs::remove_file(&backup)?;
+            }
+            conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
+        } else if version == SCHEMA_VERSION {
+            for old in 1..SCHEMA_VERSION {
+                let backup = backup_path(path, old);
+                if backup.exists() {
+                    // Best effort: a backup that cannot be removed is harmless.
+                    let _ = std::fs::remove_file(&backup);
+                }
+            }
+        }
+        Self::init(conn)
     }
 
     /// In-memory database for tests and tooling.
@@ -94,6 +127,7 @@ impl Store {
              PRAGMA busy_timeout = 5000;",
         )?;
         migrations::apply(&mut conn)?;
+        topics::ensure_seeded(&mut conn)?;
         Ok(Self { conn })
     }
 

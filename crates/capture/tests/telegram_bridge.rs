@@ -251,6 +251,9 @@ fn env_with(api: Arc<MockApi>, ocr: Arc<dyn OcrEngine>, paired: bool) -> Env {
             exam_year: None,
             exam_session: None,
             exam_level: None,
+            exam_variant: None,
+            exam_date: None,
+            exam_variant_no: None,
             problem_count: 0,
         })
         .unwrap();

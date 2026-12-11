@@ -22,6 +22,9 @@
     type DocNode,
   } from "./doc";
   import { mathMarkup } from "./math";
+  import { applyWrapDom, layoutsKey, measureWrapLayouts, type RegionDom } from "../editor/wrap-dom";
+  import { wrapRegions, type ScanBlock, type UnitRef } from "../editor/wrap-layout";
+  import { figureWidthMm } from "../editor/tiptap/figure-schema";
 
   interface Props {
     doc: JsonValue | null;
@@ -81,6 +84,101 @@
     return typeof w === "number" && w > 0 ? w : null;
   }
 
+  /** A caption with visible text or a formula (ADR-028). */
+  function hasCaption(n: DocNode): boolean {
+    return children(n).some((c) => (c.type === "text" ? (c.text ?? "").trim() !== "" : c.type === "mathInline"));
+  }
+
+  /** Same column rule as the print output: up to 4 figures per row, 5–6 wrap to 3 columns. */
+  function rowColumns(n: number): number {
+    return n <= 4 ? Math.max(1, n) : 3;
+  }
+
+  function rowGapMm(n: DocNode): number {
+    const g = n.attrs?.["gapMm"];
+    return typeof g === "number" && g >= 0 && g <= 30 ? g : 4;
+  }
+
+  // ---- Text wrap around figures (ADR-026): the same block-level layout as print and the live editor.
+  let root = $state<HTMLDivElement | undefined>(undefined);
+  const wraps = $derived(variant === "paper" && !hideFigures && clamp === 0);
+
+  function wrapSideOf(n: DocNode): "left" | "right" | null {
+    const a = alignOf(n);
+    return n.attrs?.["wrap"] === true && a !== "center" && figureFor(n) ? a : null;
+  }
+
+  function topEl(el: HTMLElement, i: number): HTMLElement | null {
+    return el.querySelector<HTMLElement>(`:scope > [data-blk="${i}"]`);
+  }
+
+  function unitEl(el: HTMLElement, u: UnitRef): HTMLElement | null {
+    const b = topEl(el, u.block);
+    return u.item === undefined ? b : (b?.querySelector<HTMLElement>(`:scope > li[data-li="${u.item}"]`) ?? null);
+  }
+
+  let wrapKey = "[]";
+  function layoutWrap(el: HTMLElement, nodes: DocNode[]): void {
+    const isAnswer = (x: Element | null | undefined) => !!x && x.hasAttribute("data-part-answer");
+    const scan: ScanBlock[] = nodes.map((n, i) => {
+      if (n.type === "figure") return { type: n.type, wrapSide: wrapSideOf(n) };
+      if (n.type === "orderedList") {
+        const items = children(n).length;
+        const list = topEl(el, i);
+        const itemEnds = Array.from({ length: items }, (_, k) =>
+          isAnswer(list?.querySelector(`:scope > li[data-li="${k}"] > [data-part-answer]`)),
+        );
+        return { type: n.type, items, itemEnds };
+      }
+      return { type: n.type, endsRegion: isAnswer(topEl(el, i)?.nextElementSibling) };
+    });
+    const regions = wrapRegions(scan);
+    const doms = regions.map((r): RegionDom | null => {
+      const figure = topEl(el, r.figure);
+      const n = nodes[r.figure];
+      if (!figure || !n) return null;
+      const units = r.units.map((u) => unitEl(el, u));
+      if (units.some((u) => !u)) return null;
+      return { figure, widthMm: figureWidthMm(widthOf(n), figureFor(n)?.width_mm), units: units as HTMLElement[] };
+    });
+    const layouts = measureWrapLayouts(el, regions, doms);
+    const key = layoutsKey(layouts);
+    if (key === wrapKey && el.querySelector("[data-hm-wrap-fig]")) return;
+    wrapKey = key;
+    applyWrapDom(el, layouts, (u) => unitEl(el, u));
+  }
+
+  $effect(() => {
+    const el = root;
+    const nodes = blocks;
+    if (!el) return;
+    if (!wraps || !nodes.some((n) => n.type === "figure" && n.attrs?.["wrap"] === true)) {
+      wrapKey = "[]";
+      applyWrapDom(el, [], () => null);
+      return;
+    }
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        layoutWrap(el, nodes);
+      });
+    };
+    wrapKey = "";
+    schedule();
+    const ro = new ResizeObserver(schedule);
+    ro.observe(el);
+    const onLoad = (e: Event) => {
+      if (e.target instanceof HTMLImageElement) schedule();
+    };
+    el.addEventListener("load", onLoad, true);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      ro.disconnect();
+      el.removeEventListener("load", onLoad, true);
+    };
+  });
+
   function spanAttr(n: DocNode, key: "colspan" | "rowspan"): number | undefined {
     const v = n.attrs?.[key];
     return typeof v === "number" && v > 1 ? v : undefined;
@@ -112,29 +210,54 @@
 {#snippet blockList(nodes: DocNode[], topLevel: boolean)}
   {#each nodes as n, i (i)}
     {#if n.type === "paragraph"}
-      <p>{@render inline(children(n))}</p>
+      <p data-blk={topLevel ? i : undefined}>{@render inline(children(n))}</p>
     {:else if n.type === "mathDisplay"}
-      <div class="hm-display">{@render math(latexOf(n), true)}</div>
+      <div class="hm-display" data-blk={topLevel ? i : undefined}>{@render math(latexOf(n), true)}</div>
     {:else if n.type === "orderedList"}
       {@const offset = topLevel ? partOffsets.get(n) : undefined}
-      <ol class="hm-list" class:hm-subpart-list={offset !== undefined}>
+      <ol class="hm-list" class:hm-subpart-list={offset !== undefined} data-blk={topLevel ? i : undefined}>
         {#each children(n) as li, j (j)}
-          <li>
+          <li data-li={topLevel ? j : undefined}>
             <span class="hm-marker" aria-hidden="true">{listMarker(n.attrs?.["type"], n.attrs?.["start"], j)}</span>{@render blockList(children(li), false)}{#if partSlot && offset !== undefined}{@render partSlot(offset + j)}{/if}
           </li>
         {/each}
       </ol>
     {:else if n.type === "bulletList"}
-      <ul class="hm-list">
+      <ul class="hm-list" data-blk={topLevel ? i : undefined}>
         {#each children(n) as li, j (j)}
           <li><span class="hm-marker" aria-hidden="true">•</span>{@render blockList(children(li), false)}</li>
         {/each}
       </ul>
     {:else if n.type === "figure"}
       {@const fig = figureFor(n)}
-      {#if fig && !hideFigures}<DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} />{/if}
+      {#if fig && !hideFigures}
+        {#if hasCaption(n)}
+          <DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} blk={topLevel ? i : undefined}>
+            {#snippet caption()}{@render inline(children(n))}{/snippet}
+          </DocFigure>
+        {:else}
+          <DocFigure figure={fig} widthMm={widthOf(n)} align={alignOf(n)} {variant} blk={topLevel ? i : undefined} />
+        {/if}
+      {/if}
+    {:else if n.type === "figureRow"}
+      {#if !hideFigures}
+        <div class="hm-figrow" data-blk={topLevel ? i : undefined} style:--cols={rowColumns(children(n).length)} style:gap="{rowGapMm(n)}mm">
+          {#each children(n) as item, k (k)}
+            {@const fig = figureFor(item)}
+            {#if fig}
+              {#if hasCaption(item)}
+                <DocFigure figure={fig} {variant}>
+                  {#snippet caption()}{@render inline(children(item))}{/snippet}
+                </DocFigure>
+              {:else}
+                <DocFigure figure={fig} {variant} />
+              {/if}
+            {/if}
+          {/each}
+        </div>
+      {/if}
     {:else if n.type === "table"}
-      <div class="hm-table-wrap">
+      <div class="hm-table-wrap" data-blk={topLevel ? i : undefined}>
         <table class="hm-table">
           <tbody>
             {#each children(n) as row, r (r)}
@@ -159,7 +282,9 @@
 {/snippet}
 
 <div
+  bind:this={root}
   class="hm-doc text-ink"
+  class:hm-wrap-root={wraps}
   class:hm-paper={variant === "paper"}
   class:hm-card={variant === "card"}
   class:hm-clamped={clamp > 0}
@@ -171,6 +296,11 @@
 <style>
   .hm-doc {
     overflow-wrap: anywhere;
+  }
+  .hm-figrow {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    align-items: start;
   }
   .hm-card {
     font-size: 16px;

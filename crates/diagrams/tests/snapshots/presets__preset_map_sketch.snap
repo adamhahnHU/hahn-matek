@@ -1,0 +1,25 @@
+---
+source: crates/diagrams/tests/presets.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="309px" height="195px" viewBox="-156 -85 309 195">
+<rect x="-156" y="-85" width="309" height="195" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-131.18" y1="30.87" x2="-131.18" y2="-54.69" fill="none" stroke="#000" stroke-width="1.6"/>
+<polygon points="-131.18,-61.73 -127.84,-52.93 -134.53,-52.93" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="-131.18" y1="30.87" x2="23.15" y2="-61.73" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="23.15" y1="-61.73" x2="131.18" y2="61.73" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-131.18" y1="30.87" x2="131.18" y2="61.73" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<path d="M-131.18,15.87 A15,15 0 0 1 -118.32,23.15" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<circle cx="-131.18" cy="30.87" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="23.15" cy="-61.73" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="131.18" cy="61.73" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="-144.03" y="47.39" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="24.95" y="-68.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="141.56" y="72.29" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-131.18" y="-67.53" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">É</tspan></text>
+<text x="-62.93" y="-25.19" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">5 km</text>
+<text x="72.66" y="-30.19" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">4 km</text>
+<text x="-1.2" y="61.64" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="-117.91" y="12.54" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">α</tspan></text>
+<text x="0" y="101.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">Az ábra nem méretarányos.</text>
+</svg>

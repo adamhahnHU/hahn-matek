@@ -1,0 +1,21 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="296px" height="282px" viewBox="-23 -24 296 282">
+<rect x="-23" y="-24" width="296" height="282" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="250.39" y1="230" x2="201.86" y2="153.33" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="201.86" y2="153.33" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="201.86" y1="153.33" x2="150.75" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="250.39" y2="230" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="250.39" y1="230" x2="150.75" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="230" x2="150.75" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="150.75" y1="0" x2="150.75" y2="204.44" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<circle cx="150.75" cy="204.44" r="1.8" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="141.6" y="117.54" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="125.2" y="246" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="-9.47" y="240.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="259.63" y="241.16" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="211.41" y="153.9" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="151.63" y="-5.17" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

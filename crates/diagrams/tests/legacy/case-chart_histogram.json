@@ -1,0 +1,32 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "[0; 10[",
+      "[10; 20[",
+      "[20; 30[",
+      "[30; 40["
+    ],
+    "chart": "histogram",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "",
+        "values": [
+          3.0,
+          8.0,
+          11.0,
+          5.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "pontszám",
+    "y_title": "gyakoriság"
+  },
+  "svg_sha256": "e1e7e3eba764c1aab128eaaa39bed8007e7ccd429b07ad4d7ea310063a6a55d5"
+}

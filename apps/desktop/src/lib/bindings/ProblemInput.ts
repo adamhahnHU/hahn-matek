@@ -12,8 +12,24 @@ import type { JsonValue } from "./serde_json/JsonValue";
  * Create (`id = None`) or update a problem. The backend normalizes all math (INV-02), recomputes
  * `plain_text` / `content_hash`, and reports a near-duplicate.
  */
-export type ProblemInput = { id: number | null, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, cimkek: Array<string>, content_doc: JsonValue, solution_doc: JsonValue | null, diagrams: Array<Figure>, 
+export type ProblemInput = { id: number | null, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, 
+/**
+ * The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+ * `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection. On update,
+ * omitted keeps the stored link and `""` removes it.
+ */
+exam_paper?: string, cimkek: Array<string>, content_doc: JsonValue, solution_doc: JsonValue | null, diagrams: Array<Figure>, 
 /**
  * Official scoring guide (ADR-020).
  */
-scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, };
+scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, 
+/**
+ * Topic tree nodes, primary first (ADR-025). Must belong to `temakor_fo`'s branch. Takes precedence over
+ * `topic_path`; when both are absent the primary node follows `temakor_al` (found or created).
+ */
+topic_ids?: Array<number>, 
+/**
+ * A path of topic names below the branch root (an imported heading path or a pack `topic_path`), resolved
+ * against the tree with the anchor rules of ADR-025 §2; missing nodes are created.
+ */
+topic_path?: Array<string>, };

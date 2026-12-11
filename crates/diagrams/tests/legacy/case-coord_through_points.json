@@ -1,0 +1,88 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "domain": {
+          "from": {
+            "closed": true,
+            "value": 0.0
+          },
+          "to": {
+            "closed": true,
+            "value": 8.0
+          }
+        },
+        "family": {
+          "points": [
+            [
+              0.0,
+              1.0
+            ],
+            [
+              2.0,
+              4.0
+            ],
+            [
+              4.0,
+              4.5
+            ],
+            [
+              6.0,
+              1.0
+            ],
+            [
+              8.0,
+              0.0
+            ]
+          ],
+          "smooth": true,
+          "type": "through_points"
+        },
+        "name": "f",
+        "show_label": true
+      },
+      {
+        "dashed": true,
+        "family": {
+          "points": [
+            [
+              0.0,
+              -0.5
+            ],
+            [
+              2.0,
+              2.5
+            ],
+            [
+              4.0,
+              3.0
+            ],
+            [
+              6.0,
+              -0.5
+            ],
+            [
+              8.0,
+              -1.5
+            ]
+          ],
+          "smooth": false,
+          "type": "through_points"
+        },
+        "name": "g",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 9.0,
+    "x_min": -1.0,
+    "y_max": 6.0,
+    "y_min": -2.0
+  },
+  "svg_sha256": "e0b16b2130bcced54dad38139f48aa61f4a2a53a78013bb786a1687cafddbf63"
+}

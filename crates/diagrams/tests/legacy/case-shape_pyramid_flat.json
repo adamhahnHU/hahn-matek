@@ -1,0 +1,19 @@
+{
+  "spec": {
+    "a": 6.0,
+    "angle_deg": 0.0,
+    "b": 0.0,
+    "c": 0.0,
+    "h": 0.8,
+    "kind": "shape",
+    "labels": {
+      "a": "a"
+    },
+    "r": 0.0,
+    "shape": "pyramid",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "f68505dd036d02d1f924c2531027d1c1b1c64241ecbf8f416105e8bbbd0f9c6d"
+}

@@ -15,8 +15,8 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use crate::model::{
-    ExamLevel, ExamPart, ExamSession, Figure, ProblemInput, ScoringGuide, SolutionOrigin, Source,
-    SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
+    ExamLevel, ExamPart, ExamSession, ExamVariant, Figure, ProblemInput, ScoringGuide, SolutionOrigin,
+    Source, SourceCategory, SourceKind, Szint, TemakorFo, Tipus,
 };
 use crate::problems::{find_by_hash, insert_prepared, prepare, update_prepared};
 use crate::sources::{is_valid_slug, upsert_source, validate_source};
@@ -160,6 +160,13 @@ pub struct PackSource {
     pub exam_year: Option<u16>,
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
+    /// Érettségi paper identity (ADR-024 §1); absent in packs written before it.
+    #[serde(default)]
+    pub exam_variant: Option<ExamVariant>,
+    #[serde(default)]
+    pub exam_date: Option<String>,
+    #[serde(default)]
+    pub exam_variant_no: Option<u8>,
     /// Érettségi: the útmutató's general grading rules (Markdown-math, ADR-020).
     #[serde(default)]
     pub grading_notes_md: Option<String>,
@@ -172,6 +179,9 @@ struct PackProblem {
     szint: Szint,
     temakor_fo: TemakorFo,
     temakor_al: Option<String>,
+    /// Position in the topic tree below the `temakor_fo` branch (ADR-025 §5).
+    #[serde(default)]
+    topic_path: Vec<String>,
     nehezseg: u8,
     tipus: Tipus,
     source_ref: Option<String>,
@@ -295,6 +305,11 @@ fn check_manifest_source(source: Option<&Value>) -> Option<&'static str> {
     }
     if !enum_ok("exam_level", &["kozep", "emelt"]) {
         return Some("az érettségi szintje csak közép- vagy emelt szint lehet.");
+    }
+    if !enum_ok("exam_variant", &["fo", "id", "potlo", "minta"]) {
+        return Some(
+            "az érettségi feladatsor fajtája ismeretlen (fő, idegen nyelvű, pótló vagy minta lehet).",
+        );
     }
     match src.get("exam_year") {
         None | Some(Value::Null) => {}
@@ -533,14 +548,25 @@ fn manifest_source(m: &PackManifest, warnings: &mut Vec<(u32, String)>) -> Resul
         exam_year: s.exam_year,
         exam_session: s.exam_session,
         exam_level: s.exam_level,
+        exam_variant: s.exam_variant,
+        exam_date: s.exam_date.clone(),
+        exam_variant_no: s.exam_variant_no,
         problem_count: 0,
     };
     if kind != SourceKind::Erettsegi
-        && (source.exam_year.is_some() || source.exam_session.is_some() || source.exam_level.is_some())
+        && (source.exam_year.is_some()
+            || source.exam_session.is_some()
+            || source.exam_level.is_some()
+            || source.exam_variant.is_some()
+            || source.exam_date.is_some()
+            || source.exam_variant_no.is_some())
     {
         source.exam_year = None;
         source.exam_session = None;
         source.exam_level = None;
+        source.exam_variant = None;
+        source.exam_date = None;
+        source.exam_variant_no = None;
         warnings.push((
             0,
             "A vizsgaadatokat (év, időszak, szint) figyelmen kívül hagytuk, mert a forrás nem érettségi feladatsor."
@@ -674,12 +700,15 @@ impl LineCtx<'_, '_> {
             exam_part: p.exam_part,
             exam_number: p.exam_number,
             official_points: p.official_points,
+            exam_paper: None,
             cimkek: p.cimkek.clone(),
             content_doc,
             solution_doc,
             diagrams: figures,
             scoring_guide: guide,
             solution_origin: p.solution_origin,
+            topic_ids: None,
+            topic_path: (!p.topic_path.is_empty()).then(|| p.topic_path.clone()),
         };
         let prepared = match prepare(self.conn, &input) {
             Ok(v) => v,
@@ -723,6 +752,31 @@ impl LineCtx<'_, '_> {
                 }
             },
             None => match find_by_hash(self.conn, &hash, None)? {
+                // The bank holds a poorer copy (the teacher's retyped version of an official problem): the pack's
+                // fuller version is inserted and the copy merged into it, reversibly (ADR-024 §5).
+                Some(id)
+                    if policy != DuplicatePolicy::KeepBoth
+                        && crate::dedup::prepared_is_fuller(self.conn, &prepared, id)? =>
+                {
+                    self.persist_assets(&pending)?;
+                    let new_id = insert_prepared(self.conn, &prepared, Some(&ext), Some(&hash))?;
+                    crate::dedup::merge_in(
+                        self.conn,
+                        &crate::dedup::MergeRequest {
+                            canonical_id: new_id,
+                            merged_id: id,
+                            absorb_tags: true,
+                            absorb_chapter_hint: true,
+                            absorb_figures: true,
+                            subset_part: None,
+                        },
+                    )?;
+                    warnings.push(format!(
+                        "A bankban már megvolt ennek a feladatnak egy hiányosabb változata (#{id}). \
+                         Összevontuk őket: ez a teljesebb változat maradt meg."
+                    ));
+                    Outcome::Inserted
+                }
                 Some(id) if policy != DuplicatePolicy::KeepBoth => Outcome::Duplicate(id),
                 _ => {
                     self.persist_assets(&pending)?;
@@ -780,7 +834,11 @@ impl LineCtx<'_, '_> {
         for (md, is_solution) in [(&statement, false), (&solution, true), (&guide_joined, true)] {
             for r in md.as_deref().map(image_refs).unwrap_or_default() {
                 if r.url.starts_with("assets/") && !refs.iter().any(|(path, ..)| *path == r.url) {
-                    let alt = (!r.alt.trim().is_empty()).then(|| r.alt.clone());
+                    // A `felirat:` alt is the figure's caption (ADR-028): its text, not the marker, describes it.
+                    let alt_text = hm_math_core::doc::caption_text(&r.alt)
+                        .unwrap_or(&r.alt)
+                        .to_string();
+                    let alt = (!alt_text.trim().is_empty()).then_some(alt_text);
                     refs.push((r.url.clone(), alt, is_solution, None));
                 }
             }
@@ -1134,8 +1192,10 @@ fn rewrite_asset_refs(doc: &Value, path_to_id: &HashMap<String, String>) -> Valu
     fn walk(v: &mut Value, path_to_id: &HashMap<String, String>) {
         match v {
             Value::Object(map) => {
-                if map.get("type").and_then(Value::as_str) == Some("figure")
-                    && let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut)
+                if matches!(
+                    map.get("type").and_then(Value::as_str),
+                    Some("figure" | "figureRowItem")
+                ) && let Some(attrs) = map.get_mut("attrs").and_then(Value::as_object_mut)
                 {
                     let new_ref = attrs
                         .get("ref")

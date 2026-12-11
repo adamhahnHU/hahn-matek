@@ -1,0 +1,95 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "circles": [
+      {
+        "center": [
+          1.0,
+          1.0
+        ],
+        "label": "k",
+        "r": 3.0,
+        "show_center": true,
+        "style": "solid"
+      }
+    ],
+    "functions": [],
+    "grid": true,
+    "kind": "coordinate",
+    "lines": [
+      {
+        "a": 1.0,
+        "b": 0.0,
+        "c": 4.5,
+        "label": "e",
+        "style": "dashed"
+      }
+    ],
+    "points": [],
+    "polygons": [
+      {
+        "hatch": true,
+        "points": [
+          [
+            -5.0,
+            -4.0
+          ],
+          [
+            -1.0,
+            -4.0
+          ],
+          [
+            -3.0,
+            -1.0
+          ]
+        ],
+        "vertex_labels": [
+          "A",
+          "B",
+          "C"
+        ]
+      }
+    ],
+    "segments": [
+      {
+        "endpoints": true,
+        "from": [
+          2.0,
+          -4.0
+        ],
+        "label": "s",
+        "style": "solid",
+        "to": [
+          5.0,
+          -2.0
+        ]
+      }
+    ],
+    "tick_labels": true,
+    "vectors": [
+      {
+        "label": "v",
+        "to": [
+          -3.0,
+          3.0
+        ]
+      },
+      {
+        "from": [
+          3.0,
+          3.0
+        ],
+        "label": "AB",
+        "to": [
+          5.0,
+          4.0
+        ]
+      }
+    ],
+    "x_max": 6.0,
+    "x_min": -6.0,
+    "y_max": 5.0,
+    "y_min": -5.0
+  },
+  "svg_sha256": "50d59fd0db1ea0ab70212904831656598e9f1426d7970ac6ccf1f58f3e70315b"
+}

@@ -1,0 +1,20 @@
+{
+  "spec": {
+    "intervals": [
+      {
+        "from": null,
+        "label": "x ≤ 4",
+        "to": {
+          "closed": true,
+          "value": 4.0
+        }
+      }
+    ],
+    "kind": "number_line",
+    "label_every": 1,
+    "max": 7.0,
+    "min": -2.0,
+    "step": 1.0
+  },
+  "svg_sha256": "e26298fb16d0f9cd5dd69b3ee69a5864539e402cecb9feea7d99bcc367fab2a8"
+}

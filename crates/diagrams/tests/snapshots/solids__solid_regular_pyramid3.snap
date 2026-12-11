@@ -1,0 +1,22 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="216px" height="282px" viewBox="-23 -24 216 282">
+<rect x="-23" y="-24" width="216" height="282" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="170.11" y1="230" x2="137.14" y2="177.91" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="137.14" y2="177.91" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="137.14" y1="177.91" x2="102.42" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="170.11" y2="230" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="170.11" y1="230" x2="102.42" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="230" x2="102.42" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="102.42" y1="0" x2="102.42" y2="212.64" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<circle cx="102.42" cy="212.64" r="1.8" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="93.27" y="122.05" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="85.06" y="246" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="145.56" y="117.36" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">s</tspan></text>
+<text x="-9.26" y="241.11" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="179.09" y="241.82" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="146.7" y="179.21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="103.09" y="-5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+</svg>

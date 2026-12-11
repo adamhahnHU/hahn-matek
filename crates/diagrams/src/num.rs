@@ -80,6 +80,13 @@ pub fn hu_or_pi(v: f64) -> String {
     pi_form(v).unwrap_or_else(|| hu(v))
 }
 
+/// FNV-1a hash, for deterministic SVG ids (clip paths) derived from a spec.
+pub fn fnv(s: &str) -> u32 {
+    s.bytes().fold(0x811c_9dc5u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

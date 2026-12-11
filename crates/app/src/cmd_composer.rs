@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 use hm_ai::composer::{
     BankSearch, BankSearchError, CandidateSummary, ComposeInput, ComposerError, SearchBankArgs,
 };
+use hm_store::model::TemakorFo;
+use hm_store::topics::TopicAttach;
 use hm_store::{Store, StoreError};
 use serde::Deserialize;
 use serde_json::Value;
@@ -44,13 +46,40 @@ pub(crate) struct StoreBank {
 
 impl BankSearch for StoreBank {
     fn search(&self, args: &SearchBankArgs) -> Result<Vec<CandidateSummary>, BankSearchError> {
-        let filter = convert::candidate_filter(args);
+        let mut filter = convert::candidate_filter(args);
         let store = self.store.lock().map_err(|_| BankSearchError::Storage)?;
+        if let Some(path) = args.topic_path.as_ref().filter(|p| !p.is_empty()) {
+            match resolve_topic(&store, filter.temakor_fo, path)? {
+                Some(id) => filter.topic_id = Some(id),
+                // a path that is not in the tree matches nothing (the model sees an empty result)
+                None => return Ok(Vec::new()),
+            }
+        }
         let problems = store
             .compose_candidates(&filter)
             .map_err(|_| BankSearchError::Storage)?;
         Ok(problems.iter().map(convert::candidate_summary).collect())
     }
+}
+
+/// The node an existing path leads to: in the given branch, or in the first branch whose tree holds every name.
+fn resolve_topic(
+    store: &Store,
+    branch: Option<TemakorFo>,
+    path: &[String],
+) -> Result<Option<i32>, BankSearchError> {
+    let branches: Vec<TemakorFo> = branch.map_or_else(|| TemakorFo::ALL.to_vec(), |b| vec![b]);
+    for b in branches {
+        let preview = store
+            .preview_topic_path(b, path)
+            .map_err(|_| BankSearchError::Storage)?;
+        if let Some(id) = preview.node_id
+            && preview.steps.iter().all(|s| *s == TopicAttach::Existing)
+        {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
 }
 
 /// Returns `None` when `cmd` is not one of this module's commands.

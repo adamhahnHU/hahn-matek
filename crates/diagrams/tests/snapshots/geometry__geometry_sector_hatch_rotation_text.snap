@@ -1,0 +1,30 @@
+---
+source: crates/diagrams/tests/geometry.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="340px" height="185px" viewBox="-170 -96 340 185">
+<rect x="-170" y="-96" width="340" height="185" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="geo-h0"><path fill="#000" stroke="none" stroke-width="0" d="M0,26.24 L104.94,26.24 L35.89,-72.38 Z"/></clipPath>
+</defs>
+<g clip-path="url(#geo-h0)">
+<path d="M-1,-66.88 L5.5,-73.38 M-1,-58.4 L13.98,-73.38 M-1,-49.91 L22.47,-73.38 M-1,-41.43 L30.95,-73.38 M-1,-32.94 L39.44,-73.38 M-1,-24.46 L47.92,-73.38 M-1,-15.97 L56.41,-73.38 M-1,-7.49 L64.9,-73.38 M-1,1 L73.38,-73.38 M-1,9.49 L81.87,-73.38 M-1,17.97 L90.35,-73.38 M-1,26.46 L98.84,-73.38 M6.71,27.24 L105.94,-72 M15.19,27.24 L105.94,-63.52 M23.68,27.24 L105.94,-55.03 M32.16,27.24 L105.94,-46.55 M40.65,27.24 L105.94,-38.06 M49.13,27.24 L105.94,-29.58 M57.62,27.24 L105.94,-21.09 M66.1,27.24 L105.94,-12.61 M74.59,27.24 L105.94,-4.12 M83.07,27.24 L105.94,4.36 M91.56,27.24 L105.94,12.85 M100.04,27.24 L105.94,21.33" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<polyline points="0,26.24 104.94,26.24 104.82,21.11 104.44,15.99 103.82,10.9 102.95,5.85 101.83,0.85 100.47,-4.1 98.86,-8.97 97.03,-13.76 94.96,-18.45 92.66,-23.03 90.14,-27.5 87.41,-31.84 84.47,-36.04 81.33,-40.09 77.99,-43.99 74.47,-47.71 70.76,-51.26 66.89,-54.63 62.86,-57.8 58.68,-60.77 54.36,-63.53 49.91,-66.08 45.35,-68.41 40.67,-70.51 35.89,-72.38 0,26.24" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="35.89,-72.38 31.01,-74.02 26.05,-75.42 21.03,-76.58 15.96,-77.49 10.86,-78.15 5.72,-78.55 0.57,-78.71 -4.58,-78.61 -9.72,-78.26 -14.83,-77.66 -19.91,-76.8 -24.94,-75.7 -29.92,-74.36 -34.82,-72.77 -39.63,-70.94 -44.35,-68.88 -48.97,-66.59 -53.46,-64.07 -57.83,-61.34 -62.05,-58.4 -66.13,-55.25 -70.05,-51.91 -73.8,-48.38 -77.37,-44.66 -80.76,-40.78 -83.95,-36.74 -86.94,-32.54 -89.72,-28.21 -92.28,-23.74 -94.62,-19.15 -96.74,-14.45 -98.62,-9.66" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="0" y1="26.24" x2="-98.62" y2="-9.66" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="-162.66" y1="81.86" x2="162.66" y2="49.32" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="50.97" y1="22.24" x2="50.97" y2="30.24" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="53.97" y1="22.24" x2="53.97" y2="30.24" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="-49.27" y1="12.56" x2="-46.53" y2="5.04" fill="none" stroke="#000" stroke-width="1"/>
+<line x1="-52.09" y1="11.53" x2="-49.35" y2="4.02" fill="none" stroke="#000" stroke-width="1"/>
+<path d="M15,26.24 A15,15 0 0 0 5.13,12.14" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round"/>
+<text x="65.59" y="-60.49" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">T</tspan> = ?</text>
+<circle cx="0" cy="26.24" r="2.2" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="5.24" y="42.58" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+<text x="114.63" y="32.26" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="39.62" y="-78.83" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="-109.1" y="-8.37" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="153.83" y="66.62" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">e</tspan></text>
+<text x="26.66" y="12.67" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">70°</text>
+</svg>

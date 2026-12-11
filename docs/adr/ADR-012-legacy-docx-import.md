@@ -90,3 +90,21 @@ conversion is tested on the Windows CI runner only when Word is present (skipped
 - **IPC** (`hm-app/src/cmd_import.rs`): `import_word { path }`, `import_word_bytes { file_name, bytes_base64 }` →
   `WordImportResult`; errors `word_unreadable`, `word_not_installed`, `word_timeout`, `file_write`. Work runs in
   `spawn_blocking`. CLI: `hahn-matek-cli import-word <file> [--assets <dir>] [--json]`.
+
+## Native Word drawings (2026-12-08)
+
+The teacher corpus review (`docs/research/2026-12-08-teacher-word-corpus-gap-analysis.md`) found coordinate grids,
+map sketches and labelled points drawn with Word's own shape tools (VML `v:group`/`v:line`/`v:oval`, DrawingML
+`wps:wsp`/`wpg:wgp`/`wpc:wpc`, charts, SmartArt, ink). These were dropped without a trace. They are still not
+converted, but the problem that contained one now carries `NATIVE_DRAWING_HU` ("…Wordben rajzolt ábra… nem tudtuk
+átvenni…") so the teacher knows to redraw it in the Diagram Studio. Rules:
+
+- Reported once per drawing, after any picture the same drawing carries (a shape with a picture fill keeps the picture).
+- `mc:AlternateContent`: when the `Choice` branch yields only the warning, the `Fallback` is tried too, so a rendered
+  VML fallback picture is kept; the warning stays if the fallback adds nothing.
+- Word's horizontal rule (`v:rect o:hr="t"`) is a separator, not a figure, and is not reported.
+- A drawing before the first problem is reported in the file-level warnings instead of being discarded.
+- Fixed with it: an `mc:AlternateContent` inside a run (where Word 2010+ puts shapes and their fallback pictures) was
+  read with paragraph-level rules and its pictures were skipped; it is now read with run-level rules. On the
+  teacher corpus this recovers one picture; problem counts are unchanged (1942).
+- Warnings are moved after the paragraph content so a drawing before `9.` does not hide the problem label.

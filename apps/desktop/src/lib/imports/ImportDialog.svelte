@@ -15,6 +15,8 @@
   import type { ImportSummary } from "../bindings/ImportSummary";
   import type { PackPreview } from "../bindings/PackPreview";
   import type { TemakorFo } from "../bindings/TemakorFo";
+  import type { TopicNode } from "../bindings/TopicNode";
+  import type { TopicPathPreview } from "../bindings/TopicPathPreview";
   import { bank } from "../bank/store.svelte";
   import SourceSelect from "../capture/SourceSelect.svelte";
   import Button from "../components/Button.svelte";
@@ -33,6 +35,8 @@
     packHasWork,
     progressPercent,
     rowsFromResult,
+    gradeHint,
+    pathKey,
     selectedRows,
     setAll,
     sourceExists,
@@ -40,6 +44,7 @@
   } from "./imports-logic";
   import { acceptAttr, fromBrowserFile, pickNative, type ImportKind, type Picked } from "./pick";
   import StagedCard from "./StagedCard.svelte";
+  import { ALL_CARRY, autoMergeTarget, mergeRequest } from "../bank/dedup-logic";
   import ErettsegiImport from "../erettsegi/ErettsegiImport.svelte";
   import GraduationCap from "@lucide/svelte/icons/graduation-cap";
 
@@ -60,10 +65,18 @@
   // Word staging
   let rows: StagedRow[] = $state([]);
   let wordWarnings: string[] = $state([]);
+  /** File-level lines of the automatic (AI) review (ADR-029). */
+  let reviewNotes: string[] = $state([]);
   let sourceId: string | null = $state(DEFAULT_SOURCE_ID);
   let grade = $state(10);
   let branch: TemakorFo = $state("szamelmelet_algebra");
   let saving = $state(false);
+  /** Topic tree for the review's picker, and where each heading path lands (keyed by branch + path). */
+  let topicNodes: TopicNode[] = $state([]);
+  let topicPreviews: Record<string, TopicPathPreview> = $state({});
+  /** Preview requests already sent (not reactive, so the effect below does not re-ask while one is in flight). */
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- must not trigger the effect that fills it
+  const previewAsked = new Set<string>();
   let wordSummary: string | null = $state(null);
 
   const chosen = $derived(rows.filter((r) => r.include && r.status !== "saved"));
@@ -83,8 +96,11 @@
     busy = false;
     rows = [];
     wordWarnings = [];
+    reviewNotes = [];
     wordSummary = null;
     sourceId = DEFAULT_SOURCE_ID;
+    topicPreviews = {};
+    previewAsked.clear();
   }
 
   onMount(() => {
@@ -118,6 +134,29 @@
     }
   }
 
+  async function loadTopics(): Promise<void> {
+    try {
+      topicNodes = await api.topicTree();
+    } catch {
+      topicNodes = [];
+    }
+  }
+
+  // Where each distinct heading path lands under the chosen branch (asked once per branch + path).
+  $effect(() => {
+    if (phase !== "word") return;
+    const b = branch;
+    for (const path of new Set(rows.filter((r) => r.topic_path.length).map((r) => pathKey(r.topic_path)))) {
+      const key = `${b}\u001e${path}`;
+      if (previewAsked.has(key)) continue;
+      previewAsked.add(key);
+      api
+        .previewTopicPath(b, path.split("\u001f"))
+        .then((p) => (topicPreviews = { ...topicPreviews, [key]: p }))
+        .catch(() => {});
+    }
+  });
+
   async function handle(p: Picked): Promise<void> {
     picked = p;
     busy = true;
@@ -130,8 +169,15 @@
       } else {
         const r = p.kind === "path" ? await api.importWord(p.path) : await api.importWordBytes(p.name, p.base64);
         rows = rowsFromResult(r);
+        grade = gradeHint(r) ?? grade;
+        void loadTopics();
         wordWarnings = r.warnings_hu;
+        reviewNotes = [
+          ...(r.review?.notes_hu ?? []),
+          ...(r.review?.error ? [t.review.failed(errorText(r.review.error))] : []),
+        ];
         phase = "word";
+        for (const row of rows) void checkDuplicates(row.key);
       }
     } catch (e) {
       error = errorText(e);
@@ -160,12 +206,49 @@
     }
   }
 
+  /** Is the staged problem already in the bank? (ADR-024 §5: "a teljesebbet tartjuk meg") */
+  async function checkDuplicates(key: number): Promise<void> {
+    const row = rows.find((r) => r.key === key);
+    if (!row) return;
+    const defaults = {
+      source_id: sourceExists(bank.sources, sourceId) ? sourceId : null,
+      evfolyam: grade,
+      temakor_fo: branch,
+      fileName: picked?.name ?? "",
+    };
+    try {
+      const dupes = await api.findDuplicates(inputFromStaged(row, defaults));
+      rows = rows.map((r) => (r.key === key ? { ...r, dupes } : r));
+    } catch (err) {
+      console.warn("find_duplicates failed", err);
+    }
+  }
+
+  /** Merges a just-saved copy with the bank problem it certainly duplicates; the fuller one stays. The check is
+   *  repeated on the saved problem, so an edit made during review is never merged on the strength of the old text. */
+  async function autoMerge(savedId: number, row: StagedRow): Promise<boolean> {
+    if (!autoMergeTarget(row.dupes)) return false;
+    try {
+      const target = autoMergeTarget(await api.problemDuplicates(savedId));
+      if (!target) return false;
+      const pv = await api.mergePreview(target.problem_id, savedId);
+      const part = row.exam_ref?.sub_part ?? null;
+      // A cited sub-part (his c) of the official a)–c)) is recorded only when the official problem stays.
+      await api.mergeProblems(mergeRequest(pv, ALL_CARRY, pv.keep_id === target.problem_id ? part : null));
+      return true;
+    } catch (err) {
+      console.warn("merge_problems failed", err);
+      return false;
+    }
+  }
+
   async function approveWord(): Promise<void> {
     if (saving || chosen.length === 0) return;
     saving = true;
     error = null;
     let saved = 0;
     let failed = 0;
+    let merged = 0;
     try {
       if (sourceId === DEFAULT_SOURCE_ID && !sourceExists(bank.sources, DEFAULT_SOURCE_ID)) {
         await api.saveSource(defaultSource(t.staged.sourceDefault, t.staged.sourceDefaultShort));
@@ -174,19 +257,20 @@
       const defaults = { source_id: sourceId, evfolyam: grade, temakor_fo: branch, fileName: picked?.name ?? "" };
       for (const row of selectedRows(rows)) {
         try {
-          await api.saveProblem(inputFromStaged(row, defaults));
+          const res = await api.saveProblem(inputFromStaged(row, defaults));
           rows = rows.map((r) => (r.key === row.key ? { ...r, status: "saved" } : r));
           saved++;
+          if (await autoMerge(res.problem.id, row)) merged++;
         } catch (err) {
           console.warn("save_problem failed", err);
           rows = rows.map((r) => (r.key === row.key ? { ...r, status: "failed" } : r));
           failed++;
         }
       }
-      wordSummary = t.staged.approveDone(saved, failed);
+      wordSummary = t.staged.approveDone(saved, failed) + (merged ? ` ${hu.dedup.stagedMerged(merged)}` : "");
       if (saved) {
         ui.toast(failed ? "warn" : "ok", wordSummary);
-        void bank.refresh();
+        void (merged ? bank.problemsChanged() : bank.refresh());
       }
     } catch (e) {
       error = errorText(e);
@@ -300,6 +384,12 @@
       {#if wordWarnings.length}
         <ul class="list-disc pl-5 text-base text-ink-muted">{#each wordWarnings as w, i (i)}<li>{w}</li>{/each}</ul>
       {/if}
+      {#if reviewNotes.length}
+        <section class="flex flex-col gap-1" aria-label={t.review.heading}>
+          <h3 class="text-base font-semibold text-ink">{t.review.heading}</h3>
+          <ul class="list-disc pl-5 text-base text-ink-muted">{#each reviewNotes as n, i (i)}<li>{n}</li>{/each}</ul>
+        </section>
+      {/if}
       {#if rows.length === 0}
         <p class="text-base text-ink">{t.staged.none}</p>
       {:else}
@@ -326,7 +416,16 @@
         </div>
         <ul class="flex flex-col gap-3">
           {#each rows as row, i (row.key)}
-            <li><StagedCard {row} onupdate={(patch) => (rows[i] = { ...row, ...patch })} /></li>
+            <li><StagedCard
+                {row}
+                {branch}
+                topics={topicNodes}
+                topicPreview={row.topic_path.length ? (topicPreviews[`${branch}\u001e${pathKey(row.topic_path)}`] ?? null) : null}
+                onupdate={(patch) => {
+                  rows[i] = { ...row, ...patch };
+                  if ("paper" in patch) void checkDuplicates(row.key);
+                }}
+              /></li>
           {/each}
         </ul>
         {#if wordSummary}<p class="text-base font-semibold text-ok" role="status">{wordSummary}</p>{/if}

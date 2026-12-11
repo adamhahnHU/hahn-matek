@@ -10,6 +10,7 @@ export const settings = {
     ai: "Mesterséges intelligencia",
     telegram: "Telegram kapcsolat",
     sources: "Források / Könyvek kezelése",
+    topics: "Témakörök",
     print: "Nyomtatás",
     docTypes: "Dokumentumtípusok",
     debug: "Hibakeresés",

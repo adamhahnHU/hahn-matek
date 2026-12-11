@@ -142,6 +142,48 @@ async fn problem_get_save_and_dedup() {
 }
 
 #[tokio::test]
+async fn duplicates_merge_split_and_dismiss() {
+    let (s, _d) = svc();
+    let input = |solution: bool| {
+        json!({
+            "id": null, "evfolyam": 10, "szint": "kozepszint", "temakor_fo": "szamelmelet_algebra",
+            "temakor_al": null, "nehezseg": 2, "tipus": "gyakorlo", "source_id": null, "source_ref": null,
+            "chapter_hint": null, "ajanlott_pontszam": 3, "exam_part": null, "exam_number": null,
+            "official_points": null, "cimkek": ["ismétlés"], "diagrams": [],
+            "solution_doc": if solution { json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "x = 7"}]}]}) } else { json!(null) },
+            "content_doc": {"type": "doc", "content": [{"type": "paragraph", "content": [
+                {"type": "text", "text": "Egy szám háromszorosánál 4-gyel nagyobb szám 25. Melyik ez a szám?"}]}]}
+        })
+    };
+    let a = ok(&s, "save_problem", json!({"input": input(false)})).await["problem"]["id"].clone();
+    let b = ok(&s, "save_problem", json!({"input": input(true)})).await["problem"]["id"].clone();
+    let found = ok(&s, "problem_duplicates", json!({"id": a})).await;
+    assert_eq!(found[0]["problem_id"], b);
+    assert_eq!(found[0]["signals"], json!(["content_hash"]));
+    assert_eq!(found[0]["reason"], "has_solution");
+    let staged = ok(&s, "find_duplicates", json!({"input": input(false)})).await;
+    assert_eq!(staged.as_array().unwrap().len(), 2);
+    let pairs = ok(&s, "find_all_duplicates", json!({})).await;
+    assert_eq!(pairs[0]["keep_id"], b);
+    let preview = ok(&s, "merge_preview", json!({"a": a, "b": b})).await;
+    assert_eq!(preview["keep_id"], b);
+    let canonical = ok(
+        &s,
+        "merge_problems",
+        json!({"request": {"canonical_id": b, "merged_id": a, "absorb_tags": true,
+                           "absorb_chapter_hint": true, "absorb_figures": true}}),
+    )
+    .await;
+    assert_eq!(canonical["id"], b);
+    assert_eq!(ok(&s, "get_problem", json!({"id": a})).await["merged_into"], b);
+    let variants = ok(&s, "merged_variants", json!({"id": b})).await;
+    assert_eq!(variants[0]["card"]["id"], a);
+    ok(&s, "split_merge", json!({"id": a})).await;
+    ok(&s, "dismiss_duplicate", json!({"a": a, "b": b})).await;
+    assert_eq!(ok(&s, "problem_duplicates", json!({"id": a})).await, json!([]));
+}
+
+#[tokio::test]
 async fn sources_crud() {
     let (s, _d) = svc();
     let mut src = ok(&s, "list_sources", json!({})).await[0].clone();
@@ -223,6 +265,26 @@ async fn diagrams_and_normalizer() {
         rendered += 1;
     }
     assert!(rendered >= 3, "only {rendered} kinds rendered");
+    let venn = ok(&s, "default_diagram", json!({"kind": "venn"})).await;
+    let hits = ok(&s, "diagram_hit_regions", json!({"spec": venn})).await;
+    let old = ok(&s, "venn_regions", json!({"spec": venn})).await;
+    assert_eq!(hits.as_array().unwrap().len(), old.as_array().unwrap().len());
+    assert_eq!(hits[0]["kind"], json!("region"));
+    assert_eq!(hits[0]["id"], old[0]["id"]);
+    // Geometry (ADR-023): the frame for dragging, and triangles converted to editable scenes.
+    let geo = ok(&s, "default_diagram", json!({"kind": "geometry"})).await;
+    let frame = ok(&s, "geometry_frame", json!({"spec": geo})).await;
+    assert!(frame["scale"].as_f64().unwrap() > 0.0, "{frame}");
+    assert_eq!(ok(&s, "geometry_frame", json!({"spec": venn})).await, json!(null));
+    let tri = ok(&s, "default_diagram", json!({"kind": "triangle"})).await;
+    let scene = ok(&s, "diagram_to_geometry", json!({"spec": tri})).await;
+    let wrapped = json!({"kind": "geometry", "points": scene["points"], "objects": scene["objects"], "schematic": false});
+    let r = ok(&s, "render_diagram", json!({"spec": wrapped})).await;
+    assert!(r["svg"].as_str().unwrap().contains("<svg"));
+    assert!(matches!(
+        call(&s, "diagram_to_geometry", json!({"spec": venn})).await,
+        Err(CommandError::Diagram { .. })
+    ));
     assert_eq!(
         call(&s, "default_diagram", json!({"kind": "nincs"})).await,
         Err(CommandError::InvalidInput { field: "kind".into() })
@@ -261,6 +323,17 @@ async fn asset_data_url_is_confined() {
     assert_eq!(
         call(&s, "asset_data_url", json!({"path": "missing.png"})).await,
         Err(CommandError::NotFound)
+    );
+    // A metafile from an older Word import is never served as is (the WebView cannot draw it, ADR-030 §1).
+    let mut emf = vec![0u8; 88];
+    emf[0] = 1;
+    emf[4] = 88;
+    emf[40..44].copy_from_slice(b" EMF");
+    std::fs::write(d.path().join("assets").join("old.emf"), &emf).unwrap();
+    let url = ok(&s, "asset_data_url", json!({"path": "old.emf"})).await;
+    assert!(
+        url.as_str().unwrap().starts_with("data:image/svg+xml;base64,"),
+        "{url}"
     );
 }
 
@@ -710,5 +783,24 @@ async fn startup_opens_fresh_and_existing_v4_db_and_reports_newer_schema() {
     assert_eq!(
         AppService::open(dir.path()).err(),
         Some(CommandError::SchemaTooNew)
+    );
+}
+
+#[tokio::test]
+async fn graph_from_degrees_builds_or_explains() {
+    let (s, _dir) = svc();
+    let g = ok(&s, "graph_from_degrees", json!({"degrees": [2, 2, 2]})).await;
+    assert_eq!(g, json!({"status": "graph", "edges": [[0, 1], [0, 2], [1, 2]]}));
+    let odd = ok(&s, "graph_from_degrees", json!({"degrees": [3, 2, 2]})).await;
+    assert_eq!(odd, json!({"status": "odd_sum"}));
+    let big = ok(&s, "graph_from_degrees", json!({"degrees": [3, 1, 2]})).await;
+    assert_eq!(big, json!({"status": "degree_too_large", "degree": 3}));
+    let no = ok(&s, "graph_from_degrees", json!({"degrees": [3, 3, 1, 1]})).await;
+    assert_eq!(no, json!({"status": "not_graphic"}));
+    assert_eq!(
+        call(&s, "graph_from_degrees", json!({"degrees": []})).await,
+        Err(CommandError::InvalidInput {
+            field: "degrees".into()
+        })
     );
 }

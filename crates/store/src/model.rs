@@ -122,6 +122,19 @@ pub enum ExamLevel {
     Emelt,
 }
 
+/// Which paper of a session (ADR-024 §1): the main paper, the foreign-language (*idegen nyelvű*) paper, a
+/// *pótló* paper, or a sample paper (*mintafeladatsor*).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ExamVariant {
+    #[default]
+    Fo,
+    Id,
+    Potlo,
+    Minta,
+}
+
 /// Part of an Érettségi paper. Serialized exactly as printed: `"I."`, `"II."`, `"II/A."`, `"II/B."`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -156,6 +169,18 @@ pub struct Source {
     pub exam_year: Option<u16>,
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
+    /// Which paper of the session (ADR-024 §1); `None` = the main paper of a pre-v5 source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant: Option<ExamVariant>,
+    /// ISO day of the paper, where known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_date: Option<String>,
+    /// Sample paper number, or the order of same-session main papers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant_no: Option<u8>,
     /// Number of problems citing this source (read-only; ignored on save).
     pub problem_count: u32,
 }
@@ -232,6 +257,15 @@ pub struct Problem {
     pub exam_part: Option<ExamPart>,
     pub exam_number: Option<u32>,
     pub official_points: Option<u32>,
+    /// The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_paper: Option<String>,
+    /// Set when this problem was merged into a fuller duplicate (ADR-024 §5); it is then hidden from the bank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merged_into: Option<i32>,
     pub cimkek: Vec<String>,
     /// Tiptap JSON (see `hm_math_core::doc`).
     pub content_doc: Value,
@@ -245,6 +279,10 @@ pub struct Problem {
     #[serde(default)]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+    /// Topic tree nodes the problem sits under (ADR-025), primary first; its name is `temakor_al`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<crate::topics::TopicRef>>", optional)]
+    pub topics: Vec<crate::topics::TopicRef>,
     pub plain_text: String,
     pub created_at: String,
     pub updated_at: String,
@@ -269,6 +307,12 @@ pub struct ProblemInput {
     pub exam_part: Option<ExamPart>,
     pub exam_number: Option<u32>,
     pub official_points: Option<u32>,
+    /// The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+    /// `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection. On update,
+    /// omitted keeps the stored link and `""` removes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_paper: Option<String>,
     pub cimkek: Vec<String>,
     pub content_doc: Value,
     pub solution_doc: Option<Value>,
@@ -280,6 +324,16 @@ pub struct ProblemInput {
     #[serde(default)]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+    /// Topic tree nodes, primary first (ADR-025). Must belong to `temakor_fo`'s branch. Takes precedence over
+    /// `topic_path`; when both are absent the primary node follows `temakor_al` (found or created).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub topic_ids: Option<Vec<i32>>,
+    /// A path of topic names below the branch root (an imported heading path or a pack `topic_path`), resolved
+    /// against the tree with the anchor rules of ADR-025 §2; missing nodes are created.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub topic_path: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -349,6 +403,9 @@ pub struct SearchQuery {
     pub exam_session: Option<ExamSession>,
     pub exam_level: Option<ExamLevel>,
     pub exam_part: Option<ExamPart>,
+    /// Topic tree node (ADR-025); its whole subtree matches.
+    #[ts(optional)]
+    pub topic_id: Option<i32>,
     pub offset: u32,
     /// Page size (default 100 when 0).
     pub limit: u32,
@@ -484,10 +541,17 @@ struct WorksheetDocWire {
     header_layout: Option<HeaderLayout>,
     /// Legacy (before ADR-018): ordered field list of this sheet.
     header_fields: Vec<HeaderField>,
+    /// Unknown kind (a newer version) → no sheet default instead of a load failure.
+    #[serde(deserialize_with = "lenient_answer")]
     default_answer: Option<AnswerSpace>,
     grading_footer: bool,
     group_a: Option<Vec<SheetItem>>,
     group_b: Option<Vec<SheetItem>>,
+}
+
+fn lenient_answer<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<AnswerSpace>, D::Error> {
+    let v = Option::<Value>::deserialize(d)?;
+    Ok(v.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 /// [`LayoutOptions`] plus the legacy `answer_lines` switch.
@@ -637,6 +701,11 @@ pub struct SheetItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub solution_origin: Option<SolutionOrigin>,
+    /// Answer spaces dropped on load because this version does not know their kind (ADR-027 §5); the editor shows a
+    /// notice. Never written back.
+    #[serde(skip_serializing)]
+    #[ts(optional)]
+    pub unreadable_answers: Option<u32>,
 }
 
 /// One answer space of a task (ADR-019): under sub-part `part` (`0` = `a)`, `1` = `b)`, …) or, with `part = None`,
@@ -672,10 +741,12 @@ struct SheetItemWire {
     meta: ItemMeta,
     pair_id: Option<String>,
     verification: Option<ItemVerification>,
+    /// Read block by block: a kind this version does not know (a sheet saved by a newer version) is dropped and
+    /// counted instead of failing the whole sheet (ADR-027 §5).
     #[serde(default)]
-    answers: Option<Vec<AnswerBlock>>,
+    answers: Option<Vec<Value>>,
     #[serde(default)]
-    answer: Option<AnswerSpace>,
+    answer: Option<Value>,
     #[serde(default)]
     scoring_guide: Option<ScoringGuide>,
     #[serde(default)]
@@ -684,9 +755,26 @@ struct SheetItemWire {
 
 impl From<SheetItemWire> for SheetItem {
     fn from(w: SheetItemWire) -> Self {
-        let answers = w
-            .answers
-            .or_else(|| w.answer.map(|space| vec![AnswerBlock { part: None, space }]));
+        let mut dropped = 0u32;
+        let answers = match (w.answers, w.answer) {
+            (Some(list), _) => Some(
+                list.into_iter()
+                    .filter_map(|v| {
+                        let b = serde_json::from_value::<AnswerBlock>(v).ok();
+                        dropped += u32::from(b.is_none());
+                        b
+                    })
+                    .collect(),
+            ),
+            (None, Some(v)) => match serde_json::from_value::<AnswerSpace>(v) {
+                Ok(space) => Some(vec![AnswerBlock { part: None, space }]),
+                Err(_) => {
+                    dropped += 1;
+                    None
+                }
+            },
+            (None, None) => None,
+        };
         SheetItem {
             id: w.id,
             origin_problem_id: w.origin_problem_id,
@@ -700,6 +788,7 @@ impl From<SheetItemWire> for SheetItem {
             answers,
             scoring_guide: w.scoring_guide,
             solution_origin: w.solution_origin,
+            unreadable_answers: (dropped > 0).then_some(dropped),
         }
     }
 }
@@ -855,6 +944,77 @@ pub enum AnswerSpace {
         #[serde(default)]
         boxed: bool,
     },
+    /// Betűjel (ADR-027): "A helyes válasz betűjele:" and an érettségi box. `label` replaces the text; `key` is the
+    /// correct letter, printed in the box on the solution sheet.
+    Choice {
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        key: Option<String>,
+    },
+    /// Igaz/Hamis (ADR-027): an I/H row for statements A, B, C, … (`count` of them; the student circles one).
+    /// `key[i]` = statement `i` is true.
+    TrueFalse {
+        count: u8,
+        #[serde(default)]
+        key: Option<Vec<bool>>,
+    },
+    /// Kitöltendő táblázat (ADR-027): given cells print their value, blank cells are left empty to write into (their
+    /// `key` fills them on the solution sheet). Values are math (canonical LaTeX). At most 12 × 12.
+    Table {
+        #[serde(default)]
+        header_row: bool,
+        #[serde(default)]
+        header_col: bool,
+        cells: Vec<Vec<AnswerCell>>,
+    },
+    /// Doboz-ábra sablon (ADR-027, ADR-022): the row minimum / alsó kvartilis / medián / felső kvartilis / maximum
+    /// and a scaled axis from `min` to `max` (ticks every `step`). `key` = the five values; the solution sheet fills
+    /// the row and draws the box.
+    BoxPlotTemplate {
+        min: f64,
+        max: f64,
+        step: f64,
+        #[serde(default)]
+        key: Option<Vec<f64>>,
+    },
+    /// Ábra mint munkaterület (ADR-027): any diagram printed blank (empty Venn, axis only, vertices only, …); the
+    /// solution sheet prints `solution_spec` instead. `width_mm` = print width (default: the diagram's own).
+    Figure {
+        spec: Box<hm_diagrams::DiagramSpec>,
+        #[serde(default)]
+        solution_spec: Option<Box<hm_diagrams::DiagramSpec>>,
+        #[serde(default)]
+        width_mm: Option<u16>,
+    },
+}
+
+/// One cell of an [`AnswerSpace::Table`]: `given` = printed on the student sheet; otherwise blank, with `key` for
+/// the solution sheet.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct AnswerCell {
+    #[serde(default)]
+    pub given: Option<String>,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+impl AnswerSpace {
+    /// Structured spaces (ADR-027) print their filled version on the solution sheet when a key exists.
+    pub fn has_key(&self) -> bool {
+        match self {
+            AnswerSpace::Choice { key, .. } => key.as_deref().is_some_and(|k| !k.trim().is_empty()),
+            AnswerSpace::TrueFalse { key, .. } => key.as_ref().is_some_and(|k| !k.is_empty()),
+            AnswerSpace::Table { cells, .. } => cells
+                .iter()
+                .flatten()
+                .any(|c| c.given.is_none() && c.key.as_deref().is_some_and(|k| !k.trim().is_empty())),
+            AnswerSpace::BoxPlotTemplate { key, .. } => key.as_ref().is_some_and(|k| k.len() == 5),
+            AnswerSpace::Figure { solution_spec, .. } => solution_spec.is_some(),
+            _ => false,
+        }
+    }
 }
 
 /// A field of the sheet header — legacy (before ADR-018), only read to migrate old documents and preferences.
@@ -918,6 +1078,8 @@ pub enum PointsPlacement {
 #[serde(default)]
 struct LegacyDocTypePrefs {
     header_fields: Vec<HeaderField>,
+    /// Unknown kind (a newer version) → no sheet default instead of a load failure.
+    #[serde(deserialize_with = "lenient_answer")]
     default_answer: Option<AnswerSpace>,
     two_columns: bool,
 }
@@ -1339,6 +1501,52 @@ mod versions_tests {
                      "nehezseg": 2, "source_label": null},
             "pair_id": null, "verification": null
         })
+    }
+
+    #[test]
+    fn unknown_answer_kinds_are_dropped_not_fatal() {
+        let mut v = item("a1");
+        v["answers"] = json!([
+            {"part": 0, "space": {"kind": "lines", "count": 3}},
+            {"part": 1, "space": {"kind": "hologram", "depth": 7}},
+            {"part": null, "space": {"kind": "choice", "label": null, "key": "B"}}
+        ]);
+        let it: SheetItem = serde_json::from_value(v).unwrap();
+        assert_eq!(it.answers.as_ref().map(Vec::len), Some(2));
+        assert_eq!(it.unreadable_answers, Some(1));
+        // The count is a load-time notice only: never written back.
+        assert!(
+            serde_json::to_value(&it)
+                .unwrap()
+                .get("unreadable_answers")
+                .is_none()
+        );
+        let doc: WorksheetDoc = serde_json::from_value(json!({
+            "groups": [{"id": "g", "items": [item("a2")]}],
+            "default_answer": {"kind": "hologram"}
+        }))
+        .unwrap();
+        assert_eq!(doc.default_answer, None);
+        assert_eq!(doc.groups[0].items[0].unreadable_answers, None);
+    }
+
+    #[test]
+    fn structured_answer_spaces_round_trip_and_know_their_key() {
+        let spaces = json!([
+            {"kind": "choice", "label": null, "key": "C"},
+            {"kind": "true_false", "count": 3, "key": [true, false, true]},
+            {"kind": "table", "header_row": true, "header_col": false, "cells": [
+                [{"given": "a", "key": null}, {"given": "b", "key": null}],
+                [{"given": "3", "key": null}, {"given": null, "key": "4"}]]},
+            {"kind": "box_plot_template", "min": 0.0, "max": 10.0, "step": 1.0, "key": [1.0, 3.0, 5.0, 7.0, 9.0]},
+            {"kind": "true_false", "count": 2, "key": null}
+        ]);
+        let parsed: Vec<AnswerSpace> = serde_json::from_value(spaces.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), spaces);
+        assert_eq!(
+            parsed.iter().map(AnswerSpace::has_key).collect::<Vec<_>>(),
+            [true, true, true, true, false]
+        );
     }
 
     #[test]

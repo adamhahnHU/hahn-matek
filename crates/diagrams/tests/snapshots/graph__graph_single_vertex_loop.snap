@@ -1,0 +1,10 @@
+---
+source: crates/diagrams/tests/graph.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="26px" height="59px" viewBox="-13 -32 26 59">
+<rect x="-13" y="-32" width="26" height="59" fill="#fff" stroke="none" stroke-width="0"/>
+<path d="M-1.47,-3.48 C-19.75,-32.21 19.75,-32.21 1.47,-3.48" fill="none" stroke="#000" stroke-width="1.32" stroke-linecap="round"/>
+<circle cx="0" cy="0" r="3.78" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="0" y="17.42" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+</svg>

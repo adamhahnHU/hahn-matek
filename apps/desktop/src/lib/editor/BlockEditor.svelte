@@ -12,7 +12,7 @@
   import type { Figure } from "../bindings/Figure";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
   import { editing } from "./editing.svelte";
-  import { emptyDoc, toStoredDoc } from "./sheet-logic";
+  import { emptyDoc, toEditorDoc, toStoredDoc } from "./sheet-logic";
   import { setInlineAnswers } from "./tiptap/answer-preview-ext";
   import { sheetExtensions } from "./tiptap/extensions";
 
@@ -90,7 +90,7 @@
         blocks: inlineAnswers,
         onOpen: onopenanswerslot,
       }),
-      content: (doc ?? emptyDoc()) as Record<string, unknown>,
+      content: toEditorDoc(doc) as Record<string, unknown>,
       autofocus: initialSelectFigure ? false : "end",
       editorProps: {
         attributes: { class: "hm-editor", "aria-label": label, "aria-multiline": "true", role: "textbox", spellcheck: "true", lang: "hu" },
@@ -143,6 +143,17 @@
         if (foundPos == null && node.type.name === "figure" && node.attrs["ref"] === initialSelectFigure) {
           foundPos = pos;
           return false;
+        }
+        // A figure inside a row: select the whole row (it holds the "Szétbontás" control).
+        if (foundPos == null && node.type.name === "figureRow") {
+          let hit = false;
+          node.forEach((item) => {
+            if (item.attrs["ref"] === initialSelectFigure) hit = true;
+          });
+          if (hit) {
+            foundPos = pos;
+            return false;
+          }
         }
         return undefined;
       });

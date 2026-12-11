@@ -1,0 +1,27 @@
+---
+source: crates/diagrams/tests/presets.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="304px" height="222px" viewBox="-153 -112 304 222">
+<rect x="-153" y="-112" width="304" height="222" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-131.18" y1="90.82" x2="63.73" y2="51.83" fill="none" stroke="#000" stroke-width="1.6"/>
+<polygon points="70.64,50.45 62.66,55.46 61.35,48.9" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="70.64" y1="50.45" x2="128.41" y2="-84.35" fill="none" stroke="#000" stroke-width="1.6"/>
+<polygon points="131.18,-90.82 130.79,-81.41 124.64,-84.05" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<line x1="-131.18" y1="90.82" x2="125.39" y2="-86.81" fill="none" stroke="#000" stroke-width="1.6"/>
+<polygon points="131.18,-90.82 125.85,-83.06 122.04,-88.56" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="-141.67" y="100.37" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">O</tspan></text>
+<text x="78.56" y="65.32" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="139.13" y="-95.45" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="-32.77" y="63.25" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<line x1="-35.77" y1="50.35" x2="-29.17" y2="50.35" fill="none" stroke="#000" stroke-width="1.05"/>
+<polyline points="-31.57,48.67 -29.17,50.35 -31.57,52.03" fill="none" stroke="#000" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="91.54" y="-19.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">b</tspan></text>
+<line x1="88.54" y1="-32" x2="95.14" y2="-32" fill="none" stroke="#000" stroke-width="1.05"/>
+<polyline points="92.74,-33.68 95.14,-32 92.74,-30.32" fill="none" stroke="#000" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="-10.02" y="-9.38" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan>+<tspan font-style="italic">b</tspan></text>
+<line x1="-21.57" y1="-22.28" x2="-14.97" y2="-22.28" fill="none" stroke="#000" stroke-width="1.05"/>
+<polyline points="-17.37,-23.96 -14.97,-22.28 -17.37,-20.6" fill="none" stroke="#000" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="-4.47" y1="-22.28" x2="2.13" y2="-22.28" fill="none" stroke="#000" stroke-width="1.05"/>
+<polyline points="-0.27,-23.96 2.13,-22.28 -0.27,-20.6" fill="none" stroke="#000" stroke-width="1.05" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

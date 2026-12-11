@@ -104,6 +104,19 @@ struct ProblemArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PairArgs {
+    a: i32,
+    b: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MergeArgs {
+    request: hm_store::dedup::MergeRequest,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PlainArgs {
     text: String,
 }
@@ -136,6 +149,11 @@ struct SpecArgs {
 #[serde(deny_unknown_fields)]
 struct KindArgs {
     kind: String,
+}
+
+#[derive(Deserialize)]
+struct DegreesArgs {
+    degrees: Vec<usize>,
 }
 
 #[derive(Deserialize)]
@@ -213,6 +231,10 @@ fn mime_for(path: &str) -> Option<&'static str> {
         "webp" => "image/webp",
         "bmp" => "image/bmp",
         "svg" => "image/svg+xml",
+        // Old Word imports (before ADR-030): converted on the fly by `asset_data_url`.
+        "emf" => "image/x-emf",
+        "wmf" => "image/x-wmf",
+        "tif" | "tiff" => "image/tiff",
         _ => return None,
     })
 }
@@ -377,6 +399,9 @@ impl AppService {
                 if let Some(r) = crate::cmd_erettsegi::dispatch(self, cmd, &args, events).await {
                     return r;
                 }
+                if let Some(r) = crate::cmd_topics::dispatch(self, cmd, &args) {
+                    return r;
+                }
                 self.call_sync(cmd, args)
             }
         }
@@ -428,6 +453,43 @@ impl AppService {
                 let a: IntId = parse(args)?;
                 self.store()?.delete_problem(a.id)?;
                 Ok(Value::Null)
+            }
+            // Duplicates and merges (ADR-024 §3–5)
+            "find_duplicates" => {
+                let a: ProblemArgs = parse(args)?;
+                to_json(self.store()?.find_duplicates(&a.input)?)
+            }
+            "problem_duplicates" => {
+                let a: IntId = parse(args)?;
+                to_json(self.store()?.problem_duplicates(a.id)?)
+            }
+            "find_all_duplicates" => {
+                parse::<NoArgs>(args)?;
+                to_json(self.store()?.find_all_duplicates()?)
+            }
+            "merge_preview" => {
+                let a: PairArgs = parse(args)?;
+                to_json(self.store()?.merge_preview(a.a, a.b)?)
+            }
+            "merge_problems" => {
+                let a: MergeArgs = parse(args)?;
+                let mut store = self.store()?;
+                store.merge_problems(&a.request)?;
+                to_json(store.get_problem(a.request.canonical_id)?)
+            }
+            "split_merge" => {
+                let a: IntId = parse(args)?;
+                self.store()?.split_merge(a.id)?;
+                Ok(Value::Null)
+            }
+            "dismiss_duplicate" => {
+                let a: PairArgs = parse(args)?;
+                self.store()?.dismiss_duplicate(a.a, a.b)?;
+                Ok(Value::Null)
+            }
+            "merged_variants" => {
+                let a: IntId = parse(args)?;
+                to_json(self.store()?.merged_variants(a.id)?)
             }
             "facets" => {
                 parse::<NoArgs>(args)?;
@@ -484,6 +546,28 @@ impl AppService {
             "venn_regions" => {
                 let a: SpecArgs = parse(args)?;
                 to_json(hm_diagrams::venn_regions(&a.spec))
+            }
+            "diagram_hit_regions" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::hit_regions(&a.spec))
+            }
+            "geometry_frame" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::geometry_frame(&a.spec))
+            }
+            "diagram_to_geometry" => {
+                let a: SpecArgs = parse(args)?;
+                to_json(hm_diagrams::to_geometry(&a.spec)?)
+            }
+            "graph_from_degrees" => {
+                let a: DegreesArgs = parse(args)?;
+                // The graph kind draws at most 20 vertices.
+                if a.degrees.is_empty() || a.degrees.len() > 20 {
+                    return Err(CommandError::InvalidInput {
+                        field: "degrees".into(),
+                    });
+                }
+                to_json(crate::contracts::DegreeSequenceResult::from_sequence(&a.degrees))
             }
             "default_diagram" => {
                 let a: KindArgs = parse(args)?;
@@ -643,6 +727,13 @@ impl AppService {
             std::io::ErrorKind::NotFound => CommandError::NotFound,
             _ => CommandError::Storage,
         })?;
+        // Formats the WebView cannot show (EMF/WMF/TIFF from older Word imports) are converted (ADR-030 §1).
+        let (bytes, mime) = match hm_export::docx_import::images::displayable(&bytes) {
+            Some((converted, m)) if matches!(mime, "image/x-emf" | "image/x-wmf" | "image/tiff") => {
+                (converted, m)
+            }
+            _ => (bytes, mime),
+        };
         Ok(format!(
             "data:{mime};base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes)

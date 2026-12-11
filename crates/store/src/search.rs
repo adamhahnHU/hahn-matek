@@ -29,10 +29,10 @@ pub fn fts_query(input: &str) -> Option<String> {
 }
 
 /// SQL `FROM … WHERE …` fragment plus its bound values.
-struct Filter {
+pub(crate) struct Filter {
     from: String,
     wheres: Vec<String>,
-    values: Vec<SqlValue>,
+    pub(crate) values: Vec<SqlValue>,
 }
 
 impl Filter {
@@ -51,7 +51,7 @@ impl Filter {
         self.wheres.push(format!("{column} IN ({})", marks.join(", ")));
     }
 
-    fn sql(&self) -> String {
+    pub(crate) fn sql(&self) -> String {
         let mut s = self.from.clone();
         if !self.wheres.is_empty() {
             s.push_str(" WHERE ");
@@ -77,11 +77,14 @@ impl Store {
     /// 4. else newest first ([`Ordering::Newest`]).
     ///
     /// `total` is the full match count; `limit == 0` means [`DEFAULT_LIMIT`].
-    pub fn search(&self, q: &SearchQuery) -> Result<SearchPage> {
+    /// The `FROM … WHERE …` of a search, shared by [`Store::search`] and the topic tree counts
+    /// ([`Store::topic_tree`]). `with_topic: false` ignores `q.topic_id` (counts per node are taken without it).
+    pub(crate) fn match_filter(&self, q: &SearchQuery, with_topic: bool) -> Result<(Filter, bool)> {
         let fts = q.text.as_deref().and_then(fts_query);
         let mut f = Filter {
             from: "FROM problems p LEFT JOIN sources s ON s.id = p.source_id".to_string(),
-            wheres: Vec::new(),
+            // Merged duplicates live on behind their canonical problem (ADR-024 §5).
+            wheres: vec!["p.merged_into IS NULL".to_string()],
             values: Vec::new(),
         };
         if let Some(m) = &fts {
@@ -137,6 +140,23 @@ impl Store {
             f.push("p.exam_part = ?", code_value(v));
         }
 
+        if with_topic && let Some(t) = q.topic_id {
+            let ids = crate::topics::subtree_ids(&self.conn, t)?;
+            if ids.is_empty() {
+                f.wheres.push("0".into());
+            } else {
+                let list = ids.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
+                f.wheres.push(format!(
+                    "EXISTS (SELECT 1 FROM problem_topics ptp WHERE ptp.problem_id = p.id AND ptp.topic_id IN ({list}))"
+                ));
+            }
+        }
+        Ok((f, fts.is_some()))
+    }
+
+    pub fn search(&self, q: &SearchQuery) -> Result<SearchPage> {
+        let (f, has_fts) = self.match_filter(q, true)?;
+        let source_id = q.source_id.as_deref().filter(|s| !s.is_empty());
         let single_paper = match source_id {
             Some(id) => self
                 .get_source(id)
@@ -154,7 +174,7 @@ impl Store {
                  CASE s.exam_level WHEN 'kozep' THEN 0 WHEN 'emelt' THEN 1 ELSE 2 END,
                  p.exam_number IS NULL, p.exam_number, p.id",
             )
-        } else if fts.is_some() {
+        } else if has_fts {
             (Ordering::Relevance, "f.score, p.id DESC")
         } else {
             (Ordering::Newest, "p.id DESC")
@@ -198,7 +218,7 @@ impl Store {
     }
 
     /// Loads cards for the given ids, preserving their order.
-    fn cards(&self, ids: &[i32]) -> Result<Vec<ProblemCard>> {
+    pub(crate) fn cards(&self, ids: &[i32]) -> Result<Vec<ProblemCard>> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }

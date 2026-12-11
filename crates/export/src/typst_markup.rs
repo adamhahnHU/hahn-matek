@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
+use hm_math_core::doc::{Block, FigureAlign, FigureItem, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement};
 
 use crate::header::{CellContent, RowView};
@@ -23,6 +23,9 @@ pub(crate) const TEMPLATE: &str = include_str!("template.typ");
 /// Width of one column in two-column mode (8 mm gutter).
 const TWO_COLUMN_WIDTH_MM: f64 = ((A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64 - 8.0) / 2.0;
 const ONE_COLUMN_WIDTH_MM: f64 = (A4_WIDTH_MM - 2.0 * MARGIN_MM) as f64;
+/// Narrowest text column beside a wrapped figure, and the gap between them (ADR-026; same as `hm-wrap`).
+const WRAP_MIN_TEXT_MM: f64 = 60.0;
+const WRAP_GAP_MM: f64 = 4.0;
 /// Indent of a sub-part's text (label `a)` + `body-indent` of the template's `enum`), for answer areas inside it.
 const PART_INDENT_MM: f64 = 6.0;
 
@@ -77,6 +80,8 @@ struct Gen<'a> {
     precheck_failures: Vec<(usize, u32, String)>,
     column_width_mm: f64,
     task: u32,
+    /// Printing the solution sheet's keys: structured spaces show their filled version (ADR-027 §2).
+    keyed: bool,
 }
 
 pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> Markup {
@@ -94,6 +99,7 @@ pub(crate) fn build(sheet: &Sheet, engines: &Engines, fallbacks: &Fallbacks) -> 
             ONE_COLUMN_WIDTH_MM
         },
         task: 0,
+        keyed: false,
     };
     g.out.push_str(TEMPLATE);
     g.out.push_str("\n// ---- generated body ----\n");
@@ -304,12 +310,19 @@ impl Gen<'_> {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
             let official = task.guide.is_some();
-            let _ = writeln!(self.out, "]\n#hm-solution-label(official: {official})\n");
+            // Only the filled answer spaces (manual tasks): they are the solution, no "nincs megoldás" line.
+            let keys_only = task.guide.is_none() && task.solution.is_none() && task.answers.has_keys();
+            self.out.push_str("]\n");
+            if !keys_only {
+                let _ = writeln!(self.out, "#hm-solution-label(official: {official})\n");
+            }
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task),
                 (None, Some(sol)) => self.blocks(sol, task),
+                (None, None) if keys_only => {}
                 (None, None) => self.out.push_str("#hm-no-solution()\n"),
             }
+            self.answer_keys(task);
         } else {
             self.student_body(task);
             if sheet.style.show_source_on_student_sheet
@@ -323,6 +336,33 @@ impl Gen<'_> {
             }
         }
         self.out.push_str("]\n");
+    }
+
+    /// The filled structured answer spaces of a task (ADR-027 §2): those with a key, in print order, each with its
+    /// sub-part label. Nothing when no space has a key.
+    fn answer_keys(&mut self, task: &Task) {
+        let keyed: Vec<(Option<usize>, &AnswerSpace)> = task
+            .answers
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|s| (Some(i), s)))
+            .chain(task.answers.end.iter().map(|s| (None, s)))
+            .filter(|(_, s)| s.has_key())
+            .collect();
+        if keyed.is_empty() {
+            return;
+        }
+        self.keyed = true;
+        self.out.push_str("#hm-keys-label()\n");
+        for (k, (part, space)) in keyed.into_iter().enumerate() {
+            let label = part.map_or_else(String::new, |p| format!("{}) ", crate::docx::alpha_label(p + 1)));
+            let _ = write!(self.out, "#hm-key-part({}, [", typst_str(&label));
+            let slot = format!("-key{k}");
+            self.answer(space, &slot, false, false);
+            self.out.push_str("])\n");
+        }
+        self.keyed = false;
     }
 
     /// The official scoring guide (ADR-020): per part / alternative a heading and a point table, then remarks.
@@ -353,13 +393,13 @@ impl Gen<'_> {
                 let _ = write!(self.out, "#hm-guide-table(total: {total}, notes: {notes}");
                 for row in &sol.rows {
                     self.out.push_str(",\n  (content: [");
-                    self.blocks(&row.content, task);
+                    self.nested_blocks(&row.content, task);
                     let _ = write!(self.out, "], points: {}, note: ", typst_str(&row.points_text));
                     if row.note.is_empty() {
                         self.out.push_str("none");
                     } else {
                         self.out.push('[');
-                        self.blocks(&row.note, task);
+                        self.nested_blocks(&row.note, task);
                         self.out.push(']');
                     }
                     let _ = write!(self.out, ", unit: {})", row.unit_break);
@@ -367,14 +407,14 @@ impl Gen<'_> {
                 self.out.push_str(")\n\n");
                 for remark in &sol.remarks {
                     self.out.push_str("#hm-guide-remark[");
-                    self.blocks(remark, task);
+                    self.nested_blocks(remark, task);
                     self.out.push_str("]\n");
                 }
             }
         }
         for note in &guide.notes {
             self.out.push_str("#hm-guide-remark[");
-            self.blocks(note, task);
+            self.nested_blocks(note, task);
             self.out.push_str("]\n");
         }
     }
@@ -388,16 +428,79 @@ impl Gen<'_> {
         } else {
             crate::content::SubPartMap::None
         };
-        let last_idx = task.body.len().saturating_sub(1);
-        for (i, b) in task.body.iter().enumerate() {
-            match b {
-                Block::OrderedList { style, start, items } if map.alpha_list_offset(i).is_some() => {
-                    let offset = map.alpha_list_offset(i).unwrap_or(0);
-                    self.ordered_list(*style, *start, items, task, Some((offset, i < last_idx)));
+        self.seq(&task.body, task, Some(&map));
+    }
+
+    /// A block sequence; with `map`, sub-parts get their answer spaces (student sheet). A wrapped figure (ADR-026)
+    /// takes the blocks after it into an `hm-wrap` region.
+    fn seq(&mut self, blocks: &[Block], task: &Task, map: Option<&crate::content::SubPartMap>) {
+        let last_idx = blocks.len().saturating_sub(1);
+        let mut i = 0;
+        // Items of a list already printed inside a wrap region: `(block index, first item left)`.
+        let mut resume: Option<(usize, usize)> = None;
+        while i < blocks.len() {
+            let from = match resume.take() {
+                Some((idx, k)) if idx == i => k,
+                _ => 0,
+            };
+            if let Block::Figure {
+                ref_id,
+                width_mm,
+                align,
+                caption,
+                wrap: true,
+            } = &blocks[i]
+                && *align != FigureAlign::Center
+                && let Some(fig) = task.figures.get(ref_id)
+            {
+                let units = wrap_units(blocks, i + 1, map, |p| task.answers.part(p).is_some());
+                if !units.is_empty() {
+                    let fig = fig.clone();
+                    let max = self.column_width_mm - WRAP_MIN_TEXT_MM - WRAP_GAP_MM;
+                    let side = if *align == FigureAlign::Left {
+                        "left"
+                    } else {
+                        "right"
+                    };
+                    let _ = write!(self.out, "\n#hm-wrap(side: {side}, [");
+                    // Too wide for a 60 mm column: the template prints it unwrapped; keep the teacher's width then.
+                    let fits = width_mm.unwrap_or(fig.width_mm).min(self.column_width_mm) <= max;
+                    let limit = if fits { max } else { self.column_width_mm };
+                    self.figure_with(ref_id, &fig, *width_mm, None, caption, limit);
+                    self.out.push_str("], (");
+                    for u in &units {
+                        self.wrap_unit(blocks, u, task, last_idx);
+                    }
+                    self.out.push_str("))\n\n");
+                    let next = units.last().map_or(i + 1, |u| u.block + 1);
+                    if let Some(u) = units.last()
+                        && let (Some(k), Block::OrderedList { items, .. }) = (u.item, &blocks[u.block])
+                        && k + 1 < items.len()
+                    {
+                        resume = Some((u.block, k + 1));
+                        i = u.block;
+                        continue;
+                    }
+                    i = next;
+                    continue;
                 }
-                _ => {
+            }
+            match (&blocks[i], map) {
+                (Block::OrderedList { style, start, items }, Some(map))
+                    if map.alpha_list_offset(i).is_some() =>
+                {
+                    let offset = map.alpha_list_offset(i).unwrap_or(0) + from;
+                    let start = *start + u32::try_from(from).unwrap_or(0);
+                    self.ordered_list(*style, start, &items[from..], task, Some((offset, i < last_idx)));
+                }
+                (Block::OrderedList { style, start, items }, _) if from > 0 => {
+                    let start = *start + u32::try_from(from).unwrap_or(0);
+                    self.ordered_list(*style, start, &items[from..], task, None);
+                }
+                (b, _) => {
                     self.block(b, task);
-                    if let Some(part_idx) = map.paragraph_end_part(i)
+                    if let Some(map) = map
+                        && let Some(part_idx) = map.paragraph_end_part(i)
                         && let Some(space) = task.answers.part(part_idx)
                     {
                         let slot = part_slot_name(part_idx);
@@ -405,7 +508,35 @@ impl Gen<'_> {
                     }
                 }
             }
+            i += 1;
         }
+    }
+
+    /// One `([body], after)` element of an `hm-wrap` region.
+    fn wrap_unit(&mut self, blocks: &[Block], u: &WrapUnit, task: &Task, last_idx: usize) {
+        self.out.push_str("([\n");
+        match (&blocks[u.block], u.item) {
+            (Block::OrderedList { style, start, items }, Some(k)) => {
+                let start = *start + u32::try_from(k).unwrap_or(0);
+                self.ordered_list(*style, start, &items[k..=k], task, None);
+            }
+            (b, _) => self.block(b, task),
+        }
+        self.out.push_str("], ");
+        match u.answer {
+            Some(part_idx) => {
+                let space = task.answers.part(part_idx).cloned().unwrap_or(AnswerSpace::None);
+                // `more`: something follows, so the answer keeps a little room before the next part.
+                let more = u.block < last_idx
+                    || matches!((&blocks[u.block], u.item), (Block::OrderedList { items, .. }, Some(k)) if k + 1 < items.len());
+                let indent = if u.item.is_some() { PART_INDENT_MM } else { 0.0 };
+                let _ = write!(self.out, "pad(left: {indent:.1}mm)[");
+                self.answer(&space, &part_slot_name(part_idx), u.item.is_some(), more);
+                self.out.push(']');
+            }
+            None => self.out.push_str("none"),
+        }
+        self.out.push_str("),\n");
     }
 
     /// One answer space. `slot` makes the generated file names unique within the task (`""`, `"a"`, `"-1"`);
@@ -422,6 +553,97 @@ impl Gen<'_> {
         self.out.push_str(if gap { "\n#hm-part-answer(" } else { "\n#" });
         match space {
             AnswerSpace::None => {}
+            AnswerSpace::Choice { label, key } => {
+                self.out.push_str("hm-choice(");
+                if let Some(l) = label {
+                    let _ = write!(self.out, "label: {}, ", typst_str(l));
+                }
+                if let (true, Some(k)) = (self.keyed, key) {
+                    let _ = write!(self.out, "key: {}", typst_str(k));
+                }
+                self.out.push(')');
+            }
+            AnswerSpace::TrueFalse { count, key } => {
+                // 13 mm per statement, narrower when twelve do not fit the column (two columns: 81 mm).
+                let cell = ((width - 4.0) / f64::from((*count).max(1))).clamp(6.0, 13.0);
+                let _ = write!(self.out, "hm-true-false({count}, cell: {cell:.1}mm");
+                if let (true, Some(k)) = (self.keyed, key) {
+                    let list: Vec<&str> = k.iter().map(|b| if *b { "true" } else { "false" }).collect();
+                    let _ = write!(self.out, ", key: ({},)", list.join(", "));
+                }
+                self.out.push(')');
+            }
+            AnswerSpace::Table {
+                header_row,
+                header_col,
+                cells,
+            } => {
+                let cols = cells.first().map_or(0, Vec::len);
+                let _ = write!(self.out, "hm-answer-table({cols}, (");
+                let mut hdr = Vec::new();
+                for (r, row) in cells.iter().enumerate() {
+                    for (c, cell) in row.iter().enumerate() {
+                        hdr.push((*header_row && r == 0) || (*header_col && c == 0));
+                        self.out.push('[');
+                        match (&cell.given, &cell.key) {
+                            (Some(g), _) => self.formula(g, false),
+                            (None, Some(k)) if self.keyed => self.formula(k, false),
+                            _ => {}
+                        }
+                        self.out.push_str("], ");
+                    }
+                }
+                let hdr: Vec<&str> = hdr.iter().map(|h| if *h { "true" } else { "false" }).collect();
+                let _ = write!(self.out, "), ({},))", hdr.join(", "));
+            }
+            AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let (svg, w, _) = answer::box_plot_svg(*min, *max, *step, key, width.min(150.0));
+                let path = format!(
+                    "answer/{}{slot}-boxplot{}.svg",
+                    self.task,
+                    if self.keyed { "-key" } else { "" }
+                );
+                let _ = write!(self.out, "hm-box-plot({}, {w:.2}mm", typst_str(&path));
+                for i in 0..5 {
+                    match key {
+                        Some(k) => {
+                            let _ = write!(self.out, ", [#{}]", typst_str(&answer::hu_number(k[i])));
+                        }
+                        None => self.out.push_str(", []"),
+                    }
+                }
+                self.out.push(')');
+                self.files.push((path, svg.into_bytes()));
+            }
+            AnswerSpace::Figure {
+                spec,
+                solution_spec,
+                width_mm,
+            } => {
+                let spec = match (self.keyed, solution_spec) {
+                    (true, Some(sol)) => sol,
+                    _ => spec,
+                };
+                match answer::figure_svg(self.engines.render_diagram, spec, *width_mm, width) {
+                    Some((svg, w, _)) => {
+                        let path = format!(
+                            "answer/{}{slot}-fig{}.svg",
+                            self.task,
+                            if self.keyed { "-key" } else { "" }
+                        );
+                        let _ = write!(
+                            self.out,
+                            "hm-answer-image({}, {w:.2}mm, label: {})",
+                            typst_str(&path),
+                            !self.keyed
+                        );
+                        self.files.push((path, svg.into_bytes()));
+                    }
+                    // A spec that does not render leaves an empty work area of the same purpose.
+                    None => self.out.push_str("hm-blank-space(40mm)"),
+                }
+            }
             AnswerSpace::Lines { count } => {
                 let _ = write!(self.out, "hm-lines({count})");
             }
@@ -442,7 +664,12 @@ impl Gen<'_> {
             } => {
                 let (svg, w, _) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width);
                 let path = format!("answer/{}{slot}-coord.svg", self.task);
-                let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                let _ = write!(
+                    self.out,
+                    "hm-answer-image({}, {w:.2}mm, label: {})",
+                    typst_str(&path),
+                    !self.keyed
+                );
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::ValueTable {
@@ -485,7 +712,14 @@ impl Gen<'_> {
         self.out.push_str(if gap { ")\n" } else { "\n" });
     }
 
+    /// A task-level block sequence (statement, solution): wrapped figures form regions.
     fn blocks(&mut self, blocks: &[Block], task: &Task) {
+        self.seq(blocks, task, None);
+    }
+
+    /// Blocks inside a list item, a table cell or the scoring guide: wrap is task-level only (as in the editor), so a
+    /// wrapped figure here prints as an ordinary figure on its side.
+    fn nested_blocks(&mut self, blocks: &[Block], task: &Task) {
         for b in blocks {
             self.block(b, task);
         }
@@ -513,7 +747,7 @@ impl Gen<'_> {
                         self.out.push_str(", ");
                     }
                     self.out.push_str("[\n");
-                    self.blocks(item, task);
+                    self.nested_blocks(item, task);
                     self.out.push(']');
                 }
                 self.out.push_str(")\n\n");
@@ -522,12 +756,16 @@ impl Gen<'_> {
                 ref_id,
                 width_mm,
                 align,
+                caption,
+                ..
             } => {
                 if let Some(fig) = task.figures.get(ref_id) {
-                    self.figure(ref_id, fig, *width_mm, *align);
+                    let max = self.column_width_mm;
+                    self.figure(ref_id, fig, *width_mm, *align, caption, max);
                 }
                 self.out.push_str("\n\n");
             }
+            Block::FigureRow { items, gap_mm } => self.figure_row(items, *gap_mm, task),
             Block::Table { rows } => {
                 self.doc_table(rows, task);
             }
@@ -545,11 +783,11 @@ impl Gen<'_> {
                 if let Some(cell) = row.cells.get(c) {
                     if cell.header {
                         self.out.push_str(", table.cell(fill: luma(94%))[#strong[");
-                        self.blocks(&cell.content, task);
+                        self.nested_blocks(&cell.content, task);
                         self.out.push_str("]]");
                     } else {
                         self.out.push_str(", [");
-                        self.blocks(&cell.content, task);
+                        self.nested_blocks(&cell.content, task);
                         self.out.push(']');
                     }
                 } else {
@@ -576,7 +814,7 @@ impl Gen<'_> {
         let _ = write!(self.out, "#enum(numbering: {numbering}, start: {}", start.max(1));
         for (k, item) in items.iter().enumerate() {
             self.out.push_str(", [\n");
-            self.blocks(item, task);
+            self.nested_blocks(item, task);
             if let Some((offset, has_more_after)) = answers {
                 let part_idx = offset + k;
                 if let Some(space) = task.answers.part(part_idx) {
@@ -648,18 +886,62 @@ impl Gen<'_> {
         });
     }
 
-    fn figure(&mut self, id: &str, fig: &ResolvedFigure, width_override: Option<f64>, align: FigureAlign) {
+    /// 2–6 figures in a grid (ADR-028): up to 4 in one row, 5–6 wrap to 3 columns.
+    fn figure_row(&mut self, items: &[FigureItem], gap_mm: Option<f64>, task: &Task) {
+        if items.is_empty() {
+            return;
+        }
+        let n = items.len();
+        let cols = if n <= 4 { n } else { 3 };
+        let gap = gap_mm
+            .filter(|g| g.is_finite() && (0.0..=30.0).contains(g))
+            .unwrap_or(4.0);
+        let cell = ((self.column_width_mm - gap * (cols - 1) as f64) / cols as f64).max(10.0);
+        let _ = write!(self.out, "#hm-figure-row({gap:.2}mm, {cols}");
+        for it in items {
+            self.out.push_str(", [");
+            if let Some(fig) = task.figures.get(&it.ref_id) {
+                self.figure(&it.ref_id, fig, None, FigureAlign::Center, &it.caption, cell);
+            }
+            self.out.push(']');
+        }
+        self.out.push_str(")\n\n");
+    }
+
+    fn figure(
+        &mut self,
+        id: &str,
+        fig: &ResolvedFigure,
+        width_override: Option<f64>,
+        align: FigureAlign,
+        caption: &[Inline],
+        max_width: f64,
+    ) {
+        self.figure_with(id, fig, width_override, Some(align), caption, max_width);
+    }
+
+    /// A figure call; `align: None` = the bare figure block (inside `hm-wrap`).
+    fn figure_with(
+        &mut self,
+        id: &str,
+        fig: &ResolvedFigure,
+        width_override: Option<f64>,
+        align: Option<FigureAlign>,
+        caption: &[Inline],
+        max_width: f64,
+    ) {
         let index = self.figures.len();
         let start = self.out.len();
         let width = width_override
             .filter(|w| w.is_finite() && *w >= 5.0)
             .unwrap_or(fig.width_mm)
-            .min(self.column_width_mm);
+            .min(max_width);
         let height = width * fig.aspect();
         let alignment = match align {
-            FigureAlign::Left => "left",
-            FigureAlign::Center => "center",
-            FigureAlign::Right => "right",
+            Some(FigureAlign::Left) => "left",
+            Some(FigureAlign::Center) => "center",
+            Some(FigureAlign::Right) => "right",
+            None => "none",
         };
         let placeholder = self.fallbacks.figures.contains(&index);
         let file = match (&fig.data, placeholder) {
@@ -672,17 +954,21 @@ impl Gen<'_> {
                 let path = format!("fig/{}-{index}.{ext}", self.task);
                 let _ = write!(
                     self.out,
-                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment})",
+                    "#hm-figure({}, {width:.2}mm, {}, alignment: {alignment}",
                     typst_str(&path),
                     typst_str(&fig.alt)
                 );
+                self.caption_arg(caption);
+                self.out.push(')');
                 self.files.push((path, bytes));
             }
             None => {
                 let _ = write!(
                     self.out,
-                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment})"
+                    "#hm-placeholder({width:.2}mm, {height:.2}mm, alignment: {alignment}"
                 );
+                self.caption_arg(caption);
+                self.out.push(')');
             }
         }
         self.figures.push(Located {
@@ -691,6 +977,72 @@ impl Gen<'_> {
             what: id.to_string(),
         });
     }
+
+    /// `, caption: [..]` argument of a figure call (nothing for a blank caption).
+    fn caption_arg(&mut self, caption: &[Inline]) {
+        if hm_math_core::doc::caption_is_blank(caption) {
+            return;
+        }
+        self.out.push_str(", caption: [");
+        for i in caption {
+            self.inline(i);
+        }
+        self.out.push(']');
+    }
+}
+
+/// One candidate of a wrap region: a whole block, or one item of a list (`item`), with the sub-part whose answer
+/// space it carries (`answer`), which ends the region.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WrapUnit {
+    block: usize,
+    item: Option<usize>,
+    answer: Option<usize>,
+}
+
+/// The blocks after a wrapped figure that may go beside it (ADR-026 §2, §6): paragraphs, lists (item by item),
+/// bullet lists and tables, up to and including the first one with an answer space. Display maths, another figure
+/// or a figure row end the candidates (they always start below the figure).
+fn wrap_units(
+    blocks: &[Block],
+    from: usize,
+    map: Option<&crate::content::SubPartMap>,
+    has_answer: impl Fn(usize) -> bool,
+) -> Vec<WrapUnit> {
+    let mut out = Vec::new();
+    for (j, b) in blocks.iter().enumerate().skip(from) {
+        match b {
+            Block::MathDisplay { .. } | Block::Figure { .. } | Block::FigureRow { .. } => break,
+            Block::OrderedList { items, .. } => {
+                let offset = map.and_then(|m| m.alpha_list_offset(j));
+                for k in 0..items.len() {
+                    let answer = offset.map(|o| o + k).filter(|&p| has_answer(p));
+                    out.push(WrapUnit {
+                        block: j,
+                        item: Some(k),
+                        answer,
+                    });
+                    if answer.is_some() {
+                        return out;
+                    }
+                }
+            }
+            _ => {
+                let answer = map
+                    .and_then(|m| m.paragraph_end_part(j))
+                    .filter(|&p| has_answer(p));
+                out.push(WrapUnit {
+                    block: j,
+                    item: None,
+                    answer,
+                });
+                if answer.is_some() {
+                    return out;
+                }
+            }
+        }
+    }
+    out
 }
 
 fn part_slot_name(part_idx: usize) -> String {

@@ -1,0 +1,30 @@
+---
+source: crates/diagrams/tests/graph.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="222px" height="216px" viewBox="-111 -108 222 216">
+<rect x="-111" y="-108" width="222" height="216" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="9.01" y1="-86.74" x2="65.46" y2="-59.55" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="6.23" y1="-83.26" x2="86.87" y2="17.86" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="77.14" y1="-45.25" x2="91.08" y2="15.83" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="87.18" y1="33.88" x2="48.12" y2="82.87" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="31.57" y1="91.08" x2="-31.07" y2="91.08" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="-47.81" y1="83.26" x2="-86.87" y2="34.28" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="-91.19" y1="16.32" x2="-77.25" y2="-44.76" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="-68.68" y1="-47.18" x2="35.03" y2="82.87" fill="none" stroke="#000" stroke-width="1.32"/>
+<line x1="65.91" y1="-50.66" x2="-83.96" y2="21.51" fill="none" stroke="#000" stroke-width="1.32"/>
+<circle cx="0" cy="-91.08" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="0" y="-86.55" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<circle cx="74.92" cy="-55" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="74.92" y="-50.48" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<circle cx="93.42" cy="26.07" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="93.42" y="30.59" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<circle cx="41.57" cy="91.08" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="41.57" y="95.6" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<circle cx="-41.57" cy="91.08" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="-41.57" y="95.6" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<circle cx="-93.42" cy="26.07" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="-93.42" y="30.59" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">F</tspan></text>
+<circle cx="-74.92" cy="-55" r="10" fill="#fff" stroke="#000" stroke-width="1.32"/>
+<text x="-74.92" y="-50.48" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">G</tspan></text>
+</svg>

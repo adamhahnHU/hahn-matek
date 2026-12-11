@@ -15,7 +15,7 @@
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-use hm_math_core::doc::{Block, FigureAlign, Inline, ListStyle, TableRow};
+use hm_math_core::doc::{Block, FigureAlign, FigureItem, Inline, ListStyle, TableRow};
 use hm_store::model::{AnswerSpace, CellStyle, HAlign, PointsPlacement, Worksheet};
 
 use crate::answer;
@@ -73,6 +73,9 @@ pub(crate) fn export(
         warnings: &mut warnings,
         task: 0,
         drawing_id: 0,
+        wrap_open: false,
+        nest: 0,
+        keyed: false,
         column_mm: if sheet.two_columns {
             (f64::from(TEXT_W - COL_GAP) / 2.0) / 56.692_9
         } else {
@@ -108,6 +111,12 @@ struct DocWriter<'a> {
     task: u32,
     drawing_id: u32,
     column_mm: f64,
+    /// A wrapped figure is floating beside the text written since (ADR-026); [`Self::close_wrap`] ends it.
+    wrap_open: bool,
+    /// Depth inside list items, table cells and the scoring guide: wrap is task-level only (as in the editor).
+    nest: u32,
+    /// Printing the solution sheet's filled answer spaces (ADR-027): keys go in.
+    keyed: bool,
 }
 
 /// Paragraph properties used by the writer.
@@ -501,20 +510,31 @@ impl DocWriter<'_> {
         let mut paras: Vec<String> = Vec::new();
         if sheet.solutions {
             self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
-            paras.push(format!(
-                "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
-                run("Megoldás", "")
-            ));
+            self.close_wrap(&mut paras);
+            // Only the filled answer spaces (manual tasks): they are the solution, no "nincs megoldás" line.
+            let keys_only = task.guide.is_none() && task.solution.is_none() && task.answers.has_keys();
+            if !keys_only {
+                paras.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
+                    run("Megoldás", "")
+                ));
+            }
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task, &mut paras),
-                (None, Some(sol)) => self.blocks(sol, task, "HMBody", 0, &mut paras),
+                (None, Some(sol)) => {
+                    self.blocks(sol, task, "HMBody", 0, &mut paras);
+                    self.close_wrap(&mut paras);
+                }
+                (None, None) if keys_only => {}
                 (None, None) => paras.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMNoSolution\"/></w:pPr>{}</w:p>",
                     run("Ehhez a feladathoz még nincs megoldás.", "")
                 )),
             }
+            self.answer_keys(task, &mut paras);
         } else {
             self.student_body(task, &mut paras);
+            self.close_wrap(&mut paras);
             if sheet.style.show_source_on_student_sheet
                 && let Some(label) = &task.source_label
             {
@@ -529,7 +549,10 @@ impl DocWriter<'_> {
         }
         // Keep compact tasks together on one page; let long multi-subpart tasks break naturally so Word never
         // pushes a tall Task 1 off Page 1 leaving only the header.
+        let paras = merge_anchors(paras);
+        // Counted before the spacers between touching tables, which are not content.
         let keep_whole = paras.len() <= 12;
+        let paras = separate_tables(paras);
         let last = paras.len().saturating_sub(1);
         for (i, p) in paras.into_iter().enumerate() {
             let p = if keep_whole && i < last {
@@ -544,6 +567,12 @@ impl DocWriter<'_> {
     /// The official scoring guide (ADR-020) as real Word tables: step | pont | megjegyzés, `Összesen` row, a heavier
     /// rule above a new gondolati egység, alternative headings and `Megjegyzés:` paragraphs.
     fn guide(&mut self, g: &GuideView, task: &Task, out: &mut Vec<String>) {
+        self.nest += 1;
+        self.guide_inner(g, task, out);
+        self.nest -= 1;
+    }
+
+    fn guide_inner(&mut self, g: &GuideView, task: &Task, out: &mut Vec<String>) {
         for part in &g.parts {
             let several = part.solutions.len() > 1;
             for (i, sol) in part.solutions.iter().enumerate() {
@@ -691,6 +720,7 @@ impl DocWriter<'_> {
                         self.list_item(item, task, "HMBody", 0, &l, *style == ListStyle::LowerAlpha, out);
                         let part_idx = offset + k;
                         if let Some(space) = task.answers.part(part_idx) {
+                            self.close_wrap(out);
                             let before = out.len();
                             self.answer(space, PART_INDENT_TW, out);
                             // Solid room before the next sub-part or intervening paragraph.
@@ -705,6 +735,7 @@ impl DocWriter<'_> {
                     if let Some(part_idx) = map.paragraph_end_part(i)
                         && let Some(space) = task.answers.part(part_idx)
                     {
+                        self.close_wrap(out);
                         let before = out.len();
                         self.answer(space, 0, out);
                         if out.len() > before && i < last_idx {
@@ -726,6 +757,132 @@ impl DocWriter<'_> {
         let width_mm = self.column_mm - f64::from(indent) / 56.692_9;
         match space {
             AnswerSpace::None => {}
+            AnswerSpace::Choice { label, key } => {
+                // The érettségi letter box: a bordered run, the key letter inside on the solution sheet.
+                let key = key.as_deref().filter(|_| self.keyed);
+                let mut p = format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMShortAnswer\"/>{ind}<w:jc w:val=\"right\"/></w:pPr>"
+                );
+                p.push_str(&run(
+                    &format!(
+                        "{}\u{2002}",
+                        label.as_deref().unwrap_or("A helyes válasz betűjele:")
+                    ),
+                    "",
+                ));
+                p.push_str(&run(
+                    &format!("\u{2002}{}\u{2002}", key.unwrap_or("\u{2002}\u{2002}")),
+                    "<w:b/><w:bdr w:val=\"single\" w:sz=\"8\" w:space=\"2\" w:color=\"000000\"/>",
+                ));
+                p.push_str("</w:p>");
+                out.push(p);
+            }
+            AnswerSpace::TrueFalse { count, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let n = usize::from(*count);
+                let letters = (0..n)
+                    .map(|i| {
+                        (
+                            run(
+                                &char::from(b'A' + u8::try_from(i % 26).unwrap_or(0)).to_string(),
+                                "<w:b/>",
+                            ),
+                            false,
+                        )
+                    })
+                    .collect();
+                let marks = (0..n)
+                    .map(|i| {
+                        let k = key.and_then(|k| k.get(i)).copied();
+                        let mark = |t: &str, on: bool| {
+                            run(t, if on { "<w:b/><w:bdr w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>" } else { "" })
+                        };
+                        (format!("{}{}{}", mark("\u{2009}I\u{2009}", k == Some(true)), run("\u{2003}", ""), mark("\u{2009}H\u{2009}", k == Some(false))), false)
+                    })
+                    .collect();
+                // 13 mm per statement, narrower when they do not fit the column (two columns: 81 mm).
+                let cell = ((width_mm - 4.0) / n.max(1) as f64).clamp(6.0, 13.0);
+                out.push(plain_table(
+                    &vec![mm_to_twips(cell); n],
+                    vec![letters, marks],
+                    None,
+                ));
+            }
+            AnswerSpace::Table {
+                header_row,
+                header_col,
+                cells,
+            } => {
+                let cols = cells.first().map_or(0, Vec::len);
+                let mut rows = Vec::new();
+                for (r, row) in cells.iter().enumerate() {
+                    let mut out_row = Vec::new();
+                    for (c, cell) in row.iter().enumerate() {
+                        let hdr = (*header_row && r == 0) || (*header_col && c == 0);
+                        let content = match (&cell.given, &cell.key) {
+                            (Some(g), _) => self.omml(g, false),
+                            (None, Some(k)) if self.keyed => self.omml(k, false),
+                            _ => String::new(),
+                        };
+                        out_row.push((content, hdr));
+                    }
+                    rows.push(out_row);
+                }
+                let cell_w = mm_to_twips(((width_mm - 4.0) / cols.max(1) as f64).clamp(6.0, 24.0));
+                out.push(plain_table(&vec![cell_w; cols], rows, Some(510)));
+            }
+            AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+                let key = key.as_deref().filter(|_| self.keyed);
+                let labels = [
+                    "Minimum",
+                    "Alsó kvartilis",
+                    "Medián",
+                    "Felső kvartilis",
+                    "Maximum",
+                ]
+                .iter()
+                .map(|l| (run(l, "<w:sz w:val=\"19\"/>"), false))
+                .collect();
+                let values = (0..5)
+                    .map(|i| {
+                        (
+                            key.map_or_else(String::new, |k| run(&answer::hu_number(k[i]), "")),
+                            false,
+                        )
+                    })
+                    .collect();
+                let cell = ((width_mm - 4.0) / 5.0).min(25.0);
+                out.push(plain_table(
+                    &[mm_to_twips(cell); 5],
+                    vec![labels, values],
+                    Some(510),
+                ));
+                let (svg, w, h) = answer::box_plot_svg(*min, *max, *step, key, width_mm.min(150.0));
+                let drawing = self.answer_image(svg, w, h);
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
+                ));
+            }
+            AnswerSpace::Figure {
+                spec,
+                solution_spec,
+                width_mm: fig_w,
+            } => {
+                let spec = match (self.keyed, solution_spec) {
+                    (true, Some(sol)) => sol,
+                    _ => spec,
+                };
+                match answer::figure_svg(self.engines.render_diagram, spec, *fig_w, width_mm) {
+                    Some((svg, w, h)) => {
+                        let drawing = self.answer_image(svg, w, h);
+                        self.answer_label(&ind, out);
+                        out.push(format!(
+                            "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
+                        ));
+                    }
+                    None => self.answer(&AnswerSpace::Blank { height_mm: 40 }, indent, out),
+                }
+            }
             AnswerSpace::Lines { count } => {
                 // Same look as the PDF: the first line has a little room above it.
                 for k in 0..*count {
@@ -760,6 +917,7 @@ impl DocWriter<'_> {
             } => {
                 let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width_mm);
                 let drawing = self.answer_image(svg, w, h);
+                self.answer_label(&ind, out);
                 out.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
                 ));
@@ -789,6 +947,50 @@ impl DocWriter<'_> {
                 out.push(p);
             }
         }
+    }
+
+    /// The solution sheet's filled answer spaces (ADR-027): a label, then every keyed space with its sub-part letter.
+    /// A grey "Válasz:" over a drawn work area (number line, coordinate system) on the student sheet, so it does not
+    /// read as part of the task's own figure above it. The solution sheet has its own heading instead.
+    fn answer_label(&self, ind: &str, out: &mut Vec<String>) {
+        if self.keyed {
+            return;
+        }
+        out.push(format!(
+            "<w:p><w:pPr><w:pStyle w:val=\"HMBody\"/><w:keepNext/><w:spacing w:before=\"120\" w:after=\"40\"/>{ind}</w:pPr>{}</w:p>",
+            run("Válasz:", "<w:color w:val=\"404040\"/>")
+        ));
+    }
+
+    fn answer_keys(&mut self, task: &Task, out: &mut Vec<String>) {
+        let keyed: Vec<(Option<usize>, &AnswerSpace)> = task
+            .answers
+            .parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| s.as_ref().map(|s| (Some(i), s)))
+            .chain(task.answers.end.iter().map(|s| (None, s)))
+            .filter(|(_, s)| s.has_key())
+            .collect();
+        if keyed.is_empty() {
+            return;
+        }
+        out.push(format!(
+            "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
+            run("Kitöltött válaszhelyek", "")
+        ));
+        self.keyed = true;
+        for (part, space) in keyed {
+            if let Some(p) = part {
+                let label = format!("{})", alpha_label(p + 1));
+                out.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMBody\"/><w:keepNext/></w:pPr>{}</w:p>",
+                    run(&label, "<w:b/>")
+                ));
+            }
+            self.answer(space, 0, out);
+        }
+        self.keyed = false;
     }
 
     /// A generated SVG answer area (grid / coordinate system) as a 300 DPI PNG plus the vector original.
@@ -857,6 +1059,12 @@ impl DocWriter<'_> {
 
     /// Teacher-authored table (`Block::Table`) as a native Word table with OMML formulas inside cells.
     fn doc_table(&mut self, rows: &[TableRow], task: &Task, indent: u32, out: &mut Vec<String>) {
+        self.nest += 1;
+        self.doc_table_inner(rows, task, indent, out);
+        self.nest -= 1;
+    }
+
+    fn doc_table_inner(&mut self, rows: &[TableRow], task: &Task, indent: u32, out: &mut Vec<String>) {
         let cols = rows.iter().map(|r| r.cells.len()).max().unwrap_or(0);
         if cols == 0 {
             return;
@@ -992,6 +1200,10 @@ impl DocWriter<'_> {
                 out.push(p);
             }
             Block::MathDisplay { latex } => {
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
                 if let Some(l) = label {
                     // A list item starting with display math: label on its own line.
                     out.push(format!("{}{}</w:p>", para.open(), run(l, lrpr)));
@@ -1028,22 +1240,59 @@ impl DocWriter<'_> {
                 ref_id,
                 width_mm,
                 align,
+                caption,
+                wrap,
             } => {
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
                 if let Some(fig) = task.figures.get(ref_id) {
+                    let width = width_mm
+                        .filter(|w| w.is_finite() && *w >= 5.0)
+                        .unwrap_or(fig.width_mm)
+                        .min(self.column_mm);
+                    let fits = width + WRAP_MIN_TEXT_MM + WRAP_GAP_MM
+                        <= self.column_mm - f64::from(indent) / 56.692_9;
+                    if *wrap && *align != FigureAlign::Center && fits && self.nest == 0 {
+                        self.wrapped_figure(fig, width, *align, caption, indent, out);
+                        return;
+                    }
                     let jc = match align {
                         FigureAlign::Left => Some("left"),
                         FigureAlign::Center => Some("center"),
                         FigureAlign::Right => Some("right"),
                     };
+                    let has_caption = !hm_math_core::doc::caption_is_blank(caption);
                     let p = Para {
                         style: Some("HMFigure"),
+                        keep_next: has_caption,
                         indent_left: indent,
                         align: jc,
                         ..Para::default()
                     };
                     let drawing = self.figure(fig, *width_mm);
                     out.push(format!("{}{drawing}</w:p>", p.open()));
+                    if has_caption {
+                        let cap = Para {
+                            style: Some("HMFigure"),
+                            indent_left: indent,
+                            align: Some("center"),
+                            ..Para::default()
+                        };
+                        let mut c = cap.open();
+                        self.caption_runs(caption, &mut c);
+                        c.push_str("</w:p>");
+                        out.push(c);
+                    }
                 }
+            }
+            Block::FigureRow { items, gap_mm } => {
+                // Only task-level blocks end a region (as `wrap_units` in the PDF).
+                if self.nest == 0 {
+                    self.close_wrap(out);
+                }
+                self.figure_row(items, *gap_mm, task, indent, out);
             }
             Block::Table { rows } => {
                 self.doc_table(rows, task, indent, out);
@@ -1051,8 +1300,226 @@ impl DocWriter<'_> {
         }
     }
 
+    /// A wrapped figure (ADR-026 §5): without a caption a floating picture with square wrap, anchored in the next
+    /// paragraph (see [`merge_anchors`]); with a caption a floating borderless one-cell table (picture + caption),
+    /// which Word wraps the same way. The following text flows beside it on the other side.
+    fn wrapped_figure(
+        &mut self,
+        fig: &ResolvedFigure,
+        width: f64,
+        align: FigureAlign,
+        caption: &[Inline],
+        indent: u32,
+        out: &mut Vec<String>,
+    ) {
+        let side = if align == FigureAlign::Left {
+            "left"
+        } else {
+            "right"
+        };
+        let gap = mm_to_twips(WRAP_GAP_MM);
+        if hm_math_core::doc::caption_is_blank(caption) {
+            let inline = self.figure(fig, Some(width));
+            let anchor = inline_to_anchor(&inline, side, mm_to_emu(WRAP_GAP_MM), self.drawing_id);
+            let fallback = Para {
+                style: Some("HMFigure"),
+                indent_left: indent,
+                align: Some(side),
+                ..Para::default()
+            };
+            out.push(format!(
+                "{ANCHOR_MARK}{anchor}{ANCHOR_MARK}{}{inline}</w:p>",
+                fallback.open()
+            ));
+            self.wrap_open = true;
+            return;
+        }
+        let w = mm_to_twips(width);
+        let (from_l, from_r) = if side == "right" { (gap, 0) } else { (0, gap) };
+        let drawing = self.figure(fig, Some(width));
+        let img = Para {
+            style: Some("HMFigure"),
+            keep_next: true,
+            align: Some("center"),
+            ..Para::default()
+        };
+        let cap = Para {
+            style: Some("HMFigure"),
+            align: Some("center"),
+            ..Para::default()
+        };
+        let mut c = cap.open();
+        self.caption_runs(caption, &mut c);
+        c.push_str("</w:p>");
+        out.push(format!(
+            "<w:tbl><w:tblPr><w:tblpPr w:leftFromText=\"{from_l}\" w:rightFromText=\"{from_r}\" w:bottomFromText=\"{gap}\" \
+             w:vertAnchor=\"text\" w:horzAnchor=\"margin\" w:tblpXSpec=\"{side}\" w:tblpY=\"1\"/>\
+             <w:tblOverlap w:val=\"never\"/><w:tblW w:w=\"{w}\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>\
+             <w:tblCellMar><w:left w:w=\"0\" w:type=\"dxa\"/><w:right w:w=\"0\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid><w:gridCol w:w=\"{w}\"/></w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>\
+             <w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/></w:tcPr>{}{drawing}</w:p>{c}</w:tc></w:tr></w:tbl>",
+            img.open()
+        ));
+        self.wrap_open = true;
+    }
+
+    /// Ends a wrap region: what follows starts below the floating figure (Word's "clear all" line break at the end
+    /// of the last paragraph beside it). A wrapped figure with nothing after it prints as an ordinary figure.
+    fn close_wrap(&mut self, out: &mut Vec<String>) {
+        if !std::mem::take(&mut self.wrap_open) {
+            return;
+        }
+        let Some(last) = out.pop() else { return };
+        if let Some(rest) = last.strip_prefix(ANCHOR_MARK) {
+            out.push(rest.split_once(ANCHOR_MARK).map_or(rest, |(_, f)| f).to_string());
+            return;
+        }
+        let mut last = last;
+        if last.ends_with("</w:p>") {
+            last.insert_str(last.len() - "</w:p>".len(), WRAP_CLEAR);
+            out.push(last);
+        } else {
+            out.push(last);
+            out.push(format!("<w:p>{WRAP_CLEAR}</w:p>"));
+        }
+    }
+
+    /// Caption runs: 9 pt, math through the normal OMML path.
+    fn caption_runs(&mut self, caption: &[Inline], p: &mut String) {
+        for i in caption {
+            match i {
+                Inline::Text {
+                    text,
+                    bold,
+                    italic,
+                    underline,
+                } => {
+                    let mut rpr = String::new();
+                    if *bold {
+                        rpr.push_str("<w:b/>");
+                    }
+                    if *italic {
+                        rpr.push_str("<w:i/>");
+                    }
+                    if *underline {
+                        rpr.push_str("<w:u w:val=\"single\"/>");
+                    }
+                    rpr.push_str("<w:sz w:val=\"18\"/>");
+                    p.push_str(&run(text, &rpr));
+                }
+                other => self.inline(other, p),
+            }
+        }
+    }
+
+    /// Figure row (ADR-028): a borderless fixed-layout table, one cell per figure (image paragraph + caption
+    /// paragraph); up to 4 per table row, 5–6 wrap to 3 columns.
+    fn figure_row(
+        &mut self,
+        items: &[FigureItem],
+        gap_mm: Option<f64>,
+        task: &Task,
+        indent: u32,
+        out: &mut Vec<String>,
+    ) {
+        if items.is_empty() {
+            return;
+        }
+        let n = items.len();
+        let cols = if n <= 4 { n } else { 3 };
+        let gap = gap_mm
+            .filter(|g| g.is_finite() && (0.0..=30.0).contains(g))
+            .unwrap_or(4.0);
+        let avail = TEXT_W.saturating_sub(indent).max(2000);
+        let gap_tw = mm_to_twips(gap);
+        let col_w = (avail / u32::try_from(cols).unwrap_or(1).max(1)).max(500);
+        let total = col_w * u32::try_from(cols).unwrap_or(1);
+        let cell_mm = (f64::from(col_w.saturating_sub(gap_tw)) / 56.692_9)
+            .max(10.0)
+            .min(self.column_mm);
+        let tbl_ind = if indent > 0 {
+            format!("<w:tblInd w:w=\"{indent}\" w:type=\"dxa\"/>")
+        } else {
+            String::new()
+        };
+        let half = gap_tw / 2;
+        let mut t = format!(
+            "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/>{tbl_ind}\
+             <w:tblLayout w:type=\"fixed\"/><w:tblCellMar><w:top w:w=\"0\" w:type=\"dxa\"/>\
+             <w:left w:w=\"{half}\" w:type=\"dxa\"/><w:bottom w:w=\"0\" w:type=\"dxa\"/>\
+             <w:right w:w=\"{half}\" w:type=\"dxa\"/></w:tblCellMar>\
+             <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+             </w:tblPr><w:tblGrid>"
+        );
+        for _ in 0..cols {
+            let _ = write!(t, "<w:gridCol w:w=\"{col_w}\"/>");
+        }
+        t.push_str("</w:tblGrid>");
+        for chunk in items.chunks(cols) {
+            t.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+            for c in 0..cols {
+                let _ = write!(
+                    t,
+                    "<w:tc><w:tcPr><w:tcW w:w=\"{col_w}\" w:type=\"dxa\"/></w:tcPr>"
+                );
+                let mut paras = String::new();
+                if let Some(it) = chunk.get(c)
+                    && let Some(fig) = task.figures.get(&it.ref_id)
+                {
+                    let has_caption = !hm_math_core::doc::caption_is_blank(&it.caption);
+                    let p = Para {
+                        style: Some("HMFigure"),
+                        keep_next: has_caption,
+                        align: Some("center"),
+                        ..Para::default()
+                    };
+                    let drawing = self.figure(fig, Some(cell_mm));
+                    let _ = write!(paras, "{}{drawing}</w:p>", p.open());
+                    if has_caption {
+                        let cap = Para {
+                            style: Some("HMFigure"),
+                            align: Some("center"),
+                            ..Para::default()
+                        };
+                        let mut cp = cap.open();
+                        self.caption_runs(&it.caption, &mut cp);
+                        cp.push_str("</w:p>");
+                        paras.push_str(&cp);
+                    }
+                }
+                if paras.is_empty() {
+                    paras.push_str("<w:p><w:pPr><w:pStyle w:val=\"HMFigure\"/></w:pPr></w:p>");
+                }
+                t.push_str(&paras);
+                t.push_str("</w:tc>");
+            }
+            t.push_str("</w:tr>");
+        }
+        t.push_str("</w:tbl>");
+        out.push(t);
+        // A paragraph must follow a table in Word; a thin spacer keeps following text off the figures.
+        out.push("<w:p><w:pPr><w:pStyle w:val=\"HMFigure\"/><w:spacing w:before=\"0\" w:after=\"0\"/></w:pPr></w:p>".into());
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn list_item(
+        &mut self,
+        item: &[Block],
+        task: &Task,
+        style: &str,
+        indent: u32,
+        label: &str,
+        bold_label: bool,
+        out: &mut Vec<String>,
+    ) {
+        self.nest += 1;
+        self.list_item_inner(item, task, style, indent, label, bold_label, out);
+        self.nest -= 1;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn list_item_inner(
         &mut self,
         item: &[Block],
         task: &Task,
@@ -1071,6 +1538,7 @@ impl DocWriter<'_> {
                 Block::OrderedList { .. }
                 | Block::BulletList { .. }
                 | Block::Figure { .. }
+                | Block::FigureRow { .. }
                 | Block::Table { .. },
             ) = (l, b)
             {
@@ -1246,11 +1714,160 @@ impl DocWriter<'_> {
     }
 }
 
+/// Narrowest text column beside a wrapped figure and the gap to it (ADR-026, same as the PDF).
+const WRAP_MIN_TEXT_MM: f64 = 60.0;
+const WRAP_GAP_MM: f64 = 4.0;
+
+/// A line break that moves what follows below every floating object.
+const WRAP_CLEAR: &str = "<w:r><w:br w:type=\"textWrapping\" w:clear=\"all\"/></w:r>";
+
+/// Marks a wrapped figure's entry: `MARK anchor-run MARK fallback-paragraph` (resolved by [`merge_anchors`]).
+const ANCHOR_MARK: &str = "\u{1}hm-anchor\u{1}";
+
+/// Turns an inline picture run into a floating one (`wp:anchor`, square wrap, text on the other side). A placeholder
+/// run (no drawing) stays as it is.
+fn inline_to_anchor(inline: &str, side: &str, gap_emu: u64, id: u32) -> String {
+    let Some(start) = inline.find("<wp:inline") else {
+        return inline.to_string();
+    };
+    let Some(open_end) = inline[start..].find('>').map(|e| start + e + 1) else {
+        return inline.to_string();
+    };
+    let Some(ext_end) = inline.find("<wp:docPr") else {
+        return inline.to_string();
+    };
+    // `<wp:extent …/><wp:effectExtent …/>` between the opening tag and `docPr`.
+    let extents = &inline[open_end..ext_end];
+    let text_side = if side == "right" { "left" } else { "right" };
+    let (dist_l, dist_r) = if side == "right" {
+        (gap_emu, 0)
+    } else {
+        (0, gap_emu)
+    };
+    let head = format!(
+        "<wp:anchor distT=\"0\" distB=\"{gap_emu}\" distL=\"{dist_l}\" distR=\"{dist_r}\" simplePos=\"0\" \
+         relativeHeight=\"{}\" behindDoc=\"0\" locked=\"0\" layoutInCell=\"1\" allowOverlap=\"0\">\
+         <wp:simplePos x=\"0\" y=\"0\"/><wp:positionH relativeFrom=\"column\"><wp:align>{side}</wp:align></wp:positionH>\
+         <wp:positionV relativeFrom=\"paragraph\"><wp:posOffset>0</wp:posOffset></wp:positionV>\
+         {extents}<wp:wrapSquare wrapText=\"{text_side}\"/>",
+        251_658_240 + id
+    );
+    format!(
+        "{}{head}{}",
+        &inline[..start],
+        inline[ext_end..].replace("</wp:inline>", "</wp:anchor>")
+    )
+}
+
+/// Resolves wrapped-figure entries: the floating picture goes into the paragraph that follows it, so the text of
+/// that paragraph and the next ones flows beside it. With no paragraph after it (end of the task, or a table follows)
+/// it prints as an ordinary figure paragraph instead.
+fn merge_anchors(paras: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(paras.len());
+    let mut pending: Option<(String, String)> = None;
+    for p in paras {
+        if let Some(rest) = p.strip_prefix(ANCHOR_MARK) {
+            if let Some((_, fallback)) = pending.take() {
+                out.push(fallback);
+            }
+            let (anchor, fallback) = rest.split_once(ANCHOR_MARK).unwrap_or((rest, ""));
+            pending = Some((anchor.to_string(), fallback.to_string()));
+            continue;
+        }
+        match pending.take() {
+            Some((anchor, _)) if p.starts_with("<w:p>") || p.starts_with("<w:p ") => {
+                let at = match (p.find("</w:pPr>"), p.find("<w:r")) {
+                    (Some(e), Some(r)) if e < r => e + "</w:pPr>".len(),
+                    (Some(e), None) => e + "</w:pPr>".len(),
+                    _ => p.find('>').map_or(0, |e| e + 1),
+                };
+                let mut p = p;
+                p.insert_str(at, &anchor);
+                out.push(p);
+            }
+            Some((_, fallback)) => {
+                out.push(fallback);
+                out.push(p);
+            }
+            None => out.push(p),
+        }
+    }
+    if let Some((_, fallback)) = pending {
+        out.push(fallback);
+    }
+    out
+}
+
 fn placeholder_run() -> String {
     run("(ábra helye)", "<w:i/><w:color w:val=\"404040\"/>")
 }
 
 /// Millimetres → twips (1/20 pt), rounded.
+/// A centred, fully ruled Word table of fixed column widths; each cell is (paragraph content, header?). Header cells
+/// are shaded (formulas keep their own run style); `min_h` (twips) gives blank rows room to write in. A thin paragraph follows, as Word needs one.
+fn plain_table(widths: &[u32], rows: Vec<Vec<(String, bool)>>, min_h: Option<u32>) -> String {
+    let total: u32 = widths.iter().sum();
+    let line =
+        |side: &str| format!("<w:{side} w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"000000\"/>");
+    let borders: String = ["top", "left", "bottom", "right", "insideH", "insideV"]
+        .iter()
+        .map(|s| line(s))
+        .collect();
+    let mut t = format!(
+        "<w:tbl><w:tblPr><w:tblW w:w=\"{total}\" w:type=\"dxa\"/><w:jc w:val=\"center\"/>\
+         <w:tblLayout w:type=\"fixed\"/><w:tblBorders>{borders}</w:tblBorders>\
+         <w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"1\" w:noVBand=\"1\"/>\
+         </w:tblPr><w:tblGrid>"
+    );
+    for w in widths {
+        let _ = write!(t, "<w:gridCol w:w=\"{w}\"/>");
+    }
+    t.push_str("</w:tblGrid>");
+    for row in rows {
+        t.push_str("<w:tr><w:trPr><w:cantSplit/>");
+        if let Some(h) = min_h {
+            let _ = write!(t, "<w:trHeight w:val=\"{h}\" w:hRule=\"atLeast\"/>");
+        }
+        t.push_str("</w:trPr>");
+        for (i, (content, hdr)) in row.into_iter().enumerate() {
+            let w = widths.get(i).copied().unwrap_or(0);
+            let shd = if hdr {
+                "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"EFEFEF\"/>"
+            } else {
+                ""
+            };
+            let _ = write!(
+                t,
+                "<w:tc><w:tcPr><w:tcW w:w=\"{w}\" w:type=\"dxa\"/>{shd}<w:vAlign w:val=\"center\"/></w:tcPr>\
+                 <w:p><w:pPr><w:pStyle w:val=\"HMTableCell\"/><w:keepNext/></w:pPr>{content}</w:p></w:tc>"
+            );
+        }
+        t.push_str("</w:tr>");
+    }
+    t.push_str("</w:tbl><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>");
+    t
+}
+
+/// Word joins two tables that touch into one (a captioned wrapped figure is a floating table; a table right after it
+/// would merge into it): a thin empty paragraph between them keeps both.
+fn separate_tables(paras: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::with_capacity(paras.len());
+    for p in paras {
+        if p.starts_with("<w:tbl>")
+            && out
+                .last()
+                .is_some_and(|prev| prev.trim_end().ends_with("</w:tbl>"))
+        {
+            out.push(TABLE_SPACER_PARA.to_string());
+        }
+        out.push(p);
+    }
+    out
+}
+
+const TABLE_SPACER_PARA: &str =
+    "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"120\" w:lineRule=\"exact\"/></w:pPr></w:p>";
+
 fn mm_to_twips(mm: f64) -> u32 {
     let v = (mm * 1440.0 / 25.4).round();
     if v.is_finite() && v >= 0.0 {
@@ -1268,7 +1885,7 @@ const PART_INDENT_TW: u32 = 360;
 const PART_GAP_PARA: &str =
     "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"220\" w:lineRule=\"exact\"/></w:pPr></w:p>";
 
-fn alpha_label(n: usize) -> String {
+pub(crate) fn alpha_label(n: usize) -> String {
     let mut n = n.max(1);
     let mut s = Vec::new();
     while n > 0 {
@@ -1533,6 +2150,14 @@ mod tests {
         assert_eq!(mm_to_emu(25.4), 914_400); // one inch
         assert_eq!(mm_to_emu(-3.0), 1);
         assert_eq!(mm_to_emu(f64::NAN), 1);
+    }
+
+    #[test]
+    fn touching_tables_get_a_spacer() {
+        let t = "<w:tbl><w:tr/></w:tbl>".to_string();
+        let out = separate_tables(vec![t.clone(), t.clone(), "<w:p/>".into(), t.clone()]);
+        assert_eq!(out.len(), 5);
+        assert_eq!(out[1], TABLE_SPACER_PARA);
     }
 
     #[test]

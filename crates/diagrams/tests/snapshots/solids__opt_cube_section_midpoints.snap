@@ -1,0 +1,34 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="276px" height="281px" viewBox="-23 -24 276 281">
+<rect x="-23" y="-24" width="276" height="281" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hms80533a36"><path fill="#000" stroke="none" stroke-width="0" d="M84.96,60.08 L30.04,30.04 L0,145.04 Z"/></clipPath>
+</defs>
+<line x1="230" y1="169.92" x2="60.08" y2="169.92" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="60.08" y2="169.92" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="60.08" y1="169.92" x2="60.08" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="0" y1="230" x2="169.92" y2="230" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="169.92" y1="230" x2="230" y2="169.92" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="60.08" x2="169.92" y2="60.08" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="169.92" y1="60.08" x2="230" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="230" y1="0" x2="60.08" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="60.08" x2="60.08" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="169.92" y1="230" x2="169.92" y2="60.08" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="230" x2="0" y2="60.08" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="230" y1="169.92" x2="230" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<g clip-path="url(#hms80533a36)">
+<path d="M-1,34.94 L4.9,29.04 M-1,43.43 L13.39,29.04 M-1,51.91 L21.87,29.04 M-1,60.4 L30.36,29.04 M-1,68.88 L38.84,29.04 M-1,77.37 L47.33,29.04 M-1,85.85 L55.81,29.04 M-1,94.34 L64.3,29.04 M-1,102.82 L72.78,29.04 M-1,111.31 L81.27,29.04 M-1,119.79 L85.96,32.83 M-1,128.28 L85.96,41.32 M-1,136.76 L85.96,49.8 M-1,145.25 L85.96,58.29 M6.7,146.04 L85.96,66.77 M15.18,146.04 L85.96,75.26 M23.67,146.04 L85.96,83.74 M32.15,146.04 L85.96,92.23 M40.64,146.04 L85.96,100.71 M49.12,146.04 L85.96,109.2 M57.61,146.04 L85.96,117.69 M66.09,146.04 L85.96,126.17 M74.58,146.04 L85.96,134.66 M83.06,146.04 L85.96,143.14" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g>
+<polygon points="84.96,60.08 30.04,30.04 0,145.04" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+<text x="-8.12" y="243.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="174.26" y="245.56" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="239.56" y="178.98" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="64.41" y="185.49" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="-9.56" y="61.22" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="179.49" y="69.14" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">F</tspan></text>
+<text x="238.12" y="-3.02" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">G</tspan></text>
+<text x="55.74" y="-5.36" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">H</tspan></text>
+</svg>

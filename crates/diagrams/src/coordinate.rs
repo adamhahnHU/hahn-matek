@@ -1,12 +1,20 @@
 //! A. Koordináta-rendszer és függvényábrázolás.
 
-use crate::functions::{eval, formula, intervals, validate};
+use crate::draw::{Fill, fill_region, vector_arrow};
+use crate::functions::{domain_bounds, eval, formula, in_domain, intervals, validate, validate_domain};
 use crate::geom::{P, Rect, clip_segment, p, simplify};
-use crate::num::hu;
+use crate::num::{c, fnv, hu};
 use crate::svg::{Anchor, GRID, LABEL, SMALL, Stroke, Svg, plain, text_metrics, text_rect};
-use crate::{CoordinateSpec, DiagramError, FunctionFamily, RenderedDiagram};
+use crate::{
+    CoordinateSpec, DiagramError, Domain, Endpoint, FunctionFamily, FunctionPlot, LineStyle, RenderedDiagram,
+};
 
 const MAX_SPAN: f64 = 2000.0;
+const MAX_FUNCTIONS: usize = 6;
+const MAX_OBJECTS: usize = 12;
+const MAX_POLYGON: usize = 20;
+/// Most ticks per axis with a teacher-given step.
+const MAX_STEP_TICKS: f64 = 200.0;
 const ARROW_EXT: f64 = 14.0;
 
 struct Plot {
@@ -78,16 +86,141 @@ fn validate_spec(spec: &CoordinateSpec) -> Result<(), DiagramError> {
     {
         return Err(DiagramError::InvalidRange);
     }
-    if spec.functions.len() > 3 {
+    if spec.functions.len() > MAX_FUNCTIONS {
         return Err(DiagramError::InvalidCount);
     }
     for f in &spec.functions {
         validate(&f.family)?;
+        if let Some(d) = &f.domain {
+            validate_domain(d)?;
+        }
     }
     if spec.points.iter().any(|q| !q.x.is_finite() || !q.y.is_finite()) {
         return Err(DiagramError::InvalidDimension);
     }
+    for (step, span) in [
+        (spec.x_step, spec.x_max - spec.x_min),
+        (spec.y_step, spec.y_max - spec.y_min),
+    ] {
+        if let Some(k) = step
+            && (!k.is_finite() || k <= 0.0 || span / k > MAX_STEP_TICKS)
+        {
+            return Err(DiagramError::InvalidRange);
+        }
+    }
+    let counts = [
+        spec.lines.len(),
+        spec.segments.len(),
+        spec.polygons.len(),
+        spec.circles.len(),
+        spec.vectors.len(),
+    ];
+    if counts.iter().any(|n| *n > MAX_OBJECTS)
+        || spec
+            .polygons
+            .iter()
+            .any(|g| g.points.len() < 3 || g.points.len() > MAX_POLYGON)
+    {
+        return Err(DiagramError::InvalidCount);
+    }
+    let fin = |v: &[f64]| v.iter().all(|x| x.is_finite());
+    let ok = spec
+        .lines
+        .iter()
+        .all(|l| fin(&[l.a, l.b, l.c]) && (l.a != 0.0 || l.b != 0.0))
+        && spec.segments.iter().all(|g| fin(&g.from) && fin(&g.to))
+        && spec.polygons.iter().all(|g| g.points.iter().all(|q| fin(q)))
+        && spec
+            .circles
+            .iter()
+            .all(|k| fin(&k.center) && k.r.is_finite() && k.r > 0.0)
+        && spec
+            .vectors
+            .iter()
+            .all(|v| fin(&v.to) && v.from.is_none_or(|f| fin(&f)));
+    if !ok {
+        return Err(DiagramError::InvalidDimension);
+    }
     Ok(())
+}
+
+/// One drawable part of a function plot: a family on `[lo, hi]`, and the domain whose ends get dots. A plain
+/// function is one part; a piecewise one has a part per piece.
+struct Part<'a> {
+    family: &'a FunctionFamily,
+    lo: f64,
+    hi: f64,
+    domain: Option<Domain>,
+}
+
+impl Part<'_> {
+    fn allows(&self, x: f64) -> bool {
+        self.domain.is_none_or(|d| in_domain(&d, x))
+    }
+}
+
+/// The tighter of two domains at each end.
+fn narrow(inner: Domain, outer: Option<Domain>) -> Domain {
+    let Some(o) = outer else { return inner };
+    // The intersection of the two domains: the tighter end wins; at equal ends an open end wins.
+    let pick = |a: Endpoint, b: Endpoint, b_tighter: bool| {
+        if a.value == b.value {
+            Endpoint {
+                value: a.value,
+                closed: a.closed && b.closed,
+            }
+        } else if b_tighter {
+            b
+        } else {
+            a
+        }
+    };
+    let from = match (inner.from, o.from) {
+        (Some(a), Some(b)) => Some(pick(a, b, b.value > a.value)),
+        (a, b) => a.or(b),
+    };
+    let to = match (inner.to, o.to) {
+        (Some(a), Some(b)) => Some(pick(a, b, b.value < a.value)),
+        (a, b) => a.or(b),
+    };
+    Domain { from, to }
+}
+
+fn parts(fp: &FunctionPlot) -> Vec<Part<'_>> {
+    let (dlo, dhi) = fp
+        .domain
+        .as_ref()
+        .map_or((f64::NEG_INFINITY, f64::INFINITY), domain_bounds);
+    match &fp.family {
+        FunctionFamily::Piecewise { pieces } => pieces
+            .iter()
+            .filter_map(|pc| {
+                let (lo, hi) = domain_bounds(&pc.domain);
+                let (lo, hi) = (lo.max(dlo), hi.min(dhi));
+                (hi > lo).then(|| Part {
+                    family: &pc.family,
+                    lo,
+                    hi,
+                    domain: Some(narrow(pc.domain, fp.domain)),
+                })
+            })
+            .collect(),
+        f => vec![Part {
+            family: f,
+            lo: dlo,
+            hi: dhi,
+            domain: fp.domain,
+        }],
+    }
+}
+
+fn line_stroke(style: LineStyle, width: f64) -> Stroke {
+    match style {
+        LineStyle::Solid => Stroke::solid(width),
+        LineStyle::Dashed => Stroke::dash(width, "7 4"),
+        LineStyle::Dotted => Stroke::dash(width, "0.5 3.5"),
+        LineStyle::DashDot => Stroke::dash(width, "8 3 1 3"),
+    }
 }
 
 /// Equal units on both axes unless the aspect ratio is extreme.
@@ -116,6 +249,16 @@ fn steps(u: f64, label_px: f64) -> (f64, f64) {
         .find(|k| *k >= tick && (k / tick).fract() == 0.0 && k * u >= label_px)
         .unwrap_or(5000.0);
     (tick, label)
+}
+
+/// (tick step, label step) for a teacher-given step: ticks at every step, labels at the smallest multiple that fits.
+fn custom_steps(step: f64, u: f64, label_px: f64) -> (f64, f64) {
+    let label = [1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0]
+        .iter()
+        .map(|k| k * step)
+        .find(|k| k * u >= label_px)
+        .unwrap_or(step * 200.0);
+    (step, label)
 }
 
 fn multiples(lo: f64, hi: f64, k: f64) -> Vec<f64> {
@@ -148,12 +291,12 @@ fn refine(f: &FunctionFamily, plot: &Plot, a: (f64, P), b: (f64, P), depth: u32,
     out.push(p1);
 }
 
-/// Unclipped screen-space runs of a function (one run per domain interval).
-fn trace(f: &FunctionFamily, plot: &Plot, y_min: f64) -> Vec<Vec<P>> {
+/// Unclipped screen-space runs of a function on `[lo, hi]` (one run per domain interval).
+fn trace(f: &FunctionFamily, plot: &Plot, y_min: f64, lo: f64, hi: f64) -> Vec<Vec<P>> {
     let x_max = plot.wx(plot.w);
     let y_max = plot.y_max;
     let mut runs = Vec::new();
-    for (a, b) in intervals(f, plot.x_min, x_max, y_min, y_max) {
+    for (a, b) in intervals(f, plot.x_min.max(lo), x_max.min(hi), y_min, y_max) {
         let n = 160;
         let mut run: Vec<P> = Vec::new();
         let mut prev: Option<(f64, P)> = None;
@@ -319,32 +462,45 @@ fn key_points(spec: &CoordinateSpec) -> Vec<(f64, f64)> {
     let (x0, x1, y0, y1) = (spec.x_min, spec.x_max, spec.y_min, spec.y_max);
     let tol = 1e-7 * (1.0 + (y1 - y0));
     let mut pts = Vec::new();
-    for fp in &spec.functions {
-        let f = &fp.family;
+    let all: Vec<Vec<Part>> = spec.functions.iter().map(parts).collect();
+    for part in all.iter().flatten() {
+        let f = part.family;
         let g = |x: f64| eval(f, x);
-        for (a, b) in intervals(f, x0, x1, y0, y1) {
+        for (a, b) in intervals(f, x0.max(part.lo), x1.min(part.hi), y0, y1) {
             for r in zeros(&g, a, b, tol) {
-                pts.push((r, 0.0));
+                if part.allows(r) {
+                    pts.push((r, 0.0));
+                }
             }
         }
         match *f {
             FunctionFamily::Quadratic { a, b, c } if a != 0.0 => {
                 let xv = -b / (2.0 * a);
-                pts.push((xv, (a * xv + b) * xv + c));
+                if part.allows(xv) {
+                    pts.push((xv, (a * xv + b) * xv + c));
+                }
             }
-            FunctionFamily::Abs { a, h, k } if a != 0.0 => pts.push((h, k)),
+            FunctionFamily::Abs { a, h, k } if a != 0.0 && part.allows(h) => pts.push((h, k)),
             _ => {}
         }
     }
-    for i in 0..spec.functions.len() {
-        for j in i + 1..spec.functions.len() {
-            let (f, g) = (&spec.functions[i].family, &spec.functions[j].family);
-            let diff = |x: f64| Some(eval(f, x)? - eval(g, x)?);
-            let common = intersect_intervals(&intervals(f, x0, x1, y0, y1), &intervals(g, x0, x1, y0, y1));
-            for (a, b) in common {
-                for r in zeros(&diff, a, b, tol) {
-                    if let Some(y) = eval(f, r) {
-                        pts.push((r, y));
+    for i in 0..all.len() {
+        for j in i + 1..all.len() {
+            for (pf, pg) in all[i].iter().flat_map(|a| all[j].iter().map(move |b| (a, b))) {
+                let (f, g) = (pf.family, pg.family);
+                let diff = |x: f64| Some(eval(f, x)? - eval(g, x)?);
+                let common = intersect_intervals(
+                    &intervals(f, x0.max(pf.lo), x1.min(pf.hi), y0, y1),
+                    &intervals(g, x0.max(pg.lo), x1.min(pg.hi), y0, y1),
+                );
+                for (a, b) in common {
+                    for r in zeros(&diff, a, b, tol) {
+                        if let Some(y) = eval(f, r)
+                            && pf.allows(r)
+                            && pg.allows(r)
+                        {
+                            pts.push((r, y));
+                        }
                     }
                 }
             }
@@ -420,10 +576,24 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         .map(|v| text_metrics(&hu(v.trunc()), SMALL).0)
         .fold(0.0, f64::max)
         + 8.0;
-    let (xt, xl) = steps(ux, x_label_px.max(14.0));
-    let (yt, yl) = steps(uy, 20.0);
+    let (xt, xl) = match spec.x_step {
+        Some(k) => {
+            let widest = multiples(spec.x_min, spec.x_max, k)
+                .iter()
+                .map(|v| text_metrics(&hu(*v), SMALL).0)
+                .fold(0.0, f64::max);
+            custom_steps(k, ux, (widest + 8.0).max(14.0))
+        }
+        None => steps(ux, x_label_px.max(14.0)),
+    };
+    let (yt, yl) = match spec.y_step {
+        Some(k) => custom_steps(k, uy, 20.0),
+        None => steps(uy, 20.0),
+    };
     let x_ticks = multiples(spec.x_min, spec.x_max, xt);
     let y_ticks = multiples(spec.y_min, spec.y_max, yt);
+
+    draw_hatches(spec, &plot, &bounds, &mut svg);
 
     // Grid.
     if spec.grid {
@@ -455,10 +625,35 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     svg.arrow(y_tip, p(0.0, -1.0), 9.0, 3.5);
     obs.segs.push((p(0.0, origin.y), x_tip));
     obs.segs.push((p(origin.x, plot.h), y_tip));
-    obs.rects
-        .push(svg.text(p(x_tip.x - 2.0, origin.y - 8.0), "x", LABEL, Anchor::Middle));
-    obs.rects
-        .push(svg.text(p(origin.x + 8.0, y_tip.y + 9.0), "y", LABEL, Anchor::Start));
+    if spec.x_title.trim().is_empty() {
+        obs.rects
+            .push(svg.text(p(x_tip.x - 2.0, origin.y - 8.0), "x", LABEL, Anchor::Middle));
+    } else {
+        // Titles are words and units (`idő (perc)`, `út (m)`): upright, not italic variables.
+        let r = svg.upright(|svg| {
+            svg.text(
+                p(x_tip.x + 2.0, origin.y - 8.0),
+                spec.x_title.trim(),
+                LABEL,
+                Anchor::End,
+            )
+        });
+        obs.rects.push(r);
+    }
+    if spec.y_title.trim().is_empty() {
+        obs.rects
+            .push(svg.text(p(origin.x + 8.0, y_tip.y + 9.0), "y", LABEL, Anchor::Start));
+    } else {
+        let r = svg.upright(|svg| {
+            svg.text(
+                p(origin.x + 8.0, y_tip.y + 9.0),
+                spec.y_title.trim(),
+                LABEL,
+                Anchor::Start,
+            )
+        });
+        obs.rects.push(r);
+    }
     let show_origin = spec.x_min <= 0.0 && spec.x_max >= 0.0 && spec.y_min <= 0.0 && spec.y_max >= 0.0;
     if show_origin {
         obs.rects
@@ -492,20 +687,52 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         }
     }
 
+    let objects = draw_objects(spec, &plot, &bounds, &mut svg, &mut obs);
+
     // Curves.
     let mut curves = Vec::new();
+    let mut ends: Vec<(P, bool)> = Vec::new();
     for fp in &spec.functions {
-        let polys = clip_runs(&trace(&fp.family, &plot, spec.y_min), &bounds);
-        let stroke = if fp.dashed {
-            Stroke::dash(1.6, "7 4")
+        let style = fp.line.unwrap_or(if fp.dashed {
+            LineStyle::Dashed
         } else {
-            Stroke::solid(1.6)
-        };
+            LineStyle::Solid
+        });
+        let stroke = line_stroke(style, 1.6);
+        let mut polys = Vec::new();
+        for part in parts(fp) {
+            polys.extend(clip_runs(
+                &trace(part.family, &plot, spec.y_min, part.lo, part.hi),
+                &bounds,
+            ));
+            if let Some(d) = part.domain {
+                for e in [d.from, d.to].into_iter().flatten() {
+                    if let Some(q) = end_point(part.family, e.value, &plot, &bounds) {
+                        ends.push((q, e.closed));
+                    }
+                }
+            }
+        }
         for poly in &polys {
             svg.polyline(poly, &stroke);
             obs.add_polyline(poly);
         }
         curves.push(polys);
+    }
+    // Domain ends: empty dots first, so a filled dot at the same place wins.
+    ends.sort_by_key(|e| e.1);
+    for &(q, closed) in &ends {
+        if closed {
+            svg.dot(q, 2.6);
+        } else {
+            svg.hollow(q, 2.8);
+        }
+        obs.rects.push(Rect {
+            x0: q.x - 3.5,
+            y0: q.y - 3.5,
+            x1: q.x + 3.5,
+            y1: q.y + 3.5,
+        });
     }
 
     // Points: teacher-defined first, then automatic key points (deduplicated in screen space).
@@ -528,7 +755,7 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     if spec.auto_key_points {
         for (x, y) in key_points(spec) {
             let q = plot.s(x, y);
-            if dots.iter().all(|d| d.dist(q) > 3.0) {
+            if dots.iter().all(|d| d.dist(q) > 3.0) && ends.iter().all(|e| e.0.dist(q) > 3.0) {
                 dots.push(q);
             }
         }
@@ -558,8 +785,16 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     let mut formulas = Vec::new();
     for (fp, polys) in spec.functions.iter().zip(&curves) {
         let text = formula(&fp.name, &fp.family);
-        formulas.push(plain(&text));
-        if !fp.show_label {
+        formulas.push(match fp.family {
+            FunctionFamily::Piecewise { .. } => format!("{} (szakaszonként megadott függvény)", plain(&text))
+                .trim()
+                .to_owned(),
+            FunctionFamily::ThroughPoints { .. } => format!("{} (pontokon átmenő görbe)", plain(&text))
+                .trim()
+                .to_owned(),
+            _ => plain(&text),
+        });
+        if !fp.show_label || text.is_empty() {
             continue;
         }
         let mut cands = Vec::new();
@@ -580,7 +815,7 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         obs.rects.push(svg.text(pos, &text, LABEL, anchor));
     }
 
-    let alt_hu = if formulas.is_empty() {
+    let mut alt_hu = if formulas.is_empty() {
         format!(
             "Koordináta-rendszer (x: {} … {}, y: {} … {})",
             hu(spec.x_min),
@@ -591,6 +826,10 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
     } else {
         format!("Koordináta-rendszer: {}", formulas.join("; "))
     };
+    if !objects.is_empty() {
+        alt_hu.push_str(if formulas.is_empty() { ": " } else { "; " });
+        alt_hu.push_str(&objects.join(", "));
+    }
     let (svg, width, height) = svg.finish(8.0);
     Ok(RenderedDiagram {
         svg,
@@ -598,6 +837,304 @@ pub fn render(spec: &CoordinateSpec) -> Result<RenderedDiagram, DiagramError> {
         height,
         alt_hu,
     })
+}
+
+/// Screen position of a domain end (the one-sided limit when the family is undefined exactly there).
+fn end_point(f: &FunctionFamily, x: f64, plot: &Plot, bounds: &Rect) -> Option<P> {
+    let x_max = plot.wx(plot.w);
+    if x < plot.x_min - 1e-9 || x > x_max + 1e-9 {
+        return None;
+    }
+    let d = 1e-9 * (1.0 + x.abs());
+    let y = eval(f, x).or_else(|| eval(f, x + d)).or_else(|| eval(f, x - d))?;
+    let q = plot.s(x, y);
+    bounds.inflate(0.5).contains(q).then_some(q)
+}
+
+/// One clipping half-plane: inside test and edge intersection.
+type ClipEdge = (fn(P, &Rect) -> bool, fn(P, P, &Rect) -> P);
+
+/// Sutherland–Hodgman: clips a polygon to `r`.
+fn clip_polygon(pts: &[P], r: &Rect) -> Vec<P> {
+    let mut out = pts.to_vec();
+    let edges: [ClipEdge; 4] = [
+        (
+            |q, r| q.x >= r.x0,
+            |a, b, r| a.lerp(b, (r.x0 - a.x) / (b.x - a.x)),
+        ),
+        (
+            |q, r| q.x <= r.x1,
+            |a, b, r| a.lerp(b, (r.x1 - a.x) / (b.x - a.x)),
+        ),
+        (
+            |q, r| q.y >= r.y0,
+            |a, b, r| a.lerp(b, (r.y0 - a.y) / (b.y - a.y)),
+        ),
+        (
+            |q, r| q.y <= r.y1,
+            |a, b, r| a.lerp(b, (r.y1 - a.y) / (b.y - a.y)),
+        ),
+    ];
+    for (inside, cut) in edges {
+        let src = std::mem::take(&mut out);
+        for (i, &cur) in src.iter().enumerate() {
+            let prev = src[(i + src.len() - 1) % src.len()];
+            match (inside(prev, r), inside(cur, r)) {
+                (true, true) => out.push(cur),
+                (true, false) => out.push(cut(prev, cur, r)),
+                (false, true) => {
+                    out.push(cut(prev, cur, r));
+                    out.push(cur);
+                }
+                (false, false) => {}
+            }
+        }
+        if out.is_empty() {
+            break;
+        }
+    }
+    out
+}
+
+/// A label beside a drawn polyline: candidates at the given arc-length fractions, both sides.
+fn label_along(
+    svg: &mut Svg,
+    obs: &mut Obstacles,
+    bounds: &Rect,
+    polys: &[Vec<P>],
+    fractions: &[f64],
+    text: &str,
+) {
+    let mut cands = Vec::new();
+    for q in points_along(polys, fractions) {
+        for (dx, dy, a) in [
+            (6.0, -7.0, Anchor::Start),
+            (-6.0, -7.0, Anchor::End),
+            (6.0, 16.0, Anchor::Start),
+            (-6.0, 16.0, Anchor::End),
+        ] {
+            cands.push((p(q.x + dx, q.y + dy), a));
+        }
+    }
+    if cands.is_empty() {
+        return;
+    }
+    let (pos, anchor) = best_spot(obs, bounds, &cands, text, LABEL);
+    obs.rects.push(svg.text(pos, text, LABEL, anchor));
+}
+
+/// Vector names get an arrow over them (`v` → v⃗, `AB` → AB⃗) unless the teacher's text already has markup.
+fn vector_label(s: &str) -> String {
+    let s = s.trim();
+    if s.is_empty() || s.contains('\\') {
+        s.to_owned()
+    } else if s.chars().count() == 1 {
+        format!("\\vec{{{s}}}")
+    } else {
+        format!("\\overrightarrow{{{s}}}")
+    }
+}
+
+fn counted(n: usize, word: &str) -> Option<String> {
+    (n > 0).then(|| format!("{n} {word}"))
+}
+
+/// Hatching of the polygons that ask for it, drawn first so that the grid, axes and labels stay on top.
+fn draw_hatches(spec: &CoordinateSpec, plot: &Plot, bounds: &Rect, svg: &mut Svg) {
+    if !spec.polygons.iter().any(|g| g.hatch) {
+        return;
+    }
+    let id = format!("hmq{:08x}", fnv(&serde_json::to_string(spec).unwrap_or_default()));
+    for (i, g) in spec.polygons.iter().enumerate().filter(|(_, g)| g.hatch) {
+        let screen: Vec<P> = g.points.iter().map(|q| plot.s(q[0], q[1])).collect();
+        let clipped = clip_polygon(&screen, bounds);
+        if clipped.len() < 3 {
+            continue;
+        }
+        let mut ext = Rect::empty();
+        let mut d = String::new();
+        for (k, q) in clipped.iter().enumerate() {
+            ext.include(*q);
+            d.push_str(&format!(
+                "{}{},{} ",
+                if k == 0 { 'M' } else { 'L' },
+                c(q.x),
+                c(q.y)
+            ));
+        }
+        d.push('Z');
+        fill_region(svg, &format!("{id}-p{i}"), &d, &ext, Fill::Diagonal);
+    }
+}
+
+/// Lines, segments, polygon outlines, circles and vectors (below the function graphs). Returns the alt-text phrases.
+fn draw_objects(
+    spec: &CoordinateSpec,
+    plot: &Plot,
+    bounds: &Rect,
+    svg: &mut Svg,
+    obs: &mut Obstacles,
+) -> Vec<String> {
+    let thin = 1.3;
+    let s = |q: [f64; 2]| plot.s(q[0], q[1]);
+    for g in &spec.polygons {
+        let screen: Vec<P> = g.points.iter().map(|q| s(*q)).collect();
+        let clipped = clip_polygon(&screen, bounds);
+        if clipped.len() < 3 {
+            continue;
+        }
+        // Stroke only the real sides: a clipped polygon's cut along the plot border is not a side.
+        let mut ring = screen.clone();
+        ring.push(screen[0]);
+        let inside = screen.iter().all(|q| bounds.contains(*q));
+        let runs = if inside {
+            vec![ring]
+        } else {
+            clip_runs(&[ring], bounds)
+        };
+        for run in runs.iter().filter(|r| r.len() >= 2) {
+            svg.polyline(run, &Stroke::solid(thin));
+            obs.add_polyline(run);
+        }
+        let n = screen.len() as f64;
+        let centroid = screen.iter().fold(p(0.0, 0.0), |a, q| a + *q * (1.0 / n));
+        for (q, name) in screen.iter().zip(&g.vertex_labels) {
+            let name = name.trim();
+            if name.is_empty() || !bounds.inflate(0.5).contains(*q) {
+                continue;
+            }
+            let dir = (*q - centroid).norm();
+            let cands = [
+                (*q + dir * 10.0 + p(0.0, 4.0), Anchor::Middle),
+                (p(q.x + 5.0, q.y - 6.0), Anchor::Start),
+                (p(q.x - 5.0, q.y - 6.0), Anchor::End),
+                (p(q.x + 5.0, q.y + 16.0), Anchor::Start),
+                (p(q.x - 5.0, q.y + 16.0), Anchor::End),
+            ];
+            let (pos, anchor) = best_spot(obs, bounds, &cands, name, LABEL);
+            obs.rects.push(svg.text(pos, name, LABEL, anchor));
+        }
+    }
+    for k in &spec.circles {
+        let ctr = s(k.center);
+        let (rx, ry) = (k.r * plot.ux, k.r * plot.uy);
+        let ring: Vec<P> = (0..=144)
+            .map(|j| {
+                let t = std::f64::consts::TAU * f64::from(j) / 144.0;
+                p(ctr.x + rx * t.cos(), ctr.y - ry * t.sin())
+            })
+            .collect();
+        let stroke = line_stroke(k.style, thin);
+        let inside = Rect {
+            x0: ctr.x - rx,
+            y0: ctr.y - ry,
+            x1: ctr.x + rx,
+            y1: ctr.y + ry,
+        }
+        .within(bounds);
+        let polys = if inside {
+            svg.ellipse(ctr, rx, ry, &stroke, "none");
+            vec![ring]
+        } else {
+            let polys = clip_runs(&[ring], bounds);
+            for poly in &polys {
+                svg.polyline(poly, &stroke);
+            }
+            polys
+        };
+        for poly in &polys {
+            obs.add_polyline(poly);
+        }
+        if k.show_center && bounds.inflate(0.5).contains(ctr) {
+            svg.dot(ctr, 2.6);
+        }
+        if !k.label.trim().is_empty() {
+            label_along(
+                svg,
+                obs,
+                bounds,
+                &polys,
+                &[0.125, 0.375, 0.625, 0.875],
+                k.label.trim(),
+            );
+        }
+    }
+    for l in &spec.lines {
+        let (a0, a1) = if l.b.abs() > 1e-12 {
+            let x0 = spec.x_min - 1.0;
+            let x1 = spec.x_max + 1.0;
+            (
+                plot.s(x0, (l.c - l.a * x0) / l.b),
+                plot.s(x1, (l.c - l.a * x1) / l.b),
+            )
+        } else {
+            let x = l.c / l.a;
+            (plot.s(x, spec.y_min - 1.0), plot.s(x, spec.y_max + 1.0))
+        };
+        let Some((q0, q1)) = clip_segment(a0, a1, bounds) else {
+            continue;
+        };
+        let poly = vec![q0, q1];
+        svg.polyline(&poly, &line_stroke(l.style, thin));
+        obs.add_polyline(&poly);
+        if !l.label.trim().is_empty() {
+            label_along(
+                svg,
+                obs,
+                bounds,
+                &[poly],
+                &[0.92, 0.08, 0.75, 0.25],
+                l.label.trim(),
+            );
+        }
+    }
+    for g in &spec.segments {
+        let Some((q0, q1)) = clip_segment(s(g.from), s(g.to), bounds) else {
+            continue;
+        };
+        let poly = vec![q0, q1];
+        svg.polyline(&poly, &line_stroke(g.style, thin));
+        obs.add_polyline(&poly);
+        if g.endpoints {
+            for q in [s(g.from), s(g.to)] {
+                if bounds.inflate(0.5).contains(q) {
+                    svg.dot(q, 2.6);
+                }
+            }
+        }
+        if !g.label.trim().is_empty() {
+            label_along(svg, obs, bounds, &[poly], &[0.5, 0.3, 0.7], g.label.trim());
+        }
+    }
+    for v in &spec.vectors {
+        let from = s(v.from.unwrap_or([0.0, 0.0]));
+        let to = s(v.to);
+        let Some((q0, q1)) = clip_segment(from, to, bounds) else {
+            continue;
+        };
+        let stroke = Stroke::solid(1.4);
+        if q1.dist(to) < 1e-6 {
+            vector_arrow(svg, q0, q1, &stroke);
+        } else {
+            svg.line(q0, q1, &stroke);
+        }
+        let poly = vec![q0, q1];
+        obs.add_polyline(&poly);
+        let text = vector_label(&v.label);
+        if !text.is_empty() {
+            label_along(svg, obs, bounds, &[poly], &[0.5, 0.35, 0.65], &text);
+        }
+    }
+    [
+        counted(spec.lines.len(), "egyenes"),
+        counted(spec.segments.len(), "szakasz"),
+        counted(spec.polygons.len(), "sokszög"),
+        counted(spec.circles.len(), "kör"),
+        counted(spec.vectors.len(), "vektor"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 #[cfg(test)]
@@ -620,6 +1157,8 @@ mod tests {
                     family,
                     dashed: false,
                     show_label: true,
+                    domain: None,
+                    line: None,
                 })
                 .collect(),
             points: vec![MarkedPoint {
@@ -629,6 +1168,7 @@ mod tests {
                 show_coords: true,
             }],
             auto_key_points: true,
+            ..Default::default()
         }
     }
 
@@ -674,7 +1214,7 @@ mod tests {
         let mut s = spec(vec![]);
         s.x_max = -6.0;
         assert_eq!(render(&s).unwrap_err(), DiagramError::InvalidRange);
-        let s = spec(vec![FunctionFamily::Linear { m: 1.0, b: 0.0 }; 4]);
+        let s = spec(vec![FunctionFamily::Linear { m: 1.0, b: 0.0 }; 7]);
         assert_eq!(render(&s).unwrap_err(), DiagramError::InvalidCount);
     }
 }

@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "a": 0,
+    "angle_deg": 0,
+    "b": 0,
+    "c": 0,
+    "h": 8,
+    "kind": "shape",
+    "labels": {
+      "m": "8 cm",
+      "r": "6 cm",
+      "s": "a"
+    },
+    "r": 6,
+    "shape": "cone",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": false
+  },
+  "svg_sha256": "c28f16d5560d5d300cb3578c65e0e007535df1e792c16568a70255f697c11106"
+}

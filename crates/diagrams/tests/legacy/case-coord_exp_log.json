@@ -1,0 +1,52 @@
+{
+  "spec": {
+    "auto_key_points": true,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "base": 2.0,
+          "h": 0.0,
+          "k": 0.0,
+          "type": "exp"
+        },
+        "name": "f",
+        "show_label": true
+      },
+      {
+        "dashed": true,
+        "family": {
+          "a": 1.0,
+          "base": 2.0,
+          "h": 0.0,
+          "k": 0.0,
+          "type": "log"
+        },
+        "name": "g",
+        "show_label": true
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "base": 0.5,
+          "h": 0.0,
+          "k": -1.0,
+          "type": "exp"
+        },
+        "name": "h",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 6.0,
+    "x_min": -4.0,
+    "y_max": 6.0,
+    "y_min": -4.0
+  },
+  "svg_sha256": "ca6a423382cecad26b5a844f3390293c0ac265f3253e90a422324662b0986eb3"
+}

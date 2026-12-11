@@ -22,6 +22,9 @@
   import EditableDoc from "./EditableDoc.svelte";
   import PaperHeader from "./PaperHeader.svelte";
   import { isDocEmpty } from "./sheet-logic";
+  import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
+  import { keyedBlocks } from "./answer-space";
+  import { partLabel } from "./answer-parts";
 
   const s = hu.editor.solutions;
   const group = $derived(sheet.solutionsGroup);
@@ -91,6 +94,7 @@
       {#each items as item, i (item.id)}
         {@const busy = ai.solutionBusy.has(item.id)}
         {@const editingIt = sheet.isEditing(group, item.id, "solution_doc")}
+        {@const keyed = keyedBlocks(item.answers)}
         <article class="flex flex-col gap-2" data-hm-keep-editing={editingIt ? "" : undefined}>
           <header class="flex items-baseline gap-2">
             <h3 class="shrink-0 whitespace-nowrap font-paper text-lg font-bold text-ink">{hu.editor.paper.task(i + 1)}</h3>
@@ -106,6 +110,18 @@
               hideFigures={compactStatements}
             />
           </div>
+
+          {#if keyed.length}
+            <div data-hm-answer-keys>
+              <p class="mb-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.keys}</p>
+              {#each keyed as block, k (k)}
+                <div class="flex items-start gap-2">
+                  {#if block.part !== null}<span class="mt-3 font-paper text-body font-semibold text-ink">{partLabel(block.part)}</span>{/if}
+                  <div class="min-w-0 flex-1"><AnswerSpacePreview space={block.space} filled /></div>
+                </div>
+              {/each}
+            </div>
+          {/if}
 
           {#if item.scoring_guide}
             <div>
@@ -133,7 +149,7 @@
                   <LoaderCircle size={18} class="hm-spin text-primary" aria-hidden="true" />{s.generating}
                 </span>
               {:else}
-                <span class="text-base text-ink-muted">{s.missing}</span>
+                <span class="text-base text-ink-muted">{keyed.length ? s.missingBesidesKeys : s.missing}</span>
                 <span class="ml-auto"></span>
                 <Button variant="secondary" icon={Pencil} label={s.edit} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "solution_doc" })} />
                 <Button

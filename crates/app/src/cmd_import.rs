@@ -1,5 +1,6 @@
 //! Problem Pack + legacy Word importers (ADR-006, ADR-012). Command handlers for: `preview_pack`, `preview_pack_bytes`,
-//! `import_pack` (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`.
+//! `import_pack` (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`. Word results
+//! then pass the AI review of ADR-029 ([`crate::word_review`]; `ai_review: false` skips it).
 //! Contract types: [`crate::contracts`]. Heavy work runs in `spawn_blocking`; pack imports emit
 //! [`IMPORT_PROGRESS_EVENT`] (`ImportProgress`) every 50 lines.
 
@@ -8,12 +9,15 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use hm_export::docx_import::{self, ImportedProblem, WordImport, WordImportError};
+use hm_store::exam_ref;
+use hm_store::model::ExamLevel;
 use hm_store::pack::{self, AssetTarget, ImportOptions, ImportProgress};
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::contracts::{DuplicatePolicy, PackPreview, StagedProblem, WordImportResult};
 use crate::service::{join_error, parse, to_json};
+use crate::word_review;
 use crate::{AppService, CommandError, EventSink};
 
 /// Event name of the pack import progress payload (`ImportProgress { done, total }`).
@@ -64,6 +68,9 @@ struct PackBytesArgs {
 #[serde(deny_unknown_fields)]
 struct WordPathArgs {
     path: String,
+    /// AI review pass after the coded parser (ADR-029); default on.
+    #[serde(default)]
+    ai_review: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -71,6 +78,8 @@ struct WordPathArgs {
 struct WordBytesArgs {
     file_name: String,
     bytes_base64: String,
+    #[serde(default)]
+    ai_review: Option<bool>,
 }
 
 /// Returns `None` when `cmd` is not one of this module's commands.
@@ -245,7 +254,29 @@ pub(crate) async fn run_pack_import(
     to_json(summary)
 }
 
-fn staged(p: ImportedProblem) -> StagedProblem {
+/// Deepest topic path below a NAT branch the store accepts (ADR-025: depth ≤ 5 including the branch).
+const MAX_TOPIC_PATH: usize = 4;
+
+fn staged(
+    p: ImportedProblem,
+    level_hint: Option<ExamLevel>,
+    file_topic: Option<&str>,
+    grade_hint: Option<u8>,
+) -> StagedProblem {
+    let mut topic_path: Vec<String> = Vec::new();
+    for name in file_topic
+        .map(str::to_string)
+        .into_iter()
+        .chain(p.heading_path.iter().cloned())
+    {
+        if topic_path.last().is_none_or(|last| *last != name) {
+            topic_path.push(name);
+        }
+    }
+    topic_path.truncate(MAX_TOPIC_PATH);
+    let exam_ref = p
+        .source_code
+        .map(|c| exam_ref::resolve(&c.parsed, &c.raw, level_hint));
     StagedProblem {
         label: p.label,
         content_doc: p.content_doc,
@@ -253,19 +284,42 @@ fn staged(p: ImportedProblem) -> StagedProblem {
         diagrams: p.diagrams,
         points: p.points,
         warnings_hu: p.warnings_hu,
+        exam_ref,
+        topic_path,
+        grade_hint,
+        review_hu: Vec::new(),
+        figure_hints: Vec::new(),
     }
 }
 
-fn word_result(file_name: String, w: WordImport) -> WordImportResult {
+/// `Gyakorló feladatok - középszint.docx` → középszint; `emelt` → emelt szint; otherwise unknown.
+pub(crate) fn level_hint(file_name: &str) -> Option<ExamLevel> {
+    let folded = hm_math_core::fold(file_name);
+    match (folded.contains("emelt"), folded.contains("kozep")) {
+        (true, false) => Some(ExamLevel::Emelt),
+        (false, true) => Some(ExamLevel::Kozep),
+        _ => None,
+    }
+}
+
+fn word_result(file_name: String, grade_hint: Option<u8>, w: WordImport) -> WordImportResult {
+    let hint = level_hint(&file_name);
+    let topic = docx_import::file_topic(&file_name);
     WordImportResult {
+        problems: w
+            .problems
+            .into_iter()
+            .map(|p| staged(p, hint, topic.as_deref(), grade_hint))
+            .collect(),
         file_name,
-        problems: w.problems.into_iter().map(staged).collect(),
         warnings_hu: w.warnings_hu,
+        review: None,
     }
 }
 
 async fn import_word(svc: &AppService, args: Value) -> Result<Value, CommandError> {
     let a: WordPathArgs = parse(args)?;
+    let ai_review = a.ai_review.unwrap_or(true);
     let assets = svc.assets_dir.clone();
     let result = tokio::task::spawn_blocking(move || {
         let path = PathBuf::from(&a.path);
@@ -273,13 +327,14 @@ async fn import_word(svc: &AppService, args: Value) -> Result<Value, CommandErro
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
+        let grade = docx_import::grade_from_folder(&path);
         docx_import::import_word_file(&path, &assets)
-            .map(|w| word_result(file_name, w))
+            .map(|w| word_result(file_name, grade, w))
             .map_err(word_error)
     })
     .await
     .map_err(join_error)??;
-    to_json(result)
+    to_json(word_review::reviewed(svc, result, ai_review).await)
 }
 
 async fn import_word_bytes(svc: &AppService, args: Value) -> Result<Value, CommandError> {
@@ -292,10 +347,10 @@ async fn import_word_bytes(svc: &AppService, args: Value) -> Result<Value, Comma
         .unwrap_or_default();
     let result = tokio::task::spawn_blocking(move || {
         docx_import::import_word_bytes(&bytes, None, &assets)
-            .map(|w| word_result(file_name, w))
+            .map(|w| word_result(file_name, None, w))
             .map_err(word_error)
     })
     .await
     .map_err(join_error)??;
-    to_json(result)
+    to_json(word_review::reviewed(svc, result, a.ai_review.unwrap_or(true)).await)
 }

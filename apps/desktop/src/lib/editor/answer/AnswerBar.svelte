@@ -10,7 +10,7 @@
   import { hu } from "../../i18n/hu";
   import { sheet } from "../../state/sheet.svelte";
   import type { GroupKey } from "../sheet-logic";
-  import { orphanParts, isPerPart, partLabel, setSlot, singleSpace, spaceAt, toPerPart, toSingle } from "../answer-parts";
+  import { orphanParts, isPerPart, partLabel, setSlot, singleSpace, spaceAt, statementCount, toPerPart, toSingle } from "../answer-parts";
   import AnswerSpacePicker from "./AnswerSpacePicker.svelte";
 
   interface Props {
@@ -26,6 +26,7 @@
   const none: AnswerSpace = { kind: "none" };
 
   const blocks = $derived(item.answers);
+  const statements = $derived(statementCount(item.content_doc));
   const perPart = $derived(isPerPart(blocks, parts));
   const orphans = $derived(orphanParts(blocks, parts));
   /** A single space, even when the text lost its parts: orphans count as the end space until the teacher changes it. */
@@ -55,6 +56,9 @@
       <span data-answer-slot={j} class="inline-flex">
         <AnswerSpacePicker
           bind:this={pickers[String(j)]}
+          structured
+          {statements}
+          context={item.content_doc}
           label={partLabel(j)}
           title={a.partTitle(partLabel(j))}
           value={spaceAt(blocks, j)}
@@ -66,6 +70,9 @@
     <span data-answer-slot="end" class="inline-flex">
       <AnswerSpacePicker
         bind:this={pickers["end"]}
+        structured
+        {statements}
+        context={item.content_doc}
         label={a.atEnd}
         title={a.partTitle(a.atEnd.toLowerCase())}
         value={spaceAt(blocks, null)}
@@ -78,6 +85,9 @@
     <span data-answer-slot="end" class="inline-flex">
       <AnswerSpacePicker
         bind:this={pickers["end"]}
+        structured
+        {statements}
+        context={item.content_doc}
         value={single}
         fallback={sheet.defaultAnswer}
         allowDefault

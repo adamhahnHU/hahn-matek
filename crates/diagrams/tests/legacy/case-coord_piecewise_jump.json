@@ -1,0 +1,61 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "pieces": [
+            {
+              "domain": {
+                "from": {
+                  "closed": true,
+                  "value": -4.0
+                },
+                "to": {
+                  "closed": true,
+                  "value": 1.0
+                }
+              },
+              "family": {
+                "b": 2.0,
+                "m": 1.0,
+                "type": "linear"
+              }
+            },
+            {
+              "domain": {
+                "from": {
+                  "closed": false,
+                  "value": 1.0
+                },
+                "to": {
+                  "closed": true,
+                  "value": 4.0
+                }
+              },
+              "family": {
+                "a": 0.0,
+                "b": 0.0,
+                "c": -1.0,
+                "type": "quadratic"
+              }
+            }
+          ],
+          "type": "piecewise"
+        },
+        "name": "f",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 5.0,
+    "x_min": -5.0,
+    "y_max": 5.0,
+    "y_min": -3.0
+  },
+  "svg_sha256": "490bb2d4227d34c52774d9bb941b741e053a15c55aa0613682e46c692b7ef387"
+}

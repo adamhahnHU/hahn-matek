@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 53ed08a33956f8e510ff5271c31c67a31cfddfa4ba03ed3943a977a33406896a # shrinks to spec = ChartSpec { chart: Line, categories: ["k0"], series: [ChartSeries { name: "s0", values: [1.0] }], points: [], raw: [], five_number: None, x_title: "", y_title: "darab", y_min: Some(478055.76150633895), y_max: None, y_step: None, x_min: None, x_max: None, x_step: None, value_labels: false, pie_show: Percent, legend: None, grid: true, blank: None }

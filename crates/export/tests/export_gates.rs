@@ -781,3 +781,234 @@ fn pandoc_round_trip(docx: &[u8]) {
         mismatches.join("\n")
     );
 }
+
+/// The figure kinds added in Phases 1–3 (statistics charts, graphs, geometry scenes, probability trees) export like every other parametric figure: rendered
+/// into the PDF and embedded in the `.docx` as a print-resolution PNG with its SVG, without warnings.
+#[test]
+fn new_kind_figures_export_to_pdf_and_docx() {
+    use hm_store::model::Figure;
+
+    for kind in ["chart", "graph", "geometry", "tree"] {
+        let mut ws = common::fixture_gyakorlo();
+        let assets = common::FixtureAssets::new();
+        ws.doc.groups[0].items.truncate(1);
+        let item = &mut ws.doc.groups[0].items[0];
+        let id = format!("fig-{kind}");
+        item.content_doc = common::doc(vec![
+            common::p(vec![common::t("Olvasd le az ábráról!")]),
+            common::figure(&id, Some(80.0)),
+        ]);
+        item.diagrams = vec![Figure::Parametric {
+            id: id.clone(),
+            spec: hm_diagrams::default_spec(kind).expect("default spec"),
+            width_mm: Some(80.0),
+        }];
+
+        let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+        assert!(
+            pdf.warnings.is_empty(),
+            "{kind} PDF warnings: {:#?}",
+            pdf.warnings
+        );
+        assert!(pdf.bytes.starts_with(b"%PDF"), "{kind}: not a PDF");
+        save(&format!("figure-{kind}.pdf"), &pdf.bytes);
+
+        let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+        assert!(
+            docx.warnings.is_empty(),
+            "{kind} docx warnings: {:#?}",
+            docx.warnings
+        );
+        let files = unzip(&docx.bytes);
+        let png = files
+            .iter()
+            .find(|(k, _)| k.starts_with("word/media/") && k.ends_with(".png"))
+            .map(|(_, v)| v)
+            .unwrap_or_else(|| panic!("{kind}: no PNG in docx: {:?}", files.keys().collect::<Vec<_>>()));
+        // 80 mm at ≥ 300 DPI is at least 945 px wide.
+        assert!(
+            png_size(png).0 >= 945,
+            "{kind}: PNG too small for print: {:?}",
+            png_size(png)
+        );
+        assert!(
+            files
+                .keys()
+                .any(|k| k.starts_with("word/media/") && k.ends_with(".svg")),
+            "{kind}: SVG companion missing"
+        );
+        save(&format!("figure-{kind}.docx"), &docx.bytes);
+    }
+}
+
+#[test]
+fn figure_captions_and_rows_export_to_pdf_and_docx() {
+    use hm_store::model::Figure;
+    use serde_json::json;
+
+    let mut ws = common::fixture_gyakorlo();
+    let assets = common::FixtureAssets::new();
+    ws.doc.groups[0].items.truncate(1);
+    let item = &mut ws.doc.groups[0].items[0];
+    let ids = ["cap-a", "cap-b", "cap-c", "cap-d", "cap-e"];
+    let cap = |text: &str, latex: Option<&str>| {
+        let mut v = vec![json!({"type": "text", "text": text})];
+        if let Some(l) = latex {
+            v.push(json!({"type": "mathInline", "attrs": {"latex": l}}));
+        }
+        v
+    };
+    item.content_doc = common::doc(vec![
+        common::p(vec![common::t("Jelöld be a halmazokat!")]),
+        json!({"type": "figure", "attrs": {"ref": ids[0], "widthMm": 60}, "content": cap("Egyedi ábrafelirat ", Some("A \\cup B"))}),
+        json!({"type": "figureRow", "content": ids.iter().enumerate().map(|(k, id)| {
+            let mut n = json!({"type": "figureRowItem", "attrs": {"ref": id}});
+            if k != 2 {
+                n["content"] = json!(cap(&format!("Sorfelirat {}. ", k + 1), Some("A \\cap B")));
+            }
+            n
+        }).collect::<Vec<_>>()}),
+    ]);
+    item.diagrams = ids
+        .iter()
+        .map(|id| Figure::Parametric {
+            id: (*id).into(),
+            spec: hm_diagrams::default_spec("chart").expect("default spec"),
+            width_mm: Some(60.0),
+        })
+        .collect();
+
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(pdf.warnings.is_empty(), "PDF warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    assert!(text.contains("Egyedi ábrafelirat"), "caption missing:\n{text}");
+    for k in [1, 2, 4, 5] {
+        assert!(
+            text.contains(&format!("Sorfelirat {k}.")),
+            "row caption {k} missing:\n{text}"
+        );
+    }
+    save("figure-captions-rows.pdf", &pdf.bytes);
+
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(docx.warnings.is_empty(), "docx warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let doc = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let w = |n: &roxmltree::Node, t: &str| n.has_tag_name((NS_W, t));
+    // The caption is a paragraph directly under the image paragraph (which is kept with it).
+    let caption_para = doc
+        .descendants()
+        .find(|n| {
+            w(n, "p")
+                && n.descendants()
+                    .any(|t| w(&t, "t") && t.text().is_some_and(|s| s.contains("Egyedi ábrafelirat")))
+        })
+        .expect("caption paragraph");
+    assert!(
+        caption_para.descendants().any(|n| n.tag_name().name() == "oMath"),
+        "caption math must be OMML"
+    );
+    let prev = caption_para
+        .prev_siblings()
+        .skip(1)
+        .find(|n| n.is_element())
+        .expect("image paragraph before the caption");
+    assert!(prev.descendants().any(|n| w(&n, "keepNext")));
+    assert!(prev.descendants().any(|n| n.tag_name().name() == "drawing"));
+    // The row is one borderless table: 5 figures → 3 columns, two table rows, no table borders.
+    let tbl = doc
+        .descendants()
+        .find(|n| w(n, "tbl") && n.descendants().any(|d| d.tag_name().name() == "drawing"))
+        .expect("figure row table");
+    assert_eq!(tbl.descendants().filter(|n| w(n, "gridCol")).count(), 3);
+    assert_eq!(tbl.children().filter(|n| w(n, "tr")).count(), 2);
+    assert!(!tbl.descendants().any(|n| w(&n, "tblBorders")));
+    assert_eq!(
+        tbl.descendants()
+            .filter(|n| n.tag_name().name() == "drawing")
+            .count(),
+        5
+    );
+    save("figure-captions-rows.docx", &docx.bytes);
+}
+
+/// Track C (ADR-026): every figure of the fixture exam wrapped (right side, text beside it). Both exports are clean,
+/// the PDF keeps all the text, the `.docx` has native floating pictures, and wrapping costs < 10 % export time.
+fn wrapped_fixture() -> hm_store::model::Worksheet {
+    fn wrap_all(v: &mut serde_json::Value) {
+        if v["type"] == "figure" {
+            v["attrs"]["align"] = "right".into();
+            v["attrs"]["wrap"] = true.into();
+            v["attrs"]["widthMm"] = 50.into();
+        }
+        if let Some(c) = v["content"].as_array_mut() {
+            c.iter_mut().for_each(wrap_all);
+        }
+    }
+    let mut ws = common::fixture_exam();
+    for item in &mut ws.doc.groups[0].items {
+        wrap_all(&mut item.content_doc);
+    }
+    ws
+}
+
+#[test]
+fn wrapped_figures_export_to_pdf_and_docx() {
+    let ws = wrapped_fixture();
+    let assets = common::FixtureAssets::new();
+    let pdf = export_pdf(&ws, STUDENT_A, &assets).expect("export_pdf");
+    assert!(pdf.warnings.is_empty(), "PDF warnings: {:#?}", pdf.warnings);
+    let text = pdf_text::extract(&pdf.bytes);
+    assert!(text.contains("hegyesszögeit"), "{text}");
+    save("wrapped-figures.pdf", &pdf.bytes);
+    let sol = export_pdf(&ws, Variant::solutions(0), &assets).expect("solutions");
+    assert!(sol.warnings.is_empty(), "{:#?}", sol.warnings);
+
+    let docx = export_docx(&ws, STUDENT_A, &assets).expect("export_docx");
+    assert!(docx.warnings.is_empty(), "docx warnings: {:#?}", docx.warnings);
+    let files = unzip(&docx.bytes);
+    let xml = std::str::from_utf8(&files["word/document.xml"]).unwrap();
+    let doc = roxmltree::Document::parse(xml).expect("well-formed document.xml");
+    let anchors: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.tag_name().name() == "anchor")
+        .collect();
+    assert!(!anchors.is_empty());
+    for a in anchors {
+        assert!(a.children().any(|c| c.tag_name().name() == "wrapSquare"));
+        // Anchored in a text paragraph, which is what flows beside it.
+        let p = a.ancestors().find(|n| n.tag_name().name() == "p").unwrap();
+        assert!(p.descendants().any(|n| n.tag_name().name() == "t"));
+    }
+    save("wrapped-figures.docx", &docx.bytes);
+}
+
+/// ADR-026 §7: wrapping must not slow the export by 10 % or more (fresh compiles, medians of 9).
+#[test]
+#[ignore = "timing; part of `scripts/verify.sh full`"]
+fn wrapped_figures_cost_under_ten_percent_export_time() {
+    let assets = common::FixtureAssets::new();
+    let (plain, wrapped) = (common::fixture_exam(), wrapped_fixture());
+    hm_export::warm_up();
+    let time = |ws: &hm_store::model::Worksheet| {
+        let mut v: Vec<f64> = (0..9)
+            .map(|_| {
+                typst::comemo::evict(0);
+                let t = Instant::now();
+                export_pdf(ws, STUDENT_A, &assets).unwrap();
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        v.sort_by(f64::total_cmp);
+        v[4]
+    };
+    let _ = (time(&plain), time(&wrapped));
+    let (p, w) = (time(&plain), time(&wrapped));
+    println!(
+        "fixture export: plain {p:.1} ms, wrapped {w:.1} ms ({:+.1} %)",
+        (w / p - 1.0) * 100.0
+    );
+    // 2 ms absolute slack for timer noise on a ~50 ms export.
+    assert!(w <= p * 1.10 + 2.0, "plain {p:.1} ms, wrapped {w:.1} ms");
+}

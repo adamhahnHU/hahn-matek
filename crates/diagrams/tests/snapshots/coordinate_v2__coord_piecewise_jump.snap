@@ -1,0 +1,77 @@
+---
+source: crates/diagrams/tests/coordinate_v2.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="499px" height="407px" viewBox="-15 -24 499 407">
+<rect x="-15" y="-24" width="499" height="407" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="0" y1="0" x2="0" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="46" y1="0" x2="46" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="92" y1="0" x2="92" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="138" y1="0" x2="138" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="184" y1="0" x2="184" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="230" y1="0" x2="230" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="276" y1="0" x2="276" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="322" y1="0" x2="322" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="368" y1="0" x2="368" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="414" y1="0" x2="414" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="460" y1="0" x2="460" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="368" x2="460" y2="368" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="322" x2="460" y2="322" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="276" x2="460" y2="276" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="230" x2="460" y2="230" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="184" x2="460" y2="184" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="138" x2="460" y2="138" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="92" x2="460" y2="92" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="46" x2="460" y2="46" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="0" x2="460" y2="0" fill="none" stroke="#a6a6a6" stroke-width="0.5"/>
+<line x1="0" y1="230" x2="470" y2="230" fill="none" stroke="#000" stroke-width="1.2"/>
+<line x1="230" y1="368" x2="230" y2="-10" fill="none" stroke="#000" stroke-width="1.2"/>
+<polygon points="474,230 465,233.5 465,226.5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<polygon points="230,-14 233.5,-5 226.5,-5" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="472" y="222" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">x</tspan></text>
+<text x="238" y="-5" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="start" fill="#000"><tspan font-style="italic">y</tspan></text>
+<text x="225" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="14" text-anchor="end" fill="#000"><tspan font-style="italic">O</tspan></text>
+<line x1="0" y1="227" x2="0" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="0" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−5</text>
+<line x1="46" y1="227" x2="46" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="46" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−4</text>
+<line x1="92" y1="227" x2="92" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="92" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−3</text>
+<line x1="138" y1="227" x2="138" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="138" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−2</text>
+<line x1="184" y1="227" x2="184" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="184" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">−1</text>
+<line x1="276" y1="227" x2="276" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="276" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">1</text>
+<line x1="322" y1="227" x2="322" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="322" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">2</text>
+<line x1="368" y1="227" x2="368" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="368" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">3</text>
+<line x1="414" y1="227" x2="414" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="414" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">4</text>
+<line x1="460" y1="227" x2="460" y2="233" fill="none" stroke="#000" stroke-width="1"/>
+<text x="460" y="245" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">5</text>
+<line x1="227" y1="368" x2="233" y2="368" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="372" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−3</text>
+<line x1="227" y1="322" x2="233" y2="322" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="326" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−2</text>
+<line x1="227" y1="276" x2="233" y2="276" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="280" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">−1</text>
+<line x1="227" y1="184" x2="233" y2="184" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="188" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">1</text>
+<line x1="227" y1="138" x2="233" y2="138" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="142" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">2</text>
+<line x1="227" y1="92" x2="233" y2="92" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="96" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">3</text>
+<line x1="227" y1="46" x2="233" y2="46" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="50" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">4</text>
+<line x1="227" y1="0" x2="233" y2="0" fill="none" stroke="#000" stroke-width="1"/>
+<text x="224" y="4" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">5</text>
+<polyline points="46,322 276,92" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="276,276 414,276" fill="none" stroke="#000" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="276" cy="276" r="2.8" fill="#fff" stroke="#000" stroke-width="1.5"/>
+<circle cx="46" cy="322" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="276" cy="92" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<circle cx="414" cy="276" r="2.6" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="361.67" y="268" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="end" fill="#000"><tspan font-style="italic">f</tspan></text>
+</svg>

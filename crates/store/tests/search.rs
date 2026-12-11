@@ -27,6 +27,9 @@ fn source(id: &str, title: &str, label: &str, category: SourceCategory) -> Sourc
         exam_year: None,
         exam_session: None,
         exam_level: None,
+        exam_variant: None,
+        exam_date: None,
+        exam_variant_no: None,
         problem_count: 0,
     }
 }
@@ -163,7 +166,57 @@ fn migrations_reach_current_version() {
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
     assert_eq!(v, SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 4);
+    assert_eq!(SCHEMA_VERSION, 6);
+}
+
+#[test]
+fn migration_0005_backs_up_v4_and_keeps_data() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("matek.db");
+    {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        for sql in [
+            include_str!("../migrations/0001_init.sql"),
+            include_str!("../migrations/0002_erettsegi.sql"),
+            include_str!("../migrations/0003_doc_types.sql"),
+            include_str!("../migrations/0004_scoring_guide.sql"),
+        ] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 4).unwrap();
+        conn.execute_batch(
+            "INSERT INTO sources (id, title, short_label, category, kind, exam_year, exam_session, exam_level)
+             VALUES ('erettsegi-2011-majus-kozep','Érettségi 2011. május','Érettségi','erettsegi','erettsegi',
+                     2011,'majus','kozep');",
+        )
+        .unwrap();
+    }
+    let backup = hm_store::backup_path(&path, 4);
+    {
+        let store = Store::open(&path).unwrap();
+        assert!(
+            backup.exists(),
+            "a copy of the v4 database is kept before migrating"
+        );
+        let src = store.get_source("erettsegi-2011-majus-kozep").unwrap();
+        assert_eq!(src.exam_year, Some(2011));
+        let (variant, merged): (Option<String>, i64) = store
+            .conn()
+            .query_row(
+                "SELECT exam_variant, (SELECT count(*) FROM problem_merges) FROM sources",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((variant, merged), (None, 0));
+        // The backup is a readable v4 database.
+        let old = rusqlite::Connection::open(&backup).unwrap();
+        let v: i64 = old.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, 4);
+    }
+    // The next start finds the database current and removes the backup.
+    drop(Store::open(&path).unwrap());
+    assert!(!backup.exists());
 }
 
 #[test]
@@ -504,12 +557,15 @@ fn input(source_id: Option<&str>, text: &str) -> ProblemInput {
         exam_part: None,
         exam_number: None,
         official_points: None,
+        exam_paper: None,
         cimkek: vec![],
         content_doc: doc(text),
         solution_doc: None,
         diagrams: vec![],
         scoring_guide: None,
         solution_origin: None,
+        topic_ids: None,
+        topic_path: None,
     }
 }
 
@@ -793,6 +849,7 @@ fn item(id: &str, points: Option<u32>) -> SheetItem {
         verification: None,
         scoring_guide: None,
         solution_origin: None,
+        unreadable_answers: None,
     }
 }
 

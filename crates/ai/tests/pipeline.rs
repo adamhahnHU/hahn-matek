@@ -98,6 +98,7 @@ fn problem(marker: &str) -> ProblemForAi {
         points: Some(4),
         diagrams: Vec::new(),
         has_static_figure: false,
+        static_diagrams: Vec::new(),
         answer_spaces: Vec::new(),
     }
 }
@@ -163,7 +164,7 @@ fn responder(r: &Request) -> ResponseTemplate {
     let mut ans = variant_answer(&marker, a, "quadratic_eq");
     if body.contains("FIGURE `figure_1`") {
         ans["figures"] =
-            json!({"figure_1": triangle_leaves([6.0, 8.0, 10.0], ["a = 6 cm", "b = 8.5 cm", "c"])});
+            json!({"figure_1": triangle_leaves([6.0, 8.0, 10.0], ["a = 6 cm", "b = 8.0 cm", "c"])});
         ans["statement_md"] = json!(format!(
             "B változat {marker}: $x^2 - 7x + 12 = 0$\n\n![](diagram:fig1)"
         ));
@@ -392,7 +393,7 @@ async fn story_mode_figures_and_answer_space_move_in_lockstep() {
         "structure comes from the original, never from the model"
     );
     assert_eq!(
-        spec["side_labels"][1], "b = 8,5 cm",
+        spec["side_labels"][1], "b = 8,0 cm",
         "decimal comma in figure labels"
     );
     assert_eq!(out.answer_spaces.len(), 1);
@@ -670,14 +671,11 @@ async fn real_verifier_rejects_degenerate_triangle() {
         json!([{"label": "k", "value": "14"}]),
     )
     .await;
-    let out = mutate_single_problem(
-        &r,
-        &MathCoreVerifier,
-        &problem("ITEM-0"),
-        MutationMode::NumbersOnly,
-    )
-    .await
-    .unwrap();
+    let mut p = problem("ITEM-0");
+    p.statement_md = "ITEM-0: Egy háromszög oldalai 3, 4 és 5 cm. Mekkora a kerülete?".into();
+    let out = mutate_single_problem(&r, &MathCoreVerifier, &p, MutationMode::NumbersOnly)
+        .await
+        .unwrap();
     assert!(!out.verified);
     assert_eq!(out.attempts, 3, "a family failure is hard: all attempts used");
 }

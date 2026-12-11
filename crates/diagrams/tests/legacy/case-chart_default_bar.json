@@ -1,0 +1,34 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "hétfő",
+      "kedd",
+      "szerda",
+      "csütörtök",
+      "péntek"
+    ],
+    "chart": "bar",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "Eladott kifli",
+        "values": [
+          12.0,
+          15.0,
+          9.0,
+          18.0,
+          14.0
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "",
+    "y_title": "darab"
+  },
+  "svg_sha256": "79358976a9cee30bf7538b19ca690480ea59462d7e4f81b6c74771fd475eec7c"
+}

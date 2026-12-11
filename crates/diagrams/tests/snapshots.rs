@@ -10,14 +10,14 @@
 //! - text content never contains a raw `&`/`<` (parsed text re-escaped equals the source) and every `<text>` anchor
 //!   lies inside the viewBox.
 //!
-//! Set `HM_DIAGRAMS_DUMP=<dir>` to also write every SVG to disk for visual inspection.
+//! Set `HM_DIAGRAMS_DUMP=<dir>` to also write every SVG to disk for visual inspection. The lint itself lives in
+//! `tests/support/mod.rs` and is shared by every kind (ADR-021 §2).
 
 #![allow(clippy::unwrap_used)]
 
 use hm_diagrams::*;
 
-const SHAPES: [&str; 7] = ["line", "path", "circle", "ellipse", "rect", "polygon", "polyline"];
-const COLORS: [&str; 4] = ["#000", "#fff", "none", "#a6a6a6"];
+mod support;
 
 fn s(v: &str) -> String {
     v.to_owned()
@@ -29,6 +29,8 @@ fn plot(name: &str, family: FunctionFamily, dashed: bool) -> FunctionPlot {
         family,
         dashed,
         show_label: true,
+        domain: None,
+        line: None,
     }
 }
 
@@ -43,6 +45,7 @@ fn coord(functions: Vec<FunctionPlot>, range: [f64; 4], auto: bool) -> DiagramSp
         functions,
         points: Vec::new(),
         auto_key_points: auto,
+        ..Default::default()
     })
 }
 
@@ -77,6 +80,14 @@ fn shape(kind: ShapeKind, dims: [f64; 6], labels: &[(&str, &str)]) -> DiagramSpe
         vertex_labels: true,
         show_height: true,
         show_radius: true,
+        n: 0,
+        a2: 0.0,
+        r2: 0.0,
+        space_diagonal: false,
+        face_diagonal: false,
+        diagonal_angle: false,
+        inscribed_sphere: false,
+        section: None,
     })
 }
 
@@ -88,6 +99,8 @@ fn venn(n: u8, universe: bool, shaded: &[&str], texts: &[(&str, &str)]) -> Diagr
         universe_label: s("H"),
         shaded: shaded.iter().map(|x| s(x)).collect(),
         region_texts: texts.iter().map(|(k, v)| (s(k), s(v))).collect(),
+        layout: VennLayout::Standard,
+        boxed_names: false,
     })
 }
 
@@ -103,6 +116,8 @@ fn nl(min: f64, max: f64, step: f64, every: u32, intervals: Vec<IntervalSpec>) -
         label_every: every,
         intervals,
         blank_labels: None,
+        points: Vec::new(),
+        blank: NumberLineBlank::None,
     })
 }
 
@@ -540,88 +555,8 @@ fn cases() -> Vec<(&'static str, DiagramSpec)> {
     v
 }
 
-fn attr_f(n: roxmltree::Node, a: &str) -> f64 {
-    n.attribute(a)
-        .unwrap_or_else(|| panic!("missing {a}"))
-        .trim_end_matches("px")
-        .parse()
-        .unwrap()
-}
-
 fn check(name: &str, svg: &str) {
-    for bad in [
-        " class=",
-        " style=",
-        "opacity",
-        "filter",
-        "<pattern",
-        "<style",
-        "<image",
-        "<foreignObject",
-        "NaN",
-        "inf",
-    ] {
-        assert!(!svg.contains(bad), "{name}: forbidden `{bad}`");
-    }
-    let doc = roxmltree::Document::parse(svg).unwrap_or_else(|e| panic!("{name}: not well-formed: {e}"));
-    let root = doc.root_element();
-    assert_eq!(root.tag_name().name(), "svg", "{name}");
-    let vb: Vec<f64> = root
-        .attribute("viewBox")
-        .unwrap()
-        .split(' ')
-        .map(|x| x.parse().unwrap())
-        .collect();
-    assert_eq!(vb.len(), 4, "{name}");
-    assert!(vb.iter().all(|x| x.is_finite()), "{name}");
-    assert!(
-        vb[2] > 0.0 && vb[3] > 0.0 && vb[2] < 2000.0 && vb[3] < 2000.0,
-        "{name}: viewBox {vb:?}"
-    );
-    assert!(root.attribute("width").unwrap().ends_with("px"), "{name}");
-    assert_eq!(attr_f(root, "width"), vb[2], "{name}");
-    assert_eq!(attr_f(root, "height"), vb[3], "{name}");
-    let mut texts = 0;
-    for n in doc.descendants().filter(|n| n.is_element()) {
-        let tag = n.tag_name().name();
-        if SHAPES.contains(&tag) {
-            assert!(n.attribute("stroke").is_some(), "{name}: <{tag}> without stroke");
-            assert!(
-                n.attribute("stroke-width").is_some(),
-                "{name}: <{tag}> without stroke-width"
-            );
-        }
-        for a in ["stroke", "fill"] {
-            if let Some(col) = n.attribute(a) {
-                assert!(COLORS.contains(&col), "{name}: color {col}");
-            }
-        }
-        if tag == "text" {
-            texts += 1;
-            let (x, y) = (attr_f(n, "x"), attr_f(n, "y"));
-            assert!(
-                x >= vb[0] && x <= vb[0] + vb[2] && y >= vb[1] && y <= vb[1] + vb[3],
-                "{name}: text outside"
-            );
-            assert!(
-                n.attribute("font-family")
-                    .unwrap()
-                    .starts_with("Libertinus Serif"),
-                "{name}"
-            );
-            assert_eq!(n.attribute("fill"), Some("#000"), "{name}");
-        }
-        for child in n.children().filter(|c| c.is_text()) {
-            let t = child.text().unwrap_or("");
-            let escaped = t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
-            if !t.trim().is_empty() {
-                // The raw source must contain the escaped form, i.e. no unescaped entities.
-                assert!(svg.contains(&escaped), "{name}: unescaped text {t:?}");
-            }
-        }
-    }
-    // Every case labels something except pure shapes without labels.
-    let _ = texts;
+    support::lint_svg(name, svg);
 }
 
 #[test]
@@ -638,6 +573,7 @@ fn gate4_parametric_svg_snapshots() {
         if let Some(dir) = &dump {
             std::fs::write(format!("{dir}/{name}.svg"), &out.svg).unwrap();
         }
+        support::freeze_if_requested(&format!("case-{name}"), spec);
         insta::assert_snapshot!(*name, out.svg);
     }
 }
@@ -743,9 +679,9 @@ fn invalid_inputs() {
         render(&coord(Vec::new(), [1.0, 1.0, 0.0, 1.0], false)),
         Err(DiagramError::InvalidRange)
     );
-    let four = vec![plot("f", FunctionFamily::Linear { m: 1.0, b: 0.0 }, false); 4];
+    let seven = vec![plot("f", FunctionFamily::Linear { m: 1.0, b: 0.0 }, false); 7];
     assert_eq!(
-        render(&coord(four, [-1.0, 1.0, -1.0, 1.0], false)),
+        render(&coord(seven, [-1.0, 1.0, -1.0, 1.0], false)),
         Err(DiagramError::InvalidCount)
     );
     let bad_log = vec![plot(
@@ -783,9 +719,10 @@ fn invalid_inputs() {
         render(&nl(5.0, 1.0, 1.0, 1, Vec::new())),
         Err(DiagramError::InvalidRange)
     );
-    let three = vec![iv(None, None, ""), iv(None, None, ""), iv(None, None, "")];
+    // A.7: up to four rows are allowed now, five are too many.
+    let five = vec![iv(None, None, ""); 5];
     assert_eq!(
-        render(&nl(0.0, 10.0, 1.0, 1, three)),
+        render(&nl(0.0, 10.0, 1.0, 1, five)),
         Err(DiagramError::InvalidCount)
     );
     assert_eq!(
@@ -831,4 +768,49 @@ fn numbers_and_labels() {
         }];
     }
     assert!(render(&c).unwrap().svg.contains("(1,5; −2)"));
+}
+
+#[test]
+fn render_with_default_options_equals_render() {
+    // ADR-021 §5: the original kinds ignore the print width until their reviewed opt-in (golden lock).
+    for (name, spec) in cases() {
+        let plain = render(&spec).unwrap();
+        assert_eq!(
+            render_with(&spec, &RenderOpts::default()).unwrap(),
+            plain,
+            "{name}"
+        );
+        let sized = RenderOpts {
+            print_width_mm: Some(45.0),
+        };
+        assert_eq!(render_with(&spec, &sized).unwrap(), plain, "{name}");
+    }
+}
+
+#[test]
+fn hit_regions_generalize_venn_regions() {
+    for (name, spec) in cases() {
+        let old: Vec<(String, String)> = venn_regions(&spec).into_iter().map(|r| (r.id, r.path)).collect();
+        let new: Vec<(String, String)> = hit_regions(&spec)
+            .into_iter()
+            .inspect(|r| assert_eq!(r.kind, HitKind::Region, "{name}"))
+            .map(|r| (r.id, r.path))
+            .collect();
+        assert_eq!(new, old, "{name}");
+    }
+}
+
+#[test]
+fn shared_primitives_gallery() {
+    // ADR-021 §4: arrows, parallel marks, 1–3 angle arcs, brace, dimension line, the six B&W fills, rich labels.
+    let svg = primitive_gallery_svg();
+    check("primitive_gallery", &svg);
+    assert_eq!(primitive_gallery_svg(), svg, "deterministic");
+    for needle in ["clip-path=\"url(#hmgallery-fill0)\"", "°", "√"] {
+        assert!(svg.contains(needle), "{needle}");
+    }
+    if let Ok(dir) = std::env::var("HM_DIAGRAMS_DUMP") {
+        std::fs::write(format!("{dir}/primitive_gallery.svg"), &svg).unwrap();
+    }
+    insta::assert_snapshot!("primitive_gallery", svg);
 }

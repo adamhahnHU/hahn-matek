@@ -1,6 +1,7 @@
 //! Sheet item ⇄ AI pipeline conversions (Group B mutation, Modellmegoldás).
 
 use hm_ai::composer::{CandidateSummary, ComposePreset, DocumentType, SearchBankArgs, truncate_statement};
+use hm_ai::figure_policy::{FigurePolicy, figure_policy};
 use hm_ai::pipeline::{
     AnswerSpaceForAi, DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
 };
@@ -29,12 +30,20 @@ pub(crate) const SECTION_ANSWER_HU: &str = "Ellenőrzés és szöveges válasz";
 /// A sheet item as handed to the AI pipelines.
 pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
     let mut diagrams = Vec::new();
+    let mut static_diagrams = Vec::new();
     let mut has_static_figure = false;
     for fig in &item.diagrams {
         match fig {
             Figure::Parametric { id, spec, .. } => {
+                let is_static = figure_policy(spec) == FigurePolicy::Static;
+                has_static_figure |= is_static;
                 if let Ok(spec) = serde_json::to_value(spec) {
-                    diagrams.push(DiagramParams { id: id.clone(), spec });
+                    let target = if is_static {
+                        &mut static_diagrams
+                    } else {
+                        &mut diagrams
+                    };
+                    target.push(DiagramParams { id: id.clone(), spec });
                 }
             }
             Figure::Asset { .. } => has_static_figure = true,
@@ -50,6 +59,7 @@ pub(crate) fn problem_for_ai(item: &SheetItem) -> ProblemForAi {
         points: item.points,
         diagrams,
         has_static_figure,
+        static_diagrams,
         answer_spaces: data_answer_spaces(item)
             .into_iter()
             .map(|(_, space)| space)
@@ -64,7 +74,28 @@ fn has_problem_data(a: &AnswerSpace) -> bool {
     match a {
         AnswerSpace::ValueTable { .. } | AnswerSpace::Coordinate { .. } => true,
         AnswerSpace::ShortAnswer { unit, .. } => unit.is_some(),
+        // ADR-027: the given values and keys of a fill-in table and the axis / five numbers of a box plot follow the
+        // new data; the model rewrites them like any other answer-space value.
+        AnswerSpace::Table { cells, .. } => cells
+            .iter()
+            .flatten()
+            .any(|c| c.given.is_some() || c.key.is_some()),
+        AnswerSpace::BoxPlotTemplate { .. } => true,
         _ => false,
+    }
+}
+
+/// Answer keys belong to the original's numbers, and a model-written key would be printed unchecked (math-core rule:
+/// never trust a model-claimed answer). A variant drops every key, and the model never sees them; the teacher fills
+/// them in again (deterministic recomputation: BACKLOG).
+fn drop_unrecomputable_keys(space: &mut AnswerSpace) {
+    match space {
+        AnswerSpace::Choice { key, .. } => *key = None,
+        AnswerSpace::TrueFalse { key, .. } => *key = None,
+        AnswerSpace::Figure { solution_spec, .. } => *solution_spec = None,
+        AnswerSpace::BoxPlotTemplate { key, .. } => *key = None,
+        AnswerSpace::Table { cells, .. } => cells.iter_mut().flatten().for_each(|c| c.key = None),
+        _ => {}
     }
 }
 
@@ -84,53 +115,128 @@ pub(crate) fn data_answer_spaces(item: &SheetItem) -> Vec<(usize, AnswerSpaceFor
                 i,
                 AnswerSpaceForAi {
                     place,
-                    space: serde_json::to_value(&b.space).ok()?,
+                    space: {
+                        let mut space = b.space.clone();
+                        drop_unrecomputable_keys(&mut space);
+                        serde_json::to_value(&space).ok()?
+                    },
                 },
             ))
         })
         .collect()
 }
 
-/// Copies `widthMm` of every figure node in `original` onto the figure nodes with the same `ref` in `doc` (the
-/// Markdown-math round trip does not carry print widths).
+/// Copies the print layout (`widthMm`, `align`, `wrap`, ADR-026) of every figure node in `original` onto the figure
+/// nodes with the same `ref` in `doc`: the Markdown-math round trip does not carry widths and alignment, and the
+/// teacher's layout wins over whatever the model wrote. A figure the original did not wrap is not wrapped.
 pub(crate) fn keep_figure_widths(doc: &mut Value, original: &Value) {
-    fn widths(v: &Value, out: &mut Vec<(String, Value)>) {
+    type Layout = (String, Option<Value>, Option<Value>, Option<Value>);
+    fn layouts(v: &Value, out: &mut Vec<Layout>) {
         match v {
             Value::Object(m) => {
                 if m.get("type").and_then(Value::as_str) == Some("figure")
                     && let Some(attrs) = m.get("attrs")
-                    && let (Some(r), Some(w)) =
-                        (attrs.get("ref").and_then(Value::as_str), attrs.get("widthMm"))
-                    && !w.is_null()
+                    && let Some(r) = attrs.get("ref").and_then(Value::as_str)
                 {
-                    out.push((r.to_string(), w.clone()));
+                    let get = |k: &str| attrs.get(k).filter(|w| !w.is_null()).cloned();
+                    out.push((r.to_string(), get("widthMm"), get("align"), get("wrap")));
                 }
-                m.values().for_each(|c| widths(c, out));
+                m.values().for_each(|c| layouts(c, out));
             }
-            Value::Array(a) => a.iter().for_each(|c| widths(c, out)),
+            Value::Array(a) => a.iter().for_each(|c| layouts(c, out)),
             _ => {}
         }
     }
-    fn apply(v: &mut Value, w: &[(String, Value)]) {
+    fn apply(v: &mut Value, l: &[Layout]) {
         match v {
             Value::Object(m) => {
                 if m.get("type").and_then(Value::as_str) == Some("figure")
                     && let Some(Value::Object(attrs)) = m.get_mut("attrs")
                     && let Some(r) = attrs.get("ref").and_then(Value::as_str).map(str::to_string)
-                    && let Some((_, width)) = w.iter().find(|(id, _)| *id == r)
+                    && let Some((_, width, align, wrap)) = l.iter().find(|(id, ..)| *id == r)
                 {
-                    attrs.insert("widthMm".into(), width.clone());
+                    if let Some(w) = width {
+                        attrs.insert("widthMm".into(), w.clone());
+                    }
+                    for (k, val) in [("align", align), ("wrap", wrap)] {
+                        match val {
+                            Some(x) => attrs.insert(k.into(), x.clone()),
+                            None => attrs.remove(k),
+                        };
+                    }
                 }
-                m.values_mut().for_each(|c| apply(c, w));
+                m.values_mut().for_each(|c| apply(c, l));
             }
-            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, w)),
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, l)),
             _ => {}
         }
     }
-    let mut w = Vec::new();
-    widths(original, &mut w);
-    if !w.is_empty() {
-        apply(doc, &w);
+    let mut l = Vec::new();
+    layouts(original, &mut l);
+    if !l.is_empty() {
+        apply(doc, &l);
+    }
+    keep_row_gaps(doc, original);
+}
+
+/// A figure row's `gapMm` does not survive the markdown round trip: copy it from the original row that shares a
+/// figure with it.
+fn keep_row_gaps(doc: &mut Value, original: &Value) {
+    fn refs(row: &serde_json::Map<String, Value>) -> Vec<&str> {
+        row.get("content")
+            .and_then(Value::as_array)
+            .map(|c| {
+                c.iter()
+                    .filter_map(|i| i.pointer("/attrs/ref").and_then(Value::as_str))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    fn rows(v: &Value, out: &mut Vec<(Vec<String>, Value)>) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figureRow")
+                    && let Some(g) = v.pointer("/attrs/gapMm").filter(|g| !g.is_null())
+                {
+                    out.push((refs(m).into_iter().map(str::to_string).collect(), g.clone()));
+                }
+                m.values().for_each(|c| rows(c, out));
+            }
+            Value::Array(a) => a.iter().for_each(|c| rows(c, out)),
+            _ => {}
+        }
+    }
+    // The original row that shares a figure with this one (a variant may reorder the figures).
+    fn apply(v: &mut Value, gaps: &[(Vec<String>, Value)]) {
+        match v {
+            Value::Object(m) => {
+                if m.get("type").and_then(Value::as_str) == Some("figureRow") {
+                    let mine = refs(m);
+                    if let Some((_, g)) = gaps
+                        .iter()
+                        .find(|(ids, _)| ids.iter().any(|id| mine.contains(&id.as_str())))
+                    {
+                        let g = g.clone();
+                        match m.get_mut("attrs") {
+                            Some(Value::Object(a)) => {
+                                a.insert("gapMm".into(), g);
+                            }
+                            _ => {
+                                m.insert("attrs".into(), serde_json::json!({ "gapMm": g }));
+                            }
+                        }
+                    }
+                }
+                m.values_mut().for_each(|c| apply(c, gaps));
+            }
+            Value::Array(a) => a.iter_mut().for_each(|c| apply(c, gaps)),
+            _ => {}
+        }
+    }
+    let mut gaps = Vec::new();
+    rows(original, &mut gaps);
+    if !gaps.is_empty() {
+        apply(doc, &gaps);
     }
 }
 
@@ -146,11 +252,14 @@ pub(crate) fn group_b_item(a: &SheetItem, outcome: MutationOutcome) -> SheetItem
 /// Per-card „Másik változat” (Addendum B.2): the sheet copy with new content — same `id`, `origin_problem_id`,
 /// `pair_id`, points and metadata; parametric figures synced; `verification` set.
 pub(crate) fn variant_result(item: &SheetItem, outcome: MutationOutcome) -> VariantResult {
-    let static_figure_warning = item.diagrams.iter().any(|f| matches!(f, Figure::Asset { .. }));
-    let has_parametric = item
-        .diagrams
-        .iter()
-        .any(|f| matches!(f, Figure::Parametric { .. }));
+    // Pictures and static parametric figures (chart, graph, curve through points) keep their content.
+    let static_figure_warning = item.diagrams.iter().any(|f| match f {
+        Figure::Asset { .. } => true,
+        Figure::Parametric { spec, .. } => figure_policy(spec) == FigurePolicy::Static,
+    });
+    let has_parametric = item.diagrams.iter().any(
+        |f| matches!(f, Figure::Parametric { spec, .. } if figure_policy(spec) == FigurePolicy::Dynamic),
+    );
     let (mut new_item, stale) = mutated_copy(item, outcome);
     if static_figure_warning && let Some(v) = new_item.verification.as_mut() {
         v.status = VerificationStatus::ManualCheck;
@@ -234,10 +343,14 @@ fn mutated_copy(base: &SheetItem, outcome: MutationOutcome) -> (SheetItem, bool)
         // A variant never inherits the official guide (its numbers changed, ADR-020).
         scoring_guide: None,
         solution_origin: solution_present.then_some(SolutionOrigin::Ai),
+        unreadable_answers: None,
     };
     // Updated answer spaces replace their blocks; one that does not deserialize keeps the original.
     let mut item = item;
     if let Some(blocks) = item.answers.as_mut() {
+        for b in blocks.iter_mut() {
+            drop_unrecomputable_keys(&mut b.space);
+        }
         for (k, new) in outcome.answer_spaces.iter().enumerate() {
             if let (Some(&i), Some(new)) = (data_blocks.get(k), new)
                 && let Ok(space) = serde_json::from_value::<AnswerSpace>(new.clone())
@@ -337,6 +450,7 @@ pub(crate) fn item_from_problem(p: &Problem) -> SheetItem {
         pair_id: None,
         verification: None,
         scoring_guide: p.scoring_guide.clone(),
+        unreadable_answers: None,
         solution_origin: p.solution_origin,
     }
 }
@@ -378,6 +492,7 @@ pub(crate) fn candidate_filter(a: &SearchBankArgs) -> CandidateFilter {
         exam_year_max: a.exam_year_max,
         exam_part: a.exam_part.as_deref().and_then(from_code),
         keywords: a.keywords.clone(),
+        topic_id: None,
         limit: u32::try_from(a.limit).unwrap_or(35),
     }
 }
@@ -466,6 +581,51 @@ mod tests {
         };
         assert!(has_problem_data(&short(Some("cm"))));
         assert!(!has_problem_data(&short(None)));
+        // Structured spaces (ADR-027): tables with values and box plots go to the model; letters do not.
+        let cell = |given: Option<&str>| hm_store::model::AnswerCell {
+            given: given.map(str::to_string),
+            key: None,
+        };
+        let table = |c| AnswerSpace::Table {
+            header_row: false,
+            header_col: false,
+            cells: vec![vec![c]],
+        };
+        assert!(has_problem_data(&table(cell(Some("2")))));
+        assert!(!has_problem_data(&table(cell(None))));
+        let bp = AnswerSpace::BoxPlotTemplate {
+            min: 0.0,
+            max: 10.0,
+            step: 1.0,
+            key: None,
+        };
+        assert!(has_problem_data(&bp));
+        let mut choice = AnswerSpace::Choice {
+            label: None,
+            key: Some("B".into()),
+        };
+        assert!(!has_problem_data(&choice));
+        drop_unrecomputable_keys(&mut choice);
+        assert!(!choice.has_key());
+        let mut keyed = AnswerSpace::BoxPlotTemplate {
+            min: 0.0,
+            max: 10.0,
+            step: 1.0,
+            key: Some(vec![1.0, 2.0, 3.0, 4.0, 5.0]),
+        };
+        drop_unrecomputable_keys(&mut keyed);
+        assert!(!keyed.has_key());
+    }
+
+    #[test]
+    fn figure_row_gaps_are_copied_by_first_figure() {
+        let original = json!({"type": "doc", "content": [{"type": "figureRow", "attrs": {"gapMm": 7.5}, "content": [
+            {"type": "figureRowItem", "attrs": {"ref": "a"}}, {"type": "figureRowItem", "attrs": {"ref": "b"}}]}]});
+        // Reordered by the variant: still the same row.
+        let mut doc = json!({"type": "doc", "content": [{"type": "figureRow", "content": [
+            {"type": "figureRowItem", "attrs": {"ref": "b"}}, {"type": "figureRowItem", "attrs": {"ref": "a"}}]}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(doc["content"][0]["attrs"]["gapMm"], 7.5);
     }
 
     #[test]
@@ -477,5 +637,21 @@ mod tests {
             {"type": "figure", "attrs": {"ref": "f1"}}]});
         keep_figure_widths(&mut doc, &original);
         assert_eq!(doc["content"][1]["attrs"]["widthMm"], 55);
+    }
+
+    #[test]
+    fn figure_alignment_and_wrap_are_copied_by_ref() {
+        let original = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "f1", "align": "right", "wrap": true}},
+            {"type": "figure", "attrs": {"ref": "f2"}}]});
+        let mut doc = json!({"type": "doc", "content": [
+            {"type": "figure", "attrs": {"ref": "f2", "align": "left", "wrap": true}},
+            {"type": "figure", "attrs": {"ref": "f1"}}]});
+        keep_figure_widths(&mut doc, &original);
+        assert_eq!(
+            doc["content"][1]["attrs"],
+            json!({"ref": "f1", "align": "right", "wrap": true})
+        );
+        assert_eq!(doc["content"][0]["attrs"], json!({"ref": "f2"}));
     }
 }

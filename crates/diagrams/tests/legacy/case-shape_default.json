@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "a": 4.0,
+    "angle_deg": 60.0,
+    "b": 3.0,
+    "c": 2.5,
+    "h": 3.0,
+    "kind": "shape",
+    "labels": {
+      "a": "a",
+      "b": "b",
+      "c": "c"
+    },
+    "r": 2.0,
+    "shape": "cuboid",
+    "show_height": false,
+    "show_radius": false,
+    "vertex_labels": true
+  },
+  "svg_sha256": "e6eef375fb5c0639a89872dfdee22d6b3a60769390836eedd261291bfe517f4c"
+}

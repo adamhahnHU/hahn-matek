@@ -1,0 +1,88 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": -2.5,
+          "k": -0.0,
+          "type": "abs"
+        },
+        "line": "solid",
+        "name": "f",
+        "show_label": true
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": -1.5,
+          "k": -0.5,
+          "type": "abs"
+        },
+        "line": "dashed",
+        "name": "g",
+        "show_label": true
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": -0.5,
+          "k": -1.0,
+          "type": "abs"
+        },
+        "line": "dotted",
+        "name": "h",
+        "show_label": false
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": 0.5,
+          "k": -1.5,
+          "type": "abs"
+        },
+        "line": "dash_dot",
+        "name": "i",
+        "show_label": false
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": 1.5,
+          "k": -2.0,
+          "type": "abs"
+        },
+        "line": "solid",
+        "name": "j",
+        "show_label": false
+      },
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "h": 2.5,
+          "k": -2.5,
+          "type": "abs"
+        },
+        "line": "dashed",
+        "name": "k",
+        "show_label": false
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 6.0,
+    "x_min": -6.0,
+    "y_max": 6.0,
+    "y_min": -4.0
+  },
+  "svg_sha256": "9f2ce511620b8104ab655d5a13052ad2cc3aed48106313d6837421b1a00e87d9"
+}

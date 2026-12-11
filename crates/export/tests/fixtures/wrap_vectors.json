@@ -1,0 +1,17 @@
+{
+  "about": "Shared test vectors of the block-level text wrap rule (ADR-026 §7). Run by hm-export (pure rule and the Typst hm-wrap template) and by the editor (Vitest). Lengths in pt. Each block: height measured at the beside-column width; endsRegion = the block carries an answer space, so nothing after it goes beside the figure.",
+  "defaults": { "textWidth": 481.89, "figWidth": 141.73, "figHeight": 113.39, "gap": 11.34, "minText": 170.08, "em": 11, "parSpacing": 8.25 },
+  "cases": [
+    { "name": "second block hangs too far below: full width", "blocks": [{ "height": 60 }, { "height": 80 }], "expect": { "wrapped": true, "beside": 1 } },
+    { "name": "second block ends within the slack: beside", "blocks": [{ "height": 60 }, { "height": 70 }], "expect": { "wrapped": true, "beside": 2 } },
+    { "name": "figure too wide for a 60 mm column: unwrapped", "figWidth": 340.16, "blocks": [{ "height": 60 }, { "height": 20 }], "expect": { "wrapped": false, "beside": 0 } },
+    { "name": "nothing after the figure: unwrapped", "blocks": [], "expect": { "wrapped": false, "beside": 0 } },
+    { "name": "first block taller than the figure", "blocks": [{ "height": 200 }, { "height": 30 }], "expect": { "wrapped": true, "beside": 1 } },
+    { "name": "answer space ends the region", "blocks": [{ "height": 20, "endsRegion": true }, { "height": 20 }, { "height": 20 }], "expect": { "wrapped": true, "beside": 1 } },
+    { "name": "many short blocks fill the figure height", "blocks": [{ "height": 20 }, { "height": 20 }, { "height": 20 }, { "height": 20 }, { "height": 20 }, { "height": 20 }], "expect": { "wrapped": true, "beside": 5 } },
+    { "name": "two-column sheet, narrow figure wraps", "textWidth": 240.94, "figWidth": 56.69, "blocks": [{ "height": 50 }, { "height": 50 }], "expect": { "wrapped": true, "beside": 2 } },
+    { "name": "two-column sheet, column would be under 60 mm", "textWidth": 240.94, "figWidth": 62.36, "blocks": [{ "height": 50 }], "expect": { "wrapped": false, "beside": 0 } },
+    { "name": "small figure: slack is 2,4 em (too far)", "figHeight": 50, "blocks": [{ "height": 30 }, { "height": 40 }], "expect": { "wrapped": true, "beside": 1 } },
+    { "name": "small figure: slack is 2,4 em (within)", "figHeight": 50, "blocks": [{ "height": 30 }, { "height": 37 }], "expect": { "wrapped": true, "beside": 2 } }
+  ]
+}

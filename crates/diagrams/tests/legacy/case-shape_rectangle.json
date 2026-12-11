@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "a": 6.0,
+    "angle_deg": 0.0,
+    "b": 4.0,
+    "c": 0.0,
+    "h": 0.0,
+    "kind": "shape",
+    "labels": {
+      "a": "a = 6 cm",
+      "b": "b",
+      "d": "d"
+    },
+    "r": 0.0,
+    "shape": "rectangle",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "1369c7000672b233b597f098721c272a9e872c4e901dc59baa83391acec4fb76"
+}

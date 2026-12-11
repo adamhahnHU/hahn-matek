@@ -1,0 +1,25 @@
+---
+source: crates/diagrams/tests/venn_number_line.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="358px" height="242px" viewBox="-179 -121 358 242">
+<rect x="-179" y="-121" width="358" height="242" fill="#fff" stroke="none" stroke-width="0"/>
+<defs>
+<clipPath id="hm822fd685-in0"><circle cx="-75" cy="0" r="60" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm822fd685-out0"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M-135,0 A60,60 0 1 0 -15,0 A60,60 0 1 0 -135,0 Z"/></clipPath>
+<clipPath id="hm822fd685-in1"><circle cx="75" cy="0" r="60" fill="#000" stroke="none" stroke-width="0"/></clipPath>
+<clipPath id="hm822fd685-out1"><path clip-rule="evenodd" fill="#000" stroke="none" stroke-width="0" d="M-170,-112 L170,-112 L170,112 L-170,112 Z M15,0 A60,60 0 1 0 135,0 A60,60 0 1 0 15,0 Z"/></clipPath>
+</defs>
+<g clip-path="url(#hm822fd685-out0)"><g clip-path="url(#hm822fd685-in1)">
+<path d="M14,-56 L18,-60 M14,-50 L24,-60 M14,-44 L30,-60 M14,-38 L36,-60 M14,-32 L42,-60 M14,-26 L48,-60 M14,-20 L54,-60 M14,-14 L60,-60 M14,-8 L66,-60 M14,-2 L72,-60 M14,4 L78,-60 M14,10 L84,-60 M14,16 L90,-60 M14,22 L96,-60 M14,28 L102,-60 M14,34 L108,-60 M14,40 L114,-60 M14,46 L120,-60 M14,52 L126,-60 M14,58 L132,-60 M18,60 L136,-58 M24,60 L136,-52 M30,60 L136,-46 M36,60 L136,-40 M42,60 L136,-34 M48,60 L136,-28 M54,60 L136,-22 M60,60 L136,-16 M66,60 L136,-10 M72,60 L136,-4 M78,60 L136,2 M84,60 L136,8 M90,60 L136,14 M96,60 L136,20 M102,60 L136,26 M108,60 L136,32 M114,60 L136,38 M120,60 L136,44 M126,60 L136,50 M132,60 L136,56" fill="none" stroke="#000" stroke-width="0.8" stroke-linecap="round"/>
+</g></g>
+<circle cx="-75" cy="0" r="60" fill="none" stroke="#000" stroke-width="1.6"/>
+<circle cx="75" cy="0" r="60" fill="none" stroke="#000" stroke-width="1.6"/>
+<rect x="-170" y="-112" width="340" height="224" fill="none" stroke="#000" stroke-width="1.6"/>
+<text x="-161" y="-91" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="start" fill="#000"><tspan font-style="italic">H</tspan></text>
+<text x="-75" y="-66.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="75" y="-66.04" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="17" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="-76" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">2; 4</text>
+<rect x="59.4" y="-7.4" width="29.2" height="17.8" fill="#fff" stroke="none" stroke-width="0"/>
+<text x="74" y="5.1" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000">1; 3</text>
+</svg>

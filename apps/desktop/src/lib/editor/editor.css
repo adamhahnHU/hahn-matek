@@ -236,6 +236,159 @@
   background: var(--color-line);
 }
 
+/* Figure captions and figure rows (ADR-028) */
+.hm-figcap {
+  display: none;
+  max-width: 100%;
+  margin-top: 4px;
+  text-align: center;
+  font-size: 0.88em;
+  line-height: 1.35;
+  color: var(--color-ink);
+  min-height: 1.35em;
+  outline: none;
+}
+.hm-figcap-show,
+.hm-figrow-caps .hm-figcap {
+  display: block;
+}
+.hm-figcap:empty::before,
+.hm-figcap:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: attr(data-placeholder);
+  color: var(--color-ink-muted);
+  pointer-events: none;
+}
+.hm-figrow-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0.55em 0;
+  font-family: var(--font-ui);
+}
+.hm-figrow {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  align-items: start;
+  border-radius: var(--radius-control);
+}
+.hm-figrow-wrap.hm-figwrap-selected .hm-figrow {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 3px;
+}
+.hm-figitem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.hm-figitem-img {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-ink-muted);
+}
+.hm-figitem-img img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.hm-figitem .hm-figcap {
+  width: 100%;
+}
+.hm-figrow-wrap .hm-figbar {
+  align-self: flex-start;
+}
+.hm-figrow-wrap.hm-figwrap-selected .hm-figbar {
+  display: inline-flex;
+}
+
+/* Text wrap around figures (ADR-026, block-level): set by the editor's decorations (`tiptap/wrap-ext.ts`) and by
+   DocView (`wrap-dom.ts`). The figure floats to its side; the blocks the print rule puts beside it keep a margin of
+   figure width + gap (so they stay in the narrow column even where they run past the figure); the first block after
+   the region starts below the figure. Answer spaces always start below the figure. */
+.hm-editor,
+.hm-wrap-root {
+  display: flow-root;
+}
+[data-hm-wrap-fig] {
+  width: var(--hm-wrap-fig-w) !important;
+  max-width: none !important;
+  margin-top: 0.2em !important;
+  margin-bottom: 0.45em !important;
+}
+[data-hm-wrap-fig="right"] {
+  float: right;
+  margin-left: var(--hm-wrap-gap) !important;
+  margin-right: 0 !important;
+}
+[data-hm-wrap-fig="left"] {
+  float: left;
+  margin-right: var(--hm-wrap-gap) !important;
+  margin-left: 0 !important;
+}
+[data-hm-wrap-fig] .hm-fignode,
+[data-hm-wrap-fig] .hm-figcap {
+  width: 100% !important;
+}
+[data-hm-wrap-beside="right"] {
+  margin-right: var(--hm-wrap-inset) !important;
+}
+[data-hm-wrap-beside="left"] {
+  margin-left: var(--hm-wrap-inset) !important;
+}
+[data-hm-wrap-below],
+[data-hm-wrap-beside] + [data-inline-editor-answer],
+[data-hm-wrap-beside] + [data-part-answer] {
+  clear: both;
+}
+/* An answer space inside the last list item beside the figure: below the figure, at full width. */
+[data-hm-wrap-beside] > [data-inline-editor-answer],
+[data-hm-wrap-beside] > [data-part-answer] {
+  clear: both;
+}
+[data-hm-wrap-beside="right"] > [data-inline-editor-answer],
+[data-hm-wrap-beside="right"] > [data-part-answer] {
+  margin-right: calc(-1 * var(--hm-wrap-inset));
+}
+[data-hm-wrap-beside="left"] > [data-inline-editor-answer],
+[data-hm-wrap-beside="left"] > [data-part-answer] {
+  margin-left: calc(-1 * var(--hm-wrap-inset));
+}
+/* The toolbar of a wrapped figure opens over the text instead of stretching the narrow figure box. */
+.hm-figwrap[data-hm-wrap-fig] {
+  position: relative;
+}
+.hm-figwrap[data-hm-wrap-fig] .hm-figbar {
+  position: absolute;
+  top: 100%;
+  z-index: 5;
+  width: max-content;
+  max-width: var(--hm-wrap-text, 600px);
+}
+.hm-figwrap[data-hm-wrap-fig="right"] .hm-figbar {
+  right: 0;
+}
+.hm-figwrap[data-hm-wrap-fig="left"] .hm-figbar {
+  left: 0;
+}
+.hm-figbar-hint {
+  padding: 0 4px;
+  font-size: 13px;
+  color: var(--color-ink-muted);
+  max-width: 30em;
+  white-space: normal;
+}
+.hm-figbtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.hm-figbtn:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+}
+
 /* Tables inside the editor */
 .hm-editor table.hm-table {
   width: 100%;

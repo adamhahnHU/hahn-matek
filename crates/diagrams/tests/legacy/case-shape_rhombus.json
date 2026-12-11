@@ -1,0 +1,21 @@
+{
+  "spec": {
+    "a": 5.0,
+    "angle_deg": 50.0,
+    "b": 0.0,
+    "c": 0.0,
+    "h": 0.0,
+    "kind": "shape",
+    "labels": {
+      "a": "a",
+      "d": "e",
+      "m": "m"
+    },
+    "r": 0.0,
+    "shape": "rhombus",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "7517ba97249bec2d10c4146bfc99788e8973b245920a8b94a33df79b08dd0c3d"
+}

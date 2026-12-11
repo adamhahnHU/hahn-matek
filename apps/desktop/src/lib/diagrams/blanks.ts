@@ -37,7 +37,12 @@ export function setBlanks(spec: DiagramSpec, keys: readonly string[]): void {
 }
 
 /** Toggles one value; keys keep the order of `choices`. */
-export function toggleBlank(current: readonly string[], key: string, on: boolean, choices: readonly BlankChoice[]): string[] {
+export function toggleBlank(
+  current: readonly string[],
+  key: string,
+  on: boolean,
+  choices: readonly BlankChoice[],
+): string[] {
   const set = new Set(current);
   if (on) set.add(key);
   else set.delete(key);
@@ -51,10 +56,22 @@ export function blankChoices(spec: DiagramSpec): BlankChoice[] {
     const out: BlankChoice[] = [];
     const sideNames = ["a", "b", "c"];
     spec.side_labels.forEach((l, i) => {
-      if (l.trim() !== "") out.push({ key: `side_${sideNames[i] ?? "a"}`, label: b.side(sideNames[i] ?? ""), group: "sides" });
+      if (l.trim() !== "")
+        out.push({
+          key: `side_${sideNames[i] ?? "a"}`,
+          label: b.side(sideNames[i] ?? ""),
+          group: "sides",
+        });
     });
     spec.angle_labels.forEach((l, i) => {
-      if (l.trim() !== "") out.push({ key: `angle_${sideNames[i] ?? "a"}`, label: b.angle(spec.vertex_labels[i]?.trim() || ["A", "B", "C"][i] || ""), group: "angles" });
+      if (l.trim() !== "")
+        out.push({
+          key: `angle_${sideNames[i] ?? "a"}`,
+          label: b.angle(
+            spec.vertex_labels[i]?.trim() || ["A", "B", "C"][i] || "",
+          ),
+          group: "angles",
+        });
     });
     return out;
   }
@@ -64,7 +81,11 @@ export function blankChoices(spec: DiagramSpec): BlankChoice[] {
     for (const iv of spec.intervals) {
       for (const end of [iv.from, iv.to]) {
         if (end) {
-          out.push({ key: `tick:${end.value}`, label: b.point(n + 1), group: "points" });
+          out.push({
+            key: `tick:${end.value}`,
+            label: b.point(n + 1),
+            group: "points",
+          });
           n++;
         }
       }

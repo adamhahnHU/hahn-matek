@@ -20,6 +20,8 @@ const MIN_HEIGHT_MM: u16 = 5;
 const MAX_HEIGHT_MM: u16 = 240;
 const MAX_AXIS: i8 = 20;
 const MAX_TABLE_VALUES: usize = 12;
+/// Fill-in tables and I/H grids: at most 12 rows / columns / statements (ADR-027).
+const MAX_CELLS: usize = 12;
 
 /// The answer spaces of one task, already clamped (ADR-019).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -34,6 +36,15 @@ impl TaskAnswers {
     /// The space printed under sub-part `i`, if any.
     pub fn part(&self, i: usize) -> Option<&AnswerSpace> {
         self.parts.get(i).and_then(Option::as_ref)
+    }
+
+    /// Whether any space carries a filled key (it then prints on the solution sheet, ADR-027 §2).
+    pub fn has_keys(&self) -> bool {
+        self.parts
+            .iter()
+            .flatten()
+            .chain(&self.end)
+            .any(AnswerSpace::has_key)
     }
 }
 
@@ -134,6 +145,96 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
                 row_label: row_label.clone(),
             }
         }
+        AnswerSpace::Choice { label, key } => AnswerSpace::Choice {
+            label: label
+                .as_deref()
+                .map(crate::content::clean_text)
+                .filter(|l| !l.is_empty()),
+            // One letter (or a short code such as `B` / `AC`), upper case.
+            key: key
+                .as_deref()
+                .map(|k| crate::content::clean_text(k).to_uppercase())
+                .filter(|k| !k.is_empty())
+                .map(|k| k.chars().take(4).collect()),
+        },
+        AnswerSpace::TrueFalse { count, key } => {
+            let count = (*count).min(MAX_CELLS as u8);
+            if count == 0 {
+                return None;
+            }
+            AnswerSpace::TrueFalse {
+                count,
+                key: key
+                    .as_ref()
+                    .map(|k| k.iter().copied().take(usize::from(count)).collect()),
+            }
+        }
+        AnswerSpace::Table {
+            header_row,
+            header_col,
+            cells,
+        } => {
+            let cols = cells.iter().map(Vec::len).max().unwrap_or(0).min(MAX_CELLS);
+            let cells: Vec<Vec<hm_store::model::AnswerCell>> = cells
+                .iter()
+                .take(MAX_CELLS)
+                .map(|r| {
+                    let mut r: Vec<_> = r.iter().take(cols).cloned().collect();
+                    r.resize(cols, hm_store::model::AnswerCell::default());
+                    r
+                })
+                .collect();
+            if cols == 0 || cells.is_empty() {
+                return None;
+            }
+            AnswerSpace::Table {
+                header_row: *header_row,
+                header_col: *header_col,
+                cells,
+            }
+        }
+        AnswerSpace::BoxPlotTemplate { min, max, step, key } => {
+            let (lo, hi) = if min <= max { (*min, *max) } else { (*max, *min) };
+            // Bounded magnitudes keep `hi - lo` finite and the tick loop short.
+            let sane = |v: f64| v.is_finite() && v.abs() <= MAX_BOX_PLOT_VALUE;
+            if !sane(lo) || !sane(hi) || hi - lo < 1e-9 {
+                return None;
+            }
+            let key = key
+                .as_ref()
+                .filter(|k| k.len() == 5 && k.iter().all(|v| sane(*v)))
+                .map(|k| {
+                    let mut k = k.clone();
+                    k.sort_by(f64::total_cmp);
+                    k
+                });
+            // A key outside the axis widens it, so the drawn box stays on the paper.
+            let (lo, hi) = match &key {
+                Some(k) => (lo.min(k[0]), hi.max(k[4])),
+                None => (lo, hi),
+            };
+            // At most 40 ticks; a missing or absurd step becomes a sensible one.
+            let step = if step.is_finite() && *step > 0.0 && (hi - lo) / step <= 40.0 {
+                *step
+            } else {
+                nice_step((hi - lo) / 10.0)
+            };
+            AnswerSpace::BoxPlotTemplate {
+                min: lo,
+                max: hi,
+                step,
+                key,
+            }
+        }
+        AnswerSpace::Figure {
+            spec,
+            solution_spec,
+            width_mm,
+        } => AnswerSpace::Figure {
+            spec: spec.clone(),
+            solution_spec: solution_spec.clone(),
+            width_mm: width_mm.map(|w| w.clamp(20, 170)),
+        },
         AnswerSpace::ShortAnswer { unit, label, boxed } => {
             let clean = |s: &Option<String>| {
                 s.as_deref()
@@ -147,6 +248,22 @@ pub(crate) fn sanitize(space: &AnswerSpace) -> Option<AnswerSpace> {
             }
         }
     })
+}
+
+/// Largest absolute box-plot value accepted (axis ends and key).
+const MAX_BOX_PLOT_VALUE: f64 = 1e9;
+
+/// 1, 2 or 5 × a power of ten, at least `raw`.
+fn nice_step(raw: f64) -> f64 {
+    if !raw.is_finite() || raw <= 0.0 {
+        return 1.0;
+    }
+    let p = 10f64.powf(raw.log10().floor());
+    [1.0, 2.0, 5.0, 10.0]
+        .iter()
+        .map(|m| m * p)
+        .find(|s| *s >= raw)
+        .unwrap_or(10.0 * p)
 }
 
 /// An axis range that contains 0 (the axes always cross at the origin), has at least one unit on each side and
@@ -316,6 +433,98 @@ pub(crate) fn coordinate_svg(
     (s, w, h)
 }
 
+/// A number in Hungarian notation for print: decimal comma, real minus sign, no trailing zeros (`2,5`, `−3`).
+pub(crate) fn hu_number(v: f64) -> String {
+    let s = n(v).replace('.', ",");
+    match s.strip_prefix('-') {
+        Some(rest) => format!("\u{2212}{rest}"),
+        None => s,
+    }
+}
+
+/// Height (mm) of the box plot axis area.
+const BOX_PLOT_H_MM: f64 = 24.0;
+
+/// The scaled axis of a box plot template (ticks every `step`, labelled), and with `key` the drawn box: whiskers to
+/// the minimum and maximum, the box from the lower to the upper quartile, the median line. Width = `width_mm`.
+/// Returns `(svg, width_mm, height_mm)`.
+pub(crate) fn box_plot_svg(
+    min: f64,
+    max: f64,
+    step: f64,
+    key: Option<&[f64]>,
+    width_mm: f64,
+) -> (String, f64, f64) {
+    let (w, h) = (width_mm.clamp(60.0, 160.0), BOX_PLOT_H_MM);
+    let pad = 6.0;
+    let sx = |v: f64| pad + (v - min) / (max - min) * (w - 2.0 * pad);
+    let axis_y = h - 8.0;
+    let mut s = svg_open(w, h);
+    let aw = 0.35;
+    line(&mut s, sx(min) - 2.0, axis_y, sx(max) + 3.0, axis_y, "#000", aw);
+    let _ = writeln!(
+        s,
+        "<polygon points=\"{},{} {},{} {},{}\" fill=\"#000\" stroke=\"#000\" stroke-width=\"0.1\"/>",
+        n(sx(max) + 4.5),
+        n(axis_y),
+        n(sx(max) + 2.3),
+        n(axis_y - 0.9),
+        n(sx(max) + 2.3),
+        n(axis_y + 0.9)
+    );
+    // Ticks; labels only as often as they fit (at least 7 mm apart).
+    let ticks = ((max - min) / step).round().clamp(1.0, 200.0) as usize;
+    let every = ((7.0 / ((w - 2.0 * pad) / ticks as f64)).ceil() as usize).max(1);
+    for k in 0..=ticks {
+        let v = min + step * k as f64;
+        if v > max + step * 1e-6 {
+            break;
+        }
+        let x = sx(v);
+        line(&mut s, x, axis_y - 1.0, x, axis_y + 1.0, "#000", aw);
+        if k % every == 0 {
+            text(&mut s, x, axis_y + 4.6, 3.2, "middle", false, &hu_number(v));
+        }
+    }
+    if let Some(k) = key.filter(|k| k.len() == 5) {
+        let (y0, y1) = (3.0, axis_y - 5.0);
+        let mid = (y0 + y1) / 2.0;
+        let sw = 0.45;
+        line(&mut s, sx(k[0]), mid, sx(k[1]), mid, "#000", sw);
+        line(&mut s, sx(k[3]), mid, sx(k[4]), mid, "#000", sw);
+        for v in [k[0], k[4]] {
+            line(&mut s, sx(v), mid - 2.5, sx(v), mid + 2.5, "#000", sw);
+        }
+        let _ = writeln!(
+            s,
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\" stroke=\"#000\" stroke-width=\"{}\"/>",
+            n(sx(k[1])),
+            n(y0),
+            n((sx(k[3]) - sx(k[1])).max(0.1)),
+            n(y1 - y0),
+            n(sw)
+        );
+        line(&mut s, sx(k[2]), y0, sx(k[2]), y1, "#000", sw);
+    }
+    s.push_str("</svg>\n");
+    (s, w, h)
+}
+
+/// A diagram used as an answer area (ADR-027): its SVG and print width in mm (`width_mm`, else its natural size),
+/// at most `column_mm`, and the matching height. `None` when it does not render.
+pub(crate) fn figure_svg(
+    render: fn(&hm_diagrams::DiagramSpec) -> Result<hm_diagrams::RenderedDiagram, hm_diagrams::DiagramError>,
+    spec: &hm_diagrams::DiagramSpec,
+    width_mm: Option<u16>,
+    column_mm: f64,
+) -> Option<(String, f64, f64)> {
+    let r = render(spec).ok().filter(|r| r.width > 0.0 && r.height > 0.0)?;
+    let natural = r.width / PX_PER_MM;
+    let w = width_mm.map_or(natural, f64::from).min(column_mm).max(10.0);
+    let h = w * r.height / r.width;
+    Some((r.svg, w, h))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -353,6 +562,45 @@ mod tests {
                 row_label: "f(x)".into()
             }),
             None
+        );
+    }
+
+    #[test]
+    fn box_plot_and_numbers() {
+        assert_eq!(hu_number(2.5), "2,5");
+        assert_eq!(hu_number(-3.0), "\u{2212}3");
+        let (svg, w, _) = box_plot_svg(0.0, 20.0, 1.0, Some(&[2.0, 5.0, 8.0, 12.0, 19.0]), 140.0);
+        roxmltree::Document::parse(&svg).unwrap();
+        assert_eq!(w, 140.0);
+        // Review: huge ranges are refused (they used to loop for ever); a key outside the axis widens it.
+        let bp = |min: f64, max: f64, key: Option<Vec<f64>>| AnswerSpace::BoxPlotTemplate {
+            min,
+            max,
+            step: 1.0,
+            key,
+        };
+        assert_eq!(sanitize(&bp(-1e308, 1e308, None)), None);
+        assert!(matches!(
+            sanitize(&bp(0.0, 10.0, Some(vec![-2.0, 1.0, 3.0, 5.0, 12.0]))),
+            Some(AnswerSpace::BoxPlotTemplate { min, max, .. }) if min == -2.0 && max == 12.0
+        ));
+        assert!(svg.contains("<rect x=") && svg.contains(">20</text>"));
+        let (blank, ..) = box_plot_svg(0.0, 20.0, 1.0, None, 140.0);
+        assert_eq!(blank.matches("<rect").count(), 1, "only the white background");
+        assert_eq!(nice_step(3.7), 5.0);
+        assert_eq!(
+            sanitize(&AnswerSpace::BoxPlotTemplate {
+                min: 10.0,
+                max: 0.0,
+                step: 0.0,
+                key: Some(vec![9.0, 1.0, 5.0, 3.0, 7.0])
+            }),
+            Some(AnswerSpace::BoxPlotTemplate {
+                min: 0.0,
+                max: 10.0,
+                step: 1.0,
+                key: Some(vec![1.0, 3.0, 5.0, 7.0, 9.0])
+            })
         );
     }
 

@@ -33,4 +33,9 @@ answers: Array<AnswerBlock> | null,
 /**
  * Snapshot of the problem's official scoring guide (ADR-020); never copied into generated variants.
  */
-scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, };
+scoring_guide?: ScoringGuide, solution_origin?: SolutionOrigin, 
+/**
+ * Answer spaces dropped on load because this version does not know their kind (ADR-027 §5); the editor shows a
+ * notice. Never written back.
+ */
+unreadable_answers?: number, };

@@ -1,0 +1,105 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "A",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "C",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "D",
+        "b": "E",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "E",
+        "b": "F",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "F",
+        "b": "G",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "G",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "F",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "auto",
+    "show_degrees": false,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "A",
+        "label": ""
+      },
+      {
+        "id": "B",
+        "label": ""
+      },
+      {
+        "id": "C",
+        "label": ""
+      },
+      {
+        "id": "D",
+        "label": ""
+      },
+      {
+        "id": "E",
+        "label": ""
+      },
+      {
+        "id": "F",
+        "label": ""
+      },
+      {
+        "id": "G",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "4531048a9a26832f80c451c2685f03f742116f5e0c80952e03f85fe3f5de87ae"
+}

@@ -18,6 +18,14 @@
 //! | `save_problem` | `{ input: ProblemInput }` | `SaveProblemResult` |
 //! | `delete_problem` | `{ id }` | `null` |
 //! | `facets` | – | `Facets` |
+//! | `find_duplicates` | `{ input: ProblemInput }` | `DuplicateMatch[]` (ADR-024 §3; `input.id` is left out) |
+//! | `problem_duplicates` | `{ id }` | `DuplicateMatch[]` |
+//! | `find_all_duplicates` | – | `DuplicatePair[]` (whole bank, each pair once) |
+//! | `merge_preview` | `{ a, b }` | `MergePreview` (which is fuller, what a merge carries over) |
+//! | `merge_problems` | `{ request: MergeRequest }` | `Problem` (the canonical problem after the merge) |
+//! | `split_merge` | `{ id }` (the merged problem) | `null` |
+//! | `dismiss_duplicate` | `{ a, b }` | `null` ("Nem ugyanaz") |
+//! | `merged_variants` | `{ id }` | `MergedVariant[]` |
 //! | `normalize_math` | `{ latex }` | `Normalized` |
 //! | `math_plain_text` | `{ latex }` | `string` (readable plain text, e.g. `−1/2`, `√2`; ADR-019) |
 //! | `math_from_plain` | `{ text }` | `string` (typed plain text → canonical math; ADR-019) |
@@ -30,7 +38,11 @@
 //! | `duplicate_worksheet` | `{ id }` | `Worksheet` |
 //! | `render_diagram` | `{ spec: DiagramSpec }` | `RenderedDiagram` |
 //! | `venn_regions` | `{ spec: DiagramSpec }` | `VennRegion[]` |
+//! | `diagram_hit_regions` | `{ spec: DiagramSpec }` | `HitRegion[]` (click-to-edit overlay; ADR-021 §6) |
+//! | `geometry_frame` | `{ spec: DiagramSpec }` | `GeometryFrame \| null` (scene → SVG transform for dragging points; ADR-023) |
+//! | `diagram_to_geometry` | `{ spec: DiagramSpec }` (triangle or plane quadrilateral) | `GeometrySpec` ("Szabad szerkesztésként folytatom"; other kinds: `diagram` / `invalid_data`) |
 //! | `default_diagram` | `{ kind }` | `DiagramSpec` |
+//! | `graph_from_degrees` | `{ degrees: number[] }` (1–20 entries) | `DegreeSequenceResult` (Havel–Hakimi graph or why none exists) |
 //! | `asset_data_url` | `{ path }` | `string` (`data:` URL of an image under `assets/`) |
 //! | `export_pdf` | `{ request: ExportRequest }` | [`ExportResult`] |
 //! | `export_docx` | `{ request: ExportRequest }` | [`ExportResult`] |
@@ -43,6 +55,17 @@
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
 //! | `generate_model_solution` | `{ item: SheetItem, force?: bool }` (`official_solution_exists` when the item has the official guide and `force` is not set) | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
+//! | **Topic tree** (`cmd_topics.rs`, ADR-025) | | |
+//! | `topic_tree` | `{ query?: SearchQuery }` | `TopicNode[]` (all nodes; counts of bank problems matching `query`, its `topic_id` ignored) |
+//! | `create_topic` | `{ parent_id, name, grade_hint? }` | `TopicNode` |
+//! | `rename_topic` | `{ id, name }` | `TopicNode` (not roots; `temakor_al` of problems follows) |
+//! | `move_topic` | `{ id, parent_id, index? }` (also reorders; same branch only) | `null` |
+//! | `merge_topics` | `{ from, into }` (`from` must be a custom node) | `null` |
+//! | `delete_topic` | `{ id, move_problems_to? }` (required when problems sit in the subtree; no anchors inside) | `null` |
+//! | `undo_topic_change` | – | `TopicChangeKind \| null` |
+//! | `can_undo_topic_change` | – | `boolean` |
+//! | `set_problem_topics` | `{ problem_id, topic_ids }` (primary first, same branch) | `TopicRef[]` |
+//! | `preview_topic_path` | `{ temakor_fo, path: string[] }` | `TopicPathPreview` (import review; writes nothing) |
 //! | **Phase 3 — capture** (`cmd_capture.rs`) | | |
 //! | `telegram_status` | – | `TelegramStatus` |
 //! | `telegram_set_token` | `{ token: string \| null }` (validated with `getMe`; `null` forgets token + pairing) | `TelegramStatus` |
@@ -82,12 +105,14 @@ mod cmd_composer;
 mod cmd_erettsegi;
 mod cmd_import;
 mod cmd_print;
+mod cmd_topics;
 mod cmd_variant;
 pub mod contracts;
 mod convert;
 pub mod erettsegi;
 mod errors;
 mod service;
+mod word_review;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

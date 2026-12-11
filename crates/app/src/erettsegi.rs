@@ -15,8 +15,10 @@ use hm_ai::exam_import::{
     self, Called, ExamDoc, ExamIndex, PageImage, RawFigure, RawGuideTask, RawTask, box_to_fractions,
 };
 use hm_ai::{AiError, Router, Usage};
+use hm_store::exam_ref;
 use hm_store::model::{
-    ExamLevel, ExamPart, ExamSession, GuidePart, GuideRow, GuideSolution, ScoringGuide, TemakorFo,
+    ExamLevel, ExamPart, ExamSession, ExamVariant, GuidePart, GuideRow, GuideSolution, ScoringGuide,
+    TemakorFo,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -42,6 +44,18 @@ pub struct ExamMeta {
     pub exam_year: u16,
     pub exam_session: ExamSession,
     pub exam_level: ExamLevel,
+    /// Which paper of the session (ADR-024 §1); absent = the main paper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant: Option<ExamVariant>,
+    /// ISO day, needed to tell same-session main papers apart (2005 May).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_date: Option<String>,
+    /// Sample paper number, or the order of same-session main papers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_variant_no: Option<u8>,
 }
 
 /// A cropped figure of the draft (PNG, base64 for the preview and the pack).
@@ -677,6 +691,9 @@ pub async fn build_draft(
             .unwrap_or(2026),
         exam_session: session_of(&meta_src.exam_session).unwrap_or(ExamSession::Majus),
         exam_level: level_of(&meta_src.exam_level).unwrap_or(ExamLevel::Kozep),
+        exam_variant: None,
+        exam_date: None,
+        exam_variant_no: None,
     };
     let mut fl_crop = Cropper {
         pdf: feladatlap,
@@ -824,16 +841,48 @@ fn draft_figure(id: &str, png: Vec<u8>, w: u32, h: u32, alt: &str) -> DraftFigur
 
 /// Removes `![…](asset:x)` lines whose figure does not exist.
 fn drop_dangling_refs(md: &str, figures: &[DraftFigure]) -> String {
+    let known = |id: &str| figures.iter().any(|f| f.id == id);
     md.lines()
-        .filter(|line| {
-            let l = line.trim();
-            match l.strip_prefix("![").and_then(|r| r.split_once("](asset:")) {
-                Some((_, rest)) => {
-                    let id = rest.trim_end_matches(')');
-                    figures.iter().any(|f| f.id == id)
-                }
-                None => true,
+        .filter_map(|line| {
+            if !line.contains("](asset:") {
+                return Some(line.to_string());
             }
+            // Each `![alt](asset:id)` (with an optional `{wrap=…}` suffix, ADR-026) on its own: a figure row line
+            // (ADR-028) keeps its known figures and loses only the unknown ones. The alt may contain `]` and `(`.
+            let mut out = String::new();
+            let mut rest = line;
+            let mut removed = false;
+            while let Some(start) = rest.find("![") {
+                let Some(mid) = rest[start..].find("](asset:").map(|m| start + m) else {
+                    break;
+                };
+                let Some(close) = rest[mid..].find(')').map(|e| mid + e) else {
+                    break;
+                };
+                let id = &rest[mid + "](asset:".len()..close];
+                let mut end = close + 1;
+                if rest[end..].starts_with("{wrap=")
+                    && let Some(c) = rest[end..].find('}')
+                {
+                    end += c + 1;
+                }
+                out.push_str(&rest[..start]);
+                if known(id) {
+                    out.push_str(&rest[start..end]);
+                } else {
+                    removed = true;
+                }
+                rest = &rest[end..];
+            }
+            out.push_str(rest);
+            if !removed {
+                return Some(out);
+            }
+            // After a removal, single spaces keep the remaining figures one row (ADR-028).
+            // The line's indentation stays (a row inside a list item).
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let tidy = out.split_whitespace().collect::<Vec<_>>().join(" ");
+            (!tidy.is_empty()).then(|| format!("{indent}{tidy}"))
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -849,16 +898,27 @@ fn session_code(s: ExamSession) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// `erettsegi-2026-majus-kozep`.
+/// `erettsegi-2026-majus-kozep`; other papers of a session get a suffix (`-id`, `-0528`, `-minta1`; ADR-024 §1).
 pub fn source_id(m: &ExamMeta) -> String {
-    let level = match m.exam_level {
-        ExamLevel::Kozep => "kozep",
-        ExamLevel::Emelt => "emelt",
-    };
-    format!(
-        "erettsegi-{}-{}-{level}",
+    exam_ref::paper_slug(
         m.exam_year,
-        session_code(m.exam_session).0
+        Some(m.exam_session),
+        m.exam_level,
+        m.exam_variant.unwrap_or_default(),
+        m.exam_variant_no,
+        m.exam_date.as_deref(),
+    )
+}
+
+/// `Érettségi 2026. május – Középszint`, `Érettségi 2014. május, idegen nyelvű – Középszint` …
+pub fn source_title(m: &ExamMeta) -> String {
+    exam_ref::paper_title(
+        m.exam_year,
+        Some(m.exam_session),
+        m.exam_level,
+        m.exam_variant.unwrap_or_default(),
+        m.exam_variant_no,
+        m.exam_date.as_deref(),
     )
 }
 
@@ -875,19 +935,19 @@ fn part_code(p: ExamPart) -> &'static str {
 pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, CommandError> {
     let m = &draft.meta;
     let (session, short, session_hu) = session_code(m.exam_session);
-    let (level_hu, level_short, szint) = match m.exam_level {
-        ExamLevel::Kozep => ("Középszint", "k", "kozepszint"),
-        ExamLevel::Emelt => ("Emelt szint", "e", "emelt"),
+    let (level_short, szint) = match m.exam_level {
+        ExamLevel::Kozep => ("k", "kozepszint"),
+        ExamLevel::Emelt => ("e", "emelt"),
     };
     let sid = source_id(m);
     let tasks: Vec<&DraftTask> = draft.tasks.iter().filter(|t| !t.skip).collect();
-    let manifest = json!({
+    let mut manifest = json!({
         "schema_version": 1,
         "pack_id": format!("hahn-matek-{sid}"),
         "created_at": (!created_at.is_empty()).then_some(created_at),
         "source": {
             "id": sid,
-            "title": format!("Érettségi {}. {session_hu} – {level_hu}", m.exam_year),
+            "title": source_title(m),
             "short_label": "Érettségi",
             "category": "erettsegi",
             "kind": "erettsegi",
@@ -900,6 +960,21 @@ pub fn write_pack(draft: &ExamDraft, created_at: &str) -> Result<Vec<u8>, Comman
         },
         "problem_count": tasks.len(),
     });
+    // Paper identity only for papers other than the main one, so main-paper packs stay as before.
+    if let Some(src) = manifest.get_mut("source").and_then(Value::as_object_mut) {
+        if let Some(v) = m.exam_variant.filter(|v| *v != ExamVariant::Fo) {
+            src.insert(
+                "exam_variant".into(),
+                serde_json::to_value(v).unwrap_or(Value::Null),
+            );
+        }
+        if let Some(d) = &m.exam_date {
+            src.insert("exam_date".into(), json!(d));
+        }
+        if let Some(n) = m.exam_variant_no {
+            src.insert("exam_variant_no".into(), json!(n));
+        }
+    }
     let io = |_| CommandError::Storage;
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let opts = zip::write::SimpleFileOptions::default();

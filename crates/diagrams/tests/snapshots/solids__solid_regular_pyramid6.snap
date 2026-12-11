@@ -1,0 +1,30 @@
+---
+source: crates/diagrams/tests/solids.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="245px" height="282px" viewBox="-22 -24 245 282">
+<rect x="-22" y="-24" width="245" height="282" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="199.46" y1="199.46" x2="180.13" y2="168.93" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="180.13" y1="168.93" x2="80.4" y2="168.93" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="80.4" y1="168.93" x2="0" y2="199.46" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="180.13" y1="168.93" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="80.4" y1="168.93" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<line x1="19.33" y1="230" x2="119.06" y2="230" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="119.06" y1="230" x2="199.46" y2="199.46" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="19.33" y1="230" x2="0" y2="199.46" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="119.06" y1="230" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="19.33" y1="230" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="199.46" y1="199.46" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="0" y1="199.46" x2="99.73" y2="0" fill="none" stroke="#000" stroke-width="1.6"/>
+<line x1="99.73" y1="0" x2="99.73" y2="199.46" fill="none" stroke="#000" stroke-width="1.1" stroke-dasharray="5 3"/>
+<circle cx="99.73" cy="199.46" r="1.8" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="90.58" y="114.8" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">m</tspan></text>
+<text x="69.2" y="246" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">a</tspan></text>
+<text x="13.78" y="245.18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">A</tspan></text>
+<text x="120.99" y="245.63" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">B</tspan></text>
+<text x="209.02" y="208.29" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">C</tspan></text>
+<text x="189.59" y="168.81" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">D</tspan></text>
+<text x="82.33" y="184.56" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">E</tspan></text>
+<text x="-8.43" y="204.99" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">F</tspan></text>
+<text x="99.73" y="-4.8" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="15" text-anchor="middle" fill="#000"><tspan font-style="italic">G</tspan></text>
+</svg>

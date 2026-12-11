@@ -54,8 +54,12 @@ pub struct ProblemForAi {
     pub points: Option<u32>,
     /// Parametric diagrams attached to the problem: (figure id, `DiagramSpec` JSON).
     pub diagrams: Vec<DiagramParams>,
-    /// True if the problem has a raster figure that cannot be updated automatically.
+    /// True if the problem has a figure that cannot be updated automatically: a raster image, or a parametric
+    /// figure whose data the variant must not change (`figure_policy` = static).
     pub has_static_figure: bool,
+    /// Static parametric figures, sent read-only so that the variant stays consistent with the data they show.
+    #[serde(default)]
+    pub static_diagrams: Vec<DiagramParams>,
     /// The task's answer spaces that carry problem data (value table, coordinate ranges, short-answer unit), in the
     /// store's `AnswerSpace` JSON. Spaces without data (lines, grid, blank) are not listed.
     #[serde(default)]
@@ -137,6 +141,8 @@ const HU_DIAGRAM_MISMATCH: &str = "Az ábra adatai nem frissültek megfelelően 
 const HU_FIGURE_INVALID: &str =
     "Az ábra az új számokkal nem rajzolható meg (például nem teljesül a háromszög-egyenlőtlenség).";
 const HU_FIGURE_REF: &str = "Az új feladatszövegből kimaradt az ábra helye.";
+const HU_FIGURE_LAYOUT: &str =
+    "Az új feladatszövegből kimaradt egy ábrafelirat, vagy szétesett az egymás mellé tett ábrák sora.";
 const HU_IDENTICAL: &str = "A változat szövege megegyezik az eredetivel.";
 const HU_ANSWER_SPACE: &str = "A válaszhely adatai (például az értéktáblázat) nem frissültek megfelelően.";
 
@@ -212,6 +218,13 @@ const FIXED_KEYS: &[&str] = &[
     "set_count",
     "label_every",
     "shaded",
+    // Solids (A.6): base side count and section type are structure.
+    "n",
+    "section",
+    // Venn layout, number-line student blank (A.7) and tree orientation (A.8) are structure, not data.
+    "layout",
+    "blank",
+    "orientation",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,11 +294,273 @@ fn collect_leaves(v: &Value, pointer: &str, name: &str, out: &mut Vec<Leaf>) {
     }
 }
 
+/// Which leaves of a figure the model may change, for kinds whose structure is made of references (ids, point
+/// definitions) or style switches: only data and labels (plan A.9; geometry positions stay, ADR-023 §5).
+fn leaf_allowed(kind: &str, name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    let idx = |k: usize| parts.get(k).is_some_and(|p| p.parse::<usize>().is_ok());
+    match kind {
+        "geometry" => {
+            parts.len() == 3
+                && (parts[0] == "points" || parts[0] == "objects")
+                && idx(1)
+                && parts[2] == "label"
+        }
+        "graph" => {
+            parts.len() == 3
+                && (parts[0] == "edges" || parts[0] == "vertices")
+                && idx(1)
+                && parts[2] == "label"
+        }
+        // A tree keeps its shape: only node names, edge probabilities, leaf results and the start label change.
+        "tree" => name == "root" || matches!(parts.last(), Some(&"label" | &"prob" | &"result")),
+        "chart" => match parts[0] {
+            "categories" | "raw" | "points" | "five_number" => true,
+            "series" => parts.len() >= 3 && idx(1) && (parts[2] == "values" || parts[2] == "name"),
+            "x_title" | "y_title" | "y_min" | "y_max" | "y_step" | "x_min" | "x_max" | "x_step" => {
+                parts.len() == 1
+            }
+            _ => false,
+        },
+        _ => true,
+    }
+}
+
+/// Figure quantities before and after the variant for the figure ↔ text check (plan A.9): numeric data leaves, the
+/// numbers inside labels, and chart totals and counts. Only for the kinds the check covers.
+/// Labelled dimensions of a solid (`shape`: label keys `a b c m r`) or a triangle (side labels against `sides`).
+fn labelled_dimensions(
+    original: &Value,
+    new: &Value,
+) -> Vec<hm_math_core::verify::figures::LabelledDimension> {
+    use hm_math_core::verify::figures::LabelledDimension;
+    let mut out = Vec::new();
+    let mut push = |what: &str, lp: &str, vp: &str| {
+        let s = |v: &Value, p: &str| v.pointer(p).and_then(Value::as_str).unwrap_or("").to_string();
+        let f = |v: &Value, p: &str| v.pointer(p).and_then(Value::as_f64);
+        if let (Some(old_value), Some(new_value)) = (f(original, vp), f(new, vp)) {
+            out.push(LabelledDimension {
+                what: what.to_string(),
+                old_label: s(original, lp),
+                old_value,
+                new_label: s(new, lp),
+                new_value,
+            });
+        }
+    };
+    match original.get("kind").and_then(Value::as_str) {
+        Some("shape") => {
+            for (key, field) in [("a", "a"), ("b", "b"), ("c", "c"), ("m", "h"), ("r", "r")] {
+                push(key, &format!("/labels/{key}"), &format!("/{field}"));
+            }
+        }
+        Some("triangle") => {
+            // The sides the renderer draws (right: c = hypot(a, b); isosceles: b = a; equilateral: all a), not the
+            // stored ones it ignores.
+            let drawn = |v: &Value| -> Option<[f64; 3]> {
+                let t: hm_diagrams::TriangleTemplate =
+                    serde_json::from_value(v.get("template")?.clone()).ok()?;
+                let s: [f64; 3] = serde_json::from_value(v.get("sides")?.clone()).ok()?;
+                hm_diagrams::effective_sides(t, s).ok()
+            };
+            let label = |v: &Value, i: usize| {
+                v.pointer(&format!("/side_labels/{i}"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string()
+            };
+            match (drawn(original), drawn(new)) {
+                (Some(o), Some(n)) => {
+                    for (i, side) in ["a", "b", "c"].iter().enumerate() {
+                        out.push(LabelledDimension {
+                            what: (*side).to_string(),
+                            old_label: label(original, i),
+                            old_value: o[i],
+                            new_label: label(new, i),
+                            new_value: n[i],
+                        });
+                    }
+                }
+                _ => {
+                    for (i, side) in ["a", "b", "c"].iter().enumerate() {
+                        push(side, &format!("/side_labels/{i}"), &format!("/sides/{i}"));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Which figure quantities are data the statement may quote (A.9). Axis ranges, steps and counts are drawing
+/// choices: a "5" in the text must not tie them to the statement.
+fn text_checked(kind: &str, name: &str) -> bool {
+    let parts: Vec<&str> = name.split('.').collect();
+    match kind {
+        // Marked points (coordinates and labels) and the plotted formulas.
+        "coordinate" => matches!(parts.first(), Some(&"points" | &"functions")),
+        // Interval endpoints, marked points and their labels.
+        "number_line" => matches!(parts.first(), Some(&"intervals" | &"points")),
+        // Numbers written into the regions (element counts).
+        "venn" => parts.first() == Some(&"region_texts"),
+        _ => true,
+    }
+}
+
+fn figure_numbers(e: &Editable, new: &Value) -> Vec<hm_math_core::verify::figures::FigureNumber> {
+    use hm_math_core::verify::figures::{FigureNumber, label_numbers};
+    let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("");
+    if !matches!(
+        kind,
+        "chart" | "graph" | "geometry" | "coordinate" | "number_line" | "venn" | "tree"
+    ) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for l in e.leaves.iter().filter(|l| text_checked(kind, &l.name)) {
+        let (Some(a), Some(b)) = (e.original.pointer(&l.pointer), new.pointer(&l.pointer)) else {
+            continue;
+        };
+        match l.kind {
+            LeafKind::Number | LeafKind::Integer => {
+                if let (Some(a), Some(b)) = (a.as_f64(), b.as_f64()) {
+                    out.push(FigureNumber {
+                        what: l.name.clone(),
+                        old: a,
+                        new: b,
+                    });
+                }
+            }
+            LeafKind::Text => {
+                let (na, nb) = (
+                    label_numbers(a.as_str().unwrap_or("")),
+                    label_numbers(b.as_str().unwrap_or("")),
+                );
+                if na.len() == nb.len() {
+                    for (k, (a, b)) in na.iter().zip(&nb).enumerate() {
+                        let what = if na.len() == 1 {
+                            format!("the number in label {}", l.name)
+                        } else {
+                            format!("number {} in label {}", k + 1, l.name)
+                        };
+                        out.push(FigureNumber {
+                            what,
+                            old: *a,
+                            new: *b,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    if kind == "chart" {
+        // Totals and counts the statement often quotes ("összesen 30 tanuló").
+        let sums = |v: &Value| -> Vec<(String, f64, f64)> {
+            let mut s = Vec::new();
+            if let Some(series) = v.get("series").and_then(Value::as_array) {
+                for (i, se) in series.iter().enumerate() {
+                    let vals: Vec<f64> = se
+                        .get("values")
+                        .and_then(Value::as_array)
+                        .map(|a| a.iter().filter_map(Value::as_f64).collect())
+                        .unwrap_or_default();
+                    s.push((
+                        format!("the total of series.{i}.values"),
+                        vals.iter().sum(),
+                        vals.len() as f64,
+                    ));
+                }
+            }
+            if let Some(raw) = v.get("raw").and_then(Value::as_array).filter(|a| !a.is_empty()) {
+                let vals: Vec<f64> = raw.iter().filter_map(Value::as_f64).collect();
+                s.push(("the total of raw".into(), vals.iter().sum(), vals.len() as f64));
+            }
+            s
+        };
+        for ((what, a, _), (_, b, _)) in sums(&e.original).into_iter().zip(sums(new)) {
+            out.push(FigureNumber { what, old: a, new: b });
+        }
+    }
+    out
+}
+
+/// ADR-028: every caption and every figure row of the original survives the rewrite (the model may reword a caption,
+/// never drop it, and may not split a row into single figures).
+fn figure_layout_reasons(original_md: &str, new_md: &str) -> Vec<FailReason> {
+    use hm_math_core::doc::{figure_slots, from_markdown_math, parse};
+    let slots = |md: &str| {
+        parse(&from_markdown_math(md).doc)
+            .map(|b| figure_slots(&b))
+            .unwrap_or_default()
+    };
+    let (old, new) = (slots(original_md), slots(new_md));
+    let find = |id: &str| new.iter().find(|s| s.ref_id == id);
+    let mut out = Vec::new();
+    for o in old.iter().filter(|o| o.captioned) {
+        if find(&o.ref_id).is_some_and(|n| !n.captioned) {
+            out.push(reason(
+                "figure_caption_missing",
+                format!(
+                    "the figure ![...]({}) had a caption `felirat: ...` in the original: keep the caption (adapt \
+                     its numbers to the new data)",
+                    o.ref_id
+                ),
+                HU_FIGURE_LAYOUT,
+            ));
+        }
+    }
+    // A figure that is no longer a figure block (moved into a text line) would print as raw text and lose its caption.
+    for o in old.iter().filter(|o| {
+        find(&o.ref_id).is_none()
+            && ["diagram", "asset"]
+                .iter()
+                .any(|k| new_md.contains(&format!("]({k}:{})", o.ref_id)))
+    }) {
+        out.push(reason(
+            "figure_not_on_own_line",
+            format!(
+                "the figure ![...]({}) must stay on its own paragraph (a blank line before and after), never inside \
+                 a sentence",
+                o.ref_id
+            ),
+            HU_FIGURE_LAYOUT,
+        ));
+    }
+    let mut rows: Vec<usize> = old.iter().filter_map(|o| o.row).collect();
+    rows.dedup();
+    for r in rows {
+        let members: Vec<&str> = old
+            .iter()
+            .filter(|o| o.row == Some(r))
+            .map(|o| o.ref_id.as_str())
+            .collect();
+        let placed: Vec<Option<usize>> = members.iter().filter_map(|id| find(id)).map(|n| n.row).collect();
+        let together = placed
+            .first()
+            .is_some_and(|f| f.is_some() && placed.iter().all(|p| p == f));
+        if !placed.is_empty() && !together {
+            out.push(reason(
+                "figure_row_split",
+                format!(
+                    "the figures {} stood side by side on ONE line in the original: keep them on one line, \
+                     separated by a single space",
+                    members.join(", ")
+                ),
+                HU_FIGURE_LAYOUT,
+            ));
+        }
+    }
+    out
+}
+
 fn editables(problem: &ProblemForAi) -> Vec<Editable> {
     let mut out = Vec::new();
     for (i, d) in problem.diagrams.iter().enumerate() {
         let mut leaves = Vec::new();
         collect_leaves(&d.spec, "", "", &mut leaves);
+        let kind = d.spec.get("kind").and_then(Value::as_str).unwrap_or("");
+        leaves.retain(|l| leaf_allowed(kind, &l.name));
         out.push(Editable {
             key: format!("figure_{}", i + 1),
             figure_id: Some(d.id.clone()),
@@ -557,8 +832,17 @@ fn problem_text(p: &ProblemForAi) -> String {
     for d in &p.diagrams {
         t.push_str(&format!("\nParametric diagram id `{}` spec:\n{}\n", d.id, d.spec));
     }
+    for d in &p.static_diagrams {
+        t.push_str(&format!(
+            "\nFixed figure id `{}` (read-only: it is not regenerated, do not return it) spec:\n{}\n",
+            d.id, d.spec
+        ));
+    }
     if p.has_static_figure {
-        t.push_str("\nThe problem also has a raster figure that cannot be changed: keep every quantity the figure shows.\n");
+        t.push_str(
+            "\nThe problem also has a figure that cannot be changed (a picture or a fixed figure above): keep every \
+             quantity the figure shows.\n",
+        );
     }
     t
 }
@@ -845,7 +1129,28 @@ async fn attempt(
             Some(id) => {
                 match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
                     Ok(spec) => match verifier.check_figure(id, &spec) {
-                        None => diagrams.push(DiagramParams { id: id.clone(), spec }),
+                        None => {
+                            if spec.get("kind").and_then(Value::as_str) == Some("tree") {
+                                use hm_math_core::verify::figures::check_tree;
+                                let branches = |v: &Value| v.get("branches").cloned().unwrap_or(Value::Null);
+                                // A teacher's tree that breaks the rules on purpose ("find the mistake") is not
+                                // held against the variant: only a tree that was consistent must stay so.
+                                if check_tree(id, &branches(&e.original)).is_empty() {
+                                    reasons.extend(check_tree(id, &branches(&spec)));
+                                }
+                            }
+                            reasons.extend(hm_math_core::verify::figures::check_label_dimensions(
+                                id,
+                                &labelled_dimensions(&e.original, &spec),
+                            ));
+                            reasons.extend(hm_math_core::verify::figures::check_figure_text(
+                                id,
+                                &problem.statement_md,
+                                &statement_md,
+                                &figure_numbers(e, &spec),
+                            ));
+                            diagrams.push(DiagramParams { id: id.clone(), spec });
+                        }
                         Some(r) => reasons.push(r),
                     },
                     Err(why) => reasons.push(reason("diagram_mismatch", why, HU_DIAGRAM_MISMATCH)),
@@ -874,6 +1179,8 @@ async fn attempt(
         }
     }
 
+    reasons.extend(figure_layout_reasons(&problem.statement_md, &statement_md));
+
     let draft = Draft {
         statement_md,
         solution_md,
@@ -900,6 +1207,192 @@ fn hungarian_reasons(reasons: &[FailReason], fallback: &str) -> Vec<String> {
     out
 }
 
+/// The verifier families worth offering the model for this problem (token budget). Every family brings its parameter
+/// and solution schema twice into the answer schema, so the full list costs ~7k input tokens; a problem whose text has
+/// none of a family's markers cannot be that family, and offering it only costs money. Deliberately permissive: a
+/// family dropped by mistake only means the variant is proven through the `generic` recomputed checks (ADR-017).
+fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<FamilyInfo> {
+    let mut text = problem.statement_md.to_lowercase();
+    if let Some(sol) = &problem.solution_md {
+        text.push('\n');
+        text.push_str(&sol.to_lowercase());
+    }
+    let kinds: Vec<String> = problem
+        .diagrams
+        .iter()
+        .chain(&problem.static_diagrams)
+        .filter_map(|d| d.spec.get("kind").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    let spans = math_spans(&text);
+    // Imported plain text without `$`: the whole text stands in for the math.
+    let math: String = if spans.is_empty() {
+        text.clone()
+    } else {
+        spans.join(" ")
+    };
+    // An unknown: a letter variable inside math next to an operator or relation (x, y, n, a, …; not \text words).
+    let unknown = math_has_unknown(&math);
+    let relation = math.contains('=') || has(&["\\le", "\\ge", "<", ">"]);
+    let equation = unknown && relation;
+    let inequality = unknown && (has(&["\\le", "\\ge", "<", ">", "\\lt", "\\gt"]) || has(&["egyenlőtlen"]));
+    let triangle = has(&[
+        "háromszög",
+        "derékszög",
+        "átló",
+        "létra",
+        "magasság",
+        "befogó",
+        "átfogó",
+        "szinusz",
+        "koszinusz",
+        "pitagorasz",
+        "\\sin",
+        "\\cos",
+        "tg",
+    ]) || kinds.iter().any(|k| k == "triangle");
+    let keep = |code: &str| -> bool {
+        match code {
+            "generic" => true,
+            "linear_eq" => equation,
+            "quadratic_eq" | "inequality_quadratic" => {
+                (equation || inequality)
+                    && (math.contains("^2") || math.contains("^{2}") || has(&["másodfok"]))
+            }
+            "rational_eq" => equation && math.contains("\\frac"),
+            "sqrt_eq" => equation && math.contains("\\sqrt"),
+            "abs_eq" => equation && (math.contains('|') || math.contains("\\left|")),
+            "exp_eq" => equation && math.contains('^'),
+            "log_eq" => equation && has(&["\\log", "\\lg", "\\ln"]),
+            "linear_system_2x2" => {
+                equation && (has(&["egyenletrendszer", "\\begin{cases}"]) || math.matches('=').count() >= 2)
+            }
+            "inequality_linear" => inequality,
+            "arithmetic_seq" | "geometric_seq" => has(&[
+                "sorozat",
+                "a_",
+                "differencia",
+                "hányados",
+                "tag",
+                "elem",
+                "…",
+                "...",
+                "\\ldots",
+                "\\dots",
+            ]),
+            "compound_interest" => has(&["kamat", "%", "százal", "betét", "hitel", "értékcsökken"]),
+            "triangle" | "right_triangle" | "triangle_inequality" => triangle,
+            "solid" => {
+                has(&[
+                    "kocka",
+                    "téglatest",
+                    "hasáb",
+                    "gúla",
+                    "henger",
+                    "kúp",
+                    "gömb",
+                    "térfogat",
+                    "felszín",
+                ]) || kinds.iter().any(|k| k == "shape" || k == "solid")
+            }
+            "probability_classic" => {
+                has(&["valószín", "dobókock", "érmé", "húz", "esemény"]) || kinds.iter().any(|k| k == "tree")
+            }
+            "statistics_dataset" => {
+                has(&[
+                    "átlag",
+                    "medián",
+                    "módusz",
+                    "szórás",
+                    "terjedelem",
+                    "gyakoris",
+                    "adatsor",
+                    "kvartilis",
+                ]) || kinds.iter().any(|k| k == "chart")
+            }
+            "word_integer" => has(&["hány", "darab", " fő", "összesen", "mennyi"]),
+            // A family added later is offered until it gets markers here.
+            _ => true,
+        }
+    };
+    all.into_iter().filter(|f| keep(f.code)).collect()
+}
+
+/// The `$…$` / `$$…$$` spans of a Markdown-math text (without the dollars; `\$` is a literal dollar).
+fn math_spans(text: &str) -> Vec<&str> {
+    let b = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'$' => {
+                let delim = if b.get(i + 1) == Some(&b'$') { 2 } else { 1 };
+                let start = i + delim;
+                let mut j = start;
+                let mut end = None;
+                while j < b.len() {
+                    if b[j] == b'\\' {
+                        j += 2;
+                        continue;
+                    }
+                    if b[j] == b'$' && (delim == 1 || b.get(j + 1) == Some(&b'$')) {
+                        end = Some(j);
+                        break;
+                    }
+                    j += 1;
+                }
+                let Some(e) = end else { break };
+                if let Some(span) = text.get(start..e).filter(|s| !s.trim().is_empty()) {
+                    spans.push(span);
+                }
+                i = e + delim;
+            }
+            _ => i += 1,
+        }
+    }
+    spans
+}
+
+/// A single-letter variable inside math (outside `\command` names and `\text{…}`), e.g. the x of `2x + 3 = 7`.
+fn math_has_unknown(math: &str) -> bool {
+    let mut cleaned = String::with_capacity(math.len());
+    let mut chars = math.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            let mut name = String::new();
+            while let Some(&n) = chars.peek() {
+                if n.is_ascii_alphabetic() {
+                    name.push(n);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if name == "text" || name == "mathrm" || name == "operatorname" {
+                // Skip the braced argument.
+                let mut depth = 0;
+                for n in chars.by_ref() {
+                    match n {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth <= 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            cleaned.push(' ');
+        } else {
+            cleaned.push(c);
+        }
+    }
+    cleaned.chars().any(|c| c.is_alphabetic())
+}
+
 /// Internal result carrying what the parity check needs.
 #[derive(Debug, Clone)]
 struct MutationRun {
@@ -915,7 +1408,7 @@ async fn mutate_inner(
     problem: &ProblemForAi,
     mode: MutationMode,
 ) -> Result<MutationRun, AiError> {
-    let families = verifier.families();
+    let families = candidate_families(verifier.families(), problem);
     let mut lock: Option<Analysis> = None;
     let mut best: Option<Draft> = None;
     let mut last: Option<Draft> = None;
@@ -1124,7 +1617,7 @@ pub async fn generate_model_solution(
         json.get(k)
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
-            .map(|s| hm_math_core::normalize_text(s).0)
+            .map(|s| hm_math_core::normalize_text(&crate::markdown::tidy(s)).0)
     };
     Ok(ModelSolution {
         domain_md: section("domain_md"),
@@ -1132,4 +1625,266 @@ pub async fn generate_model_solution(
         steps_md: section("steps_md").ok_or(AiError::BadResponse)?,
         answer_md: section("answer_md").ok_or(AiError::BadResponse)?,
     })
+}
+
+#[cfg(test)]
+mod figure_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn editable(kind: &str) -> Editable {
+        let spec = serde_json::to_value(hm_diagrams::default_spec(kind).unwrap()).unwrap();
+        let mut leaves = Vec::new();
+        collect_leaves(&spec, "", "", &mut leaves);
+        leaves.retain(|l| leaf_allowed(kind, &l.name));
+        Editable {
+            key: "figure_1".into(),
+            figure_id: Some("f".into()),
+            answer: None,
+            original: spec,
+            leaves,
+        }
+    }
+
+    #[test]
+    fn geometry_and_graph_expose_labels_only() {
+        let g = editable("geometry");
+        assert!(!g.leaves.is_empty());
+        assert!(
+            g.leaves.iter().all(|l| l.name.ends_with(".label")),
+            "{:?}",
+            g.leaves
+        );
+        let gr = editable("graph");
+        assert!(
+            gr.leaves.iter().all(|l| l.name.ends_with(".label")),
+            "{:?}",
+            gr.leaves
+        );
+        let c = editable("chart");
+        assert!(c.leaves.iter().any(|l| l.name.starts_with("series.0.values.")));
+        assert!(
+            c.leaves
+                .iter()
+                .all(|l| !l.name.starts_with("fills") && l.name != "chart")
+        );
+        // Older kinds keep every leaf.
+        assert!(
+            editable("triangle")
+                .leaves
+                .iter()
+                .any(|l| l.name.starts_with("sides."))
+        );
+        // Structural switches never reach the model (a nested Venn must stay nested).
+        for kind in ["venn", "number_line", "chart", "graph", "tree"] {
+            let e = editable(kind);
+            for key in ["layout", "blank", "orientation"] {
+                assert!(e.leaves.iter().all(|l| l.name != key), "{kind}: {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn chart_numbers_include_totals() {
+        let e = editable("chart");
+        let mut new = e.original.clone();
+        let v = new.pointer_mut("/series/0/values/0").unwrap();
+        let old = v.as_f64().unwrap();
+        *v = json!(old + 5.0);
+        let nums = figure_numbers(&e, &new);
+        assert!(
+            nums.iter()
+                .any(|n| n.what == "series.0.values.0" && n.new == old + 5.0)
+        );
+        let total = nums.iter().find(|n| n.what.starts_with("the total")).unwrap();
+        assert!((total.new - total.old - 5.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn label_numbers_pair_up() {
+        let mut e = editable("geometry");
+        e.original["objects"][2]["label"] = json!("m = 4 cm");
+        let mut new = e.original.clone();
+        new["objects"][2]["label"] = json!("m = 6 cm");
+        let nums = figure_numbers(&e, &new);
+        assert!(nums.iter().any(|n| n.old == 4.0 && n.new == 6.0), "{nums:?}");
+        // The statement quoted 4 cm: a new statement without 6 fails, one with 6 passes.
+        let r = hm_math_core::verify::figures::check_figure_text(
+            "f",
+            "A trapéz magassága 4 cm.",
+            "A trapéz magassága 4 cm.",
+            &nums,
+        );
+        assert_eq!(r.len(), 1);
+        assert!(
+            hm_math_core::verify::figures::check_figure_text(
+                "f",
+                "A trapéz magassága 4 cm.",
+                "A trapéz magassága 6 cm.",
+                &nums
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn captions_and_figure_rows_must_survive_a_variant() {
+        let original = "Nézd meg!\n\n![felirat: 1. ábra: $a = 3$](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)";
+        let kept =
+            "Új!\n\n![felirat: 1. ábra: $a = 5$](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)";
+        assert!(figure_layout_reasons(original, kept).is_empty());
+        let codes = |md: &str| -> Vec<String> {
+            figure_layout_reasons(original, md)
+                .into_iter()
+                .map(|r| r.code)
+                .collect()
+        };
+        assert_eq!(
+            codes("Új!\n\n![](diagram:f1)\n\n![felirat: A](diagram:a) ![](diagram:b)"),
+            ["figure_caption_missing"]
+        );
+        assert_eq!(
+            codes("Új!\n\n![felirat: 1. ábra](diagram:f1)\n\n![felirat: A](diagram:a)\n\n![](diagram:b)"),
+            ["figure_row_split"]
+        );
+    }
+
+    #[test]
+    fn solid_and_triangle_labels_follow_their_dimensions() {
+        use hm_math_core::verify::figures::check_label_dimensions;
+        let shape =
+            |a: f64, label: &str| json!({"kind": "shape", "shape": "cube", "a": a, "labels": {"a": label}});
+        assert!(
+            check_label_dimensions(
+                "k",
+                &labelled_dimensions(&shape(4.0, "a = 4 cm"), &shape(6.0, "a = 6 cm"))
+            )
+            .is_empty()
+        );
+        let bad = check_label_dimensions(
+            "k",
+            &labelled_dimensions(&shape(4.0, "a = 4 cm"), &shape(6.0, "a = 4 cm")),
+        );
+        assert_eq!(bad.len(), 1);
+        let tri = |c: f64, label: &str| json!({"kind": "triangle", "sides": [3.0, 4.0, c], "side_labels": ["", "", label]});
+        let bad = check_label_dimensions("t", &labelled_dimensions(&tri(5.0, "c = 5"), &tri(6.0, "c = 5")));
+        assert_eq!(bad[0].code, "figure_label_mismatch");
+    }
+
+    #[test]
+    fn older_figure_kinds_check_only_their_data_against_the_text() {
+        assert!(text_checked("coordinate", "points.0.x"));
+        assert!(!text_checked("coordinate", "x_max"));
+        assert!(text_checked("number_line", "intervals.0.from.value"));
+        assert!(!text_checked("number_line", "step"));
+        assert!(text_checked("venn", "region_texts.ab"));
+        assert!(!text_checked("venn", "set_count"));
+        assert!(text_checked("chart", "x_min"));
+    }
+
+    #[test]
+    fn a_tree_variant_changes_names_and_probabilities_only() {
+        assert!(leaf_allowed("tree", "branches.0.prob"));
+        assert!(leaf_allowed("tree", "branches.1.children.0.result"));
+        assert!(leaf_allowed("tree", "root"));
+        assert!(!leaf_allowed("tree", "orientation"));
+    }
+
+    #[test]
+    fn triangle_labels_are_checked_against_the_drawn_sides() {
+        use hm_math_core::verify::figures::check_label_dimensions;
+        let tri = |sides: [f64; 3], c: &str| json!({"kind": "triangle", "template": "right", "sides": sides, "side_labels": ["", "", c]});
+        // The model kept the ignored stored hypotenuse 5; the drawn one is 10, as the label says.
+        let dims = labelled_dimensions(&tri([3.0, 4.0, 5.0], "c = 5"), &tri([6.0, 8.0, 5.0], "c = 10"));
+        assert!(check_label_dimensions("t", &dims).is_empty(), "{dims:?}");
+        let dims = labelled_dimensions(&tri([3.0, 4.0, 5.0], "c = 5"), &tri([6.0, 8.0, 5.0], "c = 5"));
+        assert_eq!(check_label_dimensions("t", &dims).len(), 1);
+    }
+
+    #[test]
+    fn a_figure_moved_into_a_sentence_fails() {
+        let codes: Vec<String> = figure_layout_reasons(
+            "Nézd!\n\n![felirat: A](diagram:a)",
+            "Nézd: ![felirat: A](diagram:a)",
+        )
+        .into_iter()
+        .map(|r| r.code)
+        .collect();
+        assert_eq!(codes, ["figure_not_on_own_line"]);
+    }
+}
+
+#[cfg(test)]
+mod family_filter_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn codes(statement: &str) -> Vec<&'static str> {
+        let p = ProblemForAi {
+            statement_md: statement.into(),
+            solution_md: None,
+            evfolyam: 9,
+            temakor_fo: "x".into(),
+            temakor_al: None,
+            nehezseg: 1,
+            points: None,
+            diagrams: Vec::new(),
+            has_static_figure: false,
+            static_diagrams: Vec::new(),
+            answer_spaces: Vec::new(),
+        };
+        candidate_families(hm_math_core::verify::families(), &p)
+            .iter()
+            .map(|f| f.code)
+            .collect()
+    }
+
+    #[test]
+    fn a_trivial_true_false_statement_offers_only_generic() {
+        assert_eq!(codes("Igaz vagy hamis? $2 + 2 = 6$"), ["generic"]);
+    }
+
+    #[test]
+    fn equations_keep_their_families_and_the_schema_shrinks() {
+        let q = codes("Oldja meg az $x^2 - 5x + 6 = 0$ egyenletet!");
+        assert!(q.contains(&"quadratic_eq") && q.contains(&"linear_eq") && q.contains(&"generic"));
+        assert!(!q.contains(&"triangle") && !q.contains(&"statistics_dataset"));
+        assert!(codes("$\\sqrt{x + 3} = x - 3$").contains(&"sqrt_eq"));
+        assert!(codes("$\\log_2 (x - 1) = 3$").contains(&"log_eq"));
+        assert!(codes("Egy számtani sorozatban $a_1 = 3$ és $d = 4$.").contains(&"arithmetic_seq"));
+        assert!(codes("Egy háromszög oldalai 3, 4 és 5 cm.").contains(&"triangle"));
+        assert!(codes("Oldd meg: $$x^2-5x+6=0$$").contains(&"quadratic_eq"));
+        assert!(codes("Oldd meg az egyenletet:\n\n$$3(x-2) = 12$$").contains(&"linear_eq"));
+        assert!(
+            codes("Oldd meg: 3(x-2) = 12").contains(&"linear_eq"),
+            "plain text without $"
+        );
+        assert!(codes("Egy 5 m hosszú létra a falnak támaszkodik.").contains(&"right_triangle"));
+        assert!(codes("Mennyi az 1, 4, 7, 10, … sorozat 20. eleme?").contains(&"arithmetic_seq"));
+        assert_eq!(math_spans("a \\$5 és $x$ meg $$y$$"), ["x", "y"]);
+        // `\text{cm}` is not an unknown.
+        assert!(!codes("$5\\text{ cm} + 3\\text{ cm} = 8\\text{ cm}$").contains(&"linear_eq"));
+        let all = hm_math_core::verify::families();
+        let full = serde_json::to_string(&variant_schema(&all, None, &[]))
+            .unwrap()
+            .len();
+        let p = ProblemForAi {
+            statement_md: "Igaz vagy hamis? $2 + 2 = 6$".into(),
+            solution_md: None,
+            evfolyam: 9,
+            temakor_fo: "x".into(),
+            temakor_al: None,
+            nehezseg: 1,
+            points: None,
+            diagrams: Vec::new(),
+            has_static_figure: false,
+            static_diagrams: Vec::new(),
+            answer_spaces: Vec::new(),
+        };
+        let few = candidate_families(all, &p);
+        let small = serde_json::to_string(&variant_schema(&few, None, &[]))
+            .unwrap()
+            .len();
+        assert!(small * 5 < full, "{small} vs {full}");
+    }
 }

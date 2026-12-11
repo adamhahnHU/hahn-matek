@@ -46,6 +46,18 @@ export function partCount(doc: JsonValue | null | undefined): number {
   return subpartParagraphEnds(docBlocks(doc))?.size ?? 0;
 }
 
+/**
+ * Statements of an Igaz/Hamis task (ADR-027 §3): the items of top-level `A. B. C.` lists, else the `a) b) c)`
+ * sub-parts, else 0 (unknown).
+ */
+export function statementCount(doc: JsonValue | null | undefined): number {
+  let upper = 0;
+  for (const n of docBlocks(doc)) {
+    if (n.type === "orderedList" && n.attrs?.["type"] === "A") upper += n.content?.length ?? 0;
+  }
+  return upper > 0 ? upper : partCount(doc);
+}
+
 export function partLabel(part: number): string {
   return `${String.fromCharCode(97 + (part % 26))})`;
 }

@@ -1,0 +1,33 @@
+{
+  "spec": {
+    "auto_key_points": false,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "b": -3.0,
+          "m": 2.0,
+          "type": "linear"
+        },
+        "name": "f",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [
+      {
+        "label": "M",
+        "show_coords": false,
+        "x": 1.5,
+        "y": 0.0
+      }
+    ],
+    "tick_labels": true,
+    "x_max": 5.0,
+    "x_min": -3.0,
+    "y_max": 5.0,
+    "y_min": -6.0
+  },
+  "svg_sha256": "3f66d6ed7bebe2f1089091e3df888c73650464c410f4073f6a8d7a8ffc87dbf6"
+}

@@ -7,6 +7,7 @@
 //! * [`settings`]: teacher-editable configuration, IPC views, connection test.
 //! * [`tools`] + [`Router::complete_tools`]: provider-neutral native function calling (Gemini `functionCall` with
 //!   `thoughtSignature` echo, OpenAI-compatible `tool_calls`, Anthropic `tool_use`).
+//! * [`import_review`]: token-sparing review of Word imports (ADR-029): deterministic triage + edit plans.
 //! * [`composer`]: AI Feladatsor Összeállító (Addendum C) — `search_bank` tool loop, `INV-AI-NO-FABRICATION`.
 //!
 //! Network calls happen only here (and in `hm-capture`); every test mocks HTTP with `wiremock`.
@@ -16,6 +17,8 @@ pub mod composer;
 pub mod debug;
 pub mod error;
 pub mod exam_import;
+pub mod figure_policy;
+pub mod import_review;
 pub mod markdown;
 pub mod ocr;
 pub mod pipeline;

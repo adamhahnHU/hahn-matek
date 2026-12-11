@@ -1,0 +1,76 @@
+{
+  "spec": {
+    "blank": "vertices_only",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "C",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "D",
+        "b": "E",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "E",
+        "b": "A",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "A",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "circle",
+    "show_degrees": true,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "A",
+        "label": ""
+      },
+      {
+        "id": "B",
+        "label": ""
+      },
+      {
+        "id": "C",
+        "label": ""
+      },
+      {
+        "id": "D",
+        "label": ""
+      },
+      {
+        "id": "E",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "f349671a2dbaca5acb8b9d5310a211aa9fe993efd158f02a383c00dcab78a243"
+}

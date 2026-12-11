@@ -1,0 +1,105 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "A",
+        "b": "B",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "A",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "C",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "C",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "D",
+        "b": "E",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "E",
+        "b": "F",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "F",
+        "b": "G",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "G",
+        "b": "D",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "B",
+        "b": "F",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "circle",
+    "show_degrees": false,
+    "vertex_style": "ring_label",
+    "vertices": [
+      {
+        "id": "A",
+        "label": ""
+      },
+      {
+        "id": "B",
+        "label": ""
+      },
+      {
+        "id": "C",
+        "label": ""
+      },
+      {
+        "id": "D",
+        "label": ""
+      },
+      {
+        "id": "E",
+        "label": ""
+      },
+      {
+        "id": "F",
+        "label": ""
+      },
+      {
+        "id": "G",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "f2ff8b8eb6b28d1fd589b0ce58e3d1cd9065d1463e9215bd41740afd6a55f826"
+}

@@ -86,9 +86,9 @@ describe("mock search", () => {
   const q = (over: Partial<ReturnType<typeof buildQuery>>) => searchDb(db, { ...buildQuery(defaultFilters()), ...over });
 
   it("has a realistic seed", () => {
-    expect(q({}).total).toBe(36);
+    expect(q({}).total).toBe(37);
     expect(q({ scope: "erettsegi" }).total).toBe(8);
-    expect(q({ scope: "library" }).total).toBe(28);
+    expect(q({ scope: "library" }).total).toBe(29);
   });
   it("is accent-insensitive", () => {
     expect(q({ text: "masodfoku egyenlet" }).items.map((c) => c.id)).toContain(1007);
@@ -109,7 +109,7 @@ describe("mock search", () => {
     expect(q({ evfolyam: [9], nehezseg: [1] }).items.every((c) => c.evfolyam === 9 && c.nehezseg === 1)).toBe(true);
     const big = createDb(500);
     const page = searchDb(big, { ...buildQuery(defaultFilters()), offset: 100, limit: 100 });
-    expect(page.total).toBe(536);
+    expect(page.total).toBe(537);
     expect(page.items).toHaveLength(100);
     expect(page.offset).toBe(100);
   });

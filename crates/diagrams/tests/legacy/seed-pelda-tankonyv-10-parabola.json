@@ -1,0 +1,27 @@
+{
+  "spec": {
+    "auto_key_points": true,
+    "functions": [
+      {
+        "dashed": false,
+        "family": {
+          "a": 1.0,
+          "b": -4.0,
+          "c": 3.0,
+          "type": "quadratic"
+        },
+        "name": "f",
+        "show_label": true
+      }
+    ],
+    "grid": true,
+    "kind": "coordinate",
+    "points": [],
+    "tick_labels": true,
+    "x_max": 5,
+    "x_min": -1,
+    "y_max": 6,
+    "y_min": -2
+  },
+  "svg_sha256": "aedfb65ba1fcd34b79cbde3cada39f6557b9381c7156c4b04fe5c4f59ee0fa2b"
+}

@@ -219,3 +219,62 @@ async fn word_import_commands_stage_problems() {
         .await;
     assert!(matches!(err, Err(CommandError::InvalidInput { .. })), "{err:?}");
 }
+
+#[tokio::test]
+async fn coded_labels_are_resolved_to_papers() {
+    let doc = r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+<w:p><w:r><w:t xml:space="preserve">3/050528/7.) Az ábrán egy függvény grafikonja látható.</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">4/1505/3.) Döntse el, igaz-e!</w:t></w:r></w:p>
+<w:p><w:r><w:t xml:space="preserve">5/24M/9) Adja meg a mediánt!</w:t></w:r></w:p>
+</w:body></w:document>"#;
+    let bytes = zip_bytes(&[("word/document.xml", doc.to_string())]);
+    let (s, _dir) = svc();
+    let call = |name: &'static str| {
+        let s = &s;
+        let bytes = &bytes;
+        async move {
+            let v = s
+                .call(
+                    "import_word_bytes",
+                    json!({ "file_name": name, "bytes_base64": b64(bytes) }),
+                    &NoEvents,
+                )
+                .await
+                .unwrap();
+            serde_json::from_value::<WordImportResult>(v).unwrap()
+        }
+    };
+    let r = call("12. Sorozatok - középszint.docx").await;
+    let refs: Vec<_> = r
+        .problems
+        .iter()
+        .map(|p| p.exam_ref.clone().expect("coded"))
+        .collect();
+    assert_eq!(refs[0].raw, "3/050528/7.)");
+    assert_eq!(refs[0].number, 7);
+    assert_eq!(
+        refs[0].sure_paper().map(|p| p.id.as_str()),
+        Some("erettsegi-2005-majus-kozep-0528")
+    );
+    assert_eq!(
+        refs[1].sure_paper().map(|p| p.id.as_str()),
+        Some("erettsegi-2015-majus-kozep")
+    );
+    // The level hint removes the emelt candidate entirely.
+    assert_eq!(refs[1].candidates.len(), 1);
+    assert!(refs[2].needs_confirmation(), "24M is the May paper or the sample");
+    // The serialized form names the candidates for the review screen.
+    let v = serde_json::to_value(&r.problems[0]).unwrap();
+    assert_eq!(
+        v["exam_ref"]["candidates"][0]["paper"]["title"],
+        "Érettségi 2005. május 28. – Középszint"
+    );
+
+    // An emelt sheet resolves to the emelt paper.
+    let r = call("emelt gyakorló.docx").await;
+    let p = r.problems[1].exam_ref.as_ref().unwrap();
+    assert_eq!(
+        p.sure_paper().map(|p| p.id.as_str()),
+        Some("erettsegi-2015-majus-emelt")
+    );
+}

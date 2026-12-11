@@ -1,0 +1,39 @@
+{
+  "spec": {
+    "blank": "none",
+    "categories": [
+      "matematika",
+      "magyar irodalom",
+      "történelem",
+      "angol nyelv",
+      "testnevelés",
+      "informatika"
+    ],
+    "chart": "bar",
+    "grid": true,
+    "kind": "chart",
+    "pie_show": "percent",
+    "points": [],
+    "raw": [],
+    "series": [
+      {
+        "name": "",
+        "values": [
+          4.2,
+          3.9,
+          4.5,
+          4.8,
+          4.9,
+          4.1
+        ]
+      }
+    ],
+    "value_labels": true,
+    "x_title": "",
+    "y_max": 5.0,
+    "y_min": 0.0,
+    "y_step": 1.0,
+    "y_title": "átlag"
+  },
+  "svg_sha256": "48e1b34aecc430875e9f2b914e5d20b1946c975f8279f5b26ebe837567ef6fcd"
+}

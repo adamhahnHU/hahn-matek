@@ -75,12 +75,18 @@ export function formatHu(value: number, opts: NumOptions = {}): string {
   let rounded = Math.round(value * factor) / factor;
   if (Object.is(rounded, -0)) rounded = 0;
   const abs = Math.abs(rounded);
-  const body = abs.toFixed(decimals).replace(/\.?0+$/, "").replace(".", ",");
+  const body = abs
+    .toFixed(decimals)
+    .replace(/\.?0+$/, "")
+    .replace(".", ",");
   return rounded < 0 ? `${MINUS}${body}` : body;
 }
 
 /** Fills `{name}` placeholders in an i18n template. */
-export function fill(template: string, vars: Record<string, string | number>): string {
+export function fill(
+  template: string,
+  vars: Record<string, string | number>,
+): string {
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => {
     const v = vars[key];
     return v === undefined ? whole : String(v);

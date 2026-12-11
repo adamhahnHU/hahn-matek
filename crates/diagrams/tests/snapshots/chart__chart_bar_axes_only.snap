@@ -1,0 +1,48 @@
+---
+source: crates/diagrams/tests/chart.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="419px" height="252px" viewBox="-36 -225 419 252">
+<rect x="-36" y="-225" width="419" height="252" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="-4" y1="0" x2="0" y2="0" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="4.08" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">0</text>
+<line x1="0" y1="-25.38" x2="369.19" y2="-25.38" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-25.38" x2="0" y2="-25.38" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-21.3" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">2,5</text>
+<line x1="0" y1="-50.76" x2="369.19" y2="-50.76" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-50.76" x2="0" y2="-50.76" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-46.68" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">5</text>
+<line x1="0" y1="-76.15" x2="369.19" y2="-76.15" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-76.15" x2="0" y2="-76.15" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-72.07" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">7,5</text>
+<line x1="0" y1="-101.53" x2="369.19" y2="-101.53" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-101.53" x2="0" y2="-101.53" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-97.45" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">10</text>
+<line x1="0" y1="-126.91" x2="369.19" y2="-126.91" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-126.91" x2="0" y2="-126.91" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-122.83" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">12,5</text>
+<line x1="0" y1="-152.29" x2="369.19" y2="-152.29" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-152.29" x2="0" y2="-152.29" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-148.21" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">15</text>
+<line x1="0" y1="-177.67" x2="369.19" y2="-177.67" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-177.67" x2="0" y2="-177.67" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-173.59" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">17,5</text>
+<line x1="0" y1="-203.05" x2="369.19" y2="-203.05" fill="none" stroke="#a6a6a6" stroke-width="0.76"/>
+<line x1="-4" y1="-203.05" x2="0" y2="-203.05" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="-7" y="-198.97" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="end" fill="#000">20</text>
+<line x1="0" y1="0" x2="0" y2="-211.05" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="0" y1="-209.05" x2="0" y2="-214.17" fill="none" stroke="#000" stroke-width="1.7"/>
+<polygon points="0,-217.05 1.37,-213.45 -1.37,-213.45" fill="#000" stroke="#000" stroke-width="0.8" stroke-linejoin="round"/>
+<text x="8" y="-209.07" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000">darab</text>
+<line x1="0" y1="0" x2="375.19" y2="0" fill="none" stroke="#000" stroke-width="1.7"/>
+<line x1="36.92" y1="0" x2="36.92" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="36.92" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">hétfő</text>
+<line x1="110.76" y1="0" x2="110.76" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="110.76" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">kedd</text>
+<line x1="184.59" y1="0" x2="184.59" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="184.59" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">szerda</text>
+<line x1="258.43" y1="0" x2="258.43" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="258.43" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">csütörtök</text>
+<line x1="332.27" y1="0" x2="332.27" y2="4" fill="none" stroke="#000" stroke-width="0.94"/>
+<text x="332.27" y="18" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="12" text-anchor="middle" fill="#000">péntek</text>
+</svg>

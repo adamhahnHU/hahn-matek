@@ -211,6 +211,37 @@ pub struct StagedProblem {
     pub points: Option<u32>,
     /// Hungarian notes, e.g. „Ezt a képletet nem sikerült beolvasni – érdemes újraírni.”
     pub warnings_hu: Vec<String>,
+    /// The érettségi paper and problem a coded label (`3/050528/7.)`) cites, with candidates (ADR-024 §2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub exam_ref: Option<hm_store::exam_ref::ExamRef>,
+    /// Where the file's own structure puts the problem: the file's main topic first, then the section headings,
+    /// all below the NAT branch (ADR-025 §3). Empty when the file has no structure.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub topic_path: Vec<String>,
+    /// School year from the folder name (`9.évfolyam`), when the full path was known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub grade_hint: Option<u8>,
+    /// What the AI review changed on this problem (ADR-029), informational Hungarian lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub review_hu: Vec<String>,
+    /// Advisory figure classification of the AI review (ADR-029): figures the program could probably redraw.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FigureHint>>", optional)]
+    pub figure_hints: Vec<FigureHint>,
+}
+
+/// A figure of a staged problem that the review thinks the program could draw itself (nothing is redrawn yet).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FigureHint {
+    pub figure_id: String,
+    /// A diagram kind of the figure studio: `coordinate`, `triangle`, `shape`, `venn`, `number_line`, `chart`,
+    /// `graph`, `geometry`, `tree`.
+    pub native_kind: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -219,6 +250,40 @@ pub struct WordImportResult {
     pub file_name: String,
     pub problems: Vec<StagedProblem>,
     pub warnings_hu: Vec<String>,
+    /// Outcome of the AI review pass (ADR-029); absent when it was not requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review: Option<WordReview>,
+}
+
+/// How the AI review of a Word import went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WordReviewStatus {
+    /// Nothing looked suspicious: no AI call.
+    Clean,
+    /// The suspicious spots were checked (the plan may have changed nothing).
+    Reviewed,
+    /// The proposed changes failed the safety checks; the file's own split was kept.
+    Rejected,
+    /// Suspicious spots, but no AI is configured.
+    SkippedNoAi,
+    /// The AI call failed (offline, quota…); see `error`.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WordReview {
+    pub status: WordReviewStatus,
+    pub ai_calls: u32,
+    /// File-level Hungarian summary lines (what changed, or why nothing did).
+    pub notes_hu: Vec<String>,
+    /// Why the AI call failed (`status = failed`); the frontend shows its usual error text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<crate::CommandError>,
 }
 
 // ------------------------------------------------------------------ Per-problem variants (Addendum B)
@@ -305,4 +370,39 @@ pub struct PagePreview {
     pub dpi: u32,
     pub file_name: String,
     pub elapsed_ms: u32,
+}
+
+// ------------------------------------------------------------------ diagram studio helpers (ADR-021)
+
+/// Answer of the "Fokszámsorozatból" graph preset: a simple graph with the given degrees, or why none exists
+/// (a teaching result, not an error; the Hungarian explanation is chosen by the UI).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "status", rename_all = "snake_case")]
+#[ts(export)]
+pub enum DegreeSequenceResult {
+    /// Edges between vertex indices (Havel–Hakimi, deterministic).
+    Graph { edges: Vec<[u32; 2]> },
+    /// The degree sum is odd.
+    OddSum,
+    /// A degree is at least the vertex count.
+    DegreeTooLarge { degree: u32 },
+    /// Even sum, small degrees, but no simple graph exists.
+    NotGraphic,
+}
+
+impl DegreeSequenceResult {
+    pub fn from_sequence(seq: &[usize]) -> DegreeSequenceResult {
+        use hm_math_core::graph::{SequenceError, havel_hakimi};
+        let small = |v: usize| u32::try_from(v).unwrap_or(u32::MAX);
+        match havel_hakimi(seq) {
+            Ok(edges) => DegreeSequenceResult::Graph {
+                edges: edges.into_iter().map(|(a, b)| [small(a), small(b)]).collect(),
+            },
+            Err(SequenceError::OddSum) => DegreeSequenceResult::OddSum,
+            Err(SequenceError::DegreeTooLarge { degree, .. }) => DegreeSequenceResult::DegreeTooLarge {
+                degree: small(degree),
+            },
+            Err(SequenceError::NotGraphic) => DegreeSequenceResult::NotGraphic,
+        }
+    }
 }

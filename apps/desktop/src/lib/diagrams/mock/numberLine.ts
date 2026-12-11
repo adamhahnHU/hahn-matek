@@ -6,7 +6,7 @@ import { arrowHead, doc, dot, fail, line, pt, text } from "./svg";
 
 export function renderNumberLine(s: NumberLineSpec): RenderedDiagram {
   if (!(s.max > s.min) || !(s.step > 0) || (s.max - s.min) / s.step > 400) fail("invalid_range");
-  if (s.intervals.length > 2) fail("invalid_count");
+  if (s.intervals.length > 4 || (s.points?.length ?? 0) > 12) fail("invalid_count");
   for (const iv of s.intervals) if (iv.from && iv.to && iv.from.value > iv.to.value) fail("invalid_range");
 
   const W = 640;
@@ -27,8 +27,11 @@ export function renderNumberLine(s: NumberLineSpec): RenderedDiagram {
   }
 
   let top = -20;
-  s.intervals.forEach((iv, i) => {
-    const y = Y0 - 24 - 34 * i;
+  const axisOnly = s.blank === "axis_only";
+  const points = axisOnly ? [] : (s.points ?? []).filter((q) => q.value >= s.min && q.value <= s.max);
+  const lift = points.some((q) => (q.label ?? "").trim()) ? 26 : 0;
+  (axisOnly ? [] : s.intervals).forEach((iv, i) => {
+    const y = Y0 - 24 - lift - 34 * i;
     const x1 = iv.from ? X(iv.from.value) : left;
     const x2 = iv.to ? X(iv.to.value) : right - 6;
     out.push(line(pt(x1, y), pt(x2, y), { w: 3.2 }));
@@ -43,6 +46,13 @@ export function renderNumberLine(s: NumberLineSpec): RenderedDiagram {
     top = y - 30;
   });
 
-  const caption = s.intervals.map((iv) => iv.label).filter(Boolean).join("; ");
+  for (const q of points) {
+    const label = (q.label ?? "").trim();
+    if (label) out.push(text(pt(X(q.value), Y0 - 14), label, { size: 17, italic: false }));
+    out.push(dot(pt(X(q.value), Y0), 5.2, q.closed));
+    top = Math.min(top, Y0 - 40);
+  }
+
+  const caption = (axisOnly ? [] : s.intervals).map((iv) => iv.label).filter(Boolean).join("; ");
   return doc({ minX: left - 20, minY: top, maxX: right + 16, maxY: Y0 + 36 }, out.join(""), `Számegyenes${caption ? `: ${caption}` : ""}`);
 }

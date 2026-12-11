@@ -1,0 +1,17 @@
+---
+source: crates/diagrams/tests/tree.rs
+expression: out.svg
+---
+<svg xmlns="http://www.w3.org/2000/svg" width="180px" height="88px" viewBox="-9 -11 180 88">
+<rect x="-9" y="-11" width="180" height="88" fill="#fff" stroke="none" stroke-width="0"/>
+<line x1="4.94" y1="28.86" x2="120.06" y2="2.17" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="5" y1="30" x2="120" y2="30" fill="none" stroke="#000" stroke-width="1.51"/>
+<line x1="4.94" y1="31.14" x2="120.06" y2="57.83" fill="none" stroke="#000" stroke-width="1.51"/>
+<circle cx="0" cy="30" r="2.5" fill="#000" stroke="#000" stroke-width="0.6"/>
+<text x="129.44" y="4.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">1</tspan></text>
+<text x="129.44" y="34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">2</tspan></text>
+<text x="129.44" y="64.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="middle" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">3</tspan></text>
+<text x="150.39" y="4.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">1</tspan></text>
+<text x="150.39" y="34.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">2</tspan></text>
+<text x="150.39" y="64.52" font-family="Libertinus Serif, 'Times New Roman', serif" font-size="13.3" text-anchor="start" fill="#000"><tspan font-style="italic">X</tspan><tspan baseline-shift="sub" font-size="9.31">3</tspan></text>
+</svg>

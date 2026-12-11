@@ -286,10 +286,9 @@ pub(crate) fn prepare(
             engines,
             warnings,
         );
-        if !variant.solutions {
-            let parts = sub_part_map(&task.body).count();
-            task.answers = crate::answer::resolve(item, ws, prefs, parts);
-        }
+        // Solution sheets use the answer spaces only for their keys (ADR-027 §2).
+        let parts = sub_part_map(&task.body).count();
+        task.answers = crate::answer::resolve(item, ws, prefs, parts);
         tasks.push(task);
     }
     let total_points = items.iter().filter_map(|it| it.points).sum();
@@ -569,6 +568,13 @@ pub(crate) fn collect_figure_refs(blocks: &[Block], out: &mut Vec<String>) {
                     out.push(ref_id.clone());
                 }
             }
+            Block::FigureRow { items, .. } => {
+                for it in items {
+                    if !out.contains(&it.ref_id) {
+                        out.push(it.ref_id.clone());
+                    }
+                }
+            }
             Block::OrderedList { items, .. } | Block::BulletList { items } => {
                 for it in items {
                     collect_figure_refs(it, out);
@@ -653,7 +659,30 @@ fn resolve_figure(
                         },
                         _ => fail(format!("asset {id:?}: unreadable image header")),
                     },
-                    None => fail(format!("asset {id:?}: unsupported image format")),
+                    // EMF/WMF/TIFF/GIF/BMP from older Word imports are converted here (ADR-030 §1).
+                    None => match crate::docx_import::images::to_web_image(&bytes) {
+                        Some((converted, _)) => match images::sniff(&converted) {
+                            Some(ImageKind::Svg) => match images::svg_size(&converted) {
+                                Some((w, h)) => FigureData::Svg {
+                                    svg: String::from_utf8_lossy(&converted).into_owned(),
+                                    width: w,
+                                    height: h,
+                                },
+                                None => fail(format!("asset {id:?}: unreadable converted SVG")),
+                            },
+                            Some(kind) => match images::raster_size(&converted, kind) {
+                                Some((w, h)) if w > 0 && h > 0 => FigureData::Raster {
+                                    bytes: converted,
+                                    kind,
+                                    width_px: w,
+                                    height_px: h,
+                                },
+                                _ => fail(format!("asset {id:?}: unreadable converted image")),
+                            },
+                            None => fail(format!("asset {id:?}: unsupported image format")),
+                        },
+                        None => fail(format!("asset {id:?}: unsupported image format")),
+                    },
                 },
             };
             ResolvedFigure {

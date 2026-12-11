@@ -7,6 +7,7 @@ import type { SourceBadge } from "./SourceBadge";
 import type { Szint } from "./Szint";
 import type { TemakorFo } from "./TemakorFo";
 import type { Tipus } from "./Tipus";
+import type { TopicRef } from "./TopicRef";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 /**
@@ -16,7 +17,16 @@ export type Problem = {
 /**
  * Visible display id (`#1042`).
  */
-id: number, uuid: string, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source: SourceBadge | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, cimkek: Array<string>, 
+id: number, uuid: string, evfolyam: number, szint: Szint, temakor_fo: TemakorFo, temakor_al: string | null, nehezseg: number, tipus: Tipus, source_id: string | null, source: SourceBadge | null, source_ref: string | null, chapter_hint: string | null, ajanlott_pontszam: number | null, exam_part: ExamPart | null, exam_number: number | null, official_points: number | null, 
+/**
+ * The érettségi paper this problem cites when its source is another one (ADR-024 §2), e.g.
+ * `erettsegi-2005-majus-kozep-0528`; with `exam_number` it is the exam key of duplicate detection.
+ */
+exam_paper?: string, 
+/**
+ * Set when this problem was merged into a fuller duplicate (ADR-024 §5); it is then hidden from the bank.
+ */
+merged_into?: number, cimkek: Array<string>, 
 /**
  * Tiptap JSON (see `hm_math_core::doc`).
  */
@@ -28,4 +38,8 @@ scoring_guide?: ScoringGuide,
 /**
  * Where the solution comes from (`None` = unknown / legacy).
  */
-solution_origin?: SolutionOrigin, plain_text: string, created_at: string, updated_at: string, };
+solution_origin?: SolutionOrigin, 
+/**
+ * Topic tree nodes the problem sits under (ADR-025), primary first; its name is `temakor_al`.
+ */
+topics?: Array<TopicRef>, plain_text: string, created_at: string, updated_at: string, };

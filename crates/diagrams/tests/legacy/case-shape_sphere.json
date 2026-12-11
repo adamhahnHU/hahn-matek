@@ -1,0 +1,19 @@
+{
+  "spec": {
+    "a": 0.0,
+    "angle_deg": 0.0,
+    "b": 0.0,
+    "c": 0.0,
+    "h": 0.0,
+    "kind": "shape",
+    "labels": {
+      "r": "r = 3 cm"
+    },
+    "r": 3.0,
+    "shape": "sphere",
+    "show_height": true,
+    "show_radius": true,
+    "vertex_labels": true
+  },
+  "svg_sha256": "4289a013f1938c6f05064deb9cd686bb906de8846e205e50e54ab323774a942c"
+}

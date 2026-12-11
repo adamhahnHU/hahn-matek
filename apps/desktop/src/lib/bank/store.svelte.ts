@@ -9,10 +9,12 @@ import type { Ordering } from "../bindings/Ordering";
 import type { Problem } from "../bindings/Problem";
 import type { ProblemCard } from "../bindings/ProblemCard";
 import type { Source } from "../bindings/Source";
+import type { TopicNode } from "../bindings/TopicNode";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { sheet } from "../state/sheet.svelte";
 import { ui } from "../state/ui.svelte";
+import { defaultExpanded, pathLabel, pathOf } from "../topics/tree";
 import { activeFilters, buildQuery, defaultFilters, PAGE_SIZE, type FilterState } from "./filters";
 import { examPaperRows, type Row } from "./rows";
 
@@ -43,6 +45,14 @@ class BankStore {
   readonly solutionOpen = new SvelteSet<number>();
   /** Filter panel open (Érettségi bar and search are always visible). `null` = decide from the pane width. */
   filtersOpen: boolean | null = $state(null);
+  /** Témakörfa (ADR-025): all nodes with counts for the current query; refreshed with every result set. */
+  topics: TopicNode[] = $state([]);
+  topicsLoaded = $state(false);
+  /** Tree panel open in the left pane. */
+  topicsOpen = $state(false);
+  showEmptyTopics = $state(false);
+  /** Expanded nodes survive the session (and the pane remount). */
+  readonly topicsExpanded = new SvelteSet<number>();
   /** id → sheet position shown briefly as "A lapra másolva (3.)". */
   readonly copiedAt = new SvelteMap<number, number>();
   batchCopying = $state(false);
@@ -52,10 +62,12 @@ class BankStore {
   /** Rows with exam-part dividers for one exam paper; `null` = one row per card (no allocation for 20 000 rows). */
   rows: Row[] | null = $derived(this.ordering === "exam_paper" ? examPaperRows(this.items) : null);
   rowCount = $derived(this.rows ? this.rows.length : this.total);
-  active = $derived(activeFilters(this.filters, this.sources));
+  topicLabel = $derived(this.filters.topicId != null ? pathLabel(pathOf(this.topics, this.filters.topicId)) : undefined);
+  active = $derived(activeFilters(this.filters, this.sources, this.topicLabel));
   bankEmpty = $derived(this.phase === "ready" && this.total === 0 && this.filters.scope === "all" && this.active.length === 0);
 
   private generation = 0;
+  private topicGeneration = 0;
   private requested = new Set<number>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
@@ -86,8 +98,33 @@ class BankStore {
     else void this.refresh();
   }
 
+  /** Reload the tree counts for the current query (its own topic selection is ignored by the backend). */
+  async loadTopics(): Promise<void> {
+    const gen = ++this.topicGeneration;
+    try {
+      const q = buildQuery(this.filters, 0, PAGE_SIZE);
+      delete q.topic_id;
+      const nodes = await api.topicTree(q);
+      if (gen !== this.topicGeneration) return;
+      if (!this.topicsLoaded) defaultExpanded(nodes).forEach((id) => this.topicsExpanded.add(id));
+      this.topics = nodes;
+      this.topicsLoaded = true;
+      const sel = this.filters.topicId;
+      if (sel != null && !nodes.some((n) => n.id === sel)) this.setFilters({ ...this.filters, topicId: null });
+    } catch (err) {
+      console.warn("topic tree", err);
+    }
+  }
+
+  /** After edits on the Témakörök page: the tree, the cards' topic paths and the list change. */
+  async topicsChanged(): Promise<void> {
+    this.details.clear();
+    await Promise.all([this.loadTopics(), this.refresh()]);
+  }
+
   async refresh(): Promise<void> {
     clearTimeout(this.timer);
+    void this.loadTopics();
     const gen = ++this.generation;
     this.requested = new Set([0]);
     try {
@@ -216,6 +253,18 @@ class BankStore {
     setTimeout(() => {
       if (this.copiedAt.get(id) === position) this.copiedAt.delete(id);
     }, COPIED_FLASH_MS);
+  }
+
+  /** A problem's record changed in place (e.g. its topics): refresh the cached details and the visible card. */
+  patchProblem(p: Problem): void {
+    this.details.set(p.id, p);
+    this.items = this.items.map((c) => (c && c.id === p.id ? { ...c, temakor_al: p.temakor_al } : c));
+  }
+
+  /** After merges or splits: cached records are stale and the list changes. */
+  async problemsChanged(): Promise<void> {
+    this.details.clear();
+    await this.refresh();
   }
 
   /** After sources change in Settings: reload the list of books and rerun the search. */

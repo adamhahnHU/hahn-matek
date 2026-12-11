@@ -71,6 +71,8 @@ fn block(v: &Value) -> Result<Block, DocError> {
                 Some("right") => hm_math_core::doc::FigureAlign::Right,
                 _ => hm_math_core::doc::FigureAlign::Center,
             },
+            caption: Vec::new(),
+            wrap: false,
         },
         other => return Err(DocError::UnknownNode(other.into())),
     })

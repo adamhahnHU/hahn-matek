@@ -1,0 +1,82 @@
+{
+  "spec": {
+    "blank": "none",
+    "edges": [
+      {
+        "a": "P",
+        "b": "Q",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "Q",
+        "b": "P",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "P",
+        "b": "Q",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "Q",
+        "b": "R",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "R",
+        "b": "R",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "R",
+        "b": "R",
+        "directed": false,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "R",
+        "b": "P",
+        "directed": true,
+        "label": "",
+        "style": "solid"
+      },
+      {
+        "a": "P",
+        "b": "P",
+        "directed": true,
+        "label": "",
+        "style": "solid"
+      }
+    ],
+    "kind": "graph",
+    "layout": "circle",
+    "show_degrees": true,
+    "vertex_style": "dot",
+    "vertices": [
+      {
+        "id": "P",
+        "label": ""
+      },
+      {
+        "id": "Q",
+        "label": ""
+      },
+      {
+        "id": "R",
+        "label": ""
+      }
+    ]
+  },
+  "svg_sha256": "d11ee2e4e75ae3cf03d546abc8391280335cf39dca6234882360777fe4f30920"
+}
