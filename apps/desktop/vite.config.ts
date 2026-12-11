@@ -17,6 +17,8 @@ export default defineConfig({
     // Dev bridge (ADR-015): `cargo run -p hm-cli -- dev-server` serves the real backend on 127.0.0.1:1430.
     proxy: { "/__hm": { target: "http://127.0.0.1:1430", rewrite: (p) => p.replace(/^\/__hm/, "") } },
   },
+  // Component tests mount Svelte in jsdom: resolve Svelte's client build, not the server one.
+  ...(process.env.VITEST ? { resolve: { conditions: ["browser"] } } : {}),
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
     // WebView2 is evergreen Chromium.

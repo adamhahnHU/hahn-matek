@@ -4,12 +4,6 @@ Items that were consciously left out of a finished milestone. Each one names whe
 and where to start. When an item is done, delete it here in the same commit (the commit message is the record).
 Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.md` (§ Status).
 
-## UX audit for the redesign (2026-12-11, `docs/ux-audit/`)
-- [ ] Probability-tree editor crashes on open (tile and all three tree presets): `treeForms.ts` `clone()` calls
-  `structuredClone` on the Svelte `$state` proxy passed from `TreeForm.svelte` (`canAddLevel(spec)`,
-  `canAddBranch(spec, …)`). Use `$state.snapshot` or a JSON clone; add a component-level test. After the error the
-  studio stays broken until reload. Details: `docs/ux-audit/README.md` §10.
-
 ## Word import AI review (ADR-029, 2026-12-11)
 - [ ] Regenerate native figures from images: for `figure_hints` (`native_kind`), offer "Újrarajzolás a programmal" in
   the staging card — a vision call over the image that fills the kind's `DiagramSpec` (reuse `hm_ai::exam_import`

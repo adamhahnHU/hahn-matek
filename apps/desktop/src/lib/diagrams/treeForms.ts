@@ -109,17 +109,35 @@ function listAt(spec: TreeSpecT, path: TreePath): TreeNode[] | null {
   return list;
 }
 
-const clone = (spec: TreeSpecT): TreeSpecT => structuredClone(spec);
+/**
+ * Read-only lookup of the branch list under `path` (`[]` is the start). Unlike `listAt` it never writes, so it is
+ * safe on the component's reactive `$state` proxy (the limit checks run from the template).
+ */
+function peekAt(spec: TreeSpecT, path: TreePath): TreeNode[] | null {
+  let list = spec.branches;
+  for (const i of path) {
+    const n = list[i];
+    if (!n) return null;
+    list = n.children ?? [];
+  }
+  return list;
+}
+
+/**
+ * A plain deep copy. The spec is JSON data by contract; `structuredClone` would throw on a Svelte 5 `$state` proxy
+ * ("could not be cloned"), which crashed the tree editor on open (UX audit §10).
+ */
+const clone = (spec: TreeSpecT): TreeSpecT => JSON.parse(JSON.stringify(spec)) as TreeSpecT;
 
 // ---------------------------------------------------------------- limits
 
 /** A branch can be added under the node at `path` (`[]` is the start). */
 export function canAddBranch(spec: TreeSpecT, path: TreePath): boolean {
-  const list = listAt(clone(spec), path);
+  const list = peekAt(spec, path);
   if (!list) return false;
   if (list.length >= MAX_BRANCHES || path.length >= MAX_LEVELS) return false;
   // A leaf that gains its first branch stays one leaf; any further branch adds one.
-  const parent = path.length ? listAt(clone(spec), path.slice(0, -1)) : null;
+  const parent = path.length ? peekAt(spec, path.slice(0, -1)) : null;
   const isLeaf = path.length > 0 && !(parent?.[path[path.length - 1]!]?.children?.length);
   return leafCount(spec.branches) + (isLeaf ? 0 : 1) <= MAX_LEAVES;
 }
@@ -181,7 +199,7 @@ export function addLevel(spec: TreeSpecT): TreeSpecT {
   const grow = (list: TreeNode[]) =>
     list.forEach((n) => {
       if (n.children?.length) grow(n.children);
-      else n.children = structuredClone(template);
+      else n.children = template.map((t) => ({ ...t }));
     });
   grow(next.branches);
   return next;
