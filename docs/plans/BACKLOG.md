@@ -78,8 +78,6 @@ Larger:
 - [ ] **Tree:**
   - a clickable preview (the node hit regions exist);
   - a form field for a leaf's own `result`;
-  - a hint in the form when the probabilities under a node do not sum to 1;
-  - better text than "vég" for a leaf in the copy ("levél" or "végpont");
   - an edge label that sits slightly off its line in the `tree_words_decimal_points` snapshot.
 - [ ] **Number line:** labels of close marked points can overlap (no collision handling).
 - [ ] **Legacy-corpus freeze** of the new kinds and options (tree, solids, Venn layouts, number line points): run

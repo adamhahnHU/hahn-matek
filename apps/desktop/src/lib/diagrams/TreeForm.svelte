@@ -13,7 +13,7 @@
   import SegmentedControl from "../components/SegmentedControl.svelte";
   import { hu } from "../i18n/hu";
   import Group from "./Group.svelte";
-  import { fill } from "./num";
+  import { fill, formatHu } from "./num";
   import type { Problem } from "./problems";
   import {
     MAX_BRANCHES,
@@ -31,6 +31,7 @@
     removeNode,
     rows,
     setField,
+    unbalanced,
     type TreePath,
     type TreeSpecT,
   } from "./treeForms";
@@ -59,6 +60,7 @@
   const list = $derived(rows(spec));
   const levels = $derived(levelCount(spec.branches));
   const full = $derived(leafCount(spec.branches) >= 64 || levels >= MAX_LEVELS);
+  const sums = $derived(unbalanced(spec));
   const id = (path: TreePath) => path.join("-");
   const inputClass =
     "h-9 w-full rounded-control border border-line-strong bg-paper px-2.5 text-base text-ink hover:border-ink-muted";
@@ -149,6 +151,17 @@
       />
     </div>
   {/each}
+  {#if sums.length > 0}
+    <ul class="flex flex-col gap-1 text-base text-ink-muted" aria-live="polite">
+      {#each sums as u (id(u.path))}
+        <li>
+          {u.path.length
+            ? fill(T.sumUnder, { path: pathName(u.path), sum: formatHu(u.sum) })
+            : fill(T.sumStart, { sum: formatHu(u.sum) })}
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="flex flex-wrap items-center gap-2">
     <Button
       icon={Plus}

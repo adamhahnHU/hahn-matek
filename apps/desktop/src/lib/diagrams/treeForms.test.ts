@@ -14,11 +14,13 @@ import {
   leafCount,
   levelCount,
   pathName,
+  probValue,
   removeLevel,
   removeNode,
   rows,
   setField,
   uniformBranches,
+  unbalanced,
 } from "./treeForms";
 
 describe("probability tree form helpers", () => {
@@ -104,5 +106,31 @@ describe("probability tree form helpers", () => {
     const err = (code: string) => ({ code: "diagram", reason: { code } });
     expect(describeProblem(err("invalid_count"), coinTwice()).message).toBe(hu.diagrams.problems.treeCount);
     expect(describeProblem(err("invalid_data"), coinTwice()).message).toBe(hu.diagrams.problems.treeData);
+  });
+});
+
+describe("probability sums under a node", () => {
+  it("reads decimals with a comma or point and fractions; letters are unknown", () => {
+    expect(probValue("0,3")).toBeCloseTo(0.3);
+    expect(probValue("0.25")).toBeCloseTo(0.25);
+    expect(probValue("1/6")).toBeCloseTo(1 / 6);
+    expect(probValue("p")).toBeNull();
+    expect(probValue("1/0")).toBeNull();
+    expect(probValue("")).toBeNull();
+  });
+
+  it("the presets are balanced", () => {
+    expect(unbalanced(coinTwice())).toEqual([]);
+    expect(unbalanced(ballsWithoutReplacement())).toEqual([]);
+    expect(unbalanced(diceSixThrice())).toEqual([]);
+  });
+
+  it("names the node whose branches do not add up to 1 and skips groups with letters", () => {
+    let s = setField(ballsWithoutReplacement(), [1, 0], "prob", "2/4");
+    s = setField(s, [0], "prob", "p");
+    const out = unbalanced(s);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.path).toEqual([1]);
+    expect(out[0]!.sum).toBeCloseTo(0.75);
   });
 });

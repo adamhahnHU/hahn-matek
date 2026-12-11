@@ -4,6 +4,7 @@
  */
 import type { TreeNode } from "../bindings/TreeNode";
 import type { SpecOf } from "./model";
+import { parseHu } from "./num";
 
 export type TreeSpecT = SpecOf<"tree">;
 
@@ -128,6 +129,45 @@ function peekAt(spec: TreeSpecT, path: TreePath): TreeNode[] | null {
  * ("could not be cloned"), which crashed the tree editor on open (UX audit §10).
  */
 const clone = (spec: TreeSpecT): TreeSpecT => JSON.parse(JSON.stringify(spec)) as TreeSpecT;
+
+// ---------------------------------------------------------------- sums
+
+/** The value of a probability as typed (`0,3`, `0.3`, `1/6`), or `null` for letters (`p`, `1−p`) or junk. */
+export function probValue(text: string): number | null {
+  const parts = text.split("/");
+  if (parts.length > 2) return null;
+  const num = parseHu(parts[0] ?? "");
+  if (num === null) return null;
+  if (parts.length === 1) return num;
+  const den = parseHu(parts[1]!);
+  return den ? num / den : null;
+}
+
+export interface UnbalancedBranches {
+  /** The node the branches start from (`[]` is the start). */
+  path: TreePath;
+  sum: number;
+}
+
+/**
+ * Branch groups whose probabilities are all numbers but do not add up to 1. Groups with a letter or an empty field
+ * are skipped (the sum cannot be checked). Advisory only: the form still accepts the tree.
+ */
+export function unbalanced(spec: TreeSpecT): UnbalancedBranches[] {
+  const out: UnbalancedBranches[] = [];
+  const walk = (list: TreeNode[], path: TreePath) => {
+    if (list.length > 0) {
+      const values = list.map((n) => probValue(n.prob));
+      if (values.every((v): v is number => v !== null)) {
+        const sum = values.reduce((a, b) => a + b, 0);
+        if (Math.abs(sum - 1) > 1e-9) out.push({ path, sum });
+      }
+    }
+    list.forEach((n, i) => walk(n.children ?? [], [...path, i]));
+  };
+  walk(spec.branches, []);
+  return out;
+}
 
 // ---------------------------------------------------------------- limits
 
