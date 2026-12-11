@@ -62,6 +62,14 @@ function staged(name: string): WordImportResult {
   return {
     file_name: name,
     warnings_hu: ["A fájl fejlécét és láblécét kihagytuk."],
+    review: {
+      status: "reviewed",
+      ai_calls: 1,
+      notes_hu: [
+        "A mesterséges intelligencia összevont 2 szétszakadt részt 1 feladattá.",
+        "1 képet a program valószínűleg maga is meg tudna rajzolni; ezek egyelőre képként maradtak.",
+      ],
+    },
     problems: [
       {
         label: "1.",
@@ -128,6 +136,11 @@ function staged(name: string): WordImportResult {
         ],
         points: 6,
         warnings_hu: ["Egy beolvasott képet ábraként csatoltunk a feladathoz."],
+        review_hu: [
+          "Ezt a feladatot 2 szétszakadt részből vontuk össze.",
+          "Az egyik kép valószínűleg megrajzolható a programmal is (koordináta-rendszer); egyelőre képként maradt.",
+        ],
+        figure_hints: [{ figure_id: "imp-fig-1", native_kind: "coordinate" }],
       },
       {
         label: "4.",

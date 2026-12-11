@@ -224,6 +224,24 @@ pub struct StagedProblem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub grade_hint: Option<u8>,
+    /// What the AI review changed on this problem (ADR-029), informational Hungarian lines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub review_hu: Vec<String>,
+    /// Advisory figure classification of the AI review (ADR-029): figures the program could probably redraw.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FigureHint>>", optional)]
+    pub figure_hints: Vec<FigureHint>,
+}
+
+/// A figure of a staged problem that the review thinks the program could draw itself (nothing is redrawn yet).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FigureHint {
+    pub figure_id: String,
+    /// A diagram kind of the figure studio: `coordinate`, `triangle`, `shape`, `venn`, `number_line`, `chart`,
+    /// `graph`, `geometry`, `tree`.
+    pub native_kind: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -232,6 +250,40 @@ pub struct WordImportResult {
     pub file_name: String,
     pub problems: Vec<StagedProblem>,
     pub warnings_hu: Vec<String>,
+    /// Outcome of the AI review pass (ADR-029); absent when it was not requested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub review: Option<WordReview>,
+}
+
+/// How the AI review of a Word import went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum WordReviewStatus {
+    /// Nothing looked suspicious: no AI call.
+    Clean,
+    /// The suspicious spots were checked (the plan may have changed nothing).
+    Reviewed,
+    /// The proposed changes failed the safety checks; the file's own split was kept.
+    Rejected,
+    /// Suspicious spots, but no AI is configured.
+    SkippedNoAi,
+    /// The AI call failed (offline, quota…); see `error`.
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct WordReview {
+    pub status: WordReviewStatus,
+    pub ai_calls: u32,
+    /// File-level Hungarian summary lines (what changed, or why nothing did).
+    pub notes_hu: Vec<String>,
+    /// Why the AI call failed (`status = failed`); the frontend shows its usual error text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<crate::CommandError>,
 }
 
 // ------------------------------------------------------------------ Per-problem variants (Addendum B)

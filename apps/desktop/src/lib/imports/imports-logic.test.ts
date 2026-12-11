@@ -84,9 +84,19 @@ describe("Word staging", () => {
         diagrams: [],
         points: null,
         warnings_hu: ["Ellenőrizd."],
+        review_hu: ["Ezt a feladatot 2 szétszakadt részből vontuk össze."],
+        figure_hints: [{ figure_id: "f1", native_kind: "number_line" }],
       },
     ],
   };
+
+  it("carries the automatic review's notes and figure hints onto the rows", () => {
+    const rows = rowsFromResult(result);
+    expect(rows[0]!.review_hu).toEqual([]);
+    expect(rows[0]!.figure_hints).toEqual([]);
+    expect(rows[1]!.review_hu).toEqual(["Ezt a feladatot 2 szétszakadt részből vontuk össze."]);
+    expect(rows[1]!.figure_hints[0]!.native_kind).toBe("number_line");
+  });
 
   it("stages every problem selected; select all / none works and saved rows stay out", () => {
     let rows = rowsFromResult(result);

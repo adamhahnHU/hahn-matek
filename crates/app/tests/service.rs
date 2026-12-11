@@ -324,6 +324,17 @@ async fn asset_data_url_is_confined() {
         call(&s, "asset_data_url", json!({"path": "missing.png"})).await,
         Err(CommandError::NotFound)
     );
+    // A metafile from an older Word import is never served as is (the WebView cannot draw it, ADR-030 §1).
+    let mut emf = vec![0u8; 88];
+    emf[0] = 1;
+    emf[4] = 88;
+    emf[40..44].copy_from_slice(b" EMF");
+    std::fs::write(d.path().join("assets").join("old.emf"), &emf).unwrap();
+    let url = ok(&s, "asset_data_url", json!({"path": "old.emf"})).await;
+    assert!(
+        url.as_str().unwrap().starts_with("data:image/svg+xml;base64,"),
+        "{url}"
+    );
 }
 
 #[tokio::test]

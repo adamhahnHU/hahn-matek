@@ -31,6 +31,8 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [026](ADR-026-text-wrap-around-figures.md) | Wrapping text around figures and images | Accepted (block-level wrap, after spike) |
 | [027](ADR-027-answer-spaces-v2.md) | Answer spaces v2: figure blanks, tables, choice/true-false, answer keys | Accepted |
 | [028](ADR-028-figure-captions-and-rows.md) | Figure captions and figure rows | Accepted |
+| [029](ADR-029-word-import-ai-review.md) | AI review pass for Word imports (token-sparing edit plans) | Accepted |
+| [030](ADR-030-word-import-figures-tables-drawings.md) | Word import: displayable figures, real tables, drawn shapes, typed formulas | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build

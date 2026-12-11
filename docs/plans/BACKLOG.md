@@ -4,6 +4,41 @@ Items that were consciously left out of a finished milestone. Each one names whe
 and where to start. When an item is done, delete it here in the same commit (the commit message is the record).
 Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.md` (§ Status).
 
+## Word import AI review (ADR-029, 2026-12-11)
+- [ ] Regenerate native figures from images: for `figure_hints` (`native_kind`), offer "Újrarajzolás a programmal" in
+  the staging card — a vision call over the image that fills the kind's `DiagramSpec` (reuse `hm_ai::exam_import`
+  call/repair; validate with the figure checkers of `hm_math_core::verify::figures`). Today the hint is advisory only.
+- [ ] Split pieces whose new label is source-coded (`4/050528/9.)`): resolve `exam_ref` like the coded parser does
+  (`hm_store::exam_ref::resolve` + the file's level hint) and strip the label from the statement text.
+- [ ] Section headings / theory blocks glued to a problem (research note §2 P1 7–8): add a `heading` / `theory` op
+  to the edit plan once the content model has a theory kind.
+- [ ] Run the review in `hahn-matek-cli import-word` behind a `--ai-review` flag (needs the CLI to load AI settings).
+- [ ] Settings switch to turn the review off, if the teacher asks for one (the command already takes
+  `ai_review: false`). Today it is on whenever a Fast-tier key exists.
+- [ ] Progress text while the review runs (the dialog shows "A fájl beolvasása…" for the whole call).
+- [ ] Measure on the private corpus: how many of the 85 `.docx` trigger a call, average tokens, merge precision.
+
+## Word import figures, tables, drawings, typed formulas (ADR-030, 2026-12-11)
+- [ ] Metafiles: clipping (`INTERSECTCLIPRECT`, `SELECTCLIPPATH`), regions (`FILLRGN`/`PAINTRGN`), `POLYDRAW`,
+  pattern/hatched brushes (approximated by their colour) and EMF+-only files (no GDI fallback) are not interpreted;
+  such pictures are marked "not every detail" or become the placeholder. Check with the teacher's real Excel pastes.
+- [x] SVGs converted from metafiles that hold bitmaps embed PNG `data:` URLs: `resvg` now has `raster-images`, so
+  the `.docx` writer's PNG fallback keeps the bitmap part (2026-12-11).
+- [ ] Converted Word drawings are static SVG pictures; offer "convert to a Diagram Studio figure" for simple ones
+  (triangles, coordinate grids drawn line by line) so they become editable.
+- [ ] Shapes anchored to different paragraphs of one figure (labels in separate text boxes) become separate
+  pictures; only drawings within one paragraph are merged. Page/margin-relative anchors use raw offsets.
+- [ ] VML path formulas (`@n`, `v:formulas`) and `ae`/`al` arcs are skipped (only known `o:spt` geometries are drawn
+  instead); DrawingML presets beyond the common set (arcs, block arrows, stars, callouts) are skipped.
+- [ ] Text-box text inside drawings is plain text (maths in a text box loses its layout).
+- [ ] Data tables: vertically merged cells (`vMerge`) are left empty instead of spanning; cell shading/answer
+  colours (gap analysis P2/15) are not kept; pictures in data cells are moved after the table (editor cells hold
+  paragraphs only).
+- [ ] Typed formulas: only `_`/`^`/script runs/Unicode scripts trigger detection; operator-dense text without scripts
+  (`(3x-4)–(6x–7)=0`) is still text (gap analysis P2/11 second half).
+- [ ] A drawing in the text before the first problem is dropped together with that text (only the generic preamble
+  notice is shown).
+
 ## UX layout review (2026-12-10, demo mode at 1280 × 720)
 Layout only (visual design comes later). Settings stay technical on purpose: the teacher's family member runs them.
 Quick wins:

@@ -246,7 +246,7 @@ fn system(role: &str) -> String {
 
 // ------------------------------------------------------------------ schemas
 
-fn obj(props: Value) -> Value {
+pub(crate) fn obj(props: Value) -> Value {
     let required: Vec<String> = props
         .as_object()
         .map(|m| m.keys().cloned().collect())
@@ -254,15 +254,15 @@ fn obj(props: Value) -> Value {
     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
 }
 
-fn arr(items: Value) -> Value {
+pub(crate) fn arr(items: Value) -> Value {
     json!({"type": "array", "items": items})
 }
 
-fn s() -> Value {
+pub(crate) fn s() -> Value {
     json!({"type": "string"})
 }
 
-fn int() -> Value {
+pub(crate) fn int() -> Value {
     json!({"type": "integer"})
 }
 
@@ -346,7 +346,11 @@ fn with_pages(mut req: AiRequest, pages: &[PageImage]) -> AiRequest {
     req
 }
 
-async fn call<T: serde::de::DeserializeOwned>(router: &Router, req: AiRequest) -> Result<Called<T>, AiError> {
+/// Router call → string-repaired, deserialized answer + usage (shared with [`crate::import_review`]).
+pub(crate) async fn call<T: serde::de::DeserializeOwned>(
+    router: &Router,
+    req: AiRequest,
+) -> Result<Called<T>, AiError> {
     let resp = router.complete(req).await?;
     let mut json = resp.json.ok_or(AiError::BadResponse)?;
     repair_strings(&mut json);

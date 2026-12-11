@@ -686,27 +686,34 @@ fn native_word_drawings_are_reported_not_silently_dropped() {
         ..Default::default()
     };
     docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
-    let (problems, warnings, _dir) = import(&docx);
+    let (problems, warnings, dir) = import(&docx);
     assert_eq!(problems.len(), 4, "{warnings:?}");
-    let has = |i: usize| problems[i].warnings_hu.iter().any(|w| w == NATIVE_DRAWING_HU);
-    assert!(
-        has(0),
-        "DrawingML shape + text box: {:?}",
-        problems[0].warnings_hu
-    );
-    assert_eq!(
-        problems[0]
-            .warnings_hu
+    // Shapes are converted into pictures now (ADR-030 §3): nothing is dropped and nothing needs a warning.
+    for p in &problems {
+        assert!(
+            !p.warnings_hu.iter().any(|w| w == NATIVE_DRAWING_HU),
+            "{:?}",
+            p.warnings_hu
+        );
+    }
+    let svg = |i: usize| -> Vec<String> {
+        problems[i]
+            .diagrams
             .iter()
-            .filter(|w| *w == NATIVE_DRAWING_HU)
-            .count(),
-        1,
-        "reported once"
-    );
-    assert!(has(1), "VML group of lines");
-    assert!(!has(2), "a horizontal rule is not a figure");
-    assert!(!has(3), "an ordinary picture is not a native drawing");
+            .filter_map(|f| match f {
+                Figure::Asset { path, mime, .. } if mime == "image/svg+xml" => {
+                    Some(std::fs::read_to_string(dir.path().join(path)).unwrap())
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(svg(0).iter().any(|s| s.contains(">P</text>")), "{:?}", svg(0));
+    assert_eq!(problems[1].label, "2.");
+    assert_eq!(svg(1).len(), 2, "text-box arrow + VML group");
+    assert!(svg(2).is_empty(), "a horizontal rule is not a figure");
     assert_eq!(problems[3].diagrams.len(), 1);
+    assert!(svg(3).is_empty());
 }
 
 #[test]
@@ -714,7 +721,7 @@ fn drawing_in_the_preamble_is_reported_at_file_level() {
     use hm_export::docx_import::NATIVE_DRAWING_HU;
     let docx = Docx {
         body: [
-            p(vml_group()),
+            p(r#"<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><wp:docPr id="8" name="Diagram 8"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdChart"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#),
             p(&r("1. Első feladat.")),
             p(&r("2. Második feladat.")),
         ]
@@ -1094,4 +1101,590 @@ fn a_page_relative_offset_counts_the_margin_and_the_picture_width() {
         figure_layouts(&problems[1].content_doc),
         [("right".to_string(), true)]
     );
+}
+
+// ------------------------------------------------------------------ pictures that must always display (ADR-030 §1)
+
+/// Minimal EMF builder: header with a 50 × 25 mm frame on a 96-dpi device, then the given records and EOF.
+fn emf(records: &[Vec<u8>]) -> Vec<u8> {
+    fn le(v: i32) -> [u8; 4] {
+        v.to_le_bytes()
+    }
+    let mut body: Vec<u8> = records.concat();
+    body.extend_from_slice(&rec(14, &[0, 0, 0, 16, 0, 0, 0, 0]));
+    let mut h = Vec::new();
+    h.extend_from_slice(&le(1));
+    h.extend_from_slice(&le(88));
+    for v in [0, 0, 189, 94] {
+        h.extend_from_slice(&le(v)); // bounds (device px)
+    }
+    for v in [0, 0, 5000, 2500] {
+        h.extend_from_slice(&le(v)); // frame (0.01 mm)
+    }
+    h.extend_from_slice(b" EMF");
+    h.extend_from_slice(&le(0x10000));
+    h.extend_from_slice(&le(88 + body.len() as i32));
+    h.extend_from_slice(&le(records.len() as i32 + 2));
+    h.extend_from_slice(&[1, 0, 0, 0]); // handles, reserved
+    h.extend_from_slice(&le(0)); // nDescription
+    h.extend_from_slice(&le(0)); // offDescription
+    h.extend_from_slice(&le(0)); // nPalEntries
+    h.extend_from_slice(&le(1920)); // device px
+    h.extend_from_slice(&le(1080));
+    h.extend_from_slice(&le(508)); // device mm (≈ 96 dpi)
+    h.extend_from_slice(&le(286));
+    assert_eq!(h.len(), 88);
+    h.extend_from_slice(&body);
+    h
+}
+
+fn rec(ty: u32, params: &[u8]) -> Vec<u8> {
+    let mut r = Vec::new();
+    r.extend_from_slice(&ty.to_le_bytes());
+    r.extend_from_slice(&(8 + params.len() as u32).to_le_bytes());
+    r.extend_from_slice(params);
+    r
+}
+
+fn ints(v: &[i32]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// `EXTTEXTOUTW` drawing `text` at `(x, y)`.
+fn emf_text(x: i32, y: i32, text: &str) -> Vec<u8> {
+    let utf16: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let n = text.encode_utf16().count() as i32;
+    let mut p = ints(&[0, 0, 0, 0, 1]); // bounds, graphics mode
+    p.extend_from_slice(&1f32.to_le_bytes());
+    p.extend_from_slice(&1f32.to_le_bytes());
+    // EMRTEXT: reference, nChars, offString (from record start), options, rect, offDx
+    let off_string = 8 + 28 + 40;
+    p.extend_from_slice(&ints(&[x, y, n, off_string, 0, 0, 0, 0, 0, 0]));
+    p.extend_from_slice(&utf16);
+    while !p.len().is_multiple_of(4) {
+        p.push(0);
+    }
+    rec(84, &p)
+}
+
+/// A 24-bit DIB (BITMAPINFOHEADER + pixels) of `w × h` red pixels.
+fn dib(w: i32, h: i32) -> (Vec<u8>, Vec<u8>) {
+    let mut info = ints(&[40, w, h]);
+    info.extend_from_slice(&1u16.to_le_bytes());
+    info.extend_from_slice(&24u16.to_le_bytes());
+    info.extend_from_slice(&ints(&[0, 0, 0, 0, 0, 0]));
+    let stride = ((w * 3 + 3) / 4 * 4) as usize;
+    let mut bits = vec![0u8; stride * h as usize];
+    for row in 0..h as usize {
+        for x in 0..w as usize {
+            bits[row * stride + x * 3 + 2] = 255;
+        }
+    }
+    (info, bits)
+}
+
+fn emf_stretchdibits(x: i32, y: i32, w: i32, h: i32) -> Vec<u8> {
+    let (info, bits) = dib(w, h);
+    let off_bmi = 8 + 72;
+    let off_bits = off_bmi + info.len() as i32;
+    let mut p = ints(&[0, 0, w, h, x, y, 0, 0, w, h]);
+    p.extend_from_slice(&ints(&[
+        off_bmi,
+        info.len() as i32,
+        off_bits,
+        bits.len() as i32,
+        0,
+        0x00CC_0020,
+        w,
+        h,
+    ]));
+    p.extend_from_slice(&info);
+    p.extend_from_slice(&bits);
+    rec(81, &p)
+}
+
+fn picture_doc(part: &str, bytes: Vec<u8>) -> (Vec<ImportedProblem>, Vec<String>, tempfile::TempDir) {
+    let mut docx = Docx {
+        body: [p(&r("1. Olvasd le az ábráról!")), p(&drawing("rIdImg1", "Ábra"))].concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, part, bytes);
+    import(&docx)
+}
+
+fn asset(problem: &ImportedProblem, dir: &tempfile::TempDir) -> (String, Vec<u8>) {
+    let Figure::Asset { path, mime, .. } = &problem.diagrams[0] else {
+        panic!("asset expected")
+    };
+    (mime.clone(), std::fs::read(dir.path().join(path)).unwrap())
+}
+
+#[test]
+fn emf_with_lines_rectangles_and_text_becomes_svg() {
+    let bytes = emf(&[
+        rec(27, &ints(&[10, 10])),                  // MOVETOEX
+        rec(54, &ints(&[150, 80])),                 // LINETO
+        rec(43, &ints(&[20, 20, 60, 50])),          // RECTANGLE
+        rec(42, &ints(&[100, 10, 140, 40])),        // ELLIPSE
+        rec(38, &ints(&[1, 0, 2, 0, 0x0000_00FF])), // CREATEPEN (red, 2 px) as handle 1
+        rec(37, &ints(&[1])),                       // SELECTOBJECT
+        rec(87, &{
+            // POLYLINE16: bounds, count, points
+            let mut v = ints(&[0, 0, 0, 0, 3]);
+            for (x, y) in [(5i16, 90i16), (50, 60), (95, 90)] {
+                v.extend_from_slice(&x.to_le_bytes());
+                v.extend_from_slice(&y.to_le_bytes());
+            }
+            v
+        }),
+        emf_text(30, 70, "Árvíztűrő A"),
+    ]);
+    let (problems, _, dir) = picture_doc("media/image1.emf", bytes);
+    assert_eq!(problems[0].diagrams.len(), 1);
+    let (mime, svg) = asset(&problems[0], &dir);
+    assert_eq!(mime, "image/svg+xml");
+    let svg = String::from_utf8(svg).unwrap();
+    assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+    assert!(svg.contains("Árvíztűrő A"), "{svg}");
+    assert!(svg.contains(r##"stroke="#ff0000""##), "{svg}");
+    assert!(svg.matches("<path").count() >= 4, "{svg}");
+    assert!(svg.contains(r#"width="50mm""#), "{svg}");
+    assert!(
+        !problems[0].warnings_hu.iter().any(|w| w.contains("ábrá")),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+}
+
+#[test]
+fn emf_that_only_wraps_a_bitmap_becomes_a_png() {
+    let (problems, _, dir) = picture_doc("media/image1.emf", emf(&[emf_stretchdibits(0, 0, 4, 3)]));
+    let (mime, png) = asset(&problems[0], &dir);
+    assert_eq!(mime, "image/png");
+    let img = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert_eq!(img.dimensions(), (4, 3));
+    assert_eq!(img.get_pixel(0, 0).0, [255, 0, 0, 255]);
+}
+
+#[test]
+fn wmf_with_placeable_header_becomes_svg() {
+    let mut w: Vec<u8> = Vec::new();
+    w.extend_from_slice(&[0xD7, 0xCD, 0xC6, 0x9A, 0, 0]);
+    for v in [0i16, 0, 1440, 720] {
+        w.extend_from_slice(&v.to_le_bytes());
+    }
+    w.extend_from_slice(&1440u16.to_le_bytes());
+    w.extend_from_slice(&[0, 0, 0, 0, 0, 0]); // reserved + checksum
+    // META_HEADER (9 words)
+    w.extend_from_slice(&[1, 0, 9, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+    let record = |func: u16, params: &[i16]| {
+        let mut r = Vec::new();
+        r.extend_from_slice(&(3 + params.len() as u32).to_le_bytes());
+        r.extend_from_slice(&func.to_le_bytes());
+        for p in params {
+            r.extend_from_slice(&p.to_le_bytes());
+        }
+        r
+    };
+    w.extend(record(0x0325, &[3, 0, 0, 720, 360, 1440, 0])); // POLYLINE
+    // TEXTOUT "Kő" in a Central European font: CREATEFONTINDIRECT with charset 238, select, draw
+    let mut font = vec![-200i16, 0, 0, 0, 400];
+    font.push(i16::from_le_bytes([0, 0])); // italic, underline
+    font.push(i16::from_le_bytes([0, 238u8])); // strikeout, charset
+    font.extend([0i16; 2]);
+    font.extend([0i16; 16]); // face name
+    w.extend(record(0x02FB, &font));
+    w.extend(record(0x012D, &[0]));
+    w.extend(record(0x0521, &[2, i16::from_le_bytes([b'K', 0xF5]), 600, 100]));
+    w.extend(record(0x0000, &[]));
+    let (problems, _, dir) = picture_doc("media/image1.wmf", w);
+    let (mime, svg) = asset(&problems[0], &dir);
+    assert_eq!(mime, "image/svg+xml");
+    let svg = String::from_utf8(svg).unwrap();
+    assert!(svg.contains(">Kő<"), "{svg}");
+    assert!(svg.contains(r#"width="25.4mm""#), "{svg}");
+}
+
+#[test]
+fn unreadable_drawing_format_gets_a_placeholder_and_a_warning() {
+    use hm_export::docx_import::LEGACY_IMAGE_HU;
+    let (problems, _, dir) = picture_doc("media/image1.emf", emf(&[]));
+    let (mime, svg) = asset(&problems[0], &dir);
+    assert_eq!(mime, "image/svg+xml");
+    assert!(String::from_utf8(svg).unwrap().contains("nem sikerült átvenni"));
+    assert!(problems[0].warnings_hu.iter().any(|w| w == LEGACY_IMAGE_HU));
+    // the original is kept next to the placeholder
+    let kept: Vec<_> = std::fs::read_dir(dir.path().join("import"))
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.path().extension().is_some_and(|x| x == "emf"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+}
+
+#[test]
+fn bmp_gif_and_tiff_become_png() {
+    let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(5, 4, image::Rgb([0, 128, 255])));
+    for (fmt, part) in [
+        (image::ImageFormat::Bmp, "media/image1.bmp"),
+        (image::ImageFormat::Gif, "media/image1.gif"),
+        (image::ImageFormat::Tiff, "media/image1.tif"),
+    ] {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut buf, fmt).unwrap();
+        let (problems, _, dir) = picture_doc(part, buf.into_inner());
+        let (mime, png) = asset(&problems[0], &dir);
+        assert_eq!(mime, "image/png", "{part}");
+        assert_eq!(image::load_from_memory(&png).unwrap().width(), 5, "{part}");
+        assert!(
+            problems[0].warnings_hu.is_empty(),
+            "{part}: {:?}",
+            problems[0].warnings_hu
+        );
+    }
+}
+
+#[test]
+fn linked_pictures_and_old_vml_relids_are_handled() {
+    use hm_export::docx_import::LINKED_IMAGE_HU;
+    let linked = r#"<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><wp:docPr id="2" name="Kép 2"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip r:link="rIdLink"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
+    let relid = r#"<w:r><w:pict><v:shape style="width:60pt;height:40pt"><v:imagedata o:relid="rIdImg1" o:title=""/></v:shape></w:pict></w:r>"#;
+    let mut docx = Docx {
+        body: [
+            p(&r("1. Hivatkozott kép:")),
+            p(linked),
+            p(&r("2. Régi Word-kép:")),
+            p(relid),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let mut bytes_docx = docx;
+    bytes_docx.rels.push((
+        "rIdLink".into(),
+        REL_IMAGE,
+        "file:///C:/kepek/abra.png\" TargetMode=\"External".into(),
+    ));
+    let (problems, _, _dir) = import(&bytes_docx);
+    assert_eq!(problems.len(), 2);
+    assert!(
+        problems[0].warnings_hu.iter().any(|w| w == LINKED_IMAGE_HU),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+    assert_eq!(problems[1].diagrams.len(), 1);
+}
+
+#[test]
+fn stored_legacy_pictures_are_converted_for_display() {
+    let bytes = emf(&[rec(43, &ints(&[20, 20, 60, 50]))]);
+    let (out, mime) = hm_export::docx_import::images::to_web_image(&bytes).expect("converted");
+    assert_eq!(mime, "image/svg+xml");
+    assert!(String::from_utf8(out).unwrap().contains("<path"));
+    assert!(hm_export::docx_import::images::to_web_image(PNG).is_none());
+}
+
+// ------------------------------------------------------------------ tables (ADR-030 §2)
+
+fn tc(content: &str) -> String {
+    format!("<w:tc><w:tcPr/>{content}</w:tc>")
+}
+fn tr(cells: &[String]) -> String {
+    format!("<w:tr>{}</w:tr>", cells.concat())
+}
+fn tbl(rows: &[String]) -> String {
+    format!("<w:tbl><w:tblPr/>{}</w:tbl>", rows.concat())
+}
+
+fn blocks_of<'a>(doc: &'a Value, ty: &str) -> Vec<&'a Value> {
+    doc["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|b| b["type"] == ty)
+        .collect()
+}
+
+#[test]
+fn data_table_becomes_a_table_block_with_text_and_maths() {
+    let mut docx = Docx {
+        body: [
+            p(&r("1. Töltsd ki a táblázatot!")),
+            tbl(&[
+                tr(&[tc(&p(&bold("x"))), tc(&p(&bold("f(x)"))), tc(&p(&bold("Ábra")))]),
+                tr(&[
+                    tc(&p(&r("1"))),
+                    tc(&p(&math(&format!(
+                        "<m:f><m:num>{}</m:num><m:den>{}</m:den></m:f>",
+                        mr("1"),
+                        mr("2")
+                    )))),
+                    tc(&p(&drawing("rIdImg1", "kis ábra"))),
+                ]),
+                tr(&[
+                    tc(&p(&r("3,5"))),
+                    format!(
+                        r#"<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>{}</w:tc>"#,
+                        p(&r("nincs"))
+                    ),
+                ]),
+            ]),
+            p(&r("2. Következő feladat.")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 2, "{warnings:?}");
+    let doc = &problems[0].content_doc;
+    let tables = blocks_of(doc, "table");
+    assert_eq!(tables.len(), 1, "{doc:#}");
+    let rows = tables[0]["content"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        assert_eq!(row["content"].as_array().unwrap().len(), 3, "{row:#}");
+    }
+    assert_eq!(rows[0]["content"][0]["type"], "tableHeader");
+    assert_eq!(rows[1]["content"][0]["type"], "tableCell");
+    // every cell holds paragraphs only (editor schema), maths stays maths
+    for row in rows {
+        for cell in row["content"].as_array().unwrap() {
+            for b in cell["content"].as_array().unwrap() {
+                assert_eq!(b["type"], "paragraph", "{cell:#}");
+            }
+        }
+    }
+    assert_has_math(doc, "\\frac{1}{2}");
+    // the picture of a data cell is kept, right after the table
+    assert_eq!(problems[0].diagrams.len(), 1);
+    assert_eq!(blocks_of(doc, "figure").len(), 1);
+    assert!(!warnings.iter().any(|w| w.contains("táblázat")), "{warnings:?}");
+}
+
+#[test]
+fn picture_table_becomes_a_figure_row_and_frames_are_flattened() {
+    let mut docx = Docx {
+        body: [
+            p(&r("1. Melyik grafikon tartozik a függvényhez?")),
+            tbl(&[tr(&[
+                tc(&[p(&drawing("rIdImg1", "")), p(&r("A)"))].concat()),
+                tc(&[p(&drawing("rIdImg1", "")), p(&r("B)"))].concat()),
+            ])]),
+            // a one-cell frame around the next problem
+            tbl(&[tr(&[tc(
+                &[p(&r("2. Keretes feladat.")), p(&r("Második sora."))].concat()
+            )])]),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    docx.add_part("rIdImg1", REL_IMAGE, "media/image1.png", PNG.to_vec());
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 2, "{warnings:?}");
+    let rows = blocks_of(&problems[0].content_doc, "figureRow");
+    assert_eq!(rows.len(), 1, "{:#}", problems[0].content_doc);
+    let items = rows[0]["content"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(text(&problems[0].content_doc).contains("B)"));
+    assert!(text(&problems[1].content_doc).contains("Második sora."));
+    assert!(blocks_of(&problems[1].content_doc, "table").is_empty());
+}
+
+// ------------------------------------------------------------------ native drawings → pictures (ADR-030 §3)
+
+const NS_WPG: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";
+
+fn svg_of(problem: &ImportedProblem, dir: &tempfile::TempDir) -> String {
+    let svgs: Vec<String> = problem
+        .diagrams
+        .iter()
+        .filter_map(|f| match f {
+            Figure::Asset { path, mime, .. } if mime == "image/svg+xml" => {
+                Some(std::fs::read_to_string(dir.path().join(path)).unwrap())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(svgs.len(), 1, "{:?}", problem.diagrams);
+    svgs[0].clone()
+}
+
+#[test]
+fn vml_group_with_lines_oval_and_point_labels_becomes_a_picture() {
+    use hm_export::docx_import::{NATIVE_DRAWING_HU, NATIVE_DRAWING_PARTIAL_HU};
+    let group = r##"<w:r><w:pict><v:group style="position:absolute;margin-left:0;margin-top:0;width:200pt;height:100pt" coordsize="200,100"><v:line from="0,100" to="200,100" strokecolor="black" strokeweight="1pt"><v:stroke endarrow="block"/></v:line><v:oval style="position:absolute;left:90;top:40;width:20;height:20" fillcolor="#ff0000"/><v:polyline points="0,0,50,80,100,0" filled="f"/><v:shape style="position:absolute;left:10;top:10;width:30;height:20" type="#_x0000_t202" filled="f" stroked="f"><v:textbox inset="0,0,0,0"><w:txbxContent><w:p><w:r><w:t>A</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape><v:shape style="position:absolute;left:150;top:10;width:30;height:20" path="m@0,l@1,10e"/></v:group></w:pict></w:r>"##;
+    let docx = Docx {
+        body: [
+            p(&r("1. Az ábrán az A pont látható.")),
+            p(group),
+            p(&r("2. Másik.")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    let (problems, _, dir) = import(&docx);
+    assert_eq!(problems.len(), 2);
+    let svg = svg_of(&problems[0], &dir);
+    assert!(roxmltree::Document::parse(&svg).is_ok(), "{svg}");
+    assert!(svg.contains(">A</text>"), "{svg}");
+    assert!(svg.contains(r##"fill="#ff0000""##), "{svg}");
+    assert!(
+        svg.matches("<path").count() >= 4,
+        "line + arrowhead + oval + polyline: {svg}"
+    );
+    // the formula path could not be drawn: reported, not silent
+    let w = &problems[0].warnings_hu;
+    assert!(w.iter().any(|x| x == NATIVE_DRAWING_PARTIAL_HU), "{w:?}");
+    assert!(!w.iter().any(|x| x == NATIVE_DRAWING_HU), "{w:?}");
+}
+
+#[test]
+fn drawingml_group_with_triangle_and_text_box_becomes_a_picture() {
+    let wgp = format!(
+        r#"<w:r><w:drawing><wp:anchor><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="2540000" cy="1270000"/><wp:wrapNone/><wp:docPr id="5" name="Csoport 5"/><a:graphic><a:graphicData uri="{NS_WPG}"><wpg:wgp xmlns:wpg="{NS_WPG}" xmlns:wps="{NS_WPS}"><wpg:cNvGrpSpPr/><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/><a:chOff x="0" y="0"/><a:chExt cx="2540000" cy="1270000"/></a:xfrm></wpg:grpSpPr><wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="1270000"/></a:xfrm><a:prstGeom prst="triangle"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp><wps:wsp><wps:spPr><a:xfrm><a:off x="1300000" y="0"/><a:ext cx="1240000" cy="1270000"/></a:xfrm><a:custGeom><a:pathLst><a:path w="100" h="100" fill="none"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="100" y="100"/></a:lnTo><a:cubicBezTo><a:pt x="50" y="100"/><a:pt x="0" y="50"/><a:pt x="0" y="0"/></a:cubicBezTo></a:path></a:pathLst></a:custGeom><a:ln w="9525"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill><a:prstDash val="dash"/></a:ln></wps:spPr><wps:bodyPr/></wps:wsp><wps:wsp><wps:spPr><a:xfrm><a:off x="600000" y="0"/><a:ext cx="300000" cy="250000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>B</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/></wps:wsp></wpg:wgp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>"#
+    );
+    let docx = Docx {
+        body: [
+            p(&format!("{wgp}{}", r("1. A háromszög csúcsa B."))),
+            p(&r("2. Másik.")),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    let (problems, _, dir) = import(&docx);
+    assert_eq!(problems.len(), 2, "the drawing must not hide the label");
+    assert_eq!(problems[0].label, "1.");
+    let svg = svg_of(&problems[0], &dir);
+    assert!(svg.contains(">B</text>"), "{svg}");
+    assert!(
+        svg.contains(r##"stroke="#0000ff""##) && svg.contains("stroke-dasharray"),
+        "{svg}"
+    );
+    assert!(svg.contains(r##"stroke="#000000""##), "{svg}");
+    assert!(
+        svg.contains(r#"width="72.98mm""#),
+        "frame 200 pt + padding: {svg}"
+    );
+    assert!(
+        problems[0].warnings_hu.is_empty(),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+}
+
+#[test]
+fn charts_still_warn() {
+    use hm_export::docx_import::NATIVE_DRAWING_HU;
+    let chart = r#"<w:r><w:drawing><wp:inline><wp:extent cx="900000" cy="900000"/><wp:docPr id="8" name="Diagram 8"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdChart"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#;
+    let docx = Docx {
+        body: [p(&r("1. Olvasd le a diagramról!")), p(chart)].concat(),
+        ..Default::default()
+    };
+    let (problems, _, _dir) = import(&docx);
+    assert!(
+        problems[0].warnings_hu.iter().any(|w| w == NATIVE_DRAWING_HU),
+        "{:?}",
+        problems[0].warnings_hu
+    );
+    assert!(problems[0].diagrams.is_empty());
+}
+
+// ------------------------------------------------------------------ typed formulas (ADR-030 §4)
+
+fn sub_run(t: &str) -> String {
+    format!(r#"<w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t>{t}</w:t></w:r>"#)
+}
+fn sup_run(t: &str) -> String {
+    format!(r#"<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>{t}</w:t></w:r>"#)
+}
+
+#[test]
+fn typed_sequence_notation_becomes_maths() {
+    let body = [
+        p(&r(
+            "1. Az a_n számtani sorozatban a_1 = 3 és a_{n+1} = a_n + 2. Mennyi S_10 és b_10?",
+        )),
+        p(&format!(
+            "{}{}{}",
+            r("2. Legyen a"),
+            sub_run("n"),
+            r(" = 2n, és a mértani sorozat hányadosa q^n.")
+        )),
+        p(&format!(
+            "{}{}{}{}{}",
+            r("3. Oldd meg: 27x–3x"),
+            sup_run("2"),
+            r("–42=0, a terület 5 cm"),
+            sup_run("2"),
+            r(".")
+        )),
+        p(&r("4. A file_name.docx és a my_var nem képlet, x_max sem.")),
+        p(&format!("{}{}{}", r("5. Az a"), sub_run("n+1"), r(" tag."))),
+    ]
+    .concat();
+    let (problems, _, _dir) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    assert_eq!(problems.len(), 5);
+    let m = |i: usize| maths(&problems[i].content_doc);
+    for want in ["a_{n}", "a_{1}", "a_{n+1}", "S_{10}", "b_{10}"] {
+        assert!(
+            m(0).iter().any(|x| hm_math_core::same_math(x, want)),
+            "{want}: {:?}",
+            m(0)
+        );
+    }
+    assert!(
+        m(1).iter().any(|x| hm_math_core::same_math(x, "a_{n}")),
+        "{:?}",
+        m(1)
+    );
+    assert!(
+        m(1).iter().any(|x| hm_math_core::same_math(x, "q^{n}")),
+        "{:?}",
+        m(1)
+    );
+    assert!(
+        m(2).iter().any(|x| hm_math_core::same_math(x, "27x-3x^{2}-42=0")),
+        "{:?}",
+        m(2)
+    );
+    assert!(
+        text(&problems[2].content_doc).contains("5 cm²"),
+        "{}",
+        text(&problems[2].content_doc)
+    );
+    assert!(m(3).is_empty(), "{:?}", m(3));
+    assert!(text(&problems[3].content_doc).contains("file_name.docx"));
+    assert!(
+        m(4).iter().any(|x| hm_math_core::same_math(x, "a_{n+1}")),
+        "{:?}",
+        m(4)
+    );
+}
+
+#[test]
+fn six_digit_source_codes_split_the_sorozatok_sheet() {
+    let body = [
+        p(&bold("12. Sorozatok összefoglalás")),
+        p(&r("1/050528/7.) Egy számtani sorozat első tagja 2.")),
+        p(&r("a) Mennyi a 10. tag?")),
+        p(&r("2/061025/12.) Egy mértani sorozat hányadosa 3. (4 pont)")),
+        p(&r("3/04M1/11.) A sorozat összege 81.")),
+    ]
+    .concat();
+    let (problems, _, _dir) = import(&Docx {
+        body,
+        ..Default::default()
+    });
+    let labels: Vec<&str> = problems.iter().map(|p| p.label.as_str()).collect();
+    assert_eq!(labels, ["1.", "2.", "3."]);
+    // the numbered sheet title is a heading, not problem 12
+    assert_eq!(problems[0].heading_path, ["Sorozatok összefoglalás"]);
+    assert_eq!(problems[1].points, Some(4));
+    assert_eq!(sub_parts(&problems[0].content_doc), 1);
+    assert!(text(&problems[2].content_doc).contains("81"));
 }

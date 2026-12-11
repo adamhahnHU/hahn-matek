@@ -51,6 +51,10 @@ export const imports = {
   doneHeading: "Kész",
   closeAfter: "Bezárás",
   warningsHeading: "Megjegyzések",
+  review: {
+    heading: "Automatikus ellenőrzés",
+    failed: (reason: string) => `Ok: ${reason}`,
+  },
 
   staged: {
     heading: (n: number) => `${num(n)} feladatot találtunk`,
@@ -63,6 +67,7 @@ export const imports = {
     points: "Pontszám",
     pointsUnit: "pont",
     warnings: "Ellenőrizendő",
+    review: "Automatikus ellenőrzés",
     figures: (n: number) => `${num(n)} kép / ábra`,
     solution: "Megoldással együtt",
     edit: "Szöveg javítása",

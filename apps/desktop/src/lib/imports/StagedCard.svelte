@@ -3,6 +3,7 @@
   import CircleHelp from "@lucide/svelte/icons/circle-help";
   import CopyCheck from "@lucide/svelte/icons/copy-check";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+  import ListChecks from "@lucide/svelte/icons/list-checks";
 
   import FolderTree from "@lucide/svelte/icons/folder-tree";
 
@@ -169,6 +170,15 @@
     </div>
   {/if}
   {#if row.solution_doc}<p class="mt-1 text-sm text-ink-muted">{t.solution}</p>{/if}
+  {#if row.review_hu.length}
+    <ul class="mt-2 flex flex-col gap-1">
+      {#each row.review_hu as n, i (i)}
+        <li class="flex items-start gap-2 text-base text-ink-muted">
+          <ListChecks size={15} class="mt-1 shrink-0" aria-hidden="true" /><span><strong class="font-semibold">{t.review}:</strong> {n}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
   {#if row.warnings_hu.length}
     <ul class="mt-2 flex flex-col gap-1">
       {#each row.warnings_hu as w, i (i)}

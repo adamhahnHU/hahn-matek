@@ -231,6 +231,10 @@ fn mime_for(path: &str) -> Option<&'static str> {
         "webp" => "image/webp",
         "bmp" => "image/bmp",
         "svg" => "image/svg+xml",
+        // Old Word imports (before ADR-030): converted on the fly by `asset_data_url`.
+        "emf" => "image/x-emf",
+        "wmf" => "image/x-wmf",
+        "tif" | "tiff" => "image/tiff",
         _ => return None,
     })
 }
@@ -723,6 +727,13 @@ impl AppService {
             std::io::ErrorKind::NotFound => CommandError::NotFound,
             _ => CommandError::Storage,
         })?;
+        // Formats the WebView cannot show (EMF/WMF/TIFF from older Word imports) are converted (ADR-030 §1).
+        let (bytes, mime) = match hm_export::docx_import::images::displayable(&bytes) {
+            Some((converted, m)) if matches!(mime, "image/x-emf" | "image/x-wmf" | "image/tiff") => {
+                (converted, m)
+            }
+            _ => (bytes, mime),
+        };
         Ok(format!(
             "data:{mime};base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes)

@@ -112,6 +112,7 @@ mod convert;
 pub mod erettsegi;
 mod errors;
 mod service;
+mod word_review;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;

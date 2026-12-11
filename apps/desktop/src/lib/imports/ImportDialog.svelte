@@ -65,6 +65,8 @@
   // Word staging
   let rows: StagedRow[] = $state([]);
   let wordWarnings: string[] = $state([]);
+  /** File-level lines of the automatic (AI) review (ADR-029). */
+  let reviewNotes: string[] = $state([]);
   let sourceId: string | null = $state(DEFAULT_SOURCE_ID);
   let grade = $state(10);
   let branch: TemakorFo = $state("szamelmelet_algebra");
@@ -94,6 +96,7 @@
     busy = false;
     rows = [];
     wordWarnings = [];
+    reviewNotes = [];
     wordSummary = null;
     sourceId = DEFAULT_SOURCE_ID;
     topicPreviews = {};
@@ -169,6 +172,10 @@
         grade = gradeHint(r) ?? grade;
         void loadTopics();
         wordWarnings = r.warnings_hu;
+        reviewNotes = [
+          ...(r.review?.notes_hu ?? []),
+          ...(r.review?.error ? [t.review.failed(errorText(r.review.error))] : []),
+        ];
         phase = "word";
         for (const row of rows) void checkDuplicates(row.key);
       }
@@ -376,6 +383,12 @@
       </div>
       {#if wordWarnings.length}
         <ul class="list-disc pl-5 text-base text-ink-muted">{#each wordWarnings as w, i (i)}<li>{w}</li>{/each}</ul>
+      {/if}
+      {#if reviewNotes.length}
+        <section class="flex flex-col gap-1" aria-label={t.review.heading}>
+          <h3 class="text-base font-semibold text-ink">{t.review.heading}</h3>
+          <ul class="list-disc pl-5 text-base text-ink-muted">{#each reviewNotes as n, i (i)}<li>{n}</li>{/each}</ul>
+        </section>
       {/if}
       {#if rows.length === 0}
         <p class="text-base text-ink">{t.staged.none}</p>

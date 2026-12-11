@@ -3,6 +3,7 @@ import type { DuplicateMatch } from "../bindings/DuplicateMatch";
 import type { DuplicatePolicy } from "../bindings/DuplicatePolicy";
 import type { ExamRef } from "../bindings/ExamRef";
 import type { Figure } from "../bindings/Figure";
+import type { FigureHint } from "../bindings/FigureHint";
 import type { PackPreview } from "../bindings/PackPreview";
 import type { ProblemInput } from "../bindings/ProblemInput";
 import type { Source } from "../bindings/Source";
@@ -61,6 +62,10 @@ export interface StagedRow {
   solution_doc: JsonValue | null;
   diagrams: Figure[];
   warnings_hu: string[];
+  /** What the automatic (AI) review changed on this problem (ADR-029). */
+  review_hu: string[];
+  /** Figures the review thinks the program could redraw (advisory only). */
+  figure_hints: FigureHint[];
   status: "pending" | "saved" | "failed";
   /** The érettségi paper a coded label (`3/050528/7.)`) cites, with candidates (ADR-024 §2). */
   exam_ref: ExamRef | null;
@@ -109,6 +114,8 @@ export function rowsFromResult(r: WordImportResult): StagedRow[] {
       p.solution_doc == null ? null : plain<JsonValue>(p.solution_doc),
     diagrams: plain<Figure[]>(p.diagrams),
     warnings_hu: [...p.warnings_hu],
+    review_hu: [...(p.review_hu ?? [])],
+    figure_hints: plain<FigureHint[]>(p.figure_hints ?? []),
     status: "pending",
     exam_ref: p.exam_ref ?? null,
     paper: initialPaper(p.exam_ref),

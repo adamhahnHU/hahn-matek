@@ -1,5 +1,6 @@
 //! Problem Pack + legacy Word importers (ADR-006, ADR-012). Command handlers for: `preview_pack`, `preview_pack_bytes`,
-//! `import_pack` (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`.
+//! `import_pack` (routed here from the service), `import_pack_bytes`, `import_word`, `import_word_bytes`. Word results
+//! then pass the AI review of ADR-029 ([`crate::word_review`]; `ai_review: false` skips it).
 //! Contract types: [`crate::contracts`]. Heavy work runs in `spawn_blocking`; pack imports emit
 //! [`IMPORT_PROGRESS_EVENT`] (`ImportProgress`) every 50 lines.
 
@@ -16,6 +17,7 @@ use serde_json::Value;
 
 use crate::contracts::{DuplicatePolicy, PackPreview, StagedProblem, WordImportResult};
 use crate::service::{join_error, parse, to_json};
+use crate::word_review;
 use crate::{AppService, CommandError, EventSink};
 
 /// Event name of the pack import progress payload (`ImportProgress { done, total }`).
@@ -66,6 +68,9 @@ struct PackBytesArgs {
 #[serde(deny_unknown_fields)]
 struct WordPathArgs {
     path: String,
+    /// AI review pass after the coded parser (ADR-029); default on.
+    #[serde(default)]
+    ai_review: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +78,8 @@ struct WordPathArgs {
 struct WordBytesArgs {
     file_name: String,
     bytes_base64: String,
+    #[serde(default)]
+    ai_review: Option<bool>,
 }
 
 /// Returns `None` when `cmd` is not one of this module's commands.
@@ -280,6 +287,8 @@ fn staged(
         exam_ref,
         topic_path,
         grade_hint,
+        review_hu: Vec::new(),
+        figure_hints: Vec::new(),
     }
 }
 
@@ -304,11 +313,13 @@ fn word_result(file_name: String, grade_hint: Option<u8>, w: WordImport) -> Word
             .collect(),
         file_name,
         warnings_hu: w.warnings_hu,
+        review: None,
     }
 }
 
 async fn import_word(svc: &AppService, args: Value) -> Result<Value, CommandError> {
     let a: WordPathArgs = parse(args)?;
+    let ai_review = a.ai_review.unwrap_or(true);
     let assets = svc.assets_dir.clone();
     let result = tokio::task::spawn_blocking(move || {
         let path = PathBuf::from(&a.path);
@@ -323,7 +334,7 @@ async fn import_word(svc: &AppService, args: Value) -> Result<Value, CommandErro
     })
     .await
     .map_err(join_error)??;
-    to_json(result)
+    to_json(word_review::reviewed(svc, result, ai_review).await)
 }
 
 async fn import_word_bytes(svc: &AppService, args: Value) -> Result<Value, CommandError> {
@@ -341,5 +352,5 @@ async fn import_word_bytes(svc: &AppService, args: Value) -> Result<Value, Comma
     })
     .await
     .map_err(join_error)??;
-    to_json(result)
+    to_json(word_review::reviewed(svc, result, a.ai_review.unwrap_or(true)).await)
 }
