@@ -134,3 +134,19 @@ describe("probability sums under a node", () => {
     expect(out[0]!.sum).toBeCloseTo(0.75);
   });
 });
+
+describe("a leaf's own result", () => {
+  it("is stored when typed and dropped when cleared", () => {
+    const s = setField(coinTwice(), [0, 0], "result", "1/4");
+    expect(s.branches[0]!.children![0]!.result).toBe("1/4");
+    const back = setField(s, [0, 0], "result", "  ");
+    expect(back.branches[0]!.children![0]!).not.toHaveProperty("result");
+    expect(back).toEqual(coinTwice());
+  });
+
+  it("is dropped when the leaf gets branches", () => {
+    const s = setField(coinTwice(), [0, 0], "result", "1/4");
+    expect(addBranch(s, [0, 0]).branches[0]!.children![0]!).not.toHaveProperty("result");
+    expect(addLevel(s).branches[0]!.children![0]!).not.toHaveProperty("result");
+  });
+});

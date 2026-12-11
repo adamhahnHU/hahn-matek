@@ -198,13 +198,15 @@ export function canAddLevel(spec: TreeSpecT): boolean {
 export function setField(
   spec: TreeSpecT,
   path: TreePath,
-  field: "label" | "prob",
+  field: "label" | "prob" | "result",
   value: string,
 ): TreeSpecT {
   const next = clone(spec);
   const list = listAt(next, path.slice(0, -1));
   const n = list?.[path[path.length - 1]!];
-  if (n) n[field] = value;
+  // An empty leaf result means "use the computed product": drop it rather than store "".
+  if (n && field === "result" && value.trim() === "") delete n.result;
+  else if (n) n[field] = value;
   return next;
 }
 
@@ -213,6 +215,10 @@ export function addBranch(spec: TreeSpecT, path: TreePath): TreeSpecT {
   const next = clone(spec);
   const list = listAt(next, path);
   if (list) list.push({ label: "", prob: "" });
+  if (path.length) {
+    const owner = listAt(next, path.slice(0, -1))?.[path[path.length - 1]!];
+    if (owner) delete owner.result;
+  }
   return next;
 }
 
@@ -239,7 +245,11 @@ export function addLevel(spec: TreeSpecT): TreeSpecT {
   const grow = (list: TreeNode[]) =>
     list.forEach((n) => {
       if (n.children?.length) grow(n.children);
-      else n.children = template.map((t) => ({ ...t }));
+      else {
+        // A leaf that gets branches is no longer an end: its own result would be stale.
+        delete n.result;
+        n.children = template.map((t) => ({ ...t }));
+      }
     });
   grow(next.branches);
   return next;

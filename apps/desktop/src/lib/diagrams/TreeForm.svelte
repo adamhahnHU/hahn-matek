@@ -112,6 +112,7 @@
       <span class="w-12"></span>
       <span class="w-40">{T.outcomeHeader}</span>
       <span class="w-32">{T.probHeader}</span>
+      {#if spec.show_product}<span class="w-40">{T.resultHeader}</span>{/if}
     </div>
   {/if}
   {#each list as row (id(row.path))}
@@ -133,6 +134,19 @@
         oninput={(e) => onChange(setField(snapshot(), row.path, "prob", e.currentTarget.value))}
         class="w-32 {inputClass}"
       />
+      {#if spec.show_product && !row.node.children?.length}
+        <label class="sr-only" for="r-{uid}-{id(row.path)}">{fill(T.nodeResult, { path: pathName(row.path) })}</label>
+        <input
+          id="r-{uid}-{id(row.path)}"
+          value={row.node.result ?? ""}
+          placeholder={T.resultPlaceholder}
+          maxlength={MAX_LABEL}
+          oninput={(e) => onChange(setField(snapshot(), row.path, "result", e.currentTarget.value))}
+          class="w-40 {inputClass}"
+        />
+      {:else if spec.show_product}
+        <span class="w-40" aria-hidden="true"></span>
+      {/if}
       <Button
         variant="ghost"
         icon={Plus}

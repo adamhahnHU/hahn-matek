@@ -53,6 +53,8 @@ describe("TreeForm on a reactive spec", () => {
       flushSync();
       expect(target.querySelectorAll("input[id^='n-']").length).toBeGreaterThan(rowsBefore);
     }
+    // Leaf rows carry the result field while the product column is on (all presets have it on).
+    expect(target.querySelectorAll("input[id^='r-']").length).toBeGreaterThan(0);
     unmount(app);
   });
 });

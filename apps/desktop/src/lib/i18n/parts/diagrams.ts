@@ -314,7 +314,10 @@ export const diagrams = {
     showOutcomes: "A végpontoknál a kimenet neve (pl. FF)",
     showProduct: "A végpontoknál a valószínűség szorzata (pl. P(FF) = 0,09)",
     showProductHint:
-      "Számokból kiszámolom a szorzatot, betűkből (p, q) összeírom.",
+      "Számokból kiszámolom a szorzatot, betűkből (p, q) összeírom. Egy végpontnál a saját eredményt is beírhatod helyette.",
+    resultHeader: "Eredmény a végpontnál",
+    resultPlaceholder: "számolt szorzat",
+    nodeResult: "{path} végpont eredménye a kiszámolt szorzat helyett",
   },
 
   graph: {
