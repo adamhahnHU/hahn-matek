@@ -321,3 +321,23 @@ fn relist_turns_subpart_paragraphs_into_a_list_without_losing_text() {
     assert!(blocks(&p.content_doc).len() < n);
     assert_eq!(fingerprint(std::iter::once(&p.content_doc)), before);
 }
+
+#[test]
+fn relisting_is_refused_when_the_round_trip_would_lose_formatting() {
+    let para = |text: &str, marks: Value| json!({"type": "paragraph", "content": [{"type": "text", "text": text, "marks": marks}]});
+    let mut p = staged("1.", "x");
+    p.content_doc = json!({"type": "doc", "content": [
+        para("a) Az első rész", json!([{"type": "underline"}])),
+        para("b) A második rész", json!([])),
+    ]});
+    let before = p.content_doc.clone();
+    assert!(!relist(&mut p));
+    assert_eq!(p.content_doc, before);
+    // Without the underline the same paragraphs become a list.
+    let mut q = staged("1.", "x");
+    q.content_doc = json!({"type": "doc", "content": [
+        para("a) Az első rész", json!([])),
+        para("b) A második rész", json!([])),
+    ]});
+    assert!(relist(&mut q), "{:#}", q.content_doc);
+}

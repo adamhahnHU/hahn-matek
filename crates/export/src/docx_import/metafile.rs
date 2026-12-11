@@ -85,6 +85,8 @@ fn colorref(v: u32) -> String {
 // ------------------------------------------------------------------ bitmaps
 
 /// A packed DIB (`BITMAPINFO` + pixels) → PNG. `bits_at`: offset of the pixel data when known (EMF gives it).
+const MAX_DIB_PIXELS: u64 = 25_000_000;
+
 pub(crate) fn dib_to_png(dib: &[u8], bits_at: Option<usize>) -> Option<Vec<u8>> {
     let header = u32_at(dib, 0)? as usize;
     let offset = match bits_at {
@@ -115,6 +117,17 @@ pub(crate) fn dib_to_png(dib: &[u8], bits_at: Option<usize>) -> Option<Vec<u8>> 
         }
     };
     if offset > dib.len() || header < 12 {
+        return None;
+    }
+    // A corrupt (RLE-compressed) header can promise a gigantic image; a worksheet picture is never above 25 MP.
+    let (w, h) = if header == 12 {
+        (u64::from(u16_at(dib, 4)?), u64::from(u16_at(dib, 6)?))
+    } else {
+        let w = u32_at(dib, 4)? as i32;
+        let h = u32_at(dib, 8)? as i32;
+        (u64::from(w.unsigned_abs()), u64::from(h.unsigned_abs()))
+    };
+    if w.saturating_mul(h) > MAX_DIB_PIXELS {
         return None;
     }
     let total = 14 + dib.len();
@@ -581,9 +594,11 @@ impl Canvas {
     }
 
     fn restore(&mut self, rel: i32) {
-        let n = if rel < 0 { rel.unsigned_abs() as usize } else { 1 };
-        for _ in 0..n {
-            if let Some(s) = self.saved.pop() {
+        // A corrupt file can ask for 2^31 levels: never loop past what was saved.
+        let n = if rel < 0 { rel.unsigned_abs() as usize } else { 1 }.min(self.saved.len());
+        if n > 0 {
+            let keep = self.saved.len() - n;
+            if let Some(s) = self.saved.drain(keep..).next() {
                 self.st = s;
             }
         }

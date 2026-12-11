@@ -1224,7 +1224,13 @@ fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<Famil
         .filter_map(|d| d.spec.get("kind").and_then(Value::as_str).map(str::to_string))
         .collect();
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
-    let math: String = math_spans(&text).join(" ");
+    let spans = math_spans(&text);
+    // Imported plain text without `$`: the whole text stands in for the math.
+    let math: String = if spans.is_empty() {
+        text.clone()
+    } else {
+        spans.join(" ")
+    };
     // An unknown: a letter variable inside math next to an operator or relation (x, y, n, a, …; not \text words).
     let unknown = math_has_unknown(&math);
     let relation = math.contains('=') || has(&["\\le", "\\ge", "<", ">"]);
@@ -1232,6 +1238,10 @@ fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<Famil
     let inequality = unknown && (has(&["\\le", "\\ge", "<", ">", "\\lt", "\\gt"]) || has(&["egyenlőtlen"]));
     let triangle = has(&[
         "háromszög",
+        "derékszög",
+        "átló",
+        "létra",
+        "magasság",
         "befogó",
         "átfogó",
         "szinusz",
@@ -1258,7 +1268,18 @@ fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<Famil
                 equation && (has(&["egyenletrendszer", "\\begin{cases}"]) || math.matches('=').count() >= 2)
             }
             "inequality_linear" => inequality,
-            "arithmetic_seq" | "geometric_seq" => has(&["sorozat", "a_", "differencia", "hányados", "tag"]),
+            "arithmetic_seq" | "geometric_seq" => has(&[
+                "sorozat",
+                "a_",
+                "differencia",
+                "hányados",
+                "tag",
+                "elem",
+                "…",
+                "...",
+                "\\ldots",
+                "\\dots",
+            ]),
             "compound_interest" => has(&["kamat", "%", "százal", "betét", "hitel", "értékcsökken"]),
             "triangle" | "right_triangle" | "triangle_inequality" => triangle,
             "solid" => {
@@ -1297,13 +1318,40 @@ fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<Famil
     all.into_iter().filter(|f| keep(f.code)).collect()
 }
 
-/// The `$…$` / `$$…$$` spans of a Markdown-math text (without the dollars).
+/// The `$…$` / `$$…$$` spans of a Markdown-math text (without the dollars; `\$` is a literal dollar).
 fn math_spans(text: &str) -> Vec<&str> {
-    text.split('$')
-        .skip(1)
-        .step_by(2)
-        .filter(|s| !s.is_empty())
-        .collect()
+    let b = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'$' => {
+                let delim = if b.get(i + 1) == Some(&b'$') { 2 } else { 1 };
+                let start = i + delim;
+                let mut j = start;
+                let mut end = None;
+                while j < b.len() {
+                    if b[j] == b'\\' {
+                        j += 2;
+                        continue;
+                    }
+                    if b[j] == b'$' && (delim == 1 || b.get(j + 1) == Some(&b'$')) {
+                        end = Some(j);
+                        break;
+                    }
+                    j += 1;
+                }
+                let Some(e) = end else { break };
+                if let Some(span) = text.get(start..e).filter(|s| !s.trim().is_empty()) {
+                    spans.push(span);
+                }
+                i = e + delim;
+            }
+            _ => i += 1,
+        }
+    }
+    spans
 }
 
 /// A single-letter variable inside math (outside `\command` names and `\text{…}`), e.g. the x of `2x + 3 = 7`.
@@ -1805,6 +1853,15 @@ mod family_filter_tests {
         assert!(codes("$\\log_2 (x - 1) = 3$").contains(&"log_eq"));
         assert!(codes("Egy számtani sorozatban $a_1 = 3$ és $d = 4$.").contains(&"arithmetic_seq"));
         assert!(codes("Egy háromszög oldalai 3, 4 és 5 cm.").contains(&"triangle"));
+        assert!(codes("Oldd meg: $$x^2-5x+6=0$$").contains(&"quadratic_eq"));
+        assert!(codes("Oldd meg az egyenletet:\n\n$$3(x-2) = 12$$").contains(&"linear_eq"));
+        assert!(
+            codes("Oldd meg: 3(x-2) = 12").contains(&"linear_eq"),
+            "plain text without $"
+        );
+        assert!(codes("Egy 5 m hosszú létra a falnak támaszkodik.").contains(&"right_triangle"));
+        assert!(codes("Mennyi az 1, 4, 7, 10, … sorozat 20. eleme?").contains(&"arithmetic_seq"));
+        assert_eq!(math_spans("a \\$5 és $x$ meg $$y$$"), ["x", "y"]);
         // `\text{cm}` is not an unknown.
         assert!(!codes("$5\\text{ cm} + 3\\text{ cm} = 8\\text{ cm}$").contains(&"linear_eq"));
         let all = hm_math_core::verify::families();

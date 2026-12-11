@@ -94,6 +94,8 @@ pub fn repair_math(md: &str) -> String {
     let mut out = String::with_capacity(md.len());
     // None = prose; Some(true) = inside $$…$$ (or \[…\]), Some(false) = inside $…$ (or \(…\)).
     let mut math: Option<bool> = None;
+    // The current math span is JSON over-escaped: every command is written `\\\\name`, none `\\name`.
+    let mut doubled = false;
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
@@ -104,6 +106,7 @@ pub fn repair_math(md: &str) -> String {
                 math = Some(display);
                 out.push_str(if display { "$$" } else { "$" });
                 i += if display { 2 } else { 1 };
+                doubled = over_escaped(&chars[i..]);
             }
             (Some(display), '$') => {
                 math = None;
@@ -112,13 +115,21 @@ pub fn repair_math(md: &str) -> String {
                 i += if close { 2 } else { 1 };
             }
             (None, '\\') => match next {
+                // An escaped dollar is a literal dollar, not math.
+                Some('$') => {
+                    out.push_str("\\$");
+                    i += 2;
+                }
                 Some('(') => {
                     math = Some(false);
                     out.push('$');
                     i += 2;
+                    doubled = over_escaped(&chars[i..]);
                 }
-                Some('[') => {
+                // `\\[` … `\\]` is display math only when it holds a formula; `\\[0; 1\\]` in prose is an escaped bracket.
+                Some('[') if bracket_formula(&chars[i + 2..]) => {
                     math = Some(true);
+                    doubled = over_escaped(&chars[i + 2..]);
                     let trimmed = out.trim_end_matches([' ', '\t']).len();
                     out.truncate(trimmed);
                     if !out.is_empty() && !out.ends_with("\n\n") {
@@ -161,9 +172,10 @@ pub fn repair_math(md: &str) -> String {
                     i = j;
                 }
                 Some('\\')
-                    if chars.get(i + 2).is_some_and(|&n| {
-                        n.is_ascii_alphabetic() || matches!(n, ',' | ';' | '!' | '{' | '}')
-                    }) =>
+                    if doubled
+                        && chars.get(i + 2).is_some_and(|&n| {
+                            n.is_ascii_alphabetic() || matches!(n, ',' | ';' | '!' | '{' | '}')
+                        }) =>
                 {
                     // `\\frac` → `\frac`
                     out.push('\\');
@@ -186,6 +198,45 @@ pub fn repair_math(md: &str) -> String {
         }
     }
     out
+}
+
+/// Whether the math span starting here (up to its closing `$`, `\\)` or `\\]`) writes commands only as `\\\\name`:
+/// the signature of JSON double escaping. A span with any single-backslash command keeps its `\\\\` row breaks.
+fn over_escaped(rest: &[char]) -> bool {
+    let (mut doubles, mut singles) = (0, 0);
+    let mut i = 0;
+    while i < rest.len() {
+        match (rest[i], rest.get(i + 1)) {
+            ('$', _) | ('\\', Some(')' | ']')) => break,
+            ('\\', Some('\\')) => {
+                if rest.get(i + 2).is_some_and(char::is_ascii_alphabetic) {
+                    doubles += 1;
+                }
+                i += 2;
+            }
+            ('\\', Some(n)) => {
+                if n.is_ascii_alphabetic() {
+                    singles += 1;
+                }
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    doubles > 0 && singles == 0
+}
+
+/// Whether `\\[` … `\\]` (from here) closes and holds something formula-like rather than an escaped prose bracket.
+fn bracket_formula(rest: &[char]) -> bool {
+    let mut i = 0;
+    while i + 1 < rest.len() {
+        if rest[i] == '\\' && rest[i + 1] == ']' {
+            let inner = &rest[..i];
+            return inner.iter().any(|c| matches!(c, '\\' | '=' | '^' | '_' | '{'));
+        }
+        i += 1;
+    }
+    false
 }
 
 fn is_ascii_lower(c: Option<&char>) -> bool {
@@ -213,6 +264,18 @@ mod tests {
             "$\\begin{aligned} a &= 1 \\\\ b &= 2 \\end{aligned}$"
         );
         assert_eq!(repair_math("Első sor.\\nMásodik sor."), "Első sor.\nMásodik sor.");
+        // Row breaks followed by a letter stay when the span has ordinary single-backslash commands.
+        let cases = "$\\begin{cases} x+y=5\\\\x-y=1 \\end{cases}$";
+        assert_eq!(repair_math(cases), cases);
+        // Escaped dollars and escaped prose brackets are left alone.
+        assert_eq!(
+            repair_math("Ára \\$5, és $x\\\\cdot 2$"),
+            "Ára \\$5, és $x\\cdot 2$"
+        );
+        assert_eq!(
+            repair_math("Az \\[0; 1\\] intervallum"),
+            "Az \\[0; 1\\] intervallum"
+        );
         assert_eq!(repair_math("$a \\neq b$ és \\neq"), "$a \\neq b$ és \\neq");
         for s in ["Tehát \\(x = 2\\), kész.", "$$x = \\\\frac{5}{2}$$", "a\\[x\\]b"] {
             let once = repair_math(s);

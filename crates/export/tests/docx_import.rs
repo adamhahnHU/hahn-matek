@@ -1464,6 +1464,30 @@ fn data_table_becomes_a_table_block_with_text_and_maths() {
 }
 
 #[test]
+fn number_and_statement_tables_still_split_and_subpart_grids_stay_lists() {
+    let docx = Docx {
+        body: [
+            tbl(&[
+                tr(&[tc(&p(&r("1."))), tc(&p(&r("Oldd meg az egyenletet!")))]),
+                tr(&[tc(&p(&r("2."))), tc(&p(&r("Számítsd ki a kerületet!")))]),
+                tr(&[tc(&p(&r("3."))), tc(&p(&r("Mennyi a valószínűség?")))]),
+            ]),
+            p(&r("4. Számold ki!")),
+            tbl(&[tr(&[tc(&p(&r("a) 3 · 4 ="))), tc(&p(&r("b) 12 : 3 =")))])]),
+        ]
+        .concat(),
+        ..Default::default()
+    };
+    let (problems, warnings, _dir) = import(&docx);
+    assert_eq!(problems.len(), 4, "{warnings:?}");
+    assert!(
+        blocks_of(&problems[3].content_doc, "table").is_empty(),
+        "{:#}",
+        problems[3].content_doc
+    );
+}
+
+#[test]
 fn picture_table_becomes_a_figure_row_and_frames_are_flattened() {
     let mut docx = Docx {
         body: [

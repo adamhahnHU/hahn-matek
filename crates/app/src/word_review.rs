@@ -406,11 +406,49 @@ fn relist(p: &mut StagedProblem) -> bool {
     let new = from_markdown_math(&md).doc;
     if blocks(&new).len() >= blocks(&p.content_doc).len()
         || fingerprint(std::iter::once(&new)) != fingerprint(std::iter::once(&p.content_doc))
+        || format_fingerprint(&new) != format_fingerprint(&p.content_doc)
     {
         return false;
     }
     p.content_doc = new;
     true
+}
+
+/// Every text mark (bold, underline, …) and every attribute of non-list nodes (figure width/align, figure-row gap,
+/// formulas, tables), as a sorted list: the Markdown round trip of [`relist`] must not change any of them.
+fn format_fingerprint(doc: &Value) -> Vec<String> {
+    fn walk(v: &Value, out: &mut Vec<String>) {
+        let ty = node_type(v);
+        if !matches!(
+            ty,
+            "doc" | "paragraph" | "orderedList" | "bulletList" | "listItem"
+        ) && let Some(attrs) = v.get("attrs")
+        {
+            out.push(format!("{ty}{attrs}"));
+        }
+        if let Some(marks) = v.get("marks").and_then(Value::as_array) {
+            let text_len = v
+                .get("text")
+                .and_then(Value::as_str)
+                .map_or(0, |t| t.chars().count());
+            for m in marks {
+                out.push(format!(
+                    "mark{}{}x{text_len}",
+                    node_type(m),
+                    m.get("attrs").unwrap_or(&Value::Null)
+                ));
+            }
+        }
+        if let Some(children) = v.get("content").and_then(Value::as_array) {
+            for c in children {
+                walk(c, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(doc, &mut out);
+    out.sort();
+    out
 }
 
 /// Applies the structural part of a (validated) plan. Returns the new problems and, per original index, its new

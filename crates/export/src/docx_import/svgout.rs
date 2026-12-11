@@ -323,6 +323,10 @@ pub(crate) fn escape_xml(s: &str) -> String {
 }
 
 fn num(v: f64) -> String {
+    // A corrupt transform can overflow; never write `NaN`/`inf` into the picture.
+    if !v.is_finite() {
+        return "0".to_string();
+    }
     let r = (v * 100.0).round() / 100.0;
     if r == r.trunc() && r.abs() < 1e12 {
         format!("{}", r as i64)

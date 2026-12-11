@@ -254,6 +254,16 @@ fn shingles(p: &ReviewProblem) -> HashSet<String> {
     folded.windows(SHINGLE).map(|w| w.iter().collect()).collect()
 }
 
+/// The digits of a problem's text, sorted (number multiset, cheap).
+fn digits(p: &ReviewProblem) -> Vec<char> {
+    let mut d: Vec<char> = p
+        .text_blocks()
+        .flat_map(|(_, b)| b.chars().filter(char::is_ascii_digit).collect::<Vec<_>>())
+        .collect();
+    d.sort_unstable();
+    d
+}
+
 fn jaccard(a: &HashSet<String>, b: &HashSet<String>) -> f32 {
     if a.is_empty() || b.is_empty() {
         return 0.0;
@@ -284,7 +294,8 @@ pub fn triage(problems: &[ReviewProblem]) -> Triage {
             flag(i, Signal::Empty);
         } else if visible < 5 && has_figures {
             flag(i, Signal::FigureOnly);
-        } else if visible < FRAGMENT_CHARS && !has_figures {
+        } else if visible < FRAGMENT_CHARS && !has_figures && !p.text_blocks().any(|(_, b)| b.contains('$')) {
+            // A short task with a formula (`Számítsd ki: $2^{10}$!`) is complete, not a fragment.
             flag(i, Signal::Fragment);
         }
         if let Some((_, first)) = p.text_blocks().next() {
@@ -324,9 +335,14 @@ pub fn triage(problems: &[ReviewProblem]) -> Triage {
         }
     }
     let sh: Vec<HashSet<String>> = problems.iter().map(shingles).collect();
+    let nums: Vec<Vec<char>> = problems.iter().map(digits).collect();
     let mut near_duplicates = Vec::new();
     for a in 0..sh.len() {
         for b in a + 1..sh.len() {
+            // A duplicate has the same numbers too; parallel practice tasks (same wording, other numbers) are not.
+            if nums[a] != nums[b] {
+                continue;
+            }
             let similarity = jaccard(&sh[a], &sh[b]);
             if similarity >= NEAR_DUP_REVIEW {
                 near_duplicates.push(NearDuplicate { a, b, similarity });
@@ -809,6 +825,15 @@ mod tests {
         assert_eq!(t.near_duplicates.len(), 1);
         assert_eq!((t.near_duplicates[0].a, t.near_duplicates[0].b), (0, 2));
         assert_eq!(t.sure_duplicates().count(), 1);
+        // Same wording, other numbers: a parallel practice task, not a duplicate.
+        let other = text.replace("3, különbsége 4", "5, különbsége 7");
+        assert!(
+            triage(&[p("1.", &[text]), p("2.", &[&other])])
+                .near_duplicates
+                .is_empty()
+        );
+        // A short task with a formula is complete, not a fragment.
+        assert!(triage(&[p("1.", &["Számítsd ki: $2^{10}$!"])]).is_clean());
     }
 
     #[test]

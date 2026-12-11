@@ -5,7 +5,7 @@
  */
 import type { NodeViewRendererProps } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { NodeSelection, Selection, type EditorState } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, Selection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import type { EditorView, NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 
 import type { Figure } from "../../bindings/Figure";
@@ -476,9 +476,34 @@ export function captionEdge(state: EditorState, which: "start" | "end"): boolean
   return which === "start" ? sel.$from.parentOffset === 0 : sel.$from.parentOffset === sel.$from.parent.content.size;
 }
 
+/**
+ * Typing while a figure is selected (one click on it) writes into its caption instead of replacing the figure with
+ * the typed letter. Returns the transaction, or null when the selection is not a selected figure.
+ */
+export function typeIntoCaption(state: EditorState, text: string): Transaction | null {
+  const sel = state.selection;
+  if (!(sel instanceof NodeSelection) || sel.node.type.name !== "figure") return null;
+  const tr = focusCaptionAt(state, sel.from);
+  return tr ? tr.insertText(text) : null;
+}
+
 export const FigureNode = FigureBase.extend({
   addNodeView() {
     return (props) => new FigureView(props);
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleTextInput(view, _from, _to, text) {
+            const tr = typeIntoCaption(view.state, text);
+            if (!tr) return false;
+            view.dispatch(tr);
+            return true;
+          },
+        },
+      }),
+    ];
   },
   addKeyboardShortcuts() {
     return {

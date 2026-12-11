@@ -53,7 +53,7 @@ export const imports = {
   warningsHeading: "Megjegyzések",
   review: {
     heading: "Automatikus ellenőrzés",
-    failed: (reason: string) => `Ok: ${reason}`,
+    failed: (reason: string) => `Az ok: ${reason}`,
   },
 
   staged: {

@@ -660,11 +660,23 @@ impl Walker<'_, '_> {
                         !matches!(l.fmt.as_str(), "bullet" | "none" | "lowerLetter" | "upperLetter")
                     })
             });
+            // A label with its statement, or a bare label cell (`1.` | statement in the next cell).
             numbered
-                || matches!(match_label(&lead), Some((Label::Problem { .. } | Label::Coded(_), n))
-                    if !lead[n..].trim().is_empty())
+                || matches!(
+                    match_label(&lead),
+                    Some((Label::Problem { .. } | Label::Coded(_), _))
+                )
         });
-        if holds_problems {
+        // Sub-parts laid out in a grid (`a) 3·4 =` | `b) 12:3 =`): flat, so they stay the task's a), b) list.
+        let subpart_cells = cells
+            .iter()
+            .flatten()
+            .filter(|(ps, _)| {
+                ps.first()
+                    .is_some_and(|p| matches!(match_label(&leading_text(&p.items)), Some((Label::Sub(_), _))))
+            })
+            .count();
+        if holds_problems || subpart_cells >= 2 {
             self.saw_table = true;
             for p in cells.into_iter().flatten().flat_map(|(ps, _)| ps) {
                 out.push(p);

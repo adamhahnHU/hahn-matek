@@ -114,7 +114,7 @@
           {#if keyed.length}
             <div data-hm-answer-keys>
               <p class="mb-1.5 text-sm font-semibold tracking-caps text-ink-muted uppercase">{s.keys}</p>
-              {#each keyed as block (block.part ?? -1)}
+              {#each keyed as block, k (k)}
                 <div class="flex items-start gap-2">
                   {#if block.part !== null}<span class="mt-3 font-paper text-body font-semibold text-ink">{partLabel(block.part)}</span>{/if}
                   <div class="min-w-0 flex-1"><AnswerSpacePreview space={block.space} filled /></div>

@@ -217,3 +217,21 @@ describe("Ábra", () => {
     expect(hasKey({ ...f, solution_spec: shadedVenn("a") })).toBe(true);
   });
 });
+
+describe("Modellmegoldás kulcsai", () => {
+  it("lists keyed spaces once per slot, in sub-part order", async () => {
+    const { keyedBlocks } = await import("./answer-space");
+    const choice = (key: string | null): AnswerSpace => ({ kind: "choice", label: null, key });
+    const out = keyedBlocks([
+      { part: null, space: choice("A") },
+      { part: 1, space: choice("B") },
+      { part: 1, space: choice("C") },
+      { part: 0, space: choice(null) },
+      { part: null, space: choice("D") },
+    ]);
+    expect(out.map((b) => [b.part, b.space.kind === "choice" ? b.space.key : null])).toEqual([
+      [1, "B"],
+      [null, "A"],
+    ]);
+  });
+});

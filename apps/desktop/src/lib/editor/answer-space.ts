@@ -104,7 +104,10 @@ export function hasKey(space: AnswerSpace): boolean | null {
 
 /** The task's own answer spaces that carry a filled key (shown on the Modellmegoldás), in sub-part order. */
 export function keyedBlocks(blocks: AnswerBlock[] | null | undefined): AnswerBlock[] {
-  return (blocks ?? []).filter((b) => hasKey(b.space) === true).sort((x, y) => (x.part ?? 1e9) - (y.part ?? 1e9));
+  // One block per slot, the first wins (same rule as print).
+  const seen = new Set<number | null>();
+  const unique = (blocks ?? []).filter((b) => (seen.has(b.part) ? false : (seen.add(b.part), true)));
+  return unique.filter((b) => hasKey(b.space) === true).sort((x, y) => (x.part ?? 1e9) - (y.part ?? 1e9));
 }
 
 /**

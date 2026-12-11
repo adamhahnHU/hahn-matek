@@ -239,7 +239,60 @@ fn chunk_latex(t: &[Tok]) -> Option<String> {
 
 /// Is the whole chunk a formula? Math characters only, every letter run a single letter or a function name, and
 /// at least one script.
-fn whole_chunk(t: &[Tok]) -> bool {
+/// A clock time written with a raised minute (`8³⁰`, `14` + superscript `45`): hour 0–24, then two raised digits 00–59.
+fn clock_at(t: &[Tok], i: usize, ora_next: bool) -> bool {
+    let mut j = i;
+    let mut hour = String::new();
+    while let Some(Tok::Char(c, _)) = t.get(j) {
+        if !c.is_ascii_digit() {
+            break;
+        }
+        hour.push(*c);
+        j += 1;
+    }
+    let Some(Tok::Script(min, true, _)) = t.get(j) else {
+        return false;
+    };
+    let min = min.trim();
+    // Only with what marks a time: a suffix (`-kor`, `-tól`) or the word óra after it; `2¹⁰` alone stays a power.
+    let marked = ora_next
+        || matches!(
+            (ch(t.get(j + 1)), ch(t.get(j + 2))),
+            (Some('-' | '–'), _) | (Some(' '), Some('ó'))
+        );
+    marked
+        && hour.len() <= 2
+        && hour.parse::<u32>().is_ok_and(|h| h <= 24)
+        && min.len() == 2
+        && min.chars().all(|c| c.is_ascii_digit())
+        && min.parse::<u32>().is_ok_and(|m| m <= 59)
+}
+
+/// A measurement with a squared/cubed unit and no space: `25m²`, `3,5cm³`.
+fn unit_chunk(t: &[Tok]) -> bool {
+    let Some((Tok::Script(p, true, _), rest)) = t.split_last() else {
+        return false;
+    };
+    if !matches!(p.trim(), "2" | "3") {
+        return false;
+    }
+    let s: String = rest
+        .iter()
+        .map(|tok| match tok {
+            Tok::Char(c, _) => *c,
+            Tok::Script(..) => '#',
+        })
+        .collect();
+    let num_end = s
+        .find(|c: char| !(c.is_ascii_digit() || c == ',' || c == '.'))
+        .unwrap_or(s.len());
+    num_end > 0 && matches!(&s[num_end..], "m" | "cm" | "dm" | "mm" | "km")
+}
+
+fn whole_chunk(t: &[Tok], ora_next: bool) -> bool {
+    if clock_at(t, 0, ora_next) || unit_chunk(t) {
+        return false;
+    }
     let mut has_script = false;
     let mut run = String::new();
     let mut ok_runs = true;
@@ -283,7 +336,7 @@ fn whole_chunk(t: &[Tok]) -> bool {
 }
 
 /// The single `base_script` spot starting at `i` (base letter or number): `(end, latex)`.
-fn spot(t: &[Tok], i: usize, prev_chunk_numeric: bool) -> Option<(usize, String)> {
+fn spot(t: &[Tok], i: usize, prev_chunk_numeric: bool, ora_next: bool) -> Option<(usize, String)> {
     let base = ch(t.get(i))?;
     let before = if i == 0 { None } else { ch(t.get(i - 1)) };
     if before.is_some_and(|b| b.is_alphanumeric() || matches!(b, '_' | '.' | '/' | '\\' | '@' | '-')) {
@@ -298,7 +351,8 @@ fn spot(t: &[Tok], i: usize, prev_chunk_numeric: bool) -> Option<(usize, String)
         base_str = (i..j).filter_map(|k| ch(t.get(k))).collect();
         // numbers only take powers (`10^6`, `2³`)
         let is_power = matches!(t.get(j), Some(Tok::Script(_, true, _)) | Some(Tok::Char('^', _)));
-        if !is_power {
+        // `8³⁰-kor` is half past eight, not a power.
+        if !is_power || clock_at(t, i, ora_next) {
             return None;
         }
     } else if base.is_alphabetic() {
@@ -418,8 +472,10 @@ pub(crate) fn convert(toks: Vec<Tok>) -> Vec<Piece> {
         let has_script = chunk
             .iter()
             .any(|t| matches!(t, Tok::Script(..) | Tok::Char('_' | '^', _)));
+        // The next word is "óra…" (`14⁴⁵ órakor`): a raised number before it is a clock time.
+        let ora_next = ch(toks.get(end + 1)) == Some('ó');
         if has_script {
-            convert_chunk(&mut out, chunk, prev_numeric);
+            convert_chunk(&mut out, chunk, prev_numeric, ora_next);
         } else {
             emit_plain(&mut out, chunk);
         }
@@ -429,7 +485,7 @@ pub(crate) fn convert(toks: Vec<Tok>) -> Vec<Piece> {
     out
 }
 
-fn convert_chunk(out: &mut Vec<Piece>, chunk: &[Tok], prev_numeric: bool) {
+fn convert_chunk(out: &mut Vec<Piece>, chunk: &[Tok], prev_numeric: bool, ora_next: bool) {
     // trailing sentence punctuation and an unbalanced bracket stay text
     let mut a = 0;
     let mut b = chunk.len();
@@ -446,7 +502,7 @@ fn convert_chunk(out: &mut Vec<Piece>, chunk: &[Tok], prev_numeric: bool) {
     let core = &chunk[a..b];
     let unit_after_number = prev_numeric && matches!(core, [Tok::Char('m', _), Tok::Script(_, true, _)]);
     if !unit_after_number
-        && whole_chunk(core)
+        && whole_chunk(core, ora_next)
         && let Some(latex) = chunk_latex(core)
     {
         emit_plain(out, &chunk[..a]);
@@ -457,7 +513,7 @@ fn convert_chunk(out: &mut Vec<Piece>, chunk: &[Tok], prev_numeric: bool) {
     let mut i = 0;
     let mut plain_from = 0;
     while i < chunk.len() {
-        if let Some((end, latex)) = spot(chunk, i, prev_numeric && i == 0) {
+        if let Some((end, latex)) = spot(chunk, i, prev_numeric && i == 0, ora_next) {
             emit_plain(out, &chunk[plain_from..i]);
             out.push(Piece::Math(latex));
             i = end;
@@ -514,6 +570,18 @@ mod tests {
         ] {
             assert!(maths(s).is_empty(), "{s}: {:?}", run(s));
         }
+    }
+
+    #[test]
+    fn clock_times_and_units_stay_text() {
+        for s in [
+            "A vonat 8³⁰-kor indul.",
+            "Indulás 14⁴⁵ órakor.",
+            "A terület 25m², a térfogat 3,5cm³.",
+        ] {
+            assert!(maths(s).is_empty(), "{s}: {:?}", maths(s));
+        }
+        assert_eq!(maths("Számold ki: 2¹⁰"), ["2^{10}"]);
     }
 
     #[test]
