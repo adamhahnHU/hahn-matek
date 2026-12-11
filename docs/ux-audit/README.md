@@ -9,6 +9,7 @@
 > **How it was captured:** browser build (`pnpm dev`) with the **real** Rust backend (`hm-cli dev-server`), so figures
 > are drawn by the actual renderer, not demo placeholders. Fresh seeded database, Chromium, **1920 × 1080**, scale 1.
 > A few shots are also at **2560 × 1080**, because the layout changes at the `wide` breakpoint (2000 px).
+> **Standalone PDF:** [`hahn-matek-ux-audit.pdf`](hahn-matek-ux-audit.pdf) has this document plus every screenshot at full size, with images embedded.
 > **Images:** `docs/ux-audit/img/`, 247 files, quantized to 256 colours to keep the repo small. The naming key is in §0.
 
 ---

@@ -10,3 +10,5 @@
 Scripts: `studio*.cjs`, `shape.cjs`, `tree.cjs` (Figure Studio); `ed1`–`ed4b.cjs` (editing, figures, answer spaces);
 `misc*.cjs` (bank, dialogs, settings). `tree.cjs` needs the tree crash fixed, or the local workaround described in
 README §10.
+
+`build-pdf.cjs` turns `README.md` plus every image into `hahn-matek-ux-audit.pdf` (A4 landscape; needs `marked` and `playwright`).
