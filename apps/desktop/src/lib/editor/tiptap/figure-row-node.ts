@@ -5,7 +5,7 @@
  */
 import type { NodeViewRendererProps } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { NodeSelection } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import type { NodeView, ViewMutationRecord } from "@tiptap/pm/view";
 
 import { loadFigure } from "../../doc/figures";
@@ -30,6 +30,8 @@ class RowView implements NodeView {
   #props: NodeViewRendererProps;
   #selected = false;
   #active = false;
+  /** "Ábrafelirat" was pressed while the row was selected: the empty caption lines show their hint. */
+  #captionsOpen = false;
   #offSelection: () => void;
 
   constructor(props: NodeViewRendererProps) {
@@ -79,10 +81,28 @@ class RowView implements NodeView {
     this.contentDOM.style.setProperty("--cols", String(rowColumns(this.#node.childCount)));
     this.contentDOM.style.gap = `${Math.round(gapMm * MM)}px`;
     this.dom.classList.toggle("hm-figwrap-selected", this.#selected || this.#active);
+    this.dom.classList.toggle("hm-figrow-caps", this.#captionsOpen && (this.#selected || this.#active));
     this.#toolbar.replaceChildren(
+      this.#button(b.figureCaption, () => this.#openCaptions(), false, b.figureRowCaptionTitle),
       this.#button(b.figureSplit, () => this.#split(), false, b.figureSplitTitle),
       this.#button(b.figureRowDelete, () => this.#delete(), true),
     );
+  }
+
+  #openCaptions(): void {
+    this.#captionsOpen = true;
+    const pos = this.#props.getPos();
+    if (typeof pos === "number") {
+      // Cursor into the first figure's caption: inside the row's first item, after its opening token.
+      const { state, dispatch } = this.#props.editor.view;
+      const first = this.#node.firstChild;
+      if (first) {
+        const at = pos + 2 + first.content.size;
+        dispatch(state.tr.setSelection(TextSelection.create(state.doc, at)));
+      }
+    }
+    this.#layout();
+    this.#props.editor.view.focus();
   }
 
   #split(): void {
@@ -106,6 +126,7 @@ class RowView implements NodeView {
     const active = from >= pos && to <= pos + this.#node.nodeSize;
     if (active === this.#active) return;
     this.#active = active;
+    if (!active) this.#captionsOpen = false;
     this.#layout();
   }
 
@@ -190,8 +211,8 @@ class ItemView implements NodeView {
     this.#props.editor.view.focus();
   }
 
-  /** The row (parent) is selected or holds the cursor: empty captions show their placeholder line. */
-  #rowActive(): boolean {
+  /** The text cursor is in this figure's own caption: its empty line shows the grey hint. */
+  #caretIn(): boolean {
     let pos: number | undefined;
     try {
       pos = this.#props.getPos();
@@ -199,16 +220,12 @@ class ItemView implements NodeView {
       return false; // not attached yet
     }
     if (typeof pos !== "number") return false;
-    const state = this.#props.editor.state;
-    const $pos = state.doc.resolve(pos);
-    const rowStart = $pos.before($pos.depth);
-    const row = $pos.parent;
-    const { from, to } = state.selection;
-    return from >= rowStart && to <= rowStart + row.nodeSize;
+    const { from, to } = this.#props.editor.state.selection;
+    return from > pos && to < pos + this.#node.nodeSize;
   }
 
   #render(): void {
-    this.contentDOM.classList.toggle("hm-figcap-show", this.#node.content.size > 0 || this.#rowActive());
+    this.contentDOM.classList.toggle("hm-figcap-show", this.#node.content.size > 0 || this.#caretIn());
     const ref = String(this.#node.attrs["ref"] ?? "");
     if (this.#shownRef === ref) return;
     this.#shownRef = ref;

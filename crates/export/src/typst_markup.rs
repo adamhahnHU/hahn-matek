@@ -310,10 +310,16 @@ impl Gen<'_> {
             self.out.push_str("#hm-statement[\n");
             self.blocks(&task.body, task);
             let official = task.guide.is_some();
-            let _ = writeln!(self.out, "]\n#hm-solution-label(official: {official})\n");
+            // Only the filled answer spaces (manual tasks): they are the solution, no "nincs megoldás" line.
+            let keys_only = task.guide.is_none() && task.solution.is_none() && task.answers.has_keys();
+            self.out.push_str("]\n");
+            if !keys_only {
+                let _ = writeln!(self.out, "#hm-solution-label(official: {official})\n");
+            }
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task),
                 (None, Some(sol)) => self.blocks(sol, task),
+                (None, None) if keys_only => {}
                 (None, None) => self.out.push_str("#hm-no-solution()\n"),
             }
             self.answer_keys(task);
@@ -626,7 +632,12 @@ impl Gen<'_> {
                             self.task,
                             if self.keyed { "-key" } else { "" }
                         );
-                        let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                        let _ = write!(
+                            self.out,
+                            "hm-answer-image({}, {w:.2}mm, label: {})",
+                            typst_str(&path),
+                            !self.keyed
+                        );
                         self.files.push((path, svg.into_bytes()));
                     }
                     // A spec that does not render leaves an empty work area of the same purpose.
@@ -653,7 +664,12 @@ impl Gen<'_> {
             } => {
                 let (svg, w, _) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width);
                 let path = format!("answer/{}{slot}-coord.svg", self.task);
-                let _ = write!(self.out, "hm-answer-image({}, {w:.2}mm)", typst_str(&path));
+                let _ = write!(
+                    self.out,
+                    "hm-answer-image({}, {w:.2}mm, label: {})",
+                    typst_str(&path),
+                    !self.keyed
+                );
                 self.files.push((path, svg.into_bytes()));
             }
             AnswerSpace::ValueTable {

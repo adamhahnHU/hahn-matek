@@ -671,14 +671,11 @@ async fn real_verifier_rejects_degenerate_triangle() {
         json!([{"label": "k", "value": "14"}]),
     )
     .await;
-    let out = mutate_single_problem(
-        &r,
-        &MathCoreVerifier,
-        &problem("ITEM-0"),
-        MutationMode::NumbersOnly,
-    )
-    .await
-    .unwrap();
+    let mut p = problem("ITEM-0");
+    p.statement_md = "ITEM-0: Egy háromszög oldalai 3, 4 és 5 cm. Mekkora a kerülete?".into();
+    let out = mutate_single_problem(&r, &MathCoreVerifier, &p, MutationMode::NumbersOnly)
+        .await
+        .unwrap();
     assert!(!out.verified);
     assert_eq!(out.attempts, 3, "a family failure is hard: all attempts used");
 }

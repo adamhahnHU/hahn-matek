@@ -102,3 +102,17 @@ verified, 24–45 s typical. See the final report of the AI-track session for th
 - The checks are evidence chosen by the model; they prove the stated answers are consistent with the stated data,
   not that the model answered the right question. The family verifier and the teacher's review remain the guard for
   that; amber copy stays honest about missing evidence.
+
+## Addendum (2026-12-11): offering only plausible families
+A teacher measured 13 065 input tokens for a variant of "Igaz vagy hamis? 2 + 2 = 6". About 20k of the ~33k
+characters sent were the answer schema: every family's parameter and solution schema appears twice (`original`,
+`family_data`), plus the catalogue line. `candidate_families` (pipeline.rs) now drops families whose markers do not
+occur in the statement or original solution (an unknown inside math next to a relation for equations, `\sqrt`, `\log`,
+"sorozat", "háromszög", solid names, "valószínűség", statistics words, figure kinds…). `generic` is always offered.
+The filter is permissive on purpose: dropping the right family by mistake only means the variant is proven through
+the recomputed checks (still green when they cover every answer). The trivial problem now sends `generic` only
+(schema > 5× smaller, ≈ 6k input tokens instead of 13k); equation problems keep their equation families.
+
+AI-written Markdown-math also goes through `markdown::repair_math` (inside `tidy`, now also for model solutions):
+`\( \)` / `\[ \]` become `$` / `$$`, and a doubled backslash before a command inside math (`\\frac`, JSON
+over-escaping) is undone, so such a formula no longer stays raw, unusable text.

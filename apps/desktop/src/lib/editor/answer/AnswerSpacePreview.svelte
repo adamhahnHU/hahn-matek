@@ -11,7 +11,8 @@
   import { hu } from "../../i18n/hu";
   import { FIGURE_DEFAULT_MM, boxTicks, statementLetter } from "../answer-space";
 
-  let { space }: { space: AnswerSpace } = $props();
+  /** `filled`: the Modellmegoldás view — the teacher's key is written into the space (same layout as print). */
+  let { space, filled = false }: { space: AnswerSpace; filled?: boolean } = $props();
 
   const W = 170;
   const a = hu.editor.answer;
@@ -38,6 +39,17 @@
     const ticks = values.map((v) => ({ v, x: x0 + ((v - space.min) / span) * (x1 - x0) }));
     const gap = (x1 - x0) / (values.length - 1);
     return { x0, x1, ticks, every: Math.max(1, Math.ceil(7 / gap)) };
+  });
+
+  /** The keyed box plot drawn over the axis (x positions of min, Q1, median, Q3, max). */
+  const keyBox = $derived.by(() => {
+    if (!filled || !box || space.kind !== "box_plot_template" || !space.key || space.key.length !== 5) return null;
+    const span = space.max - space.min;
+    if (span <= 0) return null;
+    const { min } = space;
+    const x = (v: number) => box.x0 + ((Math.min(space.max, Math.max(min, v)) - min) / span) * (box.x1 - box.x0);
+    const [lo = 0, q1 = 0, med = 0, q3 = 0, hi = 0] = space.key.map(x);
+    return [lo, q1, med, q3, hi] as const;
   });
 </script>
 
@@ -73,6 +85,7 @@
     aria-label={a.kinds.blank}
   ></div>
 {:else if space.kind === "coordinate" && coord}
+  {#if !filled}<p class="mt-3 -mb-2 font-paper text-body text-ink-muted">{a.shortAnswer}</p>{/if}
   <svg class="mt-3 block w-full" viewBox="0 0 {W} {coord.h}" role="img" aria-label={a.kinds.coordinate}>
     {#each range(space.x_min, space.x_max) as x (x)}
       <line x1={coord.left + (x - space.x_min) * coord.unit} x2={coord.left + (x - space.x_min) * coord.unit} y1={coord.top} y2={coord.top + coord.yr * coord.unit} stroke="var(--color-line-strong)" stroke-width="0.15" />
@@ -122,7 +135,9 @@
 {:else if space.kind === "choice"}
   <div class="mt-3 flex items-end justify-end gap-3 font-paper text-body text-ink" role="img" aria-label={a.kinds.choice}>
     <span class="pb-1">{space.label || a.choiceDefault}</span>
-    <span class="inline-block h-11 w-11 border border-ink"></span>
+    <span class="inline-flex h-11 min-w-11 items-center justify-center border border-ink px-1 font-semibold text-primary"
+      >{filled && space.key ? space.key : ""}</span
+    >
   </div>
 {:else if space.kind === "true_false"}
   <table class="mt-3 border-collapse font-paper text-body text-ink" aria-label={a.kinds.true_false}>
@@ -134,7 +149,12 @@
       </tr>
       <tr>
         {#each range(0, space.count - 1) as i (i)}
-          <td class="h-9 min-w-14 border border-ink px-3 text-center whitespace-nowrap"><span class="inline-flex gap-5"><span>{a.trueShort}</span><span>{a.falseShort}</span></span></td>
+          {@const k = filled ? space.key?.[i] : undefined}
+          <td class="h-9 min-w-14 border border-ink px-3 text-center whitespace-nowrap">
+            <span class="inline-flex gap-5">
+              <span class={k === true ? "hm-key-mark" : ""}>{a.trueShort}</span><span class={k === false ? "hm-key-mark" : ""}>{a.falseShort}</span>
+            </span>
+          </td>
         {/each}
       </tr>
     </tbody>
@@ -148,7 +168,7 @@
             <td
               class="h-9 min-w-14 border border-ink px-2 text-center {(space.header_row && r === 0) || (space.header_col && c === 0) ? 'font-semibold' : ''}"
             >
-              {#if cell.given !== null}{@render math(cell.given)}{/if}
+              {#if cell.given !== null}{@render math(cell.given)}{:else if filled && cell.key}<span class="text-primary">{@render math(cell.key)}</span>{/if}
             </td>
           {/each}
         </tr>
@@ -165,8 +185,8 @@
           {/each}
         </tr>
         <tr>
-          {#each a.boxFields as name (name)}
-            <td class="h-8 border border-ink"></td>
+          {#each a.boxFields as name, i (name)}
+            <td class="h-8 border border-ink text-center text-primary">{filled && space.key ? formatHu(space.key[i] ?? 0) : ""}</td>
           {/each}
         </tr>
       </tbody>
@@ -180,6 +200,16 @@
             <line x1={t.x} x2={t.x} y1="20.8" y2="23.2" />
           {/each}
         </g>
+        {#if keyBox}
+          <g stroke="var(--color-primary)" stroke-width="0.45" fill="none">
+            <line x1={keyBox[0]} x2={keyBox[1]} y1="11" y2="11" />
+            <line x1={keyBox[3]} x2={keyBox[4]} y1="11" y2="11" />
+            <line x1={keyBox[0]} x2={keyBox[0]} y1="8" y2="14" />
+            <line x1={keyBox[4]} x2={keyBox[4]} y1="8" y2="14" />
+            <rect x={keyBox[1]} y="5" width={keyBox[3] - keyBox[1]} height="12" />
+            <line x1={keyBox[2]} x2={keyBox[2]} y1="5" y2="17" />
+          </g>
+        {/if}
         <g fill="var(--color-ink)" font-size="3.2" font-family="var(--font-paper)" text-anchor="middle">
           {#each box.ticks as t, i (t.v)}
             {#if i % box.every === 0}<text x={t.x} y="27.4">{formatHu(t.v)}</text>{/if}
@@ -190,6 +220,18 @@
   </div>
 {:else if space.kind === "figure"}
   <div class="mt-3">
-    <DocFigure figure={{ kind: "parametric", id: "answer-figure", spec: space.spec, width_mm: null }} widthMm={space.width_mm ?? FIGURE_DEFAULT_MM} variant="paper" />
+    {#if !filled}<p class="mb-1 font-paper text-body text-ink-muted">{a.shortAnswer}</p>{/if}
+    <DocFigure figure={{ kind: "parametric", id: "answer-figure", spec: filled && space.solution_spec ? space.solution_spec : space.spec, width_mm: null }} widthMm={space.width_mm ?? FIGURE_DEFAULT_MM} variant="paper" />
   </div>
 {/if}
+
+<style>
+  /* The right answer in a true/false cell on the solution sheet: circled, as a teacher marks it. */
+  .hm-key-mark {
+    color: var(--color-primary);
+    font-weight: 700;
+    outline: 0.12em solid var(--color-primary);
+    outline-offset: 0.12em;
+    border-radius: 50%;
+  }
+</style>

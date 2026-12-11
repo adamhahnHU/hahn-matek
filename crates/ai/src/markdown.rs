@@ -39,8 +39,9 @@ fn continues(prev: Marker, next: Marker) -> bool {
     }
 }
 
-/// Joins list items that a model separated with blank lines (see module docs). Idempotent.
+/// Joins list items that a model separated with blank lines (see module docs), after [`repair_math`]. Idempotent.
 pub fn tidy(md: &str) -> String {
+    let md = &repair_math(md);
     let lines: Vec<&str> = md.lines().collect();
     let mut out: Vec<&str> = Vec::with_capacity(lines.len());
     // Marker of the last list line seen in the current list (reset by any non-list, non-blank line).
@@ -82,9 +83,142 @@ pub fn tidy(md: &str) -> String {
     s
 }
 
+/// Fixes the two model habits that leave a formula as raw text the teacher cannot use:
+/// - other LaTeX delimiters: `\( … \)` → `$ … $`, `\[ … \]` → `$$ … $$` on its own paragraph;
+/// - JSON over-escaping inside math: `\\frac` → `\frac` (a doubled backslash before a command name, `,` `;` `!` or
+///   `{`/`}` is never a line break a teacher wants), and a literal `\\n` / `\n` between sentences → a line break.
+///
+/// Text already inside `$…$` / `$$…$$` keeps its delimiters. Idempotent.
+pub fn repair_math(md: &str) -> String {
+    let chars: Vec<char> = md.chars().collect();
+    let mut out = String::with_capacity(md.len());
+    // None = prose; Some(true) = inside $$…$$ (or \[…\]), Some(false) = inside $…$ (or \(…\)).
+    let mut math: Option<bool> = None;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        match (math, c) {
+            (None, '$') => {
+                let display = next == Some('$');
+                math = Some(display);
+                out.push_str(if display { "$$" } else { "$" });
+                i += if display { 2 } else { 1 };
+            }
+            (Some(display), '$') => {
+                math = None;
+                let close = display && next == Some('$');
+                out.push_str(if close { "$$" } else { "$" });
+                i += if close { 2 } else { 1 };
+            }
+            (None, '\\') => match next {
+                Some('(') => {
+                    math = Some(false);
+                    out.push('$');
+                    i += 2;
+                }
+                Some('[') => {
+                    math = Some(true);
+                    let trimmed = out.trim_end_matches([' ', '\t']).len();
+                    out.truncate(trimmed);
+                    if !out.is_empty() && !out.ends_with("\n\n") {
+                        out.push_str(if out.ends_with('\n') { "\n" } else { "\n\n" });
+                    }
+                    out.push_str("$$");
+                    i += 2;
+                }
+                // Literal "\n" / "\\n" in prose (JSON double escaping): a line break, unless a word follows directly
+                // (then it could be anything; leave it).
+                Some('\\') if chars.get(i + 2) == Some(&'n') && !is_ascii_lower(chars.get(i + 3)) => {
+                    out.push('\n');
+                    i += 3;
+                }
+                Some('n') if !is_ascii_lower(chars.get(i + 2)) => {
+                    out.push('\n');
+                    i += 2;
+                }
+                _ => {
+                    out.push(c);
+                    i += 1;
+                }
+            },
+            (Some(display), '\\') => match next {
+                Some(')') if !display => {
+                    math = None;
+                    out.push('$');
+                    i += 2;
+                }
+                Some(']') if display => {
+                    math = None;
+                    out.push_str("$$");
+                    let mut j = i + 2;
+                    while matches!(chars.get(j), Some(' ' | '\t')) {
+                        j += 1;
+                    }
+                    if j < chars.len() && chars.get(j) != Some(&'\n') {
+                        out.push_str("\n\n");
+                    }
+                    i = j;
+                }
+                Some('\\')
+                    if chars.get(i + 2).is_some_and(|&n| {
+                        n.is_ascii_alphabetic() || matches!(n, ',' | ';' | '!' | '{' | '}')
+                    }) =>
+                {
+                    // `\\frac` → `\frac`
+                    out.push('\\');
+                    i += 2;
+                }
+                Some(n) => {
+                    out.push(c);
+                    out.push(n);
+                    i += 2;
+                }
+                None => {
+                    out.push(c);
+                    i += 1;
+                }
+            },
+            _ => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+fn is_ascii_lower(c: Option<&char>) -> bool {
+    c.is_some_and(char::is_ascii_lowercase)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn other_delimiters_and_double_escapes_become_usable_math() {
+        assert_eq!(repair_math("Tehát \\(x = 2\\), kész."), "Tehát $x = 2$, kész.");
+        assert_eq!(
+            repair_math("Képlet: \\[x = \\frac{5}{2}\\] innen"),
+            "Képlet:\n\n$$x = \\frac{5}{2}$$\n\ninnen"
+        );
+        assert_eq!(
+            repair_math("$$x = \\\\frac{5}{2} \\\\cdot 3$$"),
+            "$$x = \\frac{5}{2} \\cdot 3$$"
+        );
+        // A real line break inside an aligned block stays.
+        assert_eq!(
+            repair_math("$\\begin{aligned} a &= 1 \\\\ b &= 2 \\end{aligned}$"),
+            "$\\begin{aligned} a &= 1 \\\\ b &= 2 \\end{aligned}$"
+        );
+        assert_eq!(repair_math("Első sor.\\nMásodik sor."), "Első sor.\nMásodik sor.");
+        assert_eq!(repair_math("$a \\neq b$ és \\neq"), "$a \\neq b$ és \\neq");
+        for s in ["Tehát \\(x = 2\\), kész.", "$$x = \\\\frac{5}{2}$$", "a\\[x\\]b"] {
+            let once = repair_math(s);
+            assert_eq!(repair_math(&once), once);
+        }
+    }
 
     #[test]
     fn blank_lines_between_sub_parts_are_removed() {

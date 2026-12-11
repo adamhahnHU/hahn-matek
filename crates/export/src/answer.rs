@@ -37,6 +37,15 @@ impl TaskAnswers {
     pub fn part(&self, i: usize) -> Option<&AnswerSpace> {
         self.parts.get(i).and_then(Option::as_ref)
     }
+
+    /// Whether any space carries a filled key (it then prints on the solution sheet, ADR-027 §2).
+    pub fn has_keys(&self) -> bool {
+        self.parts
+            .iter()
+            .flatten()
+            .chain(&self.end)
+            .any(AnswerSpace::has_key)
+    }
 }
 
 /// Answer spaces of `item` with `part_count` detected sub-parts: its own blocks → the sheet default → the doc type's

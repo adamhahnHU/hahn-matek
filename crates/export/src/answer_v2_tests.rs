@@ -210,3 +210,24 @@ fn structured_spaces_in_word_blank_for_students_filled_on_the_solution_sheet() {
     let (sol, _) = docx_xml(&structured_sheet(false), Variant::solutions(0), "solution-nokey");
     assert!(!sol.contains("Kitöltött válaszhelyek"));
 }
+
+#[test]
+fn a_manual_task_with_only_filled_answer_spaces_is_not_marked_unsolved() {
+    let unsolved = |keys: bool| {
+        let mut ws = structured_sheet(keys);
+        for it in &mut ws.doc.groups[0].items {
+            it.solution_doc = None;
+            it.scoring_guide = None;
+        }
+        let sol = typst(&ws, Variant::solutions(0));
+        let (docx, _) = docx_xml(&ws, Variant::solutions(0), "solution-keys-only");
+        (
+            sol.matches("#hm-no-solution()").count(),
+            docx.matches("Ehhez a feladathoz még nincs megoldás.").count(),
+        )
+    };
+    let (typ_keyless, docx_keyless) = unsolved(false);
+    let (typ_keyed, docx_keyed) = unsolved(true);
+    assert_eq!(typ_keyed + 1, typ_keyless);
+    assert_eq!(docx_keyed + 1, docx_keyless);
+}

@@ -1207,6 +1207,144 @@ fn hungarian_reasons(reasons: &[FailReason], fallback: &str) -> Vec<String> {
     out
 }
 
+/// The verifier families worth offering the model for this problem (token budget). Every family brings its parameter
+/// and solution schema twice into the answer schema, so the full list costs ~7k input tokens; a problem whose text has
+/// none of a family's markers cannot be that family, and offering it only costs money. Deliberately permissive: a
+/// family dropped by mistake only means the variant is proven through the `generic` recomputed checks (ADR-017).
+fn candidate_families(all: Vec<FamilyInfo>, problem: &ProblemForAi) -> Vec<FamilyInfo> {
+    let mut text = problem.statement_md.to_lowercase();
+    if let Some(sol) = &problem.solution_md {
+        text.push('\n');
+        text.push_str(&sol.to_lowercase());
+    }
+    let kinds: Vec<String> = problem
+        .diagrams
+        .iter()
+        .chain(&problem.static_diagrams)
+        .filter_map(|d| d.spec.get("kind").and_then(Value::as_str).map(str::to_string))
+        .collect();
+    let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
+    let math: String = math_spans(&text).join(" ");
+    // An unknown: a letter variable inside math next to an operator or relation (x, y, n, a, …; not \text words).
+    let unknown = math_has_unknown(&math);
+    let relation = math.contains('=') || has(&["\\le", "\\ge", "<", ">"]);
+    let equation = unknown && relation;
+    let inequality = unknown && (has(&["\\le", "\\ge", "<", ">", "\\lt", "\\gt"]) || has(&["egyenlőtlen"]));
+    let triangle = has(&[
+        "háromszög",
+        "befogó",
+        "átfogó",
+        "szinusz",
+        "koszinusz",
+        "pitagorasz",
+        "\\sin",
+        "\\cos",
+        "tg",
+    ]) || kinds.iter().any(|k| k == "triangle");
+    let keep = |code: &str| -> bool {
+        match code {
+            "generic" => true,
+            "linear_eq" => equation,
+            "quadratic_eq" | "inequality_quadratic" => {
+                (equation || inequality)
+                    && (math.contains("^2") || math.contains("^{2}") || has(&["másodfok"]))
+            }
+            "rational_eq" => equation && math.contains("\\frac"),
+            "sqrt_eq" => equation && math.contains("\\sqrt"),
+            "abs_eq" => equation && (math.contains('|') || math.contains("\\left|")),
+            "exp_eq" => equation && math.contains('^'),
+            "log_eq" => equation && has(&["\\log", "\\lg", "\\ln"]),
+            "linear_system_2x2" => {
+                equation && (has(&["egyenletrendszer", "\\begin{cases}"]) || math.matches('=').count() >= 2)
+            }
+            "inequality_linear" => inequality,
+            "arithmetic_seq" | "geometric_seq" => has(&["sorozat", "a_", "differencia", "hányados", "tag"]),
+            "compound_interest" => has(&["kamat", "%", "százal", "betét", "hitel", "értékcsökken"]),
+            "triangle" | "right_triangle" | "triangle_inequality" => triangle,
+            "solid" => {
+                has(&[
+                    "kocka",
+                    "téglatest",
+                    "hasáb",
+                    "gúla",
+                    "henger",
+                    "kúp",
+                    "gömb",
+                    "térfogat",
+                    "felszín",
+                ]) || kinds.iter().any(|k| k == "shape" || k == "solid")
+            }
+            "probability_classic" => {
+                has(&["valószín", "dobókock", "érmé", "húz", "esemény"]) || kinds.iter().any(|k| k == "tree")
+            }
+            "statistics_dataset" => {
+                has(&[
+                    "átlag",
+                    "medián",
+                    "módusz",
+                    "szórás",
+                    "terjedelem",
+                    "gyakoris",
+                    "adatsor",
+                    "kvartilis",
+                ]) || kinds.iter().any(|k| k == "chart")
+            }
+            "word_integer" => has(&["hány", "darab", " fő", "összesen", "mennyi"]),
+            // A family added later is offered until it gets markers here.
+            _ => true,
+        }
+    };
+    all.into_iter().filter(|f| keep(f.code)).collect()
+}
+
+/// The `$…$` / `$$…$$` spans of a Markdown-math text (without the dollars).
+fn math_spans(text: &str) -> Vec<&str> {
+    text.split('$')
+        .skip(1)
+        .step_by(2)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A single-letter variable inside math (outside `\command` names and `\text{…}`), e.g. the x of `2x + 3 = 7`.
+fn math_has_unknown(math: &str) -> bool {
+    let mut cleaned = String::with_capacity(math.len());
+    let mut chars = math.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            let mut name = String::new();
+            while let Some(&n) = chars.peek() {
+                if n.is_ascii_alphabetic() {
+                    name.push(n);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if name == "text" || name == "mathrm" || name == "operatorname" {
+                // Skip the braced argument.
+                let mut depth = 0;
+                for n in chars.by_ref() {
+                    match n {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth <= 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            cleaned.push(' ');
+        } else {
+            cleaned.push(c);
+        }
+    }
+    cleaned.chars().any(|c| c.is_alphabetic())
+}
+
 /// Internal result carrying what the parity check needs.
 #[derive(Debug, Clone)]
 struct MutationRun {
@@ -1222,7 +1360,7 @@ async fn mutate_inner(
     problem: &ProblemForAi,
     mode: MutationMode,
 ) -> Result<MutationRun, AiError> {
-    let families = verifier.families();
+    let families = candidate_families(verifier.families(), problem);
     let mut lock: Option<Analysis> = None;
     let mut best: Option<Draft> = None;
     let mut last: Option<Draft> = None;
@@ -1431,7 +1569,7 @@ pub async fn generate_model_solution(
         json.get(k)
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
-            .map(|s| hm_math_core::normalize_text(s).0)
+            .map(|s| hm_math_core::normalize_text(&crate::markdown::tidy(s)).0)
     };
     Ok(ModelSolution {
         domain_md: section("domain_md"),
@@ -1625,5 +1763,71 @@ mod figure_tests {
         .map(|r| r.code)
         .collect();
         assert_eq!(codes, ["figure_not_on_own_line"]);
+    }
+}
+
+#[cfg(test)]
+mod family_filter_tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    fn codes(statement: &str) -> Vec<&'static str> {
+        let p = ProblemForAi {
+            statement_md: statement.into(),
+            solution_md: None,
+            evfolyam: 9,
+            temakor_fo: "x".into(),
+            temakor_al: None,
+            nehezseg: 1,
+            points: None,
+            diagrams: Vec::new(),
+            has_static_figure: false,
+            static_diagrams: Vec::new(),
+            answer_spaces: Vec::new(),
+        };
+        candidate_families(hm_math_core::verify::families(), &p)
+            .iter()
+            .map(|f| f.code)
+            .collect()
+    }
+
+    #[test]
+    fn a_trivial_true_false_statement_offers_only_generic() {
+        assert_eq!(codes("Igaz vagy hamis? $2 + 2 = 6$"), ["generic"]);
+    }
+
+    #[test]
+    fn equations_keep_their_families_and_the_schema_shrinks() {
+        let q = codes("Oldja meg az $x^2 - 5x + 6 = 0$ egyenletet!");
+        assert!(q.contains(&"quadratic_eq") && q.contains(&"linear_eq") && q.contains(&"generic"));
+        assert!(!q.contains(&"triangle") && !q.contains(&"statistics_dataset"));
+        assert!(codes("$\\sqrt{x + 3} = x - 3$").contains(&"sqrt_eq"));
+        assert!(codes("$\\log_2 (x - 1) = 3$").contains(&"log_eq"));
+        assert!(codes("Egy számtani sorozatban $a_1 = 3$ és $d = 4$.").contains(&"arithmetic_seq"));
+        assert!(codes("Egy háromszög oldalai 3, 4 és 5 cm.").contains(&"triangle"));
+        // `\text{cm}` is not an unknown.
+        assert!(!codes("$5\\text{ cm} + 3\\text{ cm} = 8\\text{ cm}$").contains(&"linear_eq"));
+        let all = hm_math_core::verify::families();
+        let full = serde_json::to_string(&variant_schema(&all, None, &[]))
+            .unwrap()
+            .len();
+        let p = ProblemForAi {
+            statement_md: "Igaz vagy hamis? $2 + 2 = 6$".into(),
+            solution_md: None,
+            evfolyam: 9,
+            temakor_fo: "x".into(),
+            temakor_al: None,
+            nehezseg: 1,
+            points: None,
+            diagrams: Vec::new(),
+            has_static_figure: false,
+            static_diagrams: Vec::new(),
+            answer_spaces: Vec::new(),
+        };
+        let few = candidate_families(all, &p);
+        let small = serde_json::to_string(&variant_schema(&few, None, &[]))
+            .unwrap()
+            .len();
+        assert!(small * 5 < full, "{small} vs {full}");
     }
 }

@@ -248,7 +248,8 @@
   min-height: 1.35em;
   outline: none;
 }
-.hm-figcap-show {
+.hm-figcap-show,
+.hm-figrow-caps .hm-figcap {
   display: block;
 }
 .hm-figcap:empty::before,

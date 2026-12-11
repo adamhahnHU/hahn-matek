@@ -511,16 +511,21 @@ impl DocWriter<'_> {
         if sheet.solutions {
             self.blocks(&task.body, task, "HMStatement", 0, &mut paras);
             self.close_wrap(&mut paras);
-            paras.push(format!(
-                "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
-                run("Megoldás", "")
-            ));
+            // Only the filled answer spaces (manual tasks): they are the solution, no "nincs megoldás" line.
+            let keys_only = task.guide.is_none() && task.solution.is_none() && task.answers.has_keys();
+            if !keys_only {
+                paras.push(format!(
+                    "<w:p><w:pPr><w:pStyle w:val=\"HMSolutionLabel\"/></w:pPr>{}</w:p>",
+                    run("Megoldás", "")
+                ));
+            }
             match (&task.guide, &task.solution) {
                 (Some(guide), _) => self.guide(guide, task, &mut paras),
                 (None, Some(sol)) => {
                     self.blocks(sol, task, "HMBody", 0, &mut paras);
                     self.close_wrap(&mut paras);
                 }
+                (None, None) if keys_only => {}
                 (None, None) => paras.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMNoSolution\"/></w:pPr>{}</w:p>",
                     run("Ehhez a feladathoz még nincs megoldás.", "")
@@ -870,6 +875,7 @@ impl DocWriter<'_> {
                 match answer::figure_svg(self.engines.render_diagram, spec, *fig_w, width_mm) {
                     Some((svg, w, h)) => {
                         let drawing = self.answer_image(svg, w, h);
+                        self.answer_label(&ind, out);
                         out.push(format!(
                             "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
                         ));
@@ -911,6 +917,7 @@ impl DocWriter<'_> {
             } => {
                 let (svg, w, h) = answer::coordinate_svg(*x_min, *x_max, *y_min, *y_max, width_mm);
                 let drawing = self.answer_image(svg, w, h);
+                self.answer_label(&ind, out);
                 out.push(format!(
                     "<w:p><w:pPr><w:pStyle w:val=\"HMAnswerImage\"/>{ind}</w:pPr>{drawing}</w:p>"
                 ));
@@ -943,6 +950,18 @@ impl DocWriter<'_> {
     }
 
     /// The solution sheet's filled answer spaces (ADR-027): a label, then every keyed space with its sub-part letter.
+    /// A grey "Válasz:" over a drawn work area (number line, coordinate system) on the student sheet, so it does not
+    /// read as part of the task's own figure above it. The solution sheet has its own heading instead.
+    fn answer_label(&self, ind: &str, out: &mut Vec<String>) {
+        if self.keyed {
+            return;
+        }
+        out.push(format!(
+            "<w:p><w:pPr><w:pStyle w:val=\"HMBody\"/><w:keepNext/><w:spacing w:before=\"120\" w:after=\"40\"/>{ind}</w:pPr>{}</w:p>",
+            run("Válasz:", "<w:color w:val=\"404040\"/>")
+        ));
+    }
+
     fn answer_keys(&mut self, task: &Task, out: &mut Vec<String>) {
         let keyed: Vec<(Option<usize>, &AnswerSpace)> = task
             .answers

@@ -52,6 +52,8 @@ class FigureView implements NodeView {
   #selected = false;
   /** The figure is selected or the text cursor is in its caption: controls and the caption line show. */
   #active = false;
+  /** The text cursor is inside the caption line (the "Ábrafelirat" button puts it there). */
+  #caretIn = false;
   #offSelection: () => void;
 
   constructor(props: NodeViewRendererProps) {
@@ -76,6 +78,19 @@ class FigureView implements NodeView {
     handle.setAttribute("aria-label", hu.editor.block.figureResizeHint);
     handle.addEventListener("mousedown", (e) => this.#startDragResize(e));
     this.#box.appendChild(handle);
+    // A click on the picture selects the figure (its toolbar shows). Without this ProseMirror puts the text cursor
+    // into the nearest text position, the empty caption, and its grey hint would appear on every click.
+    this.#box.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement | null)?.closest(".hm-figresize")) return;
+      const pos = this.#props.getPos();
+      if (typeof pos !== "number") return;
+      const { state, dispatch } = this.#props.editor.view;
+      // Already selected: leave the press to ProseMirror, so the figure can be dragged to another place.
+      if (state.selection instanceof NodeSelection && state.selection.from === pos) return;
+      e.preventDefault();
+      dispatch(state.tr.setSelection(NodeSelection.create(state.doc, pos)));
+      this.#props.editor.view.focus();
+    });
 
     this.#sizeLabel = document.createElement("span");
     this.#sizeLabel.className = "hm-figbar-mm";
@@ -169,8 +184,11 @@ class FigureView implements NodeView {
     if (typeof pos !== "number") return;
     const { from, to } = this.#props.editor.state.selection;
     const active = from >= pos && to <= pos + this.#node.nodeSize;
-    if (active === this.#active) return;
+    // Strictly inside the node: a NodeSelection of the figure spans pos..pos+nodeSize exactly.
+    const caretIn = from > pos && to < pos + this.#node.nodeSize;
+    if (active === this.#active && caretIn === this.#caretIn) return;
     this.#active = active;
+    this.#caretIn = caretIn;
     this.#applyLayout();
   }
 
@@ -359,7 +377,8 @@ class FigureView implements NodeView {
     this.dom.classList.toggle("hm-figwrap-selected", on);
     this.#box.classList.toggle("hm-fignode-selected", this.#selected);
     this.contentDOM.style.width = `${Math.min(520, w * MM)}px`;
-    this.contentDOM.classList.toggle("hm-figcap-show", on || this.#node.content.size > 0);
+    // An empty caption line (and its grey hint) shows only once the teacher asks for it with "Ábrafelirat".
+    this.contentDOM.classList.toggle("hm-figcap-show", this.#caretIn || this.#node.content.size > 0);
     this.#buildToolbar();
   }
 

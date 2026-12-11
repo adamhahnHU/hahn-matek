@@ -260,7 +260,12 @@
 
 #let hm-blank-space(height) = hm-answer(block(width: 100%, height: height))
 
-#let hm-answer-image(path, width) = hm-answer(align(center, image(path, width: width)))
+// `label`: a grey "Válasz:" over a drawn work area (number line, coordinate system), so it does not read as part of
+// the task's own figure above it.
+#let hm-answer-image(path, width, label: false) = hm-answer({
+  if label { block(below: 1.2mm, sticky: true, text(fill: hm-muted)[Válasz:]) }
+  align(center, image(path, width: width))
+})
 
 #let hm-grid-image(path, width) = hm-answer(image(path, width: width))
 
