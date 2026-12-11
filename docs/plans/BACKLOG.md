@@ -94,9 +94,6 @@ Larger:
   still gives a NodeSelection (toolbar, resize handle). Check that arrowing into an empty caption shows the caret
   at once. Only headless tests cover this today.
 - [ ] **Word output opened in real Word** (captions with OMML, row tables). It is only checked structurally.
-- [ ] Editor load: `toEditorDoc` drops empty figure rows, but a list item or table cell whose only child was that row
-  is then empty and still fails the schema (`apps/desktop/src/lib/editor/sheet-logic.ts`). Put an empty paragraph
-  there.
 - [ ] Exam import: a line mixing `diagram:` and `asset:` images can make one `![…](asset:…)` match span both
   (`erettsegi::drop_dangling_refs`; the importer only writes `asset:` today).
 

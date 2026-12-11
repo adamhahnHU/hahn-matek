@@ -178,6 +178,35 @@ describe("loading stored documents", () => {
       content: [{ type: "paragraph" }],
     });
   });
+
+  it("keeps a list item valid when its only child was an empty figure row", () => {
+    const stored = {
+      type: "doc",
+      content: [
+        {
+          type: "orderedList",
+          content: [
+            { type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "a) rész" }] }] },
+            { type: "listItem", content: [{ type: "figureRow", content: [] }] },
+          ],
+        },
+      ],
+    } as unknown as JsonValue;
+    const doc = PMNode.fromJSON(schema, toEditorDoc(stored) as never);
+    doc.check();
+    const list = doc.child(0);
+    expect(list.childCount).toBe(2);
+    expect(list.child(1).firstChild?.type.name).toBe("paragraph");
+    expect(doc.textContent).toBe("a) rész");
+  });
+
+  it("gives a table cell an empty paragraph after its empty row is dropped", () => {
+    const out = toEditorDoc({
+      type: "doc",
+      content: [{ type: "table", content: [{ type: "tableRow", content: [{ type: "tableCell", content: [{ type: "figureRow" }] }] }] }],
+    } as unknown as JsonValue) as { content: { content: { content: { content: unknown[] }[] }[] }[] };
+    expect(out.content[0]!.content[0]!.content[0]!.content).toEqual([{ type: "paragraph" }]);
+  });
 });
 
 describe("figure width", () => {

@@ -56,17 +56,25 @@ export function isDocEmpty(doc: JsonValue | null | undefined): boolean {
   return walk(doc as Node);
 }
 
+/** Containers whose schema needs at least one paragraph (`listItem`: `paragraph block*`, cells: `paragraph+`). */
+const NEEDS_PARAGRAPH = new Set(["listItem", "tableCell", "tableHeader"]);
+
 /**
  * A stored document made safe for the editor schema. The schema needs at least one figure in a `figureRow`; an
  * empty row (possible from older data or an import) would make the editor reject the whole document and open it
- * empty. It carries nothing, so it is dropped here.
+ * empty. It carries nothing, so it is dropped here. A list item or table cell whose only child was such a row gets
+ * an empty paragraph instead, so it stays valid.
  */
 export function toEditorDoc(doc: JsonValue | null | undefined): JsonValue {
   if (!doc || typeof doc !== "object") return emptyDoc();
   const clean = (n: Node): Node | null => {
     if (n.type === "figureRow" && !(n.content ?? []).some((c) => c.type === "figureRowItem")) return null;
     if (!n.content) return n;
-    return { ...n, content: n.content.map(clean).filter((c): c is Node => c !== null) };
+    const content = n.content.map(clean).filter((c): c is Node => c !== null);
+    if (content.length === 0 && n.content.length > 0 && NEEDS_PARAGRAPH.has(n.type)) {
+      content.push({ type: "paragraph" });
+    }
+    return { ...n, content };
   };
   const out = clean(doc as Node) as Node;
   if (out.type === "doc" && (out.content ?? []).length === 0) return emptyDoc();
