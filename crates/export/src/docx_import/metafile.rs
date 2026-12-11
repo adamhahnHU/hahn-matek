@@ -403,9 +403,9 @@ impl Canvas {
         if !(from_current && in_path) {
             segs.push(Seg::M(m.apply(start)));
         }
-        for c in rest.chunks_exact(3) {
-            segs.push(Seg::C(m.apply(c[0]), m.apply(c[1]), m.apply(c[2])));
-            self.st.cur = c[2];
+        for [c1, c2, end] in rest.as_chunks::<3>().0 {
+            segs.push(Seg::C(m.apply(*c1), m.apply(*c2), m.apply(*end)));
+            self.st.cur = *end;
         }
         self.push(segs, false);
     }

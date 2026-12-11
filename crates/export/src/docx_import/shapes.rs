@@ -680,8 +680,8 @@ fn vml_element(
                 .collect();
             let (l, t, _, _, _) = vml_box(n, ctx);
             let mut segs = Vec::new();
-            for (k, c) in pts.chunks_exact(2).enumerate() {
-                let p = ctx.m.apply(Pt::new(l + c[0], t + c[1]));
+            for (k, [x, y]) in pts.as_chunks::<2>().0.iter().enumerate() {
+                let p = ctx.m.apply(Pt::new(l + x, t + y));
                 segs.push(if k == 0 { Seg::M(p) } else { Seg::L(p) });
             }
             let closed = pts.len() >= 6 && pts[..2] == pts[pts.len() - 2..];
