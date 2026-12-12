@@ -72,7 +72,7 @@ async fn mock_full(
                 .map(|(i, x)| json!({"label": format!("x_{}", i + 1), "value": x}))
                 .collect();
             let mut ans = json!({
-                "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "új gyökök"},
+                "analysis": {"skill": "másodfokú egyenlet", "question_type": "q", "nice_numbers": "egész gyökök", "plan": "új gyökök"},
                 "original": {"family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"}},
                 "statement_md": if story {
                     "Bence kertjében egy téglalap alakú ágyás területe $12\\text{ m}^2$. Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!"
@@ -270,20 +270,29 @@ async fn static_figure_gets_the_warning_and_is_never_green() {
 }
 
 #[tokio::test]
-async fn static_figure_gets_the_warning_and_keeps_its_data() {
-    // A curve through teacher-chosen points is static (charts became dynamic with A.9).
+async fn curve_through_points_follows_the_variant() {
+    // ADR-032: a curve through teacher-chosen points is dynamic now (it was static before), so it gets new points.
     let (s0, _d0) = svc();
     let mut spec = ok(&s0, "default_diagram", json!({"kind": "coordinate"})).await;
     spec["functions"][0]["family"] =
         json!({"type": "through_points", "points": [[0.0, 0.0], [1.0, 1.0]], "smooth": false});
-    let g = mock(json!({"a": "1", "b": "-7", "c": "12"}), json!(["3", "4"]), None).await;
+    let mut moved = spec.clone();
+    moved["functions"][0]["family"]["points"] = json!([[0.0, 1.0], [2.0, 3.0]]);
+    let g = mock(
+        json!({"a": "1", "b": "-7", "c": "12"}),
+        json!(["3", "4"]),
+        Some(moved.clone()),
+    )
+    .await;
     let (s, _d) = ai_service(&g).await;
     let item = sheet_item(json!([{"kind": "parametric", "id": "fig1", "spec": spec, "width_mm": 110.0}]));
     let r = ok(&s, "mutate_item", json!({"item": item, "mode": "numbers_only"})).await;
-    assert_eq!(r["static_figure_warning"], true);
-    assert_eq!(r["diagrams_updated"], false);
-    assert_eq!(r["item"]["verification"]["status"], "manual_check");
-    assert_eq!(r["item"]["diagrams"][0]["spec"], spec, "figure data kept");
+    assert_eq!(r["static_figure_warning"], false);
+    assert_eq!(r["diagrams_updated"], true, "{r}");
+    assert_eq!(
+        r["item"]["diagrams"][0]["spec"]["functions"][0]["family"]["points"],
+        json!([[0.0, 1.0], [2.0, 3.0]])
+    );
 }
 
 #[tokio::test]
@@ -464,7 +473,7 @@ async fn figure_print_width_survives_and_debug_log_records_the_call() {
     assert!(!calls.is_empty());
     let c = &calls[0];
     assert_eq!(c["task"], "group_b_mutation");
-    assert_eq!(c["prompt_id"], "variant.numbers_only.v2");
+    assert_eq!(c["prompt_id"], "variant.numbers_only.v3");
     assert_eq!(c["input_tokens"], 10);
     assert_eq!(c["thinking_tokens"], 3);
     assert!(c["parsed_json"].is_object());
