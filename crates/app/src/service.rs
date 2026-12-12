@@ -16,8 +16,7 @@ use serde_json::Value;
 
 use crate::errors::invalid_args;
 use crate::{
-    AppStatus, CommandError, ExportRequest, ExportResult, ExportVariant, GroupBResult, ModelSolutionResult,
-    Progress, convert,
+    AppStatus, CommandError, ExportRequest, ExportResult, ExportVariant, GroupBResult, Progress, convert,
 };
 
 /// Store `settings` key holding the AI configuration (JSON of [`AiSettings`]; never keys).
@@ -196,15 +195,6 @@ struct ItemsArgs {
     items: Vec<SheetItem>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SolutionArgs {
-    item: SheetItem,
-    /// Generate even though the item has the official solution (the teacher confirmed).
-    #[serde(default)]
-    force: bool,
-}
-
 pub(crate) fn parse<T: DeserializeOwned>(args: Value) -> Result<T, CommandError> {
     let args = if args.is_null() {
         Value::Object(Default::default())
@@ -366,21 +356,10 @@ impl AppService {
                 self.generate_group_b(parse::<ItemsArgs>(args)?.items, events)
                     .await
             }
-            "generate_model_solution" => {
-                let a = parse::<SolutionArgs>(args)?;
-                let item = a.item;
-                // An official scoring guide is never silently replaced by an AI text (ADR-020).
-                if item.scoring_guide.is_some() && !a.force {
-                    return Err(CommandError::OfficialSolutionExists);
-                }
-                let router = self.router()?;
-                let problem = convert::problem_for_ai(&item);
-                let sol = hm_ai::pipeline::generate_model_solution(&router, &problem).await?;
-                to_json(ModelSolutionResult {
-                    solution_doc: convert::model_solution_doc(&sol),
-                })
-            }
             _ => {
+                if let Some(r) = crate::cmd_solution::dispatch(self, cmd, &args, events).await {
+                    return r;
+                }
                 if let Some(r) = crate::cmd_capture::dispatch(self, cmd, &args, events).await {
                     return r;
                 }

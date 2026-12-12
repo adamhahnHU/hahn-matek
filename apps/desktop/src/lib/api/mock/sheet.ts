@@ -10,6 +10,7 @@ import type { GroupBResult } from "../../bindings/GroupBResult";
 import type { ModelSolutionResult } from "../../bindings/ModelSolutionResult";
 import type { JsonValue } from "../../bindings/serde_json/JsonValue";
 import type { SheetItem } from "../../bindings/SheetItem";
+import type { SolutionLevel } from "../../bindings/SolutionLevel";
 import type { Worksheet } from "../../bindings/Worksheet";
 import type { WorksheetSummary } from "../../bindings/WorksheetSummary";
 import { fromApiVariant } from "../../editor/contract";
@@ -444,6 +445,32 @@ function modelSolution(): JsonValue {
   };
 }
 
+/** Megoldókulcs (level `brief`). */
+function briefSolution(): JsonValue {
+  return { type: "doc", content: [p(t("a) ", true), m("x_1=1"), t(", "), m("x_2=\\frac{2}{3}"), t(" (2 pont)"))] };
+}
+
+/** Javítási útmutató (level `grading`): one table per part, step | points | italic note. */
+function gradingSolution(): JsonValue {
+  const it = (s: string) => ({ type: "text", text: s, marks: [{ type: "italic" }] });
+  const cell = (...c: JsonValue[]) => ({ type: "tableCell", content: c.length ? c : [{ type: "paragraph" }] });
+  const row = (step: JsonValue, pts: string, note?: string) => ({
+    type: "tableRow",
+    content: [cell(step), cell(...(pts ? [p(t(pts))] : [])), cell(...(note ? [p(it(note))] : []))],
+  });
+  return {
+    type: "doc",
+    content: [
+      { type: "table", content: [
+        row(p(t("A megoldóképletbe helyettesítve: "), m("x_{1;2}=\\frac{5\\pm 1}{6}")), "1 pont", "Ez a pont jár, ha a diszkriminánst helyesen számolja."),
+        row(p(m("x_1=1"), t(", "), m("x_2=\\frac{2}{3}")), "1-1 pont"),
+      ] },
+      p(t("Megjegyzés: ", true), t("Ha a vizsgázó csak az egyik gyököt adja meg, 1 pontot kaphat.")),
+      p(t("Összesen: 3 pont", true)),
+    ],
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 
 export const sheetHandlers: Handlers = {
@@ -517,9 +544,11 @@ export const sheetHandlers: Handlers = {
     const scoreA = items.reduce((s, x) => s + x.meta.nehezseg, 0);
     return { items: out, parity: { balanced: true, score_a: scoreA, score_b: scoreA, outliers: [] } };
   },
-  generate_model_solution: async (): Promise<ModelSolutionResult> => {
+  generate_model_solution: async (args): Promise<ModelSolutionResult> => {
     if (offline()) throw { code: "ai_offline" };
     await sleep(700);
-    return { solution_doc: modelSolution() };
+    const level = (args["level"] as SolutionLevel | undefined) ?? "detailed";
+    const doc = level === "brief" ? briefSolution() : level === "grading" ? gradingSolution() : modelSolution();
+    return { solution_doc: doc, notes_hu: [] };
   },
 };

@@ -5,6 +5,7 @@ use hm_ai::figure_policy::{FigurePolicy, figure_policy};
 use hm_ai::pipeline::{
     AnswerSpaceForAi, DiagramParams, ModelSolution, MutationMode, MutationOutcome, ParityReport, ProblemForAi,
 };
+use hm_ai::solution::{BriefAnswer, GradingGuide, SolutionBody};
 use hm_math_core::doc;
 use hm_store::compose::CandidateFilter;
 use hm_store::model::{
@@ -561,9 +562,238 @@ pub(crate) fn model_solution_doc(sol: &ModelSolution) -> Value {
     json!({"type": "doc", "content": content})
 }
 
+/// The generated solution as one editable document, in the shape of its level (ADR-032).
+pub(crate) fn solution_doc(body: &SolutionBody) -> Value {
+    match body {
+        SolutionBody::Detailed(sol) => model_solution_doc(sol),
+        SolutionBody::Brief(answers) => brief_doc(answers),
+        SolutionBody::Grading(guide) => grading_doc(guide),
+    }
+}
+
+fn text(t: &str) -> Value {
+    json!({"type": "text", "text": t})
+}
+
+fn bold_text(t: &str) -> Value {
+    json!({"type": "text", "text": t, "marks": [{"type": "bold"}]})
+}
+
+/// `lead` + the first paragraph of `md` on one line (the rest of `md` follows as its own blocks).
+fn lead_blocks(lead: Value, md: &str, tail: Option<&str>) -> Vec<Value> {
+    let mut blocks = blocks_of(md);
+    match blocks.first_mut() {
+        Some(first) if first["type"] == "paragraph" => {
+            let mut inline = vec![lead];
+            if let Some(Value::Array(rest)) = first.get("content") {
+                inline.extend(rest.iter().cloned());
+            }
+            first["content"] = Value::Array(inline);
+        }
+        _ => blocks.insert(0, json!({"type": "paragraph", "content": [lead]})),
+    }
+    if let Some(t) = tail {
+        if let Some(last) = blocks.last_mut().filter(|b| b["type"] == "paragraph") {
+            if let Some(Value::Array(c)) = last.get_mut("content") {
+                c.push(text(t));
+            }
+        } else {
+            blocks.push(json!({"type": "paragraph", "content": [text(t)]}));
+        }
+    }
+    blocks
+}
+
+/// Megoldókulcs: one line per sub-part, `a)` in bold, the points at the end.
+fn brief_doc(answers: &[BriefAnswer]) -> Value {
+    let mut content = Vec::new();
+    for a in answers {
+        let tail = a.points.map(|p| format!(" ({p} pont)"));
+        match &a.part {
+            Some(part) => content.extend(lead_blocks(
+                bold_text(&format!("{part} ")),
+                &a.result_md,
+                tail.as_deref(),
+            )),
+            None => {
+                let mut blocks = blocks_of(&a.result_md);
+                if let (Some(t), Some(Value::Array(c))) = (
+                    tail.as_deref(),
+                    blocks.last_mut().and_then(|b| b.get_mut("content")),
+                ) {
+                    c.push(text(t));
+                }
+                content.extend(blocks);
+            }
+        }
+    }
+    json!({"type": "doc", "content": content})
+}
+
+/// Every text node of `blocks` in italic (the útmutató's note column).
+fn italicize(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            if o.get("type").and_then(Value::as_str) == Some("text") {
+                let marks = o.entry("marks").or_insert_with(|| json!([]));
+                if let Value::Array(m) = marks
+                    && !m.iter().any(|x| x["type"] == "italic")
+                {
+                    m.push(json!({"type": "italic"}));
+                }
+            }
+            for child in o.values_mut() {
+                italicize(child);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(italicize),
+        _ => {}
+    }
+}
+
+fn cell(blocks: Vec<Value>) -> Value {
+    let content = if blocks.is_empty() {
+        vec![json!({"type": "paragraph"})]
+    } else {
+        blocks
+    };
+    json!({"type": "tableCell", "content": content})
+}
+
+fn remark(md: &str) -> Vec<Value> {
+    lead_blocks(bold_text("Megjegyzés: "), md, None)
+}
+
+/// Javítási útmutató: per sub-part (and alternative) a three-column table — step | points | italic note — then the
+/// remarks and `Összesen: N pont`, like the Oktatási Hivatal's útmutató.
+fn grading_doc(guide: &GradingGuide) -> Value {
+    let mut content = Vec::new();
+    for part in &guide.parts {
+        // "b)" once, then "I. megoldás", "II. megoldás" under it, as the útmutatók print alternatives.
+        if let Some(label) = &part.label {
+            content.push(bold_heading(label));
+        }
+        for s in &part.solutions {
+            if let Some(title) = &s.title {
+                content.push(bold_heading(title));
+            }
+            let rows: Vec<Value> = s
+                .rows
+                .iter()
+                .map(|r| {
+                    let points = if r.points_text.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![json!({"type": "paragraph", "content": [text(&r.points_text)]})]
+                    };
+                    let mut note = r.note_md.as_deref().map(blocks_of).unwrap_or_default();
+                    note.iter_mut().for_each(italicize);
+                    json!({"type": "tableRow", "content": [
+                        cell(blocks_of(&r.content_md)),
+                        cell(points),
+                        cell(note)
+                    ]})
+                })
+                .collect();
+            content.push(json!({"type": "table", "content": rows}));
+            for r in &s.remarks_md {
+                content.extend(remark(r));
+            }
+        }
+        content.push(bold_heading(&format!("Összesen: {} pont", part.total_points)));
+    }
+    for n in &guide.notes_md {
+        content.extend(remark(n));
+    }
+    json!({"type": "doc", "content": content})
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn guide() -> GradingGuide {
+        use hm_ai::solution::{GradingPart, GradingRow, GradingSolution};
+        let row = |c: &str, p: Option<u32>, note: Option<&str>| GradingRow {
+            content_md: c.into(),
+            points: p,
+            points_text: p.map(|p| format!("{p} pont")).unwrap_or_default(),
+            note_md: note.map(str::to_string),
+        };
+        GradingGuide {
+            parts: vec![GradingPart {
+                label: Some("a)".into()),
+                total_points: 3,
+                solutions: vec![GradingSolution {
+                    title: None,
+                    rows: vec![
+                        row("$x^2 = 6^2 + 8^2$", Some(1), None),
+                        row(
+                            "$x = 10$",
+                            Some(2),
+                            Some("Ez a pont akkor is jár, ha $|x|$ hiányzik."),
+                        ),
+                        row("Válasz: az oldal 10 cm.", None, None),
+                    ],
+                    remarks_md: vec!["Számolási hiba esetén a további pontok járnak.".into()],
+                }],
+            }],
+            notes_md: vec![],
+        }
+    }
+
+    #[test]
+    fn grading_level_becomes_an_utmutato_table_per_part() {
+        let d = solution_doc(&SolutionBody::Grading(guide()));
+        let blocks = doc::parse(&d).unwrap();
+        assert!(!blocks.is_empty());
+        let c = d["content"].as_array().unwrap();
+        assert_eq!(c[0]["content"][0]["text"], "a)");
+        let table = &c[1];
+        assert_eq!(table["type"], "table");
+        assert_eq!(table["content"].as_array().unwrap().len(), 3);
+        let row = &table["content"][1]["content"];
+        assert_eq!(row[1]["content"][0]["content"][0]["text"], "2 pont");
+        // The note column is italic, its math stays math (`|x|` does not split the cell).
+        let note = row[2]["content"][0]["content"].as_array().unwrap();
+        assert!(note.iter().any(|n| n["type"] == "mathInline"));
+        assert!(
+            note.iter()
+                .filter(|n| n["type"] == "text")
+                .all(|n| n["marks"][0]["type"] == "italic")
+        );
+        // A row without points has an empty points cell.
+        assert_eq!(
+            table["content"][2]["content"][1]["content"][0]["type"],
+            "paragraph"
+        );
+        let text = doc::plain_text(&d);
+        assert!(text.contains("Megjegyzés: Számolási hiba"), "{text}");
+        assert!(text.contains("Összesen: 3 pont"), "{text}");
+    }
+
+    #[test]
+    fn brief_level_is_one_line_per_part() {
+        let answers = vec![
+            BriefAnswer {
+                part: Some("a)".into()),
+                result_md: "$x = 10$ cm".into(),
+                points: Some(3),
+            },
+            BriefAnswer {
+                part: Some("b)".into()),
+                result_md: "$T = 24 \\text{ cm}^2$".into(),
+                points: Some(2),
+            },
+        ];
+        let d = solution_doc(&SolutionBody::Brief(answers));
+        let c = d["content"].as_array().unwrap();
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0]["content"][0]["text"], "a) ");
+        assert_eq!(c[0]["content"][0]["marks"][0]["type"], "bold");
+        assert!(doc::plain_text(&d).contains("(3 pont)"));
+        doc::parse(&d).unwrap();
+    }
 
     #[test]
     fn only_answer_spaces_with_problem_data_are_handed_over() {
