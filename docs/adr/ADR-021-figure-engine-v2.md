@@ -163,7 +163,7 @@ fixture + ts-rs bindings. The milestone reviewer checks this list.
   unit could not be honoured. It comes with the coordinate kind's physical-sizing golden update. Half-planes are
   deferred to a later phase, as planned.
 - AI policy table: `hm_ai::figure_policy`. `chart` and `graph` are static, and so is a coordinate figure with any
-  through-points curve. `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
+  through-points curve. (Superseded: charts and graphs became dynamic in A.9, through-points curves in ADR-032.) `convert::problem_for_ai` sends only dynamic figures to the model and sets the static-figure
   notice for the rest.
 
 ## Notes (A.9, AI variant consistency checks)

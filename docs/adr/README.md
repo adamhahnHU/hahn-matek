@@ -34,6 +34,7 @@ An ADR is written **before** code that depends on it. Changing a decision means 
 | [029](ADR-029-word-import-ai-review.md) | AI review pass for Word imports (token-sparing edit plans) | Accepted |
 | [030](ADR-030-word-import-figures-tables-drawings.md) | Word import: displayable figures, real tables, drawn shapes, typed formulas | Accepted |
 | [031](ADR-031-figure-from-photo-placeholder.md) | „Ábra fotóról”: a placeholder that takes the next Telegram photo as an editable figure | Accepted |
+| [032](ADR-032-variant-figures-and-question-type.md) | AI new versions: every figure feature, figures that change with the data, the same question type | Accepted |
 
 Research note (2026-11-28): crate/npm versions were checked live against crates.io and the npm registry.
 AI model IDs and prices in ADR-009 were first taken from search results (official docs hosts were unreachable from the build

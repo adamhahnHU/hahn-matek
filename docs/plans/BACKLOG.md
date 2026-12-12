@@ -73,6 +73,16 @@ Larger:
 ## Track A — figure engine (finished 2026-12-09; these are the leftovers)
 
 ### AI variants (A.9 / A.10)
+- [ ] **Whole-figure variants on real models (ADR-032):** the tests use a mocked model. Try Számok cseréje and Új
+  szöveges keret és számok on real problems of every kind and tune `keep_rule` / the story prompt where the model
+  drifts.
+- [ ] **Figure numbers the statement never quotes** are not checked against the new version (`check_figure_text`
+  only checks numbers the original statement quoted from the figure).
+- [ ] **Geometry leaves** expose free-point positions but not object parameters (a circle's radius, a polygon's
+  side); in Számok cseréje those follow only through the free points.
+- [ ] **Question-type check beyond the figure and the sub-parts:** compare the asked quantity per sub-part (for
+  example with a cheap second call) if story-mode versions still drift.
+
 ### Figures (A.6–A.8)
 - [ ] **Bodies of revolution (`revolution` kind):** rotate a profile (rectangle, right triangle, trapezoid,
   composite cylinder + cone) around an axis, hidden contours dashed. Corpus: the érettségi tank problem.
