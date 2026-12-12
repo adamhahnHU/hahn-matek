@@ -240,7 +240,7 @@ fn mime_for(path: &str) -> Option<&'static str> {
 }
 
 /// A relative path that stays inside `assets/` (no `..`, no root/drive prefix, no backslashes).
-fn safe_asset_path(path: &str) -> Option<&Path> {
+pub(crate) fn safe_asset_path(path: &str) -> Option<&Path> {
     if path.is_empty() || path.contains('\\') || path.contains(':') {
         return None;
     }

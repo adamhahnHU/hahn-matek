@@ -246,6 +246,97 @@ pub fn figure_soft(page: &GrayImage, bbox: [f32; 4]) -> Result<GrayImage, Enhanc
     crop_normalized(page, bbox)
 }
 
+/// Long edge the AI redraw gets at least (small screenshots are enlarged so thin lines and tick labels stay legible).
+pub const AI_MIN_LONG_EDGE: u32 = 1280;
+/// Long edge the AI redraw gets at most.
+pub const AI_MAX_LONG_EDGE: u32 = 2048;
+
+/// The picture the AI redraw looks at: the original in colour (EXIF orientation applied, transparency on white),
+/// enlarged when small and reduced when huge. Never binarized: colours tell function graphs apart and thresholding
+/// a small, anti-aliased image destroys thin lines and labels.
+pub fn ai_view(bytes: &[u8]) -> Result<Vec<u8>, EnhanceError> {
+    let img = on_white(&decode_oriented(bytes)?);
+    let (w, h) = (img.width(), img.height());
+    let long = w.max(h).max(1);
+    let target = long.clamp(AI_MIN_LONG_EDGE, AI_MAX_LONG_EDGE);
+    let img = if target == long {
+        img
+    } else {
+        let scale = f64::from(target) / f64::from(long);
+        let nw = ((f64::from(w) * scale).round() as u32).max(1);
+        let nh = ((f64::from(h) * scale).round() as u32).max(1);
+        imageops::resize(&img, nw, nh, FilterType::Lanczos3)
+    };
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, ImageFormat::Png)
+        .map_err(|_| EnhanceError::Encode)?;
+    Ok(out.into_inner())
+}
+
+/// RGB on a white background (transparent pixels become paper, not black).
+fn on_white(img: &DynamicImage) -> image::RgbImage {
+    let rgba = img.to_rgba8();
+    let mut out = image::RgbImage::new(rgba.width(), rgba.height());
+    for (x, y, p) in rgba.enumerate_pixels() {
+        let a = u16::from(p.0[3]);
+        let mix = |c: u8| ((u16::from(c) * a + 255 * (255 - a)) / 255) as u8;
+        out.put_pixel(x, y, image::Rgb([mix(p.0[0]), mix(p.0[1]), mix(p.0[2])]));
+    }
+    out
+}
+
+/// A picture that is already clean (a screenshot, a scan, a Word figure) rather than a phone photo of paper:
+/// small, or mostly pure white. Such pictures are kept as they are instead of being binarized.
+pub fn is_clean_picture(bytes: &[u8]) -> Result<bool, EnhanceError> {
+    let img = decode_oriented(bytes)?;
+    if img.width().max(img.height()) < 1000 {
+        return Ok(true);
+    }
+    let rgb = on_white(&img);
+    let total = u64::from(rgb.width()) * u64::from(rgb.height());
+    let white = rgb.pixels().filter(|p| p.0.iter().all(|c| *c >= 245)).count() as u64;
+    Ok(white * 2 >= total)
+}
+
+/// The picture itself as PNG (orientation applied, transparency on white), for clean pictures.
+pub fn as_png(bytes: &[u8]) -> Result<Vec<u8>, EnhanceError> {
+    let img = on_white(&decode_oriented(bytes)?);
+    let mut out = Cursor::new(Vec::new());
+    img.write_to(&mut out, ImageFormat::Png)
+        .map_err(|_| EnhanceError::Encode)?;
+    Ok(out.into_inner())
+}
+
+/// A whole photo of a hand-drawn figure, ready for print (the "ábra a telefonról" flow): the cleaned page,
+/// binarized like an inbox figure crop, then trimmed to the ink with a small white margin. A blank photo keeps its
+/// full size.
+pub fn photo_figure(bytes: &[u8]) -> Result<GrayImage, EnhanceError> {
+    let page = enhance_page(bytes)?;
+    let full = figure_binarized(&page, [0.0, 0.0, 1.0, 1.0])?;
+    let Some((x1, y1, x2, y2)) = ink_bounds(&full) else {
+        return Ok(full);
+    };
+    let pad = (full.width().max(full.height()) / 40).max(8);
+    let (cx1, cy1) = (x1.saturating_sub(pad), y1.saturating_sub(pad));
+    let cx2 = (x2 + 1 + pad).min(full.width());
+    let cy2 = (y2 + 1 + pad).min(full.height());
+    Ok(imageops::crop_imm(&full, cx1, cy1, cx2 - cx1, cy2 - cy1).to_image())
+}
+
+/// Inclusive pixel bounds of the black pixels of a binarized image.
+fn ink_bounds(bin: &GrayImage) -> Option<(u32, u32, u32, u32)> {
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, p) in bin.enumerate_pixels() {
+        if p.0[0] == 0 {
+            b = Some(match b {
+                None => (x, y, x, y),
+                Some((x1, y1, x2, y2)) => (x1.min(x), y1.min(y), x2.max(x), y2.max(y)),
+            });
+        }
+    }
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +485,69 @@ mod tests {
             figure_binarized(&page, [0.5, 0.5, 0.4, 0.9]),
             Err(EnhanceError::BadBox)
         ));
+    }
+
+    #[test]
+    fn photo_figure_is_trimmed_to_the_drawing() {
+        // A shadowed photo-like page with a square outline in its middle third.
+        let mut page = GrayImage::from_pixel(900, 600, Luma([235]));
+        for (x, y, p) in page.enumerate_pixels_mut() {
+            p.0[0] = (235.0 - 50.0 * (x as f32 / 900.0)) as u8;
+            let on_x = (300..600).contains(&x) && ((200..206).contains(&y) || (394..400).contains(&y));
+            let on_y = (200..400).contains(&y) && ((300..306).contains(&x) || (594..600).contains(&x));
+            if on_x || on_y {
+                p.0[0] = 30;
+            }
+        }
+        let fig = photo_figure(&png(&page)).unwrap();
+        assert!(fig.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
+        // Trimmed to the 300 × 200 square plus a margin of at most 2.5 % of the long edge (≥ 8 px) per side.
+        assert!((300..=360).contains(&fig.width()), "w {}", fig.width());
+        assert!((200..=260).contains(&fig.height()), "h {}", fig.height());
+        assert!(fig.pixels().filter(|p| p.0[0] == 0).count() > 3000);
+        // White margin all around.
+        assert!((0..fig.width()).all(|x| fig.get_pixel(x, 0).0[0] == 255));
+        assert!((0..fig.height()).all(|y| fig.get_pixel(0, y).0[0] == 255));
+    }
+
+    #[test]
+    fn blank_photo_figure_keeps_its_size() {
+        let page = GrayImage::from_pixel(300, 200, Luma([240]));
+        let fig = photo_figure(&png(&page)).unwrap();
+        assert_eq!((fig.width(), fig.height()), (300, 200));
+    }
+
+    #[test]
+    fn ai_view_keeps_colour_and_enlarges_small_pictures() {
+        let mut img = image::RgbaImage::from_pixel(290, 125, image::Rgba([0, 0, 0, 0]));
+        for x in 10..280 {
+            img.put_pixel(x, 60, image::Rgba([220, 20, 20, 255]));
+        }
+        let mut buf = Cursor::new(Vec::new());
+        DynamicImage::ImageRgba8(img)
+            .write_to(&mut buf, ImageFormat::Png)
+            .unwrap();
+        let bytes = buf.into_inner();
+        let view = image::load_from_memory(&ai_view(&bytes).unwrap())
+            .unwrap()
+            .to_rgb8();
+        assert_eq!(view.width(), AI_MIN_LONG_EDGE);
+        assert_eq!(view.height(), (125.0_f64 * 1280.0 / 290.0).round() as u32);
+        assert_eq!(
+            view.get_pixel(5, 5).0,
+            [255, 255, 255],
+            "transparent becomes white"
+        );
+        let red = view.pixels().filter(|p| p.0[0] > 150 && p.0[1] < 90).count();
+        assert!(red > 1000, "the red line stays red ({red})");
+        assert!(is_clean_picture(&bytes).unwrap(), "small screenshot");
+    }
+
+    #[test]
+    fn a_shadowed_phone_photo_is_not_clean() {
+        let photo = shadowed_photo(1600, 1200);
+        assert!(!is_clean_picture(&png(&photo)).unwrap());
+        let white = GrayImage::from_pixel(1600, 1200, Luma([255]));
+        assert!(is_clean_picture(&png(&white)).unwrap());
     }
 }

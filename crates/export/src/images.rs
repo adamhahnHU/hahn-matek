@@ -135,9 +135,32 @@ pub(crate) fn rasterize_svg(svg: &[u8], width_mm: f64, dpi: f64) -> Option<(Vec<
     Some((png, pw, ph))
 }
 
+/// Any stored picture (PNG, JPEG, SVG, or a Word EMF/WMF/TIFF/BMP/GIF) as raster bytes a vision model can read:
+/// vector pictures are drawn on white at 160 mm, 200 dpi. `None` for bytes that are not a picture.
+pub fn picture_for_vision(bytes: &[u8]) -> Option<Vec<u8>> {
+    let converted = crate::docx_import::images::displayable(bytes);
+    let bytes = converted.as_ref().map_or(bytes, |(b, _)| b.as_slice());
+    match sniff(bytes)? {
+        ImageKind::Png | ImageKind::Jpeg => Some(bytes.to_vec()),
+        ImageKind::Svg => rasterize_svg(bytes, 160.0, 200.0).map(|(png, _, _)| png),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vector_pictures_are_rasterized_for_vision() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><line x1="0" y1="10" x2="40" y2="10" stroke="red"/></svg>"#;
+        let png = picture_for_vision(svg).unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+        assert_eq!(
+            picture_for_vision(b"\x89PNG\r\n\x1a\nxx").unwrap(),
+            b"\x89PNG\r\n\x1a\nxx"
+        );
+        assert_eq!(picture_for_vision(b"hello"), None);
+    }
 
     #[test]
     fn sniffs_formats() {

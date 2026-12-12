@@ -511,3 +511,142 @@ async fn commit_without_saving_only_returns_the_snapshot_and_discard_hides_the_j
         CommandError::NotFound
     );
 }
+
+// ------------------------------------------------------------------ „Ábra fotóról” placeholder
+
+#[tokio::test]
+async fn figure_placeholder_takes_a_local_photo_like_a_telegram_one() {
+    let f = fixture();
+    let claim = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap()["claim_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let status = |c: &str| {
+        let svc = f.svc.clone();
+        let c = c.to_string();
+        async move {
+            call(&svc, "figure_listen_status", json!({"claim_id": c}))
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(status(&claim).await, json!({"state": "waiting"}));
+
+    // Not an image, or not the waiting placeholder: refused, the placeholder keeps waiting.
+    let photo_args =
+        |c: &str, bytes: &[u8]| json!({"claim_id": c, "file_name": "abra.jpg", "bytes_base64": b64(bytes)});
+    assert_eq!(
+        call(&f.svc, "figure_listen_photo", photo_args(&claim, b"hello"))
+            .await
+            .unwrap_err(),
+        CommandError::ImageUnreadable
+    );
+    assert!(matches!(
+        call(&f.svc, "figure_listen_photo", photo_args("other", &photo(3)))
+            .await
+            .unwrap_err(),
+        CommandError::InvalidInput { .. }
+    ));
+
+    let r = call(&f.svc, "figure_listen_photo", photo_args(&claim, &photo(3)))
+        .await
+        .unwrap();
+    assert_eq!(r, json!({"state": "working"}));
+    f.svc.drain_capture_tasks().await;
+    // The mock engine cannot redraw: the cleaned photo is the figure, with the reason.
+    let done = status(&claim).await;
+    assert_eq!(done["state"], "ready");
+    assert_eq!(done["fallback"], "not_drawable");
+    assert_eq!(done["figure"]["kind"], "asset");
+    assert!(done["figure"]["path"].as_str().unwrap().starts_with("photos/"));
+    // No inbox job was made.
+    assert!(list(&f, true).await.is_empty());
+
+    call(&f.svc, "figure_listen_cancel", json!({"claim_id": claim}))
+        .await
+        .unwrap();
+    assert_eq!(status(&claim).await, json!({"state": "closed"}));
+}
+
+#[tokio::test]
+async fn a_new_placeholder_closes_the_older_one() {
+    let f = fixture();
+    let a = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap()["claim_id"].clone();
+    let _b = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap();
+    let s = call(&f.svc, "figure_listen_status", json!({"claim_id": a}))
+        .await
+        .unwrap();
+    assert_eq!(s, json!({"state": "closed"}));
+}
+
+struct TriangleRedraw(Mutex<Vec<Vec<u8>>>);
+
+#[async_trait]
+impl OcrEngine for TriangleRedraw {
+    async fn recognize(&self, _: Vec<u8>, _: Option<String>, _: Vec<String>) -> Result<OcrDraft, AiError> {
+        Ok(draft())
+    }
+    async fn redraw(&self, png: Vec<u8>) -> Result<hm_ai::figure_redraw::Redraw, AiError> {
+        self.0.lock().unwrap().push(png);
+        Ok(hm_ai::figure_redraw::Redraw::Figure(Box::new(
+            hm_diagrams::default_spec("triangle").unwrap(),
+        )))
+    }
+}
+
+#[tokio::test]
+async fn a_picture_of_a_task_is_redrawn_as_an_editable_figure() {
+    let f = fixture();
+    // A Word-like vector picture and a small screenshot, both stored as task pictures.
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><line x1="0" y1="30" x2="120" y2="10" stroke="red"/></svg>"#;
+    let up_svg = call(
+        &f.svc,
+        "upload_image_bytes",
+        json!({"file_name": "abra.svg", "bytes_base64": b64(svg)}),
+    )
+    .await
+    .unwrap();
+    let up_jpg = call(
+        &f.svc,
+        "upload_image_bytes",
+        json!({"file_name": "kep.jpg", "bytes_base64": b64(&photo(2))}),
+    )
+    .await
+    .unwrap();
+
+    // The default test engine cannot redraw: a reason, no figure.
+    let r = call(&f.svc, "redraw_image_figure", json!({"path": up_jpg["path"]}))
+        .await
+        .unwrap();
+    assert_eq!(r, json!({"spec": null, "fallback": "not_drawable"}));
+
+    let engine = Arc::new(TriangleRedraw(Mutex::default()));
+    f.svc.set_ocr_engine(engine.clone());
+    for up in [&up_svg, &up_jpg] {
+        let r = call(&f.svc, "redraw_image_figure", json!({"path": up["path"]}))
+            .await
+            .unwrap();
+        assert_eq!(r["spec"]["kind"], "triangle");
+        assert_eq!(r["fallback"], Value::Null);
+    }
+    // The model saw raster pictures, enlarged to at least 1280 px.
+    for png in engine.0.lock().unwrap().iter() {
+        let img = image::load_from_memory(png).unwrap();
+        assert!(img.width().max(img.height()) >= 1280);
+    }
+
+    for bad in ["../secret.png", "/etc/passwd", ""] {
+        assert!(matches!(
+            call(&f.svc, "redraw_image_figure", json!({"path": bad}))
+                .await
+                .unwrap_err(),
+            CommandError::InvalidInput { .. }
+        ));
+    }
+    assert_eq!(
+        call(&f.svc, "redraw_image_figure", json!({"path": "uploads/none.png"}))
+            .await
+            .unwrap_err(),
+        CommandError::NotFound
+    );
+}

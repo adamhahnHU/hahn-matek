@@ -152,6 +152,58 @@ pub struct InboxCommitResult {
     pub item: SheetItem,
 }
 
+/// Why a photo became the cleaned picture instead of an editable figure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum RedrawFallback {
+    /// The drawing is not a kind the program can draw.
+    NotDrawable,
+    /// No usable AI key / vision model.
+    NoKey,
+    /// No internet (or quota / timeout).
+    Offline,
+    /// The AI could not produce a figure that draws.
+    Failed,
+}
+
+/// Where an editor's „Ábra fotóról” placeholder stands (polled by the UI with `figure_listen_status`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export)]
+pub enum FigureListenStatus {
+    /// Waiting for the next photo sent to the bot (or picked on the computer).
+    Waiting,
+    /// The photo arrived; the figure is being made.
+    Working,
+    /// Insert this figure in place of the placeholder. `fallback` is set when it is the cleaned photo.
+    Ready {
+        figure: Box<Figure>,
+        #[serde(default)]
+        fallback: Option<RedrawFallback>,
+    },
+    /// The photo could not be read as an image.
+    Failed,
+    /// The claim no longer exists (another placeholder took over, or the program restarted).
+    Closed,
+}
+
+/// Outcome of „Átrajzolás szerkeszthető ábrává” on a picture already in a task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FigureRedrawResult {
+    /// The editable figure (the UI puts it in place of the picture, keeping the figure id).
+    pub spec: Option<hm_diagrams::DiagramSpec>,
+    /// Why there is no figure (`spec` is `None`).
+    pub fallback: Option<RedrawFallback>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FigureListen {
+    pub claim_id: String,
+}
+
 /// Event payload names (backend → UI).
 pub const INBOX_CHANGED_EVENT: &str = "inbox_changed";
 pub const TELEGRAM_STATUS_EVENT: &str = "telegram_status";

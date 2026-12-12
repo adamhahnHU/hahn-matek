@@ -18,6 +18,7 @@ pub mod debug;
 pub mod error;
 pub mod exam_import;
 pub mod figure_policy;
+pub mod figure_redraw;
 pub mod import_review;
 pub mod markdown;
 pub mod ocr;

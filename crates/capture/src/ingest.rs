@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use hm_ai::figure_redraw::Redraw;
 use hm_ai::ocr::OcrDraft;
 use hm_ai::{AiError, Router};
 use hm_math_core::{doc, fold};
@@ -18,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::enhance::{self, EnhanceError};
+use crate::figure_claim::{ClaimState, FigureClaims, RedrawFallback};
 use crate::util::{now_rfc3339, sha256_hex};
 use crate::{CaptureEvent, EventFn};
 
@@ -43,6 +45,11 @@ pub trait OcrEngine: Send + Sync {
         teacher_hint: Option<String>,
         sources: Vec<String>,
     ) -> Result<OcrDraft, AiError>;
+
+    /// Redraws a cleaned photo of a figure as an editable figure. Engines without it keep the photo.
+    async fn redraw(&self, _png: Vec<u8>) -> Result<Redraw, AiError> {
+        Ok(Redraw::NotDrawable)
+    }
 }
 
 #[async_trait]
@@ -54,6 +61,10 @@ impl OcrEngine for Router {
         sources: Vec<String>,
     ) -> Result<OcrDraft, AiError> {
         hm_ai::ocr::run_ocr(self, png, teacher_hint.as_deref(), &sources).await
+    }
+
+    async fn redraw(&self, png: Vec<u8>) -> Result<Redraw, AiError> {
+        hm_ai::figure_redraw::redraw_figure(self, png).await
     }
 }
 
@@ -110,6 +121,8 @@ pub struct Ingestor {
     events: EventFn,
     /// One OCR call at a time (rate limits, old laptops).
     work: tokio::sync::Mutex<()>,
+    /// Editor placeholders waiting for the next Telegram photo („Ábra fotóról”).
+    figure_claims: Arc<FigureClaims>,
 }
 
 impl std::fmt::Debug for Ingestor {
@@ -137,7 +150,67 @@ impl Ingestor {
             ocr,
             events,
             work: tokio::sync::Mutex::new(()),
+            figure_claims: Arc::new(FigureClaims::default()),
         }
+    }
+
+    /// Shares the editor's figure claims with this ingestor (the worker routes a claimed photo there).
+    #[must_use]
+    pub fn with_figure_claims(mut self, claims: Arc<FigureClaims>) -> Self {
+        self.figure_claims = claims;
+        self
+    }
+
+    pub fn figure_claims(&self) -> &Arc<FigureClaims> {
+        &self.figure_claims
+    }
+
+    pub fn assets_dir(&self) -> &std::path::Path {
+        &self.assets_dir
+    }
+
+    /// The AI redraw of a picture prepared with [`enhance::ai_view`].
+    pub async fn redraw(&self, png: Vec<u8>) -> Result<Redraw, AiError> {
+        self.ocr.redraw(png).await
+    }
+
+    /// Fills a taken figure claim from photo bytes: the cleaned photo first, then the AI redraw into an editable
+    /// figure; the cleaned photo stays the figure when the redraw is not possible. Returns the final state, `None`
+    /// when the editor closed the placeholder meanwhile (nothing was inserted).
+    ///
+    /// Does not take the OCR turn: a redraw can take half a minute and must not hold up the inbox.
+    pub async fn fill_figure_claim(&self, claim: &str, bytes: Vec<u8>) -> Option<ClaimState> {
+        let assets = self.assets_dir.clone();
+        let cleaned = tokio::task::spawn_blocking(move || save_photo_figure(&assets, &bytes)).await;
+        let state = match cleaned {
+            Ok(Ok((photo, png))) => match self.ocr.redraw(png).await {
+                Ok(Redraw::Figure(spec)) => {
+                    if let Figure::Asset { path, .. } = &photo {
+                        let _ = std::fs::remove_file(self.asset_path(path));
+                    }
+                    let fig = Figure::Parametric {
+                        id: uuid::Uuid::now_v7().to_string(),
+                        spec: *spec,
+                        width_mm: None,
+                    };
+                    ClaimState::Ready(Box::new(fig), None)
+                }
+                Ok(Redraw::NotDrawable) => {
+                    ClaimState::Ready(Box::new(photo), Some(RedrawFallback::NotDrawable))
+                }
+                Err(e) => ClaimState::Ready(Box::new(photo), Some(fallback_for(&e))),
+            },
+            _ => ClaimState::Failed,
+        };
+        if self.figure_claims.finish(claim, state.clone()) {
+            return Some(state);
+        }
+        if let ClaimState::Ready(fig, _) = &state
+            && let Figure::Asset { path, .. } = fig.as_ref()
+        {
+            let _ = std::fs::remove_file(self.asset_path(path));
+        }
+        None
     }
 
     pub fn emit(&self, e: CaptureEvent) {
@@ -325,6 +398,54 @@ impl Ingestor {
             });
         }
         Ok(reviewed)
+    }
+}
+
+// ------------------------------------------------------------------ photo → figure („Ábra fotóról”)
+
+/// Alt text of a figure made from a photo.
+pub const PHOTO_FIGURE_ALT_HU: &str = "Fotóról beillesztett ábra";
+/// Print width of a figure made from a photo, in millimetres.
+pub const PHOTO_FIGURE_WIDTH_MM: f64 = 70.0;
+
+/// Turns a photo or picture into the fallback figure and the picture the AI redraw looks at. A phone photo of
+/// paper is cleaned ([`enhance::photo_figure`]: binarized, trimmed); a picture that is already clean (screenshot,
+/// scan, Word figure) is kept as it is. Written to `assets/photos/<uuid>.png`. Returns the figure and the AI view
+/// ([`enhance::ai_view`]). Blocking (image work): call it from `spawn_blocking`.
+pub fn save_photo_figure(
+    assets_dir: &std::path::Path,
+    bytes: &[u8],
+) -> Result<(Figure, Vec<u8>), IngestError> {
+    let unreadable = |_| IngestError::Unreadable;
+    let png = if enhance::is_clean_picture(bytes).map_err(unreadable)? {
+        enhance::as_png(bytes).map_err(unreadable)?
+    } else {
+        enhance::encode_png(&enhance::photo_figure(bytes).map_err(unreadable)?).map_err(unreadable)?
+    };
+    let view = enhance::ai_view(bytes).map_err(unreadable)?;
+    let id = uuid::Uuid::now_v7().to_string();
+    let rel = format!("photos/{id}.png");
+    std::fs::create_dir_all(assets_dir.join("photos"))?;
+    std::fs::write(assets_dir.join(&rel), &png)?;
+    let fig = Figure::Asset {
+        id,
+        path: rel,
+        mime: "image/png".to_string(),
+        alt_hu: Some(PHOTO_FIGURE_ALT_HU.to_string()),
+        width_mm: Some(PHOTO_FIGURE_WIDTH_MM),
+    };
+    Ok((fig, view))
+}
+
+pub fn fallback_for(e: &AiError) -> RedrawFallback {
+    match e {
+        AiError::KeyMissing | AiError::InvalidKey | AiError::ModelLacksVision | AiError::ModelNotFound => {
+            RedrawFallback::NoKey
+        }
+        AiError::Offline | AiError::Timeout | AiError::Server | AiError::Quota { .. } => {
+            RedrawFallback::Offline
+        }
+        AiError::BadResponse => RedrawFallback::Failed,
     }
 }
 

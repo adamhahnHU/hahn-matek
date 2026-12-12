@@ -17,6 +17,7 @@
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
   import Pencil from "@lucide/svelte/icons/pencil";
   import Plus from "@lucide/svelte/icons/plus";
+  import Smartphone from "@lucide/svelte/icons/smartphone";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -25,6 +26,8 @@
 
   import type { AnswerSpace } from "../bindings/AnswerSpace";
   import type { DiagramSpec } from "../bindings/DiagramSpec";
+  import type { Figure } from "../bindings/Figure";
+  import type { RedrawFallback } from "../bindings/RedrawFallback";
   import type { SheetItem } from "../bindings/SheetItem";
   import type { VariantMode } from "../bindings/VariantMode";
   import Button from "../components/Button.svelte";
@@ -39,6 +42,7 @@
   import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
   import { partCount } from "./answer-parts";
   import EditableDoc from "./EditableDoc.svelte";
+  import PhotoFigurePlaceholder from "./PhotoFigurePlaceholder.svelte";
   import { editing } from "./editing.svelte";
   import { newId, parsePoints, plain, stepPoints, type GroupKey } from "./sheet-logic";
   import { pickAndUploadImage } from "./upload-image";
@@ -135,6 +139,23 @@
       },
       onError: () => ui.toast("error", t.imageUploadFailed),
     });
+  }
+
+  /** „Ábra fotóról”: a placeholder under the statement waits for a photo; the figure lands at the same spot. */
+  let photoPlaceholder = $state(false);
+
+  function insertPhotoFigure(fig: Figure, fallback: RedrawFallback | null): void {
+    photoPlaceholder = false;
+    const id = item.id;
+    if (sheet.isEditing(group, id, "content_doc") && editing.editor) {
+      sheet.registerFigure(group, id, fig);
+      editing.insertFigure(fig.id);
+    } else {
+      sheet.addFigure(group, id, fig);
+    }
+    const f = hu.editor.photoFigure;
+    if (fallback) ui.toast("info", f.fallback[fallback]);
+    else ui.toast("ok", f.inserted);
   }
 
   const track = $derived(variants.track(item.id));
@@ -328,6 +349,9 @@
       showInlineAnswers={!printPrefs.prefs.hide_answer_while_editing}
       onopenanswerslot={(part, anchor) => openSlot(part, anchor)}
     />
+    {#if photoPlaceholder}
+      <PhotoFigurePlaceholder onfigure={insertPhotoFigure} onclose={() => (photoPlaceholder = false)} />
+    {/if}
   </div>
 
   {#if showAnswerNow}
@@ -435,6 +459,7 @@
         <Button variant="secondary" icon={Pencil} label={t.edit} title={t.editTitle} onclick={() => sheet.startEditing({ group, itemId: item.id, field: "content_doc" })} />
       {/if}
       <Button variant="secondary" icon={ImagePlus} label={t.addFigure} title={t.addFigureTitle} onclick={addFigure} />
+      <Button variant="secondary" icon={Smartphone} label={t.photoFigure} title={t.photoFigureTitle} disabled={photoPlaceholder} onclick={() => (photoPlaceholder = true)} />
       <Button variant="secondary" icon={Upload} loading={uploadingImage} label={t.uploadImage} title={t.uploadImageTitle} disabled={uploadingImage} onclick={uploadImage} />
       <span class="hm-variant relative inline-flex" onkeydown={onMenuKey} role="presentation">
         <Button

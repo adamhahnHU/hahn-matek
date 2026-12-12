@@ -44,14 +44,10 @@ export async function uploadImageFile(file: File): Promise<Figure> {
 }
 
 /**
- * Prompts the teacher to pick an image file and uploads it.
- * Calls `onBusy(true/false)` only while the upload itself is in flight (never while the OS file picker is open).
+ * Opens the image file picker (desktop dialog or the browser input) without uploading anything. Must be called
+ * synchronously inside the click handler. Cancelling calls neither handler.
  */
-export function pickAndUploadImage(handlers: {
-  onUploaded: (fig: Figure) => void;
-  onError: (err: unknown) => void;
-  onBusy?: (busy: boolean) => void;
-}): void {
+export function pickImage(handlers: { onPath: (path: string) => void; onFile: (file: File) => void; onError?: (err: unknown) => void }): void {
   if (inDesktopApp()) {
     void (async () => {
       try {
@@ -60,26 +56,37 @@ export function pickAndUploadImage(handlers: {
           multiple: false,
           filters: [{ name: hu.editor.block.imageFilter, extensions: IMAGE_EXTENSIONS }],
         });
-        if (typeof picked !== "string" || !picked) return;
-        handlers.onBusy?.(true);
-        const fig = await api.uploadImage(picked);
-        handlers.onUploaded(fig);
+        if (typeof picked === "string" && picked) handlers.onPath(picked);
       } catch (err) {
-        handlers.onError(err);
-      } finally {
-        handlers.onBusy?.(false);
+        handlers.onError?.(err);
       }
     })();
     return;
   }
-
   const input = ensureBrowserImageInput();
-  pendingFileHandler = (file: File) => {
+  pendingFileHandler = handlers.onFile;
+  input.value = "";
+  input.click();
+}
+
+/**
+ * Prompts the teacher to pick an image file and uploads it.
+ * Calls `onBusy(true/false)` only while the upload itself is in flight (never while the OS file picker is open).
+ */
+export function pickAndUploadImage(handlers: {
+  onUploaded: (fig: Figure) => void;
+  onError: (err: unknown) => void;
+  onBusy?: (busy: boolean) => void;
+}): void {
+  const run = (upload: () => Promise<Figure>) => {
     handlers.onBusy?.(true);
-    void uploadImageFile(file)
+    void upload()
       .then(handlers.onUploaded, handlers.onError)
       .finally(() => handlers.onBusy?.(false));
   };
-  input.value = "";
-  input.click();
+  pickImage({
+    onPath: (path) => run(() => api.uploadImage(path)),
+    onFile: (file) => run(() => uploadImageFile(file)),
+    onError: handlers.onError,
+  });
 }

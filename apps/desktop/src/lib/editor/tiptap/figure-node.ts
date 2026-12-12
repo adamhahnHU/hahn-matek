@@ -364,6 +364,10 @@ class FigureView implements NodeView {
       this.#toolbar.appendChild(
         makeBtn(b.figureEdit, false, () => editing.onEditFigure?.(fig.id)),
       );
+    } else if (fig?.kind === "asset" && editing.onRedrawFigure) {
+      this.#toolbar.appendChild(
+        makeBtn(b.figureRedraw, false, () => editing.onRedrawFigure?.(fig.id), false, b.figureRedrawTitle),
+      );
     }
     this.#toolbar.appendChild(makeBtn(b.figureDelete, false, () => this.#deleteFigure(), true));
   }
