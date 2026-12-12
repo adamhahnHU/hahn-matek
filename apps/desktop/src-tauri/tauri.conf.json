@@ -37,7 +37,8 @@
       "nsis": {
         "installMode": "currentUser",
         "languages": ["Hungarian"],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "customLanguageFiles": { "Hungarian": "nsis/Hungarian.nsh" }
       }
     }
   }
