@@ -6,11 +6,38 @@ import { SvelteSet } from "svelte/reactivity";
 import { api } from "../api/commands";
 import type { CommandError } from "../bindings/CommandError";
 import type { SheetItem } from "../bindings/SheetItem";
+import type { SolutionLevel } from "../bindings/SolutionLevel";
 import { errorText } from "../errors";
 import { hu } from "../i18n/hu";
 import { sheet } from "../state/sheet.svelte";
 import { ui } from "../state/ui.svelte";
 import { plain, sourceIndex, type GroupKey } from "./sheet-logic";
+
+/** What „Megoldás készítése” is about to do once the teacher picks a level (ADR-032). */
+export type SolutionChoice =
+  | { kind: "all"; group: GroupKey }
+  | { kind: "one"; group: GroupKey; id: string; force: boolean };
+
+const LEVEL_KEY = "hm.solutionLevel";
+const LEVELS: readonly SolutionLevel[] = ["brief", "grading", "detailed"];
+
+/** The level picked last time (the choice opens on it); érettségi-style grading guide by default. */
+export function rememberedLevel(storage: Pick<Storage, "getItem"> | null = globalThis.localStorage ?? null): SolutionLevel {
+  try {
+    const v = storage?.getItem(LEVEL_KEY);
+    return LEVELS.includes(v as SolutionLevel) ? (v as SolutionLevel) : "grading";
+  } catch {
+    return "grading";
+  }
+}
+
+function rememberLevel(level: SolutionLevel, storage: Pick<Storage, "setItem"> | null = globalThis.localStorage ?? null): void {
+  try {
+    storage?.setItem(LEVEL_KEY, level);
+  } catch {
+    /* private mode: the choice simply opens on the default next time */
+  }
+}
 
 export interface AiError {
   text: string;
@@ -32,6 +59,10 @@ class AiActions {
   error: AiError | null = $state(null);
   /** Position of the generated version whose "Újragenerálás" awaits a yes. */
   confirmRegenerate: number | null = $state(null);
+  /** The open level choice of „Megoldás készítése” (null = closed). */
+  solutionChoice: SolutionChoice | null = $state(null);
+  /** Level the choice opens on. */
+  solutionLevel: SolutionLevel = $state(rememberedLevel());
 
   get versionBusy(): boolean {
     return this.versionRun !== null;
@@ -115,16 +146,34 @@ class AiActions {
     }
   }
 
+  /** Opens the level choice for one task or for every task without a solution. */
+  chooseSolutionLevel(choice: SolutionChoice): void {
+    this.error = null;
+    this.solutionChoice = choice;
+  }
+
+  /** Runs the open choice at `level` (remembered for next time). */
+  async runSolutionChoice(level: SolutionLevel): Promise<void> {
+    const c = this.solutionChoice;
+    if (!c) return;
+    this.solutionChoice = null;
+    this.solutionLevel = level;
+    rememberLevel(level);
+    if (c.kind === "all") await this.generateAllSolutions(c.group, level);
+    else await this.generateSolution(c.group, c.id, level, c.force);
+  }
+
   /** `force`: the teacher confirmed replacing the official solution (ADR-020). */
-  async generateSolution(group: GroupKey, id: string, force = false): Promise<boolean> {
+  async generateSolution(group: GroupKey, id: string, level: SolutionLevel, force = false): Promise<boolean> {
     const it = sheet.find(group, id);
     if (!it || this.solutionBusy.has(id)) return false;
     this.error = null;
     this.solutionBusy.add(id);
     try {
-      const r = await api.generateModelSolution(plain<SheetItem>(it), force);
+      const r = await api.generateModelSolution(plain<SheetItem>(it), level, force);
       if (force) sheet.dropOfficialGuide(group, id);
       sheet.setDoc(group, id, "solution_doc", r.solution_doc);
+      for (const note of r.notes_hu) ui.toast("warn", note);
       return true;
     } catch (err) {
       this.#fail(err);
@@ -135,7 +184,7 @@ class AiActions {
   }
 
   /** Solutions for every item of a group that has none yet (one after the other, with progress). */
-  async generateAllSolutions(group: GroupKey): Promise<void> {
+  async generateAllSolutions(group: GroupKey, level: SolutionLevel): Promise<void> {
     if (this.solutionsRun) return;
     // Tasks with the official solution are never sent (ADR-020).
     const ids = sheet.items(group).filter((i) => i.solution_doc == null && i.scoring_guide == null).map((i) => i.id);
@@ -143,7 +192,7 @@ class AiActions {
     this.solutionsRun = { done: 0, total: ids.length };
     try {
       for (const id of ids) {
-        const ok = await this.generateSolution(group, id);
+        const ok = await this.generateSolution(group, id, level);
         if (!ok) break;
         this.solutionsRun = { done: this.solutionsRun.done + 1, total: ids.length };
       }

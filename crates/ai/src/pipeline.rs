@@ -1590,43 +1590,6 @@ fn parity_report(verifier: &dyn Verifier, items: &[ProblemForAi], runs: &[Mutati
     }
 }
 
-fn model_solution_schema() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "domain_md": {"type": ["string", "null"]},
-            "theorems_md": {"type": "string"},
-            "steps_md": {"type": "string"},
-            "answer_md": {"type": "string"}
-        },
-        "required": ["domain_md", "theorems_md", "steps_md", "answer_md"]
-    })
-}
-
-/// Pipeline B — Modellmegoldás (Tier 2, thinking HIGH): the four SPEC sections, each normalized with
-/// `hm_math_core::normalize_text`.
-pub async fn generate_model_solution(
-    router: &Router,
-    problem: &ProblemForAi,
-) -> Result<ModelSolution, AiError> {
-    let req = AiRequest::new(Task::ModelSolution, prompts::model_solution_system())
-        .schema(model_solution_schema())
-        .text(problem_text(problem));
-    let json = router.complete(req).await?.json.ok_or(AiError::BadResponse)?;
-    let section = |k: &str| -> Option<String> {
-        json.get(k)
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-            .map(|s| hm_math_core::normalize_text(&crate::markdown::tidy(s)).0)
-    };
-    Ok(ModelSolution {
-        domain_md: section("domain_md"),
-        theorems_md: section("theorems_md").ok_or(AiError::BadResponse)?,
-        steps_md: section("steps_md").ok_or(AiError::BadResponse)?,
-        answer_md: section("answer_md").ok_or(AiError::BadResponse)?,
-    })
-}
-
 #[cfg(test)]
 mod figure_tests {
     #![allow(clippy::unwrap_used)]

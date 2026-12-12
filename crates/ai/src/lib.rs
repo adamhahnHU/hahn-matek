@@ -28,6 +28,7 @@ pub mod router;
 pub mod schema;
 pub mod secrets;
 pub mod settings;
+pub mod solution;
 pub mod tools;
 
 pub use error::AiError;

@@ -1,5 +1,5 @@
 #![allow(clippy::unwrap_used)]
-//! Variant (ADR-017) / Group B / Modellmegoldás pipelines against wiremock, with a scripted family verifier (the
+//! Variant (ADR-017) / Group B pipelines (Modellmegoldás: `tests/solution.rs`) against wiremock, with a scripted family verifier (the
 //! numeric checks are always evaluated for real by `hm_math_core`).
 
 mod common;
@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use common::*;
 use hm_ai::pipeline::{
     AnswerSpaceForAi, DiagramParams, MathCoreVerifier, MutationMode, ProblemForAi, Verifier,
-    generate_group_b, generate_model_solution, mutate_single_problem,
+    generate_group_b, mutate_single_problem,
 };
 use hm_ai::{ProviderKind, Router};
 use hm_math_core::verify::{
@@ -550,27 +550,6 @@ async fn group_b_balanced_and_error_aborts() {
     assert_eq!(err, hm_ai::AiError::KeyMissing);
 }
 
-#[tokio::test]
-async fn model_solution_sections_are_parsed() {
-    let (g, r) = setup().await;
-    let sol = generate_model_solution(&r, &problem("ITEM-0")).await.unwrap();
-    assert_eq!(sol.domain_md, None);
-    assert!(sol.theorems_md.contains("Megoldóképlet"));
-    assert!(sol.steps_md.starts_with("1."));
-    assert!(sol.answer_md.contains("**"));
-    let b = &bodies(&g).await[0];
-    assert_eq!(b["generationConfig"]["thinkingConfig"]["thinkingLevel"], "HIGH");
-    let sys = b["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
-    for section in [
-        "Értelmezési tartomány",
-        "Alkalmazott tételek",
-        "Részletes számítási lépések",
-        "Ellenőrzés és szöveges válasz",
-    ] {
-        assert!(sys.contains(section), "{section}");
-    }
-}
-
 #[test]
 fn pipeline_futures_are_send() {
     fn assert_send<T: Send>(_: &T) {}
@@ -580,7 +559,6 @@ fn pipeline_futures_are_send() {
     assert_send(&mutate_single_problem(&r, &v, &p, MutationMode::NumbersOnly));
     let items = vec![p.clone()];
     assert_send(&generate_group_b(&r, &v, &items, |_, _| {}));
-    assert_send(&generate_model_solution(&r, &p));
 }
 
 // ---------------------------------------------------------------------------------------------------------------

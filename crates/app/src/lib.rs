@@ -53,7 +53,7 @@
 //! | `ai_debug_log` | – | `AiCallRecord[]` (last 200 AI calls, oldest first; no keys/headers/images — developer debug view) |
 //! | `ai_debug_clear` | – | `null` |
 //! | `generate_group_b` / `generate_group` | `{ items: SheetItem[] }` (the source version's items) | [`GroupBResult`] (new items with `pair_id`; the UI appends them as a new version) — emits `group_b_progress` events |
-//! | `generate_model_solution` | `{ item: SheetItem, force?: bool }` (`official_solution_exists` when the item has the official guide and `force` is not set) | [`ModelSolutionResult`] |
+//! | `generate_model_solution` | `{ item: SheetItem, force?: bool, level?: SolutionLevel }` (`brief` / `grading` / `detailed`, default `detailed`; the task's pictures are sent too, ADR-032; `official_solution_exists` when the item has the official guide and `force` is not set) | [`ModelSolutionResult`] |
 //! | `import_pack` | `{ path, on_duplicate?: DuplicatePolicy }` (absolute path of a `*.hahnpack.zip`) | `ImportSummary` — emits `import_progress` |
 //! | **Topic tree** (`cmd_topics.rs`, ADR-025) | | |
 //! | `topic_tree` | `{ query?: SearchQuery }` | `TopicNode[]` (all nodes; counts of bank problems matching `query`, its `topic_id` ignored) |
@@ -105,6 +105,7 @@ mod cmd_composer;
 mod cmd_erettsegi;
 mod cmd_import;
 mod cmd_print;
+mod cmd_solution;
 mod cmd_topics;
 mod cmd_variant;
 pub mod contracts;
@@ -183,6 +184,9 @@ pub struct GroupBResult {
 #[ts(export)]
 pub struct ModelSolutionResult {
     pub solution_doc: serde_json::Value,
+    /// Hungarian notes for the teacher (pictures the model could not see, points that do not add up); shown as a
+    /// warning toast.
+    pub notes_hu: Vec<String>,
 }
 
 /// Progress event payload for `group_b_progress`.

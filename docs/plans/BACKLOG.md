@@ -164,3 +164,12 @@ Larger:
 
 ## Tracks not started
 (none in the 2026-12-08 plan)
+
+## Megoldás készítése levels (ADR-032, 2026-12-12; leftovers)
+- [ ] Delete `prompts::MODEL_SOLUTION_ROLE` / `model_solution_system` (unused since ADR-032) once the AI-generator
+  work that edits the code around them is merged.
+- [ ] Column widths for Tiptap tables in the PDF/Word exporters, so the útmutató tables print like the official
+  ones (wide step column, narrow points column) instead of three equal columns.
+- [ ] Try the three levels against the real Tier 2 models on érettségi tasks with pictures (geometry, charts,
+  graphs) and tune the prompts; the tests only use scripted answers.
+- [ ] Optional: a level for whole worksheets in one call (the útmutató of a full dolgozat), to save tokens.

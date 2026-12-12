@@ -402,8 +402,21 @@ fn gemini_json(v: &Value) -> ResponseTemplate {
 
 fn responder(r: &Request) -> ResponseTemplate {
     let body = String::from_utf8_lossy(&r.body).into_owned();
+    if body.contains("javítási-értékelési útmutató") {
+        return gemini_json(&json!({
+            "figure_reading": "",
+            "parts": [{"label": null, "total_points": 4, "solutions": [{"title": null, "rows": [
+                {"content_md": "$D = 25 - 24 = 1$", "points": 1, "points_text": "1 pont", "note_md": null},
+                {"content_md": "$x_1 = 2$, $x_2 = 3$", "points": 2, "points_text": "2 pont",
+                 "note_md": "Ez a pont akkor is jár, ha a gyököket szorzattá alakítással kapja meg."},
+                {"content_md": "Az egyenlet megoldásai: $2$ és $3$.", "points": 1, "points_text": "1 pont", "note_md": null}
+            ], "remarks_md": []}]}],
+            "notes_md": []
+        }));
+    }
     if body.contains("Modellmegoldás") {
         return gemini_json(&json!({
+            "figure_reading": "",
             "domain_md": null,
             "theorems_md": "Megoldóképlet.",
             "steps_md": "1. $D = 25 - 24 = 1$",
@@ -498,6 +511,21 @@ async fn group_b_and_model_solution_against_mock() {
     assert!(text.contains("Részletes számítási lépések"));
     assert!(text.contains("Ellenőrzés és szöveges válasz"));
     assert!(!text.contains("Értelmezési tartomány"));
+    assert_eq!(sol["notes_hu"], json!([]));
+
+    // The middle level is laid out like an érettségi útmutató: a table of steps, points and notes.
+    let guide = ok(
+        &s,
+        "generate_model_solution",
+        json!({"item": item("a1", "Oldja meg: $x^2 - 5x + 6 = 0$"), "level": "grading"}),
+    )
+    .await;
+    let text = guide["solution_doc"].to_string();
+    assert!(text.contains("\"table\""), "{text}");
+    assert!(text.contains("2 pont"));
+    assert!(text.contains("Ez a pont akkor is jár"));
+    assert!(text.contains("Összesen: 4 pont"));
+    assert_eq!(guide["notes_hu"], json!([]));
 }
 
 #[tokio::test]
@@ -803,4 +831,43 @@ async fn graph_from_degrees_builds_or_explains() {
             field: "degrees".into()
         })
     );
+}
+
+#[tokio::test]
+async fn model_solution_sends_the_task_pictures() {
+    let g = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(responder)
+        .mount(&g)
+        .await;
+    let (s, _d) = ai_service(&g).await;
+    let png_b64 =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    let fig = ok(
+        &s,
+        "upload_image_bytes",
+        json!({"file_name": "abra.png", "bytes_base64": png_b64}),
+    )
+    .await;
+    let id = fig["id"].as_str().unwrap().to_string();
+    let mut task = item("a1", "Mekkora az ábrán látható háromszög területe?");
+    task["diagrams"] = json!([
+        fig,
+        {"kind": "asset", "id": "elveszett", "path": "uploads/nincs-ilyen.png", "mime": "image/png",
+         "width_px": 10, "height_px": 10, "caption": null},
+        {"kind": "asset", "id": "ut-1", "path": "uploads/ut.png", "mime": "image/png",
+         "width_px": 10, "height_px": 10, "caption": null}
+    ]);
+    let sol = ok(&s, "generate_model_solution", json!({"item": task})).await;
+
+    let requests = g.received_requests().await.unwrap();
+    let body = String::from_utf8_lossy(&requests.last().unwrap().body).into_owned();
+    assert!(body.contains(&format!("PICTURE asset:{id}")), "{body}");
+    assert!(body.contains("\"inlineData\""));
+    // A guide picture of the replaced solution is never sent.
+    assert!(!body.contains("asset:ut-1"));
+    // The missing file is reported to the teacher instead of silently dropped.
+    let notes = sol["notes_hu"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(notes[0].as_str().unwrap().contains("1 képét"));
 }
