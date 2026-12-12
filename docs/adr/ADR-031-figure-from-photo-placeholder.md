@@ -46,6 +46,23 @@
   being made loses that photo (the teacher sends it again). A placeholder closed meanwhile gets nothing; the cleaned
   picture is deleted and the phone is told the photo did not go in.
 
+### §4 Revision 2026-12-12 (Adam's samples: small GeoGebra / textbook screenshots fell back to a blurry B&W picture)
+- **The AI sees the original**, never the binarized picture: colour kept (graphs are told apart by colour),
+  transparency on white, enlarged to a 1280 px long edge with Lanczos (`enhance::ai_view`; 300 px screenshots were
+  unreadable after thresholding), reduced above 2048 px.
+- **Clean pictures stay as they are** in the fallback: a picture under 1000 px or mostly pure white (screenshot,
+  scan, Word figure) is stored unchanged; only phone photos of paper are binarized (`enhance::is_clean_picture`).
+- **Reading rules per kind** in the fill prompt (coordinate systems: axis range from the tick labels, exact formulas
+  from grid points, restricted domains, line styles for several graphs; Venn: label order, boxed names).
+- **Forgiving check**: fields the model leaves out are filled from the kind's default spec (data lists start
+  empty), function graphs and points get their plain flags; up to two repair calls.
+- **„Átrajzolás szerkeszthető ábrává”** in the figure toolbar of every picture (Word imports, uploads, photo
+  fallbacks): `redraw_image_figure {path}` rasterizes vector/EMF pictures (`hm_export::picture_for_vision`), runs the
+  same redraw and the UI swaps the picture for the editable figure under the same figure id. Without a figure the
+  picture stays and a toast says why.
+- Hand-written answers for the three sample kinds (six graphs incl. restricted √ and |x| graphs, one line, a
+  three-set Venn with boxed names) are a regression test: the native engine draws each of them.
+
 ## Consequences
 - The redrawn figure is a normal parametric figure: a click opens it in the Diagram Studio for corrections.
 - Accuracy depends on the vision model; nothing checks the redraw against the photo beyond "it draws". The fallback

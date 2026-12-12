@@ -17,6 +17,7 @@ pub mod docx_import;
 pub mod fonts;
 mod header;
 mod images;
+pub use images::picture_for_vision;
 mod names;
 mod pdf;
 pub mod pdf_raster;

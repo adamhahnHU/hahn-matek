@@ -8,6 +8,7 @@
   import type { AnswerBlock } from "../bindings/AnswerBlock";
   import type { SheetItem } from "../bindings/SheetItem";
   import type { JsonValue } from "../bindings/serde_json/JsonValue";
+  import { api } from "../api/commands";
   import DocView from "../doc/DocView.svelte";
   import { hu } from "../i18n/hu";
   import { sheet } from "../state/sheet.svelte";
@@ -81,6 +82,31 @@
     });
   }
 
+  let redrawing = false;
+
+  /** „Átrajzolás szerkeszthető ábrává”: the picture is replaced in place (same figure id) by an editable figure. */
+  async function redrawFigure(ref: string): Promise<void> {
+    const fig = item.diagrams.find((f) => f.id === ref);
+    if (!fig || fig.kind !== "asset" || redrawing) return;
+    redrawing = true;
+    const b = hu.editor.block;
+    const progress = ui.toast("info", b.figureRedrawing, 0);
+    try {
+      const r = await api.redrawImageFigure(fig.path);
+      if (r.spec) {
+        sheet.replaceFigure(group, item.id, { kind: "parametric", id: fig.id, spec: r.spec, width_mm: fig.width_mm });
+        ui.toast("ok", b.figureRedrawn);
+      } else {
+        ui.toast("warn", b.figureRedrawFailed[r.fallback ?? "failed"]);
+      }
+    } catch {
+      ui.toast("error", b.figureRedrawFailed.failed);
+    } finally {
+      ui.dismissToast(progress);
+      redrawing = false;
+    }
+  }
+
   function insertUploadedFigure(fig: SheetItem["diagrams"][number]): void {
     const id = item.id;
     if (sheet.isEditing(group, id, field) && editing.editor) {
@@ -139,6 +165,7 @@
     onchange={(d) => sheet.setDoc(group, item.id, field, d)}
     oncommit={(d) => void commit(d)}
     oneditfigure={editFigure}
+    onredrawfigure={(ref) => void redrawFigure(ref)}
     onuploadimage={handleUploadImage}
     onimagefile={(file) => void handleImageFile(file)}
   />

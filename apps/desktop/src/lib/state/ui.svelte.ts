@@ -48,10 +48,12 @@ class UiState {
   /** `navigator.onLine`, kept live by App.svelte. */
   online = $state(true);
 
-  toast(kind: ToastKind, text: string, ms = 6000): void {
+  /** Shows a toast; returns its id (for `dismissToast` of a progress note). */
+  toast(kind: ToastKind, text: string, ms = 6000): number {
     const id = nextToast++;
     this.toasts.push({ id, kind, text });
     if (ms > 0) setTimeout(() => this.dismissToast(id), ms);
+    return id;
   }
 
   dismissToast(id: number): void {

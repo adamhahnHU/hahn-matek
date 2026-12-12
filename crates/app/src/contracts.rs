@@ -188,6 +188,16 @@ pub enum FigureListenStatus {
     Closed,
 }
 
+/// Outcome of „Átrajzolás szerkeszthető ábrává” on a picture already in a task.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct FigureRedrawResult {
+    /// The editable figure (the UI puts it in place of the picture, keeping the figure id).
+    pub spec: Option<hm_diagrams::DiagramSpec>,
+    /// Why there is no figure (`spec` is `None`).
+    pub fallback: Option<RedrawFallback>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct FigureListen {

@@ -161,6 +161,9 @@ export const api = {
       "upload_image",
       altHu ? { path, alt_hu: altHu } : { path },
     ),
+  /** „Átrajzolás szerkeszthető ábrává”: the AI redraws a picture of a task as an editable figure. */
+  redrawImageFigure: (path: string) =>
+    call<import("../bindings/FigureRedrawResult").FigureRedrawResult>("redraw_image_figure", { path }),
   /** „Ábra fotóról”: a placeholder starts waiting for the next photo sent to the Telegram bot. */
   figureListenStart: () => call<import("../bindings/FigureListen").FigureListen>("figure_listen_start"),
   figureListenStatus: (claimId: string) =>

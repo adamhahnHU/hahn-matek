@@ -27,9 +27,9 @@ use serde_json::Value;
 use tokio::task::JoinHandle;
 
 use crate::contracts::{
-    FigureListen, FigureListenStatus, INBOX_CHANGED_EVENT, INBOX_READY_EVENT, InboxCommitResult, InboxJob,
-    InboxOcr, InboxReadyEvent, InboxSource, InboxStatus, PairingInfo, PollingState, RedrawFallback,
-    TELEGRAM_STATUS_EVENT, TelegramStatus, WaitingReason,
+    FigureListen, FigureListenStatus, FigureRedrawResult, INBOX_CHANGED_EVENT, INBOX_READY_EVENT,
+    InboxCommitResult, InboxJob, InboxOcr, InboxReadyEvent, InboxSource, InboxStatus, PairingInfo,
+    PollingState, RedrawFallback, TELEGRAM_STATUS_EVENT, TelegramStatus, WaitingReason,
 };
 use crate::service::{parse, to_json};
 use crate::{AppService, CommandError, EventSink};
@@ -82,6 +82,13 @@ struct DropArgs {
 #[serde(deny_unknown_fields)]
 struct ClaimArgs {
     claim_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PictureArgs {
+    /// Asset path of the picture (relative to `assets/`).
+    path: String,
 }
 
 #[derive(Deserialize)]
@@ -624,7 +631,7 @@ pub(crate) async fn dispatch(
     args: &Value,
     events: &dyn EventSink,
 ) -> Option<Result<Value, CommandError>> {
-    const COMMANDS: [&str; 13] = [
+    const COMMANDS: [&str; 14] = [
         "telegram_status",
         "telegram_set_token",
         "telegram_start_pairing",
@@ -638,6 +645,7 @@ pub(crate) async fn dispatch(
         "figure_listen_status",
         "figure_listen_cancel",
         "figure_listen_photo",
+        "redraw_image_figure",
     ];
     if !COMMANDS.contains(&cmd) {
         return None;
@@ -785,6 +793,39 @@ async fn run(
                 let _ = ingest.fill_figure_claim(&claim, bytes).await;
             });
             to_json(FigureListenStatus::Working)
+        }
+        "redraw_image_figure" => {
+            // Any picture of a task (Word import, photo fallback, upload) → an editable figure.
+            let a: PictureArgs = parse(args)?;
+            let rel = crate::service::safe_asset_path(&a.path)
+                .ok_or_else(|| CommandError::InvalidInput { field: "path".into() })?
+                .to_path_buf();
+            let full = svc.assets_dir.join(rel);
+            let view = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, CommandError> {
+                let bytes = std::fs::read(full).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::NotFound => CommandError::NotFound,
+                    _ => CommandError::Storage,
+                })?;
+                let raster = hm_export::picture_for_vision(&bytes).ok_or(CommandError::ImageUnreadable)?;
+                hm_capture::enhance::ai_view(&raster).map_err(|_| CommandError::ImageUnreadable)
+            })
+            .await
+            .map_err(|_| CommandError::Storage)??;
+            let result = match svc.ingestor()?.redraw(view).await {
+                Ok(hm_ai::figure_redraw::Redraw::Figure(spec)) => FigureRedrawResult {
+                    spec: Some(*spec),
+                    fallback: None,
+                },
+                Ok(hm_ai::figure_redraw::Redraw::NotDrawable) => FigureRedrawResult {
+                    spec: None,
+                    fallback: Some(RedrawFallback::NotDrawable),
+                },
+                Err(e) => FigureRedrawResult {
+                    spec: None,
+                    fallback: Some(fallback_dto(hm_capture::ingest::fallback_for(&e))),
+                },
+            };
+            to_json(result)
         }
         _ => Err(CommandError::UnknownCommand),
     }

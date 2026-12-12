@@ -82,6 +82,8 @@ class EditingController {
   onCommit: (() => void) | null = null;
   /** Called by figure node views on click: re-open a parametric figure in the Diagram Studio. */
   onEditFigure: ((ref: string) => void) | null = null;
+  /** „Átrajzolás szerkeszthető ábrává” on a picture (ADR-031 §4). */
+  onRedrawFigure: ((ref: string) => void) | null = null;
   /** Called by the Eszköztár "Kép" button to pick, upload and insert an external image at cursor. */
   onUploadImage: (() => void) | null = $state.raw(null);
 
@@ -136,6 +138,7 @@ class EditingController {
     this.#pendingTemplate = null;
     this.onCommit = null;
     this.onEditFigure = null;
+    this.onRedrawFigure = null;
     this.onUploadImage = null;
     this.views.clear();
     this.marks = NO_MARKS;

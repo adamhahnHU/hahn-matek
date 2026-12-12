@@ -25,6 +25,8 @@
     oncommit: (doc: JsonValue) => void;
     /** Clicked a parametric figure inside the text. */
     oneditfigure: (ref: string) => void;
+    /** „Átrajzolás szerkeszthető ábrává” on a picture; omitted = no such button. */
+    onredrawfigure?: (ref: string) => void;
     /** Clicked the Eszköztár "Kép" button to pick & upload an external image. */
     onuploadimage?: (() => void) | undefined;
     /** Pasted or dropped an image file directly into the editor. */
@@ -46,6 +48,7 @@
     onchange,
     oncommit,
     oneditfigure,
+    onredrawfigure,
     onuploadimage,
     onimagefile,
     initialSelectFigure = null,
@@ -135,6 +138,7 @@
     editing.attach(ed);
     editing.onCommit = commit;
     editing.onEditFigure = oneditfigure;
+    editing.onRedrawFigure = onredrawfigure ?? null;
     editing.onUploadImage = onuploadimage ?? null;
 
     if (initialSelectFigure) {

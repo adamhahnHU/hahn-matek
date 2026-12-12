@@ -154,8 +154,9 @@ async fn redraw_of_an_unknown_drawing_or_a_twice_bad_answer() {
         &g,
         &[
             json!({"kind": "venn", "description": "two sets"}),
-            json!({"spec": {}}),
-            json!({"spec": {"sets": 7}}),
+            json!({"spec": {"set_count": "two"}}),
+            json!({"spec": {"set_count": "two"}}),
+            json!({"spec": {"set_labels": 7}}),
         ],
     )
     .await;

@@ -279,6 +279,11 @@ export const captureHandlers: Handlers = {
     if (claim.id === id) claim.id = null;
     return null;
   },
+  // Bemutató mód: every picture "redraws" as the triangle below after a short pause.
+  redraw_image_figure: async () => {
+    await sleep(1500);
+    return { spec: demoTriangle(), fallback: null };
+  },
   figure_listen_photo: (args): FigureListenStatus => {
     const id = args["claim_id"] as string;
     if (claim.id !== id) throw { code: "invalid_input", field: "claim_id" };
@@ -293,21 +298,7 @@ export const captureHandlers: Handlers = {
           kind: "parametric",
           id: `photo-${Date.now()}`,
           width_mm: null,
-          spec: {
-            kind: "triangle",
-            template: "right",
-            sides: [3, 4, 5],
-            vertex_labels: ["A", "B", "C"],
-            side_labels: ["a = 3 cm", "b = 4 cm", "c"],
-            angle_labels: ["α", "", ""],
-            angle_arcs: [true, false, false],
-            right_angle_mark: true,
-            altitude: null,
-            median: null,
-            bisector: null,
-            circumcircle: false,
-            incircle: false,
-          },
+          spec: demoTriangle(),
         },
       });
     }, 1500);
@@ -317,3 +308,21 @@ export const captureHandlers: Handlers = {
 
 const claim: { id: string | null } = { id: null };
 const claims = new Map<string, FigureListenStatus>();
+
+function demoTriangle() {
+  return {
+    kind: "triangle" as const,
+    template: "right" as const,
+    sides: [3, 4, 5] as [number, number, number],
+    vertex_labels: ["A", "B", "C"] as [string, string, string],
+    side_labels: ["a = 3 cm", "b = 4 cm", "c"] as [string, string, string],
+    angle_labels: ["α", "", ""] as [string, string, string],
+    angle_arcs: [true, false, false] as [boolean, boolean, boolean],
+    right_angle_mark: true,
+    altitude: null,
+    median: null,
+    bisector: null,
+    circumcircle: false,
+    incircle: false,
+  };
+}

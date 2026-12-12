@@ -578,3 +578,75 @@ async fn a_new_placeholder_closes_the_older_one() {
         .unwrap();
     assert_eq!(s, json!({"state": "closed"}));
 }
+
+struct TriangleRedraw(Mutex<Vec<Vec<u8>>>);
+
+#[async_trait]
+impl OcrEngine for TriangleRedraw {
+    async fn recognize(&self, _: Vec<u8>, _: Option<String>, _: Vec<String>) -> Result<OcrDraft, AiError> {
+        Ok(draft())
+    }
+    async fn redraw(&self, png: Vec<u8>) -> Result<hm_ai::figure_redraw::Redraw, AiError> {
+        self.0.lock().unwrap().push(png);
+        Ok(hm_ai::figure_redraw::Redraw::Figure(Box::new(
+            hm_diagrams::default_spec("triangle").unwrap(),
+        )))
+    }
+}
+
+#[tokio::test]
+async fn a_picture_of_a_task_is_redrawn_as_an_editable_figure() {
+    let f = fixture();
+    // A Word-like vector picture and a small screenshot, both stored as task pictures.
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><line x1="0" y1="30" x2="120" y2="10" stroke="red"/></svg>"#;
+    let up_svg = call(
+        &f.svc,
+        "upload_image_bytes",
+        json!({"file_name": "abra.svg", "bytes_base64": b64(svg)}),
+    )
+    .await
+    .unwrap();
+    let up_jpg = call(
+        &f.svc,
+        "upload_image_bytes",
+        json!({"file_name": "kep.jpg", "bytes_base64": b64(&photo(2))}),
+    )
+    .await
+    .unwrap();
+
+    // The default test engine cannot redraw: a reason, no figure.
+    let r = call(&f.svc, "redraw_image_figure", json!({"path": up_jpg["path"]}))
+        .await
+        .unwrap();
+    assert_eq!(r, json!({"spec": null, "fallback": "not_drawable"}));
+
+    let engine = Arc::new(TriangleRedraw(Mutex::default()));
+    f.svc.set_ocr_engine(engine.clone());
+    for up in [&up_svg, &up_jpg] {
+        let r = call(&f.svc, "redraw_image_figure", json!({"path": up["path"]}))
+            .await
+            .unwrap();
+        assert_eq!(r["spec"]["kind"], "triangle");
+        assert_eq!(r["fallback"], Value::Null);
+    }
+    // The model saw raster pictures, enlarged to at least 1280 px.
+    for png in engine.0.lock().unwrap().iter() {
+        let img = image::load_from_memory(png).unwrap();
+        assert!(img.width().max(img.height()) >= 1280);
+    }
+
+    for bad in ["../secret.png", "/etc/passwd", ""] {
+        assert!(matches!(
+            call(&f.svc, "redraw_image_figure", json!({"path": bad}))
+                .await
+                .unwrap_err(),
+            CommandError::InvalidInput { .. }
+        ));
+    }
+    assert_eq!(
+        call(&f.svc, "redraw_image_figure", json!({"path": "uploads/none.png"}))
+            .await
+            .unwrap_err(),
+        CommandError::NotFound
+    );
+}

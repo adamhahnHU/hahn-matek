@@ -5,8 +5,10 @@ and where to start. When an item is done, delete it here in the same commit (the
 Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.md` (§ Status).
 
 ## „Ábra fotóról” (ADR-031, 2026-12-12)
-- [ ] Try the redraw on real photos of the teacher's drawings (which kinds work, which need a better prompt); the
-  tests only use a mocked model.
+- [ ] Try the redraw on real photos and screenshots with the real model (which kinds work, which need a better
+  prompt); the tests only use a mocked model. Adam's three samples (GeoGebra graphs, one line, 3-set Venn) first.
+- [ ] Function graphs have no colour in the spec: coloured originals become line styles. Add a colour field if the
+  teacher wants the colours kept.
 - [ ] Waiting placeholders are forgotten on restart and only one waits at a time (a second one closes the first).
 - [ ] Only the first photo of an album is taken; offer "the whole album as a figure row" if it is asked for.
 - [ ] The bot could say on `/start` or in its help text that a waiting placeholder takes the next photo.
@@ -15,7 +17,8 @@ Status of the plan itself: `docs/plans/2026-12-08-figure-engine-expansion-plan.m
 - [ ] Regenerate native figures from images: for `figure_hints` (`native_kind`), offer "Újrarajzolás a programmal" in
   the staging card — a vision call over the image that fills the kind's `DiagramSpec` (reuse `hm_ai::exam_import`
   call/repair; validate with the figure checkers of `hm_math_core::verify::figures`). Today the hint is advisory only.
-  `hm_ai::figure_redraw::redraw_figure` (ADR-031) already redraws one figure image; call it on the crop.
+  `hm_ai::figure_redraw::redraw_figure` (ADR-031) already redraws one figure image, and every picture has an
+  „Átrajzolás szerkeszthető ábrává” button; what is missing is doing it in the staging card for hinted figures.
 - [ ] Split pieces whose new label is source-coded (`4/050528/9.)`): resolve `exam_ref` like the coded parser does
   (`hm_store::exam_ref::resolve` + the file's level hint) and strip the label from the statement text.
 - [ ] Section headings / theory blocks glued to a problem (research note §2 P1 7–8): add a `heading` / `theory` op

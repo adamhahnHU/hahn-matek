@@ -944,12 +944,15 @@ async fn a_waiting_placeholder_takes_the_next_photo_as_an_editable_figure() {
     assert_eq!(jobs.len(), 1);
     assert_eq!(jobs[0].idempotency_key, "telegram:42:31");
     assert_eq!(env.offset().as_deref(), Some("301"));
-    // The AI saw the cleaned, binarized photo; the temporary picture is not kept.
+    // The AI saw the original photo, enlarged (never the binarized one); the temporary picture is not kept.
     let calls = ocr.calls.lock().unwrap();
     assert_eq!(calls.len(), 1);
     let seen = image::load_from_memory(&calls[0]).unwrap().to_luma8();
-    assert!(seen.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
-    assert!(seen.width() < 640, "trimmed to the drawing ({})", seen.width());
+    assert_eq!((seen.width(), seen.height()), (1280, 960));
+    assert!(
+        seen.pixels().any(|p| p.0[0] != 0 && p.0[0] != 255),
+        "grey levels kept"
+    );
     let photos = std::fs::read_dir(env.asset("photos"))
         .map(|d| d.count())
         .unwrap_or(0);
@@ -985,8 +988,9 @@ async fn without_ai_the_placeholder_gets_the_cleaned_photo_and_the_reason() {
         };
         assert_eq!(reason, want);
         assert_eq!(mime, "image/png");
+        // A small picture is kept as it is (not binarized into a blurry mess).
         let img = image::open(env.asset(&path)).unwrap().to_luma8();
-        assert!(img.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
+        assert_eq!((img.width(), img.height()), (640, 480));
     }
 }
 

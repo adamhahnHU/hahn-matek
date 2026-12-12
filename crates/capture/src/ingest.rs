@@ -169,6 +169,11 @@ impl Ingestor {
         &self.assets_dir
     }
 
+    /// The AI redraw of a picture prepared with [`enhance::ai_view`].
+    pub async fn redraw(&self, png: Vec<u8>) -> Result<Redraw, AiError> {
+        self.ocr.redraw(png).await
+    }
+
     /// Fills a taken figure claim from photo bytes: the cleaned photo first, then the AI redraw into an editable
     /// figure; the cleaned photo stays the figure when the redraw is not possible. Returns the final state, `None`
     /// when the editor closed the placeholder meanwhile (nothing was inserted).
@@ -403,14 +408,21 @@ pub const PHOTO_FIGURE_ALT_HU: &str = "Fotóról beillesztett ábra";
 /// Print width of a figure made from a photo, in millimetres.
 pub const PHOTO_FIGURE_WIDTH_MM: f64 = 70.0;
 
-/// Cleans a whole photo of a drawing ([`enhance::photo_figure`]), writes it to `assets/photos/<uuid>.png` and returns
-/// the figure with the cleaned PNG. Blocking (image work): call it from `spawn_blocking`.
+/// Turns a photo or picture into the fallback figure and the picture the AI redraw looks at. A phone photo of
+/// paper is cleaned ([`enhance::photo_figure`]: binarized, trimmed); a picture that is already clean (screenshot,
+/// scan, Word figure) is kept as it is. Written to `assets/photos/<uuid>.png`. Returns the figure and the AI view
+/// ([`enhance::ai_view`]). Blocking (image work): call it from `spawn_blocking`.
 pub fn save_photo_figure(
     assets_dir: &std::path::Path,
     bytes: &[u8],
 ) -> Result<(Figure, Vec<u8>), IngestError> {
-    let img = enhance::photo_figure(bytes).map_err(|_| IngestError::Unreadable)?;
-    let png = enhance::encode_png(&img).map_err(|_| IngestError::Unreadable)?;
+    let unreadable = |_| IngestError::Unreadable;
+    let png = if enhance::is_clean_picture(bytes).map_err(unreadable)? {
+        enhance::as_png(bytes).map_err(unreadable)?
+    } else {
+        enhance::encode_png(&enhance::photo_figure(bytes).map_err(unreadable)?).map_err(unreadable)?
+    };
+    let view = enhance::ai_view(bytes).map_err(unreadable)?;
     let id = uuid::Uuid::now_v7().to_string();
     let rel = format!("photos/{id}.png");
     std::fs::create_dir_all(assets_dir.join("photos"))?;
@@ -422,10 +434,10 @@ pub fn save_photo_figure(
         alt_hu: Some(PHOTO_FIGURE_ALT_HU.to_string()),
         width_mm: Some(PHOTO_FIGURE_WIDTH_MM),
     };
-    Ok((fig, png))
+    Ok((fig, view))
 }
 
-fn fallback_for(e: &AiError) -> RedrawFallback {
+pub fn fallback_for(e: &AiError) -> RedrawFallback {
     match e {
         AiError::KeyMissing | AiError::InvalidKey | AiError::ModelLacksVision | AiError::ModelNotFound => {
             RedrawFallback::NoKey
