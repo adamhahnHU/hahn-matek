@@ -41,7 +41,10 @@
    Hungarian decimal comma.
 3. **Fallback**: when the redraw is not possible the cleaned photo is the figure and the UI says why
    (`RedrawFallback`: `not_drawable`, `no_key`, `offline`, `failed`) in a toast. The teacher always gets a figure.
-- The redraw shares the ingestor's one-AI-call-at-a-time lock with OCR.
+- The redraw does **not** take the ingestor's OCR turn: it can take half a minute and must not hold up the inbox.
+- A claimed photo is acknowledged to Telegram before the figure exists and is kept only in memory: a crash while it is
+  being made loses that photo (the teacher sends it again). A placeholder closed meanwhile gets nothing; the cleaned
+  picture is deleted and the phone is told the photo did not go in.
 
 ## Consequences
 - The redrawn figure is a normal parametric figure: a click opens it in the Diagram Studio for corrections.

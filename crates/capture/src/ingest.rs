@@ -170,35 +170,42 @@ impl Ingestor {
     }
 
     /// Fills a taken figure claim from photo bytes: the cleaned photo first, then the AI redraw into an editable
-    /// figure; the cleaned photo stays the figure when the redraw is not possible. Returns the final state.
-    pub async fn fill_figure_claim(&self, claim: &str, bytes: Vec<u8>) -> ClaimState {
+    /// figure; the cleaned photo stays the figure when the redraw is not possible. Returns the final state, `None`
+    /// when the editor closed the placeholder meanwhile (nothing was inserted).
+    ///
+    /// Does not take the OCR turn: a redraw can take half a minute and must not hold up the inbox.
+    pub async fn fill_figure_claim(&self, claim: &str, bytes: Vec<u8>) -> Option<ClaimState> {
         let assets = self.assets_dir.clone();
         let cleaned = tokio::task::spawn_blocking(move || save_photo_figure(&assets, &bytes)).await;
         let state = match cleaned {
-            Ok(Ok((photo, png))) => {
-                let _turn = self.work.lock().await;
-                match self.ocr.redraw(png).await {
-                    Ok(Redraw::Figure(spec)) => {
-                        if let Figure::Asset { path, .. } = &photo {
-                            let _ = std::fs::remove_file(self.asset_path(path));
-                        }
-                        let fig = Figure::Parametric {
-                            id: uuid::Uuid::now_v7().to_string(),
-                            spec: *spec,
-                            width_mm: None,
-                        };
-                        ClaimState::Ready(Box::new(fig), None)
+            Ok(Ok((photo, png))) => match self.ocr.redraw(png).await {
+                Ok(Redraw::Figure(spec)) => {
+                    if let Figure::Asset { path, .. } = &photo {
+                        let _ = std::fs::remove_file(self.asset_path(path));
                     }
-                    Ok(Redraw::NotDrawable) => {
-                        ClaimState::Ready(Box::new(photo), Some(RedrawFallback::NotDrawable))
-                    }
-                    Err(e) => ClaimState::Ready(Box::new(photo), Some(fallback_for(&e))),
+                    let fig = Figure::Parametric {
+                        id: uuid::Uuid::now_v7().to_string(),
+                        spec: *spec,
+                        width_mm: None,
+                    };
+                    ClaimState::Ready(Box::new(fig), None)
                 }
-            }
+                Ok(Redraw::NotDrawable) => {
+                    ClaimState::Ready(Box::new(photo), Some(RedrawFallback::NotDrawable))
+                }
+                Err(e) => ClaimState::Ready(Box::new(photo), Some(fallback_for(&e))),
+            },
             _ => ClaimState::Failed,
         };
-        self.figure_claims.finish(claim, state.clone());
-        state
+        if self.figure_claims.finish(claim, state.clone()) {
+            return Some(state);
+        }
+        if let ClaimState::Ready(fig, _) = &state
+            && let Figure::Asset { path, .. } = fig.as_ref()
+        {
+            let _ = std::fs::remove_file(self.asset_path(path));
+        }
+        None
     }
 
     pub fn emit(&self, e: CaptureEvent) {

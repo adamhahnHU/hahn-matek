@@ -73,3 +73,25 @@ describe("PhotoFigurePlaceholder", () => {
     unmount(app);
   });
 });
+
+describe("PhotoFigurePlaceholder closed early", () => {
+  it("releases a claim that arrives after it was closed", async () => {
+    let release: (v: unknown) => void = () => {};
+    const calls: string[] = [];
+    setBackendForTests(async (cmd) => {
+      calls.push(cmd);
+      if (cmd === "figure_listen_start") return new Promise((r) => (release = r));
+      if (cmd === "telegram_status") return { token_configured: false, bot_username: null, paired_user_id: null, paired_name: null, polling: "stopped", pairing_pending: false };
+      return null;
+    });
+    const target = document.createElement("div");
+    document.body.append(target);
+    const app = mount(PhotoFigurePlaceholder, { target, props: { onfigure: vi.fn(), onclose: vi.fn(), pollMs: 5 } });
+    await tick();
+    unmount(app);
+    release({ claim_id: "late" });
+    await tick();
+    expect(calls).toContain("figure_listen_cancel");
+    expect(calls).not.toContain("figure_listen_status");
+  });
+});

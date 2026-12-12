@@ -51,7 +51,8 @@ const SINGLE_WAITING_HU: &str =
 const FIGURE_DONE_HU: &str = "Megkaptam! Az ábra bekerült a feladatba a Hahn-Matek programban.";
 const FIGURE_FAILED_HU: &str =
     "Ebből a képből nem sikerült ábrát készíteni. Próbáld újra egy élesebb fotóval, jobb fényben.";
-const MAX_DOWNLOAD_BYTES: u64 = 20 * 1024 * 1024;
+const FIGURE_CLOSED_HU: &str = "Közben bezártad a várakozó ábrahelyet, ezért ez a fotó nem került be. Nyisd meg újra, és küldd el még egyszer.";
+pub const MAX_DOWNLOAD_BYTES: u64 = 20 * 1024 * 1024;
 
 fn album_text(n: usize) -> String {
     format!("{n} fotó megérkezett a sorozatból. Megtalálod a Beérkezett fotók között!")
@@ -530,8 +531,9 @@ impl Worker {
         let (ingest, api) = (self.ingest.clone(), self.api.clone());
         self.track(tokio::spawn(async move {
             let text = match ingest.fill_figure_claim(&claim, bytes).await {
-                ClaimState::Ready(..) => FIGURE_DONE_HU,
-                _ => FIGURE_FAILED_HU,
+                Some(ClaimState::Ready(..)) => FIGURE_DONE_HU,
+                Some(_) => FIGURE_FAILED_HU,
+                None => FIGURE_CLOSED_HU,
             };
             let _ = api.send_message(chat_id, text).await;
         }));

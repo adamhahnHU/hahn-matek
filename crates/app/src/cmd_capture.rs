@@ -759,15 +759,19 @@ async fn run(
         "figure_listen_photo" => {
             // A photo picked on this computer goes through exactly what a Telegram photo goes through.
             let a: ClaimPhotoArgs = parse(args)?;
-            let bytes = match (&a.path, &a.bytes_base64) {
-                (Some(path), None) => std::fs::read(path).map_err(|e| match e.kind() {
-                    std::io::ErrorKind::NotFound => CommandError::NotFound,
-                    _ => CommandError::Storage,
-                })?,
-                (None, Some(b64)) => decode_b64(b64)?,
+            let bytes = match (a.path, a.bytes_base64) {
+                (Some(path), None) => tokio::task::spawn_blocking(move || std::fs::read(path))
+                    .await
+                    .map_err(|_| CommandError::Storage)?
+                    .map_err(|e| match e.kind() {
+                        std::io::ErrorKind::NotFound => CommandError::NotFound,
+                        _ => CommandError::Storage,
+                    })?,
+                (None, Some(b64)) => decode_b64(&b64)?,
                 _ => return Err(CommandError::InvalidArgs),
             };
-            if !hm_capture::enhance::is_decodable(&bytes) {
+            let too_large = bytes.len() as u64 > hm_capture::worker::MAX_DOWNLOAD_BYTES;
+            if too_large || !hm_capture::enhance::is_decodable(&bytes) {
                 return Err(CommandError::ImageUnreadable);
             }
             if !svc.capture.figure_claims.take(&a.claim_id) {
@@ -778,7 +782,7 @@ async fn run(
             let ingest = svc.ingestor()?;
             let claim = a.claim_id;
             svc.capture.spawn_tracked(async move {
-                ingest.fill_figure_claim(&claim, bytes).await;
+                let _ = ingest.fill_figure_claim(&claim, bytes).await;
             });
             to_json(FigureListenStatus::Working)
         }

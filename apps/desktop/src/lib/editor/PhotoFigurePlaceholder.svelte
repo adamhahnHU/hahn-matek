@@ -45,7 +45,13 @@
   async function start(): Promise<void> {
     view = "starting";
     try {
-      claimId = (await api.figureListenStart()).claim_id;
+      const id = (await api.figureListenStart()).claim_id;
+      if (done) {
+        // Closed while starting: release the claim at once, or it would swallow the next photo.
+        void api.figureListenCancel(id).catch(() => {});
+        return;
+      }
+      claimId = id;
       view = "waiting";
       schedule();
     } catch {
@@ -75,6 +81,7 @@
         return;
       case "failed":
       case "closed":
+        if (claimId) void api.figureListenCancel(claimId).catch(() => {});
         claimId = null;
         view = s.state;
         return;
@@ -97,7 +104,11 @@
       sending = true;
       void api
         .figureListenPhoto(id, photo)
-        .then(apply, () => ui.toast("error", hu.editor.block.imageUploadFailed))
+        .then(apply, (err: unknown) => {
+          // A Telegram photo may have taken the placeholder meanwhile: show what it got instead of an error.
+          if ((err as { code?: string } | null)?.code === "invalid_input") void poll();
+          else ui.toast("error", hu.editor.block.imageUploadFailed);
+        })
         .finally(() => (sending = false));
     };
     pickImage({

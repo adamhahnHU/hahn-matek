@@ -92,13 +92,15 @@ impl FigureClaims {
         self.inner.lock().ok().and_then(|g| g.states.get(id).cloned())
     }
 
-    /// Records the outcome of a taken claim (ignored when the editor closed it meanwhile).
-    pub fn finish(&self, id: &str, state: ClaimState) {
+    /// Records the outcome of a taken claim; `false` (nothing stored) when the editor closed it meanwhile.
+    pub fn finish(&self, id: &str, state: ClaimState) -> bool {
         if let Ok(mut g) = self.inner.lock()
             && let Some(slot) = g.states.get_mut(id)
         {
             *slot = state;
+            return true;
         }
+        false
     }
 
     /// The editor is done with the claim (figure inserted, or the placeholder was removed).
@@ -144,7 +146,7 @@ mod tests {
         assert_eq!(c.waiting(), None, "the next photo goes to the inbox");
         assert_eq!(c.status(&a), Some(ClaimState::Working));
         assert!(!c.take(&a), "a taken claim cannot be taken again");
-        c.finish(&a, ClaimState::Ready(Box::new(fig()), None));
+        assert!(c.finish(&a, ClaimState::Ready(Box::new(fig()), None)));
         assert_eq!(c.status(&a), Some(ClaimState::Ready(Box::new(fig()), None)));
         c.close(&a);
         assert_eq!(c.status(&a), None);
@@ -156,7 +158,7 @@ mod tests {
         let a = c.open();
         let taken = c.take_waiting().unwrap();
         c.close(&a);
-        c.finish(&taken, ClaimState::Failed);
+        assert!(!c.finish(&taken, ClaimState::Failed));
         assert_eq!(c.status(&a), None);
     }
 

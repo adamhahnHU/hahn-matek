@@ -1000,3 +1000,32 @@ async fn without_a_placeholder_photos_go_to_the_inbox() {
     assert_eq!(env.jobs().len(), 2);
     assert!(ocr.calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_placeholder_closed_while_the_figure_is_made_gets_nothing_and_the_phone_is_told() {
+    let (env, api, _ocr) = redraw_env(Ok(hm_ai::figure_redraw::Redraw::NotDrawable));
+    let claims = env.ingest.figure_claims().clone();
+    let claim = claims.open();
+    let taken = claims.take_waiting().unwrap();
+    claims.close(&claim);
+    assert_eq!(env.ingest.fill_figure_claim(&taken, photo_jpeg(1)).await, None);
+    let photos = std::fs::read_dir(env.asset("photos"))
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(photos, 0, "the cleaned picture is not left behind");
+
+    // Through the worker: the phone hears that the photo did not go in.
+    let claim = claims.open();
+    let worker = env.worker.clone();
+    let poll = tokio::spawn(async move {
+        worker.poll_once(1).await.unwrap();
+        worker.drain().await;
+    });
+    claims.close(&claim); // races with the worker: either the photo goes to the inbox or the phone is told
+    poll.await.unwrap();
+    let texts = api.sent_texts();
+    assert!(
+        !texts.iter().any(|t| t.starts_with("Megkaptam! Az ábra bekerült")),
+        "{texts:?}"
+    );
+}
