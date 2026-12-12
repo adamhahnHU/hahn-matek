@@ -412,7 +412,7 @@ fn responder(r: &Request) -> ResponseTemplate {
     }
     // ADR-017 variant answer (one call per attempt).
     gemini_json(&json!({
-        "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "gyökök 3 és 4"},
+        "analysis": {"skill": "másodfokú egyenlet", "question_type": "q", "nice_numbers": "egész gyökök", "plan": "gyökök 3 és 4"},
         "original": {"family": "quadratic_eq", "params": {"a": "1", "b": "-5", "c": "6"}},
         "statement_md": "B változat: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!",
         "solution_md": "$x_1 = 3$, $x_2 = 4$",

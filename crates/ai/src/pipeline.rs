@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::prompts;
+use crate::variant_figure::{self, EditLevel};
 use crate::{AiError, AiRequest, Router, Task};
 
 /// Addendum B. Whole-sheet B Csoport always uses `NumbersOnly`; the per-card „Másik változat” offers both modes.
@@ -143,6 +144,8 @@ const HU_FIGURE_INVALID: &str =
 const HU_FIGURE_REF: &str = "Az új feladatszövegből kimaradt az ábra helye.";
 const HU_FIGURE_LAYOUT: &str =
     "Az új feladatszövegből kimaradt egy ábrafelirat, vagy szétesett az egymás mellé tett ábrák sora.";
+const HU_FIGURE_STRUCTURE: &str = "Az új változat ábrája más típusú feladatot mutat, mint az eredeti (például más függvénytípust vagy diagramot).";
+const HU_SUBPARTS: &str = "Az új változatban más a részkérdések száma, mint az eredetiben.";
 const HU_IDENTICAL: &str = "A változat szövege megegyezik az eredetivel.";
 const HU_ANSWER_SPACE: &str = "A válaszhely adatai (például az értéktáblázat) nem frissültek megfelelően.";
 
@@ -253,6 +256,8 @@ struct Editable {
     answer: Option<(usize, String)>,
     original: Value,
     leaves: Vec<Leaf>,
+    /// Figures only: leaves, or the whole spec as JSON text (ADR-032). Answer spaces are always leaves.
+    level: EditLevel,
 }
 
 fn collect_leaves(v: &Value, pointer: &str, name: &str, out: &mut Vec<Leaf>) {
@@ -300,11 +305,21 @@ fn leaf_allowed(kind: &str, name: &str) -> bool {
     let parts: Vec<&str> = name.split('.').collect();
     let idx = |k: usize| parts.get(k).is_some_and(|p| p.parse::<usize>().is_ok());
     match kind {
+        // Labels, and the numbers of the construction (ADR-032): free point positions, ratios, radii and angles,
+        // so the drawing can follow new lengths. Ids and references stay.
         "geometry" => {
-            parts.len() == 3
+            (parts.len() == 3
                 && (parts[0] == "points" || parts[0] == "objects")
                 && idx(1)
-                && parts[2] == "label"
+                && parts[2] == "label")
+                || (parts.len() == 4
+                    && parts[0] == "points"
+                    && idx(1)
+                    && parts[2] == "def"
+                    && matches!(
+                        parts[3],
+                        "x" | "y" | "t" | "r" | "angle_deg" | "degrees" | "start_deg"
+                    ))
         }
         "graph" => {
             parts.len() == 3
@@ -404,6 +419,8 @@ fn text_checked(kind: &str, name: &str) -> bool {
         "number_line" => matches!(parts.first(), Some(&"intervals" | &"points")),
         // Numbers written into the regions (element counts).
         "venn" => parts.first() == Some(&"region_texts"),
+        // Labels; point positions are drawing choices (ADR-032).
+        "geometry" => parts.last() == Some(&"label"),
         _ => true,
     }
 }
@@ -554,7 +571,26 @@ fn figure_layout_reasons(original_md: &str, new_md: &str) -> Vec<FailReason> {
     out
 }
 
-fn editables(problem: &ProblemForAi) -> Vec<Editable> {
+/// ADR-032: a variant keeps the original's lettered sub-parts (the same questions in the same order).
+fn subpart_reason(original_md: &str, new_md: &str) -> Option<FailReason> {
+    use hm_math_core::doc::{from_markdown_math, subpart_count};
+    let (old, new) = (
+        subpart_count(&from_markdown_math(original_md).doc),
+        subpart_count(&from_markdown_math(new_md).doc),
+    );
+    (old != new).then(|| {
+        reason(
+            "subparts_changed",
+            format!(
+                "the original has {old} lettered sub-parts (a), b), …), your version has {new}: keep the same \
+                 sub-parts, asking the same kind of quantity in the same order, one per line"
+            ),
+            HU_SUBPARTS,
+        )
+    })
+}
+
+fn editables(problem: &ProblemForAi, mode: MutationMode) -> Vec<Editable> {
     let mut out = Vec::new();
     for (i, d) in problem.diagrams.iter().enumerate() {
         let mut leaves = Vec::new();
@@ -567,6 +603,7 @@ fn editables(problem: &ProblemForAi) -> Vec<Editable> {
             answer: None,
             original: d.spec.clone(),
             leaves,
+            level: variant_figure::edit_level(kind, mode),
         });
     }
     for (i, a) in problem.answer_spaces.iter().enumerate() {
@@ -579,6 +616,7 @@ fn editables(problem: &ProblemForAi) -> Vec<Editable> {
                 answer: Some((i, a.place.clone())),
                 original: a.space.clone(),
                 leaves,
+                level: EditLevel::Leaves,
             });
         }
     }
@@ -765,8 +803,9 @@ fn variant_schema(families: &[FamilyInfo], lock: Option<&str>, eds: &[Editable])
     props.insert(
         "analysis".into(),
         json!({"type": "object", "properties": {
-            "skill": str_schema(), "nice_numbers": str_schema(), "plan": str_schema()},
-            "required": ["skill", "nice_numbers", "plan"], "additionalProperties": false}),
+            "skill": str_schema(), "question_type": str_schema(), "nice_numbers": str_schema(),
+            "plan": str_schema()},
+            "required": ["skill", "question_type", "nice_numbers", "plan"], "additionalProperties": false}),
     );
     props.insert("original".into(), family_union(&allowed, false));
     props.insert("statement_md".into(), str_schema());
@@ -785,7 +824,11 @@ fn variant_schema(families: &[FamilyInfo], lock: Option<&str>, eds: &[Editable])
         }
         let mut fp = Map::new();
         for e in &group {
-            fp.insert(e.key.clone(), editable_schema(e));
+            let schema = match e.level {
+                EditLevel::Leaves => editable_schema(e),
+                EditLevel::Full => variant_figure::full_schema(),
+            };
+            fp.insert(e.key.clone(), schema);
         }
         let req: Vec<&str> = group.iter().map(|e| e.key.as_str()).collect();
         props.insert(
@@ -862,10 +905,20 @@ fn variant_user(
     previous: Option<&Draft>,
 ) -> String {
     let mut t = problem_text(problem);
+    let kind_of = |e: &Editable| {
+        e.original
+            .get("kind")
+            .and_then(Value::as_str)
+            .unwrap_or("figure")
+            .to_string()
+    };
     for e in eds {
         match &e.figure_id {
+            Some(id) if e.level == EditLevel::Full => {
+                t.push_str(&variant_figure::full_prompt(&e.key, id, &kind_of(e), &e.original));
+            }
             Some(id) => {
-                let kind = e.original.get("kind").and_then(Value::as_str).unwrap_or("figure");
+                let kind = kind_of(e);
                 t.push_str(&format!(
                     "\nFIGURE `{}` = diagram `{id}` ({kind}, shown where the statement has ![...](diagram:{id})). \
                      Return under figures.{} every value below, updated to your version:\n{}\n",
@@ -892,6 +945,12 @@ fn variant_user(
             }
         }
     }
+    let whole: Vec<String> = eds
+        .iter()
+        .filter(|e| e.figure_id.is_some() && e.level == EditLevel::Full)
+        .map(kind_of)
+        .collect();
+    t.push_str(&variant_figure::type_references(whole.iter().map(String::as_str)));
     if let Some(a) = lock {
         t.push_str(&format!(
             "\nThe original was classified as family `{}` with params {} — keep exactly this family.\n",
@@ -1013,7 +1072,7 @@ async fn attempt(
         MutationMode::NumbersOnly => prompts::MODE_NUMBERS_ONLY,
         MutationMode::StoryAndNumbers => prompts::MODE_STORY_AND_NUMBERS,
     };
-    let eds = editables(problem);
+    let eds = editables(problem, mode);
     let req = AiRequest::new(
         Task::GroupBMutation,
         prompts::variant_system(&catalogue(families), mode_text),
@@ -1127,7 +1186,23 @@ async fn attempt(
     for e in &eds {
         match &e.figure_id {
             Some(id) => {
-                match apply_editable(e, figures.and_then(|f| f.get(&e.key))) {
+                let answer = figures.and_then(|f| f.get(&e.key));
+                let mismatch = |why| reason("diagram_mismatch", why, HU_DIAGRAM_MISMATCH);
+                let applied = match e.level {
+                    EditLevel::Leaves => apply_editable(e, answer).map_err(mismatch),
+                    // A whole figure must also stay the same type of question (ADR-032).
+                    EditLevel::Full => variant_figure::apply_full(&e.key, &e.original, answer)
+                        .map_err(mismatch)
+                        .and_then(|spec| {
+                            match variant_figure::structure_change(&e.key, &e.original, &spec) {
+                                Some(why) => {
+                                    Err(reason("figure_structure_changed", why, HU_FIGURE_STRUCTURE))
+                                }
+                                None => Ok(spec),
+                            }
+                        }),
+                };
+                match applied {
                     Ok(spec) => match verifier.check_figure(id, &spec) {
                         None => {
                             if spec.get("kind").and_then(Value::as_str) == Some("tree") {
@@ -1153,7 +1228,7 @@ async fn attempt(
                         }
                         Some(r) => reasons.push(r),
                     },
-                    Err(why) => reasons.push(reason("diagram_mismatch", why, HU_DIAGRAM_MISMATCH)),
+                    Err(r) => reasons.push(r),
                 }
                 let target = format!("diagram:{id}");
                 if problem.statement_md.contains(&target) && !statement_md.contains(&target) {
@@ -1180,6 +1255,7 @@ async fn attempt(
     }
 
     reasons.extend(figure_layout_reasons(&problem.statement_md, &statement_md));
+    reasons.extend(subpart_reason(&problem.statement_md, &statement_md));
 
     let draft = Draft {
         statement_md,
@@ -1643,17 +1719,30 @@ mod figure_tests {
             answer: None,
             original: spec,
             leaves,
+            level: EditLevel::Leaves,
         }
     }
 
     #[test]
-    fn geometry_and_graph_expose_labels_only() {
+    fn geometry_exposes_labels_and_free_positions_graph_labels_only() {
         let g = editable("geometry");
-        assert!(!g.leaves.is_empty());
+        assert!(g.leaves.iter().any(|l| l.name.ends_with(".label")));
         assert!(
-            g.leaves.iter().all(|l| l.name.ends_with(".label")),
+            g.leaves.iter().any(|l| l.name.ends_with(".def.x")),
+            "ADR-032: free points may move"
+        );
+        assert!(
+            g.leaves
+                .iter()
+                .all(|l| l.name.ends_with(".label") || l.name.contains(".def.")),
             "{:?}",
             g.leaves
+        );
+        // Positions are drawing choices: only labels are compared with the statement.
+        assert!(
+            g.leaves
+                .iter()
+                .all(|l| text_checked("geometry", &l.name) == l.name.ends_with(".label"))
         );
         let gr = editable("graph");
         assert!(

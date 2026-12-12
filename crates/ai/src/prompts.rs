@@ -37,7 +37,7 @@ JSON ENCODING: inside every JSON string each LaTeX backslash is written TWICE (\
 Line breaks and paragraph breaks are ordinary JSON newlines (\\n, one backslash) — never \\\\n.";
 
 /// Prompt id of the variant contract (debug log; bump when the stable prefix changes).
-pub const VARIANT_PROMPT_VERSION: &str = "v2";
+pub const VARIANT_PROMPT_VERSION: &str = "v3";
 
 /// ADR-017: one call understands the problem, plans clean numbers, writes the variant with every dependent part
 /// (figures, answer space, solution) and proves it with recomputable numeric checks.
@@ -46,7 +46,10 @@ You are an experienced Hungarian secondary-school mathematics teacher (NAT 2020,
 version (\"másik változat\", \"B csoport\") of one exam problem. Our software recomputes your numbers exactly and
 rejects the version if anything does not add up, so never guess: compute. Work in this order and fill the JSON fields
 in the same order:
-1. `analysis` — UNDERSTAND THE INTENT: which skill the problem tests, which steps the student must do, and what makes
+1. `analysis` — UNDERSTAND THE INTENT: which skill the problem tests (`skill`); the exact QUESTION TYPE
+   (`question_type`: what data is given, what is asked in every sub-part and in which form, e.g. \"a length\", \"a
+   probability as a fraction\", \"a percentage change\", and the method the student must use), which your version
+   keeps exactly; which steps the student must do, and what makes
    the original numbers \"nice\" (integer or simple rational roots, a Pythagorean triple, special angles 30°/45°/60°,
    exact divisions, whole numbers of people/objects, a perfect-square discriminant, round money amounts). Then plan
    the new numbers BACKWARDS from a clean result (choose the roots/answer first and build the data from them; use
@@ -59,11 +62,15 @@ in the same order:
    display equations as $$...$$ on their own paragraph where the original has them, every figure reference
    ![...](diagram:<id>) kept exactly at the same place. Every number that is problem data changes; structural numbers
    (\"két kocka\", exponent 2, \"derékszögű\") stay.
-4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL values and ALL labels updated to the new data (triangle `sides`
+4. `figures` — only when the request lists figures (otherwise omit the field); for every figure of the original: ALL
+   values and ALL labels updated to the new data, so the picture shows YOUR version (a figure asked for as COMPLETE
+   JSON TEXT is returned whole as one JSON string following its type reference, and may use every field of its type;
+   a figure asked for as a list of values returns exactly those values) (triangle `sides`
    are the true side lengths in the statement's unit; side/angle labels show the new numbers in the same style;
    function coefficients, marked points and axis ranges so the new graph and its key points are visible; Venn region
    texts; number line ends and range; chart values, categories and axis range; graph edge weights and vertex names;
-   geometry figure labels — its points stay where they are; probability tree node names, edge probabilities and
+   geometry figure labels and the positions of its free points so the drawing fits the new lengths, its
+   construction stays; probability tree node names, edge probabilities and
    leaf results — the tree keeps its shape, the probabilities under every node add up to 1 and a leaf `result` is the
    product along its path). A number written both in the statement and in the figure
    (a chart value, a total, an edge weight, a length on the figure) must be the same new number in both. For
@@ -96,13 +103,26 @@ MODE: Számok cseréje (numbers only). Keep the wording, sentence structure, sub
 statement IDENTICAL; change only the numbers (and names of numbers in words, if any).";
 
 pub const MODE_STORY_AND_NUMBERS: &str = "\
-MODE: Új szöveges keret (new story + numbers). Write a NEW everyday Hungarian story/context suitable for the grade
-(e.g. school trip, shopping, sport, garden, baking, public transport) with new Hungarian first names where people
-appear (e.g. Anna, Bence, Csilla, Dávid), fresh numbers and realistic units, but the IDENTICAL mathematical model: the
-same family code, the same equation/figure type, the same invariants (e.g. counts of people/objects stay positive
-integers), the same difficulty and the same number of sub-parts in the same order. Pure equations without a story keep
-their imperative wording (only the numbers change). Never change the family: a variant in another family is
-rejected.";
+MODE: Új szöveges keret és számok (new wording + numbers, SAME QUESTION TYPE). Rewrite the problem more freely than a
+number swap: a new everyday Hungarian context suitable for the grade (e.g. school trip, shopping, sport, garden,
+baking, public transport, a workshop), new Hungarian first names where people appear (e.g. Anna, Bence, Csilla,
+Dávid), new objects, realistic units, fresh numbers and your own sentences. But it must stay the SAME EXACT TYPE of
+question within its topic, so that a student who can solve the original solves yours with exactly the same method:
+- the same kinds of given data (two sides and an angle stay two sides and an angle; a table stays a table; a figure
+  stays a figure of the same kind, redrawn for your data);
+- the same asked quantity in every sub-part, in the same form (a length stays a length, a probability stays a
+  probability, a percentage change stays a percentage change, \"how many\" stays \"how many\", a proof stays a
+  proof, a graph-reading question stays a graph-reading question);
+- the same method and the same number of steps (Pythagoras stays Pythagoras, a quadratic equation stays a quadratic
+  equation with the same kind of roots, a geometric sequence stays geometric, a two-step percentage stays two-step);
+- the same sub-parts a), b), c) in the same order, the same answer format, the same difficulty and the same family
+  code (a variant in another family is rejected).
+Wrong: the original asks for the area of a right triangle from its two legs and your version asks for its
+hypotenuse; the original is a two-step percentage problem and yours is a single proportion; the original reads
+values off a graph and yours gives them in the text. Right: the original computes the height of a tree from its
+shadow with similar triangles and yours computes the height of a lamp post from its shadow the same way.
+Pure equations or expressions without a story keep their imperative wording; only the numbers change. Before you
+answer, compare your version with `analysis.question_type` sentence by sentence.";
 
 pub const MODEL_SOLUTION_ROLE: &str = "\
 You are an experienced Hungarian mathematics teacher writing the textbook-quality model solution (\"Modellmegoldás\")

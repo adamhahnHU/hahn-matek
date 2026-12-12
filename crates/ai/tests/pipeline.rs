@@ -129,7 +129,7 @@ fn is_variant(body: &str) -> bool {
 /// A complete, correct variant answer for x² − 7x + 12 = 0 (roots 3 and 4), with valid checks.
 fn variant_answer(marker: &str, a: i64, family: &str) -> Value {
     json!({
-        "analysis": {"skill": "másodfokú egyenlet", "nice_numbers": "egész gyökök", "plan": "gyökök: 3 és 4"},
+        "analysis": {"skill": "másodfokú egyenlet", "question_type": "q", "nice_numbers": "egész gyökök", "plan": "gyökök: 3 és 4"},
         "original": {"family": "quadratic_eq", "params": {"a": 1, "b": -5, "c": 6}},
         "statement_md": format!("B változat {marker}: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!"),
         "solution_md": "$x_1 = 3$, $x_2 = 4$",
@@ -279,7 +279,7 @@ async fn generic_family_is_verified_by_recomputed_checks() {
     Mock::given(method("POST"))
         .respond_with(|_: &Request| {
             gemini_json(&json!({
-                "analysis": {"skill": "Pitagorasz", "nice_numbers": "számhármas", "plan": "5-12-13"},
+                "analysis": {"skill": "Pitagorasz", "question_type": "q", "nice_numbers": "számhármas", "plan": "5-12-13"},
                 "original": {"family": "generic"},
                 "statement_md": "Egy derékszögű háromszög befogói $5\\text{ cm}$ és $12\\text{ cm}$. a) Átfogó? b) Terület?",
                 "solution_md": "$c = 13$, $T = 30$",
@@ -307,7 +307,7 @@ async fn false_check_is_fed_back_and_missing_evidence_ends_amber() {
     Mock::given(method("POST"))
         .respond_with(|_: &Request| {
             gemini_json(&json!({
-                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "analysis": {"skill": "s", "question_type": "q", "nice_numbers": "n", "plan": "p"},
                 "original": {"family": "generic"},
                 "statement_md": "Mennyi $\\sqrt{50^2 - 14^2}$?",
                 "solution_md": "47",
@@ -344,7 +344,7 @@ async fn false_check_is_fed_back_and_missing_evidence_ends_amber() {
     Mock::given(method("POST"))
         .respond_with(|_: &Request| {
             gemini_json(&json!({
-                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "analysis": {"skill": "s", "question_type": "q", "nice_numbers": "n", "plan": "p"},
                 "original": {"family": "generic"},
                 "statement_md": "Mennyi $\\sqrt{50^2 - 14^2}$?", "solution_md": "48",
                 "final_answers": [{"label": "a", "value": "48"}, {"label": "b", "value": "5"}],
@@ -475,8 +475,8 @@ async fn static_figure_is_never_green() {
 #[tokio::test]
 async fn single_backslash_latex_answer_is_repaired_without_a_retry() {
     let g = MockServer::start().await;
-    let raw = r#"{"analysis":{"skill":"s","nice_numbers":"n","plan":"p"},"original":{"family":"generic"},
-"statement_md":"Mennyi $\frac{6 \cdot 8}{2}$ és $\sqrt{100}$?\na) terület\nb) átfogó","solution_md":"$\text{T} = 24$",
+    let raw = r#"{"analysis":{"skill":"s","question_type":"q","nice_numbers":"n","plan":"p"},"original":{"family":"generic"},
+"statement_md":"Mennyi $\frac{6 \cdot 8}{2}$ és $\sqrt{100}$? (terület és átfogó)","solution_md":"$\text{T} = 24$",
 "final_answers":[{"label":"a","value":"24"},{"label":"b","value":"10"}],
 "checks":[{"relation":"\frac{6 \cdot 8}{2} = 24","answer":"a"},{"relation":"\sqrt{6^2 + 8^2} = 10","answer":"b"}],
 "family_data":{"family":"generic"}}"#;
@@ -504,7 +504,7 @@ async fn single_backslash_latex_answer_is_repaired_without_a_retry() {
     let log = r.debug_log();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].error, None);
-    assert_eq!(log[0].prompt_id, "variant.numbers_only.v2");
+    assert_eq!(log[0].prompt_id, "variant.numbers_only.v3");
     assert_eq!(log[0].attempt, Some(1));
 }
 
@@ -600,7 +600,7 @@ async fn real_setup(
     Mock::given(method("POST"))
         .respond_with(move |_: &Request| {
             gemini_json(&json!({
-                "analysis": {"skill": "s", "nice_numbers": "n", "plan": "p"},
+                "analysis": {"skill": "s", "question_type": "q", "nice_numbers": "n", "plan": "p"},
                 "original": {"family": family, "params": a_params},
                 "statement_md": "B: Oldja meg az $x^2 - 7x + 12 = 0$ egyenletet!", "solution_md": "-",
                 "final_answers": answers, "checks": checks,

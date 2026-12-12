@@ -29,6 +29,7 @@ pub mod schema;
 pub mod secrets;
 pub mod settings;
 pub mod tools;
+mod variant_figure;
 
 pub use error::AiError;
 pub use router::Router;
