@@ -385,6 +385,15 @@ export const editor = {
     statementSwitch: "Feladatszöveg hossza a modellmegoldásban",
     statementFull: "Teljes feladatszöveg",
     statementCompact: "Rövidített feladatszöveg",
+    levels: {
+      question: (n: number) => (n > 1 ? `Milyen megoldás készüljön a(z) ${n} feladathoz?` : "Milyen megoldás készüljön?"),
+      brief: { label: "Megoldókulcs", hint: "Csak a végeredmények részfeladatonként, a gyors javításhoz." },
+      grading: {
+        label: "Javítási útmutató",
+        hint: "Érettségi-stílusú táblázat: lépések, pontok, részpontozás és tipikus hibák.",
+      },
+      detailed: { label: "Részletes megoldás", hint: "Lépésről lépésre, indoklással, a tanulóknak kiosztható formában." },
+    },
   },
 
   export: {

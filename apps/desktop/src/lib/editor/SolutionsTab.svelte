@@ -1,7 +1,8 @@
 <!--
   Modellmegoldás (SPEC §5.6 Pipeline B): version picker (with ≥ 2 versions); each task with its number, a compact statement and the
-  solution on paper (from the bank copy or generated). Missing solutions get "Megoldás készítése (AI)";
-  solutions are edited with the same visual editor.
+  solution on paper (from the bank copy or generated). Missing solutions get "Megoldás készítése (AI)", which first
+  asks for the level (megoldókulcs, javítási útmutató, részletes; ADR-032); solutions are edited with the same visual
+  editor.
 -->
 <script lang="ts">
   import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -21,6 +22,7 @@
   import AiNotice from "./AiNotice.svelte";
   import EditableDoc from "./EditableDoc.svelte";
   import PaperHeader from "./PaperHeader.svelte";
+  import SolutionLevelChoice from "./SolutionLevelChoice.svelte";
   import { isDocEmpty } from "./sheet-logic";
   import AnswerSpacePreview from "./answer/AnswerSpacePreview.svelte";
   import { keyedBlocks } from "./answer-space";
@@ -32,6 +34,9 @@
   const missing = $derived(items.filter((i) => isDocEmpty(i.solution_doc) && i.scoring_guide == null).length);
   const reason = $derived(ai.unavailable);
   const compactStatements = $derived(printPrefs.prefs.compact_solution_statements);
+  const choice = $derived(ai.solutionChoice);
+  const choosingAll = $derived(choice?.kind === "all" && choice.group === group);
+  const choosing = (id: string) => choice?.kind === "one" && choice.group === group && choice.id === id;
 </script>
 
 <div class="hm-sheet-width mb-4 flex flex-col gap-3">
@@ -76,13 +81,29 @@
         label={s.generateAll}
         title={reason ?? s.generateAllTitle}
         disabled={!!reason}
-        onclick={() => void ai.generateAllSolutions(group)}
+        onclick={() => ai.chooseSolutionLevel({ kind: "all", group })}
       />
     {/if}
   </div>
+  {#if choosingAll && !ai.solutionsRun && missing > 0}
+    <SolutionLevelChoice
+      current={ai.solutionLevel}
+      count={missing}
+      onpick={(level) => void ai.runSolutionChoice(level)}
+      oncancel={() => (ai.solutionChoice = null)}
+    />
+  {/if}
   {#if reason && missing > 0}<p class="text-sm text-ink-muted">{reason}</p>{/if}
   <AiNotice />
 </div>
+
+{#snippet levelChoice()}
+  <SolutionLevelChoice
+    current={ai.solutionLevel}
+    onpick={(level) => void ai.runSolutionChoice(level)}
+    oncancel={() => (ai.solutionChoice = null)}
+  />
+{/snippet}
 
 <div class="hm-sheet" role="region" aria-label={hu.editor.tabs.solutions}>
   <PaperHeader ws={sheet.ws} label={sheet.label(group)} {group} solutions />
@@ -138,13 +159,18 @@
                 title={reason ?? hu.erettsegi.officialExistsHint}
                 disabled={!!reason || busy}
                 onclick={() => {
-                  if (window.confirm(hu.erettsegi.overrideConfirm)) void ai.generateSolution(group, item.id, true);
+                  if (window.confirm(hu.erettsegi.overrideConfirm)) ai.chooseSolutionLevel({ kind: "one", group, id: item.id, force: true });
                 }}
               />
             </div>
+            {#if choosing(item.id)}
+              {@render levelChoice()}
+            {/if}
           {:else if isDocEmpty(item.solution_doc) && !editingIt}
             <div class="flex flex-wrap items-center gap-3 rounded-control border border-dashed border-line-strong px-3 py-2.5">
-              {#if busy}
+              {#if choosing(item.id) && !busy}
+                {@render levelChoice()}
+              {:else if busy}
                 <span class="inline-flex items-center gap-2 text-base text-ink" role="status">
                   <LoaderCircle size={18} class="hm-spin text-primary" aria-hidden="true" />{s.generating}
                 </span>
@@ -158,7 +184,7 @@
                   label={s.generateOne}
                   title={reason ?? undefined}
                   disabled={!!reason}
-                  onclick={() => void ai.generateSolution(group, item.id)}
+                  onclick={() => ai.chooseSolutionLevel({ kind: "one", group, id: item.id, force: false })}
                 />
               {/if}
             </div>
@@ -177,9 +203,12 @@
                 label={s.regenerateOne}
                 title={reason ?? undefined}
                 disabled={!!reason || busy}
-                onclick={() => void ai.generateSolution(group, item.id)}
+                onclick={() => ai.chooseSolutionLevel({ kind: "one", group, id: item.id, force: false })}
               />
             </div>
+            {#if choosing(item.id) && !busy}
+              {@render levelChoice()}
+            {/if}
           {/if}
         </article>
       {/each}

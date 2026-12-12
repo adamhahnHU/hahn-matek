@@ -115,7 +115,7 @@
 
   function startSolutions(): void {
     selectTab("solutions");
-    void ai.generateAllSolutions(sheet.solutionsGroup);
+    ai.chooseSolutionLevel({ kind: "all", group: sheet.solutionsGroup });
   }
 
   // ---- export -----------------------------------------------------------------------------------------------------

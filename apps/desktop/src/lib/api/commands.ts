@@ -43,6 +43,7 @@ import type { Progress } from "../bindings/Progress";
 import type { ProviderKind } from "../bindings/ProviderKind";
 import type { RenderedDiagram } from "../bindings/RenderedDiagram";
 import type { SaveProblemResult } from "../bindings/SaveProblemResult";
+import type { SolutionLevel } from "../bindings/SolutionLevel";
 import type { SwapResult } from "../bindings/SwapResult";
 import type { SearchPage } from "../bindings/SearchPage";
 import type { SearchQuery } from "../bindings/SearchQuery";
@@ -219,10 +220,10 @@ export const api = {
   generateGroup: (items: SheetItem[]) =>
     call<GroupBResult>("generate_group", { items }),
   /** `force`: replace an official solution (the teacher confirmed, ADR-020). */
-  generateModelSolution: (item: SheetItem, force = false) =>
+  generateModelSolution: (item: SheetItem, level: SolutionLevel, force = false) =>
     call<ModelSolutionResult>(
       "generate_model_solution",
-      force ? { item, force } : { item },
+      force ? { item, level, force } : { item, level },
     ),
   onGroupBProgress: (cb: (p: Progress) => void) =>
     onEvent<Progress>("group_b_progress", cb),
