@@ -106,8 +106,8 @@ async fn redraw_classifies_fills_the_kind_with_its_type_reference_and_repairs_on
         &g,
         &[
             json!({"kind": "triangle", "description": "A right triangle ABC, hypotenuse c = 2.5 cm."}),
-            json!({"spec": {"sides": "nope"}}),
-            json!({"spec": triangle_spec()}),
+            json!({"spec_json": "{\"sides\": \"nope\"}"}),
+            json!({"spec_json": triangle_spec().to_string()}),
         ],
     )
     .await;
@@ -154,9 +154,9 @@ async fn redraw_of_an_unknown_drawing_or_a_twice_bad_answer() {
         &g,
         &[
             json!({"kind": "venn", "description": "two sets"}),
-            json!({"spec": {"set_count": "two"}}),
-            json!({"spec": {"set_count": "two"}}),
-            json!({"spec": {"set_labels": 7}}),
+            json!({"spec_json": "{}"}),
+            json!({"spec_json": "{\"sets\": 2}"}),
+            json!({"spec_json": "{\"set_labels\": 7}"}),
         ],
     )
     .await;

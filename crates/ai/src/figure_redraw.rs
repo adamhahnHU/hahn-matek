@@ -60,8 +60,9 @@ Answer with JSON only.";
 
 const FILL_ROLE: &str = "\
 You redraw one photographed hand-drawn figure from a Hungarian secondary-school mathematics worksheet as an exact,
-editable figure of the program. Return under `spec` the complete specification of the given kind, following the
-TypeScript type reference below (the `kind` tag is added by the program; leave it out). Copy every label, number and
+editable figure of the program. Return under `spec_json` the complete specification of the given kind as JSON text
+(a string holding one JSON object whose keys are the fields of the type), following the TypeScript type reference
+below (the `kind` tag is added by the program; leave it out; do not wrap the object in another key). Copy every label, number and
 unit that is visible on the drawing; do not invent data that is not there; use empty strings or empty lists for what
 is absent. Proportions and positions should match the drawing. Labels are plain Unicode text (no LaTeX, no `$`):
 write `α`, `x_1`, `x^2`, `√2`, `π`, and Hungarian decimal commas (`2,5`). Keep every field of the type; fields
@@ -113,12 +114,50 @@ fn classify_schema() -> Value {
     })
 }
 
+/// The spec travels as JSON text: a free-form object field is not expressible in the providers' strict modes, and
+/// some models answered it with an empty object (which the defaults then turned into the example figure).
 fn fill_schema() -> Value {
     json!({
         "type": "object",
-        "properties": {"spec": {"type": "object"}},
-        "required": ["spec"]
+        "properties": {"spec_json": {"type": "string"}},
+        "required": ["spec_json"],
+        "additionalProperties": false
     })
+}
+
+/// The spec object of a fill answer: `spec_json` text (or a `spec` object from a lenient model).
+fn answer_spec(answer: &Value) -> Option<Value> {
+    if let Some(text) = answer.get("spec_json").and_then(Value::as_str) {
+        return crate::schema::parse_model_json(text).ok();
+    }
+    answer.get("spec").cloned()
+}
+
+/// Field names of a kind's spec type, read from its TypeScript declaration (`name: …` / `name?: …`).
+fn known_fields(kind: &str) -> Vec<String> {
+    let Some(reference) = kind_reference(kind) else {
+        return Vec::new();
+    };
+    // The kind's own type is the first declaration.
+    let own = reference.split("\n\n").next().unwrap_or_default();
+    let body = own.split_once('{').map_or(own, |(_, b)| b);
+    let mut out: Vec<String> = Vec::new();
+    for token in body.split([',', '{', '\n']) {
+        let t = token.trim();
+        let Some((name, _)) = t.split_once(':') else {
+            continue;
+        };
+        let name = name.trim().trim_end_matches('?');
+        let ident = !name.is_empty()
+            && name
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            && name.chars().next().is_some_and(|c| c.is_ascii_lowercase());
+        if ident && !out.iter().any(|o| o == name) {
+            out.push(name.to_string());
+        }
+    }
+    out
 }
 
 /// TypeScript declarations of `T` and of every exported type it uses (depth first, each once).
@@ -263,12 +302,65 @@ fn fill_defaults(kind: &str, spec: &mut Value) {
     }
 }
 
-/// Turns the model's `spec` object into a figure that draws. `Err` = English reason for the repair call.
+/// Turns the model's spec object into a figure that draws. `Err` = English reason for the repair call.
+///
+/// The answer must carry the drawing's own data: a wrapper object (`{"venn": {…}}`) is unwrapped, unknown keys are
+/// sent back for repair, and an answer without any field of the type is rejected — never silently replaced by the
+/// default figure.
 pub fn check_spec(kind: &str, raw: Option<&Value>) -> Result<DiagramSpec, String> {
     let mut spec = raw
         .filter(|v| v.is_object())
         .cloned()
-        .ok_or_else(|| "`spec` must be a JSON object".to_string())?;
+        .ok_or_else(|| "the spec must be one JSON object".to_string())?;
+    let known = known_fields(kind);
+    let is_known = |k: &str| k == "kind" || known.iter().any(|f| f == k);
+    // `{"venn": {...}}`, `{"VennSpec": {...}}`, `{"spec": {...}}`: one unknown key around the real object.
+    loop {
+        let inner = match spec.as_object() {
+            Some(m) if m.len() == 1 => m
+                .iter()
+                .next()
+                .filter(|(k, v)| !is_known(k) && v.is_object())
+                .map(|(_, v)| v.clone()),
+            _ => None,
+        };
+        match inner {
+            Some(v) => spec = v,
+            None => break,
+        }
+    }
+    let keys: Vec<String> = spec
+        .as_object()
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default();
+    let unknown: Vec<&String> = keys.iter().filter(|k| !is_known(k)).collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "unknown fields {unknown:?}; the fields of a `{kind}` spec are: {}",
+            known.join(", ")
+        ));
+    }
+    if !keys.iter().any(|k| k != "kind") {
+        return Err(format!(
+            "the spec is empty: give the drawing's own values for the fields {}",
+            known.join(", ")
+        ));
+    }
+    let example = hm_diagrams::default_spec(kind)
+        .and_then(|d| serde_json::to_value(d).ok())
+        .map(|mut v| {
+            if let Some(m) = v.as_object_mut() {
+                m.remove("kind");
+            }
+            v
+        });
+    let mut bare = spec.clone();
+    if let Some(m) = bare.as_object_mut() {
+        m.remove("kind");
+    }
+    if example.as_ref() == Some(&bare) {
+        return Err("this is the example figure unchanged: read the values from the drawing instead".into());
+    }
     fill_defaults(kind, &mut spec);
     comma_strings(&mut spec);
     if let Some(m) = spec.as_object_mut() {
@@ -276,6 +368,7 @@ pub fn check_spec(kind: &str, raw: Option<&Value>) -> Result<DiagramSpec, String
     }
     let spec: DiagramSpec = serde_json::from_value(spec)
         .map_err(|e| format!("the spec does not match the type reference: {e}"))?;
+
     hm_diagrams::render(&spec).map_err(|e| format!("the figure cannot be drawn: {e:?}"))?;
     Ok(spec)
 }
@@ -292,8 +385,8 @@ fn fill_system(kind: &str) -> Option<String> {
         })
         .unwrap_or_default();
     Some(format!(
-        "{FILL_ROLE}\n\n{}\n\nKIND: {kind}\n\nTYPE REFERENCE (TypeScript):\n{reference}\n\nEXAMPLE `spec` of this \
-         kind (a default, not the drawing):\n{example}",
+        "{FILL_ROLE}\n\n{}\n\nKIND: {kind}\n\nTYPE REFERENCE (TypeScript):\n{reference}\n\nEXAMPLE of the JSON shape \
+         only (a default figure, NOT the drawing: never copy its values):\n{example}",
         kind_guide(kind)
     ))
 }
@@ -335,7 +428,7 @@ pub async fn redraw_figure(router: &Router, png: Vec<u8>) -> Result<Redraw, AiEr
         ));
     let mut answer = ask(router, base.clone().attempt(1)).await?;
     for attempt in 2..=FILL_ATTEMPTS {
-        let reason = match check_spec(kind, answer.get("spec")) {
+        let reason = match check_spec(kind, answer_spec(&answer).as_ref()) {
             Ok(spec) => return Ok(Redraw::Figure(Box::new(spec))),
             Err(reason) => reason,
         };
@@ -344,7 +437,7 @@ pub async fn redraw_figure(router: &Router, png: Vec<u8>) -> Result<Redraw, AiEr
         ));
         answer = ask(router, retry).await?;
     }
-    check_spec(kind, answer.get("spec"))
+    check_spec(kind, answer_spec(&answer).as_ref())
         .map(|s| Redraw::Figure(Box::new(s)))
         .map_err(|_| AiError::BadResponse)
 }
@@ -373,11 +466,28 @@ mod tests {
     }
 
     #[test]
-    fn every_default_spec_passes_the_check() {
+    fn known_fields_cover_every_field_of_every_kind() {
+        for kind in REDRAW_KINDS {
+            let known = known_fields(kind);
+            let v = serde_json::to_value(hm_diagrams::default_spec(kind).unwrap()).unwrap();
+            for k in v.as_object().unwrap().keys().filter(|k| *k != "kind") {
+                assert!(known.contains(k), "{kind}: `{k}` missing from {known:?}");
+            }
+        }
+        assert!(
+            known_fields("coordinate").contains(&"x_title".to_string()),
+            "optional fields too"
+        );
+        assert!(known_fields("venn").contains(&"boxed_names".to_string()));
+    }
+
+    #[test]
+    fn every_default_spec_has_a_valid_shape_but_is_refused_unchanged() {
         for kind in REDRAW_KINDS {
             let mut v = serde_json::to_value(hm_diagrams::default_spec(kind).unwrap()).unwrap();
             v.as_object_mut().unwrap().remove("kind");
-            assert!(check_spec(kind, Some(&v)).is_ok(), "{kind}");
+            let err = check_spec(kind, Some(&v)).unwrap_err();
+            assert!(err.contains("example figure unchanged"), "{kind}: {err}");
         }
     }
 
@@ -391,6 +501,33 @@ mod tests {
         assert_eq!(t.side_labels[0], "a = 2,5 cm");
 
         assert!(check_spec("triangle", None).unwrap_err().contains("JSON object"));
+        assert!(
+            check_spec("venn", Some(&json!({})))
+                .unwrap_err()
+                .contains("empty")
+        );
+        let err = check_spec("venn", Some(&json!({"sets": 3, "labels": ["a"]}))).unwrap_err();
+        assert!(
+            err.contains("unknown fields") && err.contains("set_count"),
+            "{err}"
+        );
+        // A wrapper around the real object is taken off.
+        let wrapped = check_spec(
+            "venn",
+            Some(&json!({"venn": {"set_count": 3, "set_labels": ["ősz", "tavasz", "tél"]}})),
+        );
+        let Ok(DiagramSpec::Venn(venn)) = wrapped else {
+            panic!("venn expected")
+        };
+        assert_eq!(venn.set_count, 3);
+        assert_eq!(
+            answer_spec(&json!({"spec_json": "{\"set_count\": 3}"})),
+            Some(json!({"set_count": 3}))
+        );
+        let mut example = serde_json::to_value(hm_diagrams::default_spec("venn").unwrap()).unwrap();
+        example.as_object_mut().unwrap().remove("kind");
+        let err = check_spec("venn", Some(&example)).unwrap_err();
+        assert!(err.contains("example figure unchanged"), "{err}");
         let err = check_spec("triangle", Some(&json!({"sides": [1, 2]}))).unwrap_err();
         assert!(err.contains("type reference"), "{err}");
         v["template"] = json!("general");

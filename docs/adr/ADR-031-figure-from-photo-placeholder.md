@@ -60,6 +60,11 @@
   fallbacks): `redraw_image_figure {path}` rasterizes vector/EMF pictures (`hm_export::picture_for_vision`), runs the
   same redraw and the UI swaps the picture for the editable figure under the same figure id. Without a figure the
   picture stays and a toast says why.
+- **The spec travels as JSON text** (`spec_json: string`): a free-form object field cannot be expressed in the
+  providers' strict modes, and a real model answered it with an empty object, which the default-filling then turned
+  into the example figure (Adam's 3-set Venn came back as the default A/B diagram). Now an answer is refused and sent
+  back for repair when it has no field of the type, has unknown fields (a wrapper like `{"venn": {…}}` is taken off
+  first) or is the example unchanged — the default figure is never inserted silently.
 - Hand-written answers for the three sample kinds (six graphs incl. restricted √ and |x| graphs, one line, a
   three-set Venn with boxed names) are a regression test: the native engine draws each of them.
 
