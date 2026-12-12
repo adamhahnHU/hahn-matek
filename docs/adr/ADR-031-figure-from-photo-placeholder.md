@@ -1,0 +1,50 @@
+# ADR-031 — „Ábra fotóról”: a placeholder that takes the next Telegram photo as an editable figure
+
+- Status: Accepted
+- Date: 2026-12-12
+- Context: Adam's request (project thread "Add figure from Telegram photo"): the main user does not want to build
+  figures in the Diagram Studio. He draws the figure on paper, photographs it with the phone, and the figure should
+  land in the task without a detour through Beérkezett fotók. Adam chose "AI redraws it as an editable figure" over a
+  cleaned picture.
+
+## Decision
+
+### §1 Flow
+- Every task has a **„+ Ábra fotóról”** button next to „+ Ábra”. It opens a dashed placeholder card under the
+  statement: *„Várom a fotót a Telegramon…”* with the bot's name (or a Telegram setup link when not paired),
+  **„Fotó választása a gépről”** and **„Mégse”**.
+- The next photo the paired account sends to the bot does **not** become an inbox job: the worker hands it to the
+  waiting placeholder (`hm_capture::figure_claim::FigureClaims`). The phone gets *„Megkaptam! Az ábra bekerült…”*.
+  A photo picked on the computer (`figure_listen_photo`, desktop path or browser bytes) goes through exactly the same
+  code, so the flow can be tested without Telegram.
+- The placeholder shows *„Megérkezett a fotó, most rajzolom meg az ábrát…”* and, when done, the figure is inserted
+  where figures of the task go (at the cursor while the task is being edited, else at the end of the statement — the
+  same place as the placeholder), and the placeholder disappears.
+
+### §2 Claims (one at a time, in memory)
+- `figure_listen_start` opens a claim and closes any older waiting one, so one photo can never land in two places.
+  The UI polls `figure_listen_status` (1,5 s) — no new event channel, works the same in Tauri and the dev bridge.
+- States: `waiting` → `working` → `ready {figure, fallback}` | `failed`; `closed` when the claim is gone (another
+  placeholder, restart). `figure_listen_cancel` releases it (Mégse, task closed, figure inserted).
+- Only the first photo is taken (the rest of an album goes to the inbox as before). Claims are not persisted: a
+  restart forgets them and the placeholder says so.
+
+### §3 Photo → figure
+1. **Clean** (`enhance::photo_figure`, deterministic, offline): the inbox page cleanup, Sauvola binarization and speck
+   removal of the figure crops (ADR-011), then trimmed to the ink with a small white margin. Saved as
+   `assets/photos/<uuid>.png`.
+2. **Redraw** (`hm_ai::figure_redraw`, Tier 1 vision): call 1 classifies the drawing into one of the nine Diagram
+   Studio kinds (or `none`) with a short description; call 2 fills that kind's spec. Its prompt carries the kind's
+   TypeScript type reference generated **at run time from the ts-rs declarations** (field docs included, so the
+   prompt cannot drift from `hm_diagrams`) and the kind's default spec as an example. The answer must deserialize
+   into `DiagramSpec` and draw with `hm_diagrams::render`; one repair call gets the error back. Labels get the
+   Hungarian decimal comma.
+3. **Fallback**: when the redraw is not possible the cleaned photo is the figure and the UI says why
+   (`RedrawFallback`: `not_drawable`, `no_key`, `offline`, `failed`) in a toast. The teacher always gets a figure.
+- The redraw shares the ingestor's one-AI-call-at-a-time lock with OCR.
+
+## Consequences
+- The redrawn figure is a normal parametric figure: a click opens it in the Diagram Studio for corrections.
+- Accuracy depends on the vision model; nothing checks the redraw against the photo beyond "it draws". The fallback
+  toast and the editable result keep the teacher in control.
+- `hm_ai::figure_redraw` is reusable for the Word import's `figure_hints` (BACKLOG).

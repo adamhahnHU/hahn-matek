@@ -2,6 +2,7 @@
  * Mock Telegram bridge + Beérkezett fotók ("Bemutató mód"). Pairing completes by itself a few seconds after the
  * code is shown so the whole wizard can be demonstrated; inbox jobs advance on timers and emit `inbox_changed`.
  */
+import type { FigureListenStatus } from "../../bindings/FigureListenStatus";
 import type { InboxCommitResult } from "../../bindings/InboxCommitResult";
 import type { InboxJob } from "../../bindings/InboxJob";
 import type { PairingInfo } from "../../bindings/PairingInfo";
@@ -264,4 +265,55 @@ export const captureHandlers: Handlers = {
     changed();
     return null;
   },
+  // „Ábra fotóról”: one waiting placeholder; a picked photo is "redrawn" as a right triangle after a short pause.
+  figure_listen_start: () => {
+    if (claim.id) claims.delete(claim.id);
+    claim.id = `claim-${Date.now()}`;
+    claims.set(claim.id, { state: "waiting" });
+    return { claim_id: claim.id };
+  },
+  figure_listen_status: (args): FigureListenStatus => claims.get(args["claim_id"] as string) ?? { state: "closed" },
+  figure_listen_cancel: (args) => {
+    const id = args["claim_id"] as string;
+    claims.delete(id);
+    if (claim.id === id) claim.id = null;
+    return null;
+  },
+  figure_listen_photo: (args): FigureListenStatus => {
+    const id = args["claim_id"] as string;
+    if (claim.id !== id) throw { code: "invalid_input", field: "claim_id" };
+    claim.id = null;
+    claims.set(id, { state: "working" });
+    setTimeout(() => {
+      if (!claims.has(id)) return;
+      claims.set(id, {
+        state: "ready",
+        fallback: null,
+        figure: {
+          kind: "parametric",
+          id: `photo-${Date.now()}`,
+          width_mm: null,
+          spec: {
+            kind: "triangle",
+            template: "right",
+            sides: [3, 4, 5],
+            vertex_labels: ["A", "B", "C"],
+            side_labels: ["a = 3 cm", "b = 4 cm", "c"],
+            angle_labels: ["α", "", ""],
+            angle_arcs: [true, false, false],
+            right_angle_mark: true,
+            altitude: null,
+            median: null,
+            bisector: null,
+            circumcircle: false,
+            incircle: false,
+          },
+        },
+      });
+    }, 1500);
+    return { state: "working" };
+  },
 };
+
+const claim: { id: string | null } = { id: null };
+const claims = new Map<string, FigureListenStatus>();

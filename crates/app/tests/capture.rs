@@ -511,3 +511,70 @@ async fn commit_without_saving_only_returns_the_snapshot_and_discard_hides_the_j
         CommandError::NotFound
     );
 }
+
+// ------------------------------------------------------------------ „Ábra fotóról” placeholder
+
+#[tokio::test]
+async fn figure_placeholder_takes_a_local_photo_like_a_telegram_one() {
+    let f = fixture();
+    let claim = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap()["claim_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let status = |c: &str| {
+        let svc = f.svc.clone();
+        let c = c.to_string();
+        async move {
+            call(&svc, "figure_listen_status", json!({"claim_id": c}))
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(status(&claim).await, json!({"state": "waiting"}));
+
+    // Not an image, or not the waiting placeholder: refused, the placeholder keeps waiting.
+    let photo_args =
+        |c: &str, bytes: &[u8]| json!({"claim_id": c, "file_name": "abra.jpg", "bytes_base64": b64(bytes)});
+    assert_eq!(
+        call(&f.svc, "figure_listen_photo", photo_args(&claim, b"hello"))
+            .await
+            .unwrap_err(),
+        CommandError::ImageUnreadable
+    );
+    assert!(matches!(
+        call(&f.svc, "figure_listen_photo", photo_args("other", &photo(3)))
+            .await
+            .unwrap_err(),
+        CommandError::InvalidInput { .. }
+    ));
+
+    let r = call(&f.svc, "figure_listen_photo", photo_args(&claim, &photo(3)))
+        .await
+        .unwrap();
+    assert_eq!(r, json!({"state": "working"}));
+    f.svc.drain_capture_tasks().await;
+    // The mock engine cannot redraw: the cleaned photo is the figure, with the reason.
+    let done = status(&claim).await;
+    assert_eq!(done["state"], "ready");
+    assert_eq!(done["fallback"], "not_drawable");
+    assert_eq!(done["figure"]["kind"], "asset");
+    assert!(done["figure"]["path"].as_str().unwrap().starts_with("photos/"));
+    // No inbox job was made.
+    assert!(list(&f, true).await.is_empty());
+
+    call(&f.svc, "figure_listen_cancel", json!({"claim_id": claim}))
+        .await
+        .unwrap();
+    assert_eq!(status(&claim).await, json!({"state": "closed"}));
+}
+
+#[tokio::test]
+async fn a_new_placeholder_closes_the_older_one() {
+    let f = fixture();
+    let a = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap()["claim_id"].clone();
+    let _b = call(&f.svc, "figure_listen_start", Value::Null).await.unwrap();
+    let s = call(&f.svc, "figure_listen_status", json!({"claim_id": a}))
+        .await
+        .unwrap();
+    assert_eq!(s, json!({"state": "closed"}));
+}

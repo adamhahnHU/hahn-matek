@@ -886,3 +886,117 @@ async fn vision_ocr_through_the_router_with_a_mocked_gemini() {
     assert!(body.contains("image/png"), "the cleaned image is sent as PNG");
     assert!(!body.contains("image/jpeg"), "never the raw photo");
 }
+
+// ------------------------------------------------------------------ „Ábra fotóról” (editor placeholder)
+
+struct RedrawOcr {
+    result: Mutex<Result<hm_ai::figure_redraw::Redraw, AiError>>,
+    calls: Mutex<Vec<Vec<u8>>>,
+}
+
+#[async_trait]
+impl OcrEngine for RedrawOcr {
+    async fn recognize(&self, _: Vec<u8>, _: Option<String>, _: Vec<String>) -> Result<OcrDraft, AiError> {
+        Ok(draft())
+    }
+
+    async fn redraw(&self, png: Vec<u8>) -> Result<hm_ai::figure_redraw::Redraw, AiError> {
+        self.calls.lock().unwrap().push(png);
+        self.result.lock().unwrap().clone()
+    }
+}
+
+fn redraw_env(result: Result<hm_ai::figure_redraw::Redraw, AiError>) -> (Env, Arc<MockApi>, Arc<RedrawOcr>) {
+    let api = MockApi::with_photos(
+        json!([
+            photo_msg(300, 30, USER, "private", "fig"),
+            photo_msg(301, 31, USER, "private", "next")
+        ]),
+        &["fig", "next"],
+    );
+    let ocr = Arc::new(RedrawOcr {
+        result: Mutex::new(result),
+        calls: Mutex::default(),
+    });
+    (env_with(api.clone(), ocr.clone(), true), api, ocr)
+}
+
+#[tokio::test]
+async fn a_waiting_placeholder_takes_the_next_photo_as_an_editable_figure() {
+    use hm_capture::figure_claim::ClaimState;
+    use hm_store::model::Figure;
+    let spec = hm_diagrams::default_spec("triangle").unwrap();
+    let (env, api, ocr) = redraw_env(Ok(hm_ai::figure_redraw::Redraw::Figure(Box::new(spec.clone()))));
+    let claim = env.ingest.figure_claims().open();
+
+    env.worker.poll_once(1).await.unwrap();
+    env.worker.drain().await;
+
+    // The first photo filled the placeholder; the second one went to the inbox as usual.
+    let Some(ClaimState::Ready(fig, None)) = env.ingest.figure_claims().status(&claim) else {
+        panic!("editable figure expected");
+    };
+    let Figure::Parametric { spec: got, .. } = *fig else {
+        panic!("parametric figure expected");
+    };
+    assert_eq!(got, spec);
+    let jobs = env.jobs();
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(jobs[0].idempotency_key, "telegram:42:31");
+    assert_eq!(env.offset().as_deref(), Some("301"));
+    // The AI saw the cleaned, binarized photo; the temporary picture is not kept.
+    let calls = ocr.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    let seen = image::load_from_memory(&calls[0]).unwrap().to_luma8();
+    assert!(seen.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
+    assert!(seen.width() < 640, "trimmed to the drawing ({})", seen.width());
+    let photos = std::fs::read_dir(env.asset("photos"))
+        .map(|d| d.count())
+        .unwrap_or(0);
+    assert_eq!(photos, 0);
+    assert!(
+        api.sent_texts()
+            .contains(&"Megkaptam! Az ábra bekerült a feladatba a Hahn-Matek programban.".to_string())
+    );
+}
+
+#[tokio::test]
+async fn without_ai_the_placeholder_gets_the_cleaned_photo_and_the_reason() {
+    use hm_capture::figure_claim::{ClaimState, RedrawFallback};
+    use hm_store::model::Figure;
+    for (result, want) in [
+        (Err(AiError::Offline), RedrawFallback::Offline),
+        (Err(AiError::KeyMissing), RedrawFallback::NoKey),
+        (Err(AiError::BadResponse), RedrawFallback::Failed),
+        (
+            Ok(hm_ai::figure_redraw::Redraw::NotDrawable),
+            RedrawFallback::NotDrawable,
+        ),
+    ] {
+        let (env, _api, _ocr) = redraw_env(result);
+        let claim = env.ingest.figure_claims().open();
+        env.worker.poll_once(1).await.unwrap();
+        env.worker.drain().await;
+        let Some(ClaimState::Ready(fig, Some(reason))) = env.ingest.figure_claims().status(&claim) else {
+            panic!("cleaned photo expected");
+        };
+        let Figure::Asset { path, mime, .. } = *fig else {
+            panic!("picture expected");
+        };
+        assert_eq!(reason, want);
+        assert_eq!(mime, "image/png");
+        let img = image::open(env.asset(&path)).unwrap().to_luma8();
+        assert!(img.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
+    }
+}
+
+#[tokio::test]
+async fn without_a_placeholder_photos_go_to_the_inbox() {
+    let (env, _api, ocr) = redraw_env(Ok(hm_ai::figure_redraw::Redraw::NotDrawable));
+    let claim = env.ingest.figure_claims().open();
+    env.ingest.figure_claims().close(&claim);
+    env.worker.poll_once(1).await.unwrap();
+    env.worker.drain().await;
+    assert_eq!(env.jobs().len(), 2);
+    assert!(ocr.calls.lock().unwrap().is_empty());
+}

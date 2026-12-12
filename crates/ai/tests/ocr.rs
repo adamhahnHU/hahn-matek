@@ -77,3 +77,91 @@ async fn ocr_without_key_or_with_unusable_answer_reports_stable_errors() {
         AiError::BadResponse
     );
 }
+
+// ------------------------------------------------------------------ figure redraw („Ábra fotóról”)
+
+async fn mount_answers(g: &MockServer, answers: &[serde_json::Value]) {
+    for a in answers {
+        Mock::given(method("POST"))
+            .and(path(GEMINI_PATH))
+            .respond_with(gemini_json(a))
+            .up_to_n_times(1)
+            .mount(g)
+            .await;
+    }
+}
+
+fn triangle_spec() -> serde_json::Value {
+    let mut v = serde_json::to_value(hm_diagrams::default_spec("triangle").unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("kind");
+    v["side_labels"] = json!(["a", "b", "c = 2.5 cm"]);
+    v
+}
+
+#[tokio::test]
+async fn redraw_classifies_fills_the_kind_with_its_type_reference_and_repairs_once() {
+    use hm_ai::figure_redraw::{Redraw, redraw_figure};
+    let g = MockServer::start().await;
+    mount_answers(
+        &g,
+        &[
+            json!({"kind": "triangle", "description": "A right triangle ABC, hypotenuse c = 2.5 cm."}),
+            json!({"spec": {"sides": "nope"}}),
+            json!({"spec": triangle_spec()}),
+        ],
+    )
+    .await;
+    let router = router(settings(&g.uri(), "http://127.0.0.1:1"), &[G]);
+    let Redraw::Figure(spec) = redraw_figure(&router, vec![0x89, b'P']).await.unwrap() else {
+        panic!("figure expected");
+    };
+    let hm_diagrams::DiagramSpec::Triangle(t) = *spec else {
+        panic!("triangle expected");
+    };
+    assert_eq!(t.side_labels[2], "c = 2,5 cm", "Hungarian decimal comma");
+
+    let bodies = bodies(&g).await;
+    assert_eq!(bodies.len(), 3);
+    assert_eq!(
+        bodies[0]["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "LOW"
+    );
+    assert!(bodies[0].to_string().contains("image/png"));
+    let fill = bodies[1].to_string();
+    assert!(fill.contains("TriangleTemplate"), "type reference sent");
+    assert!(fill.contains("hypotenuse c = 2.5 cm"), "description passed on");
+    assert_eq!(
+        bodies[1]["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "MEDIUM"
+    );
+    assert!(
+        bodies[2].to_string().contains("It was rejected"),
+        "repair names the error"
+    );
+}
+
+#[tokio::test]
+async fn redraw_of_an_unknown_drawing_or_a_twice_bad_answer() {
+    use hm_ai::figure_redraw::{Redraw, redraw_figure};
+    let g = MockServer::start().await;
+    mount_answers(&g, &[json!({"kind": "none", "description": "a map"})]).await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:1"), &[G]);
+    assert_eq!(redraw_figure(&r, vec![1]).await.unwrap(), Redraw::NotDrawable);
+    assert_eq!(request_count(&g).await, 1);
+
+    let g = MockServer::start().await;
+    mount_answers(
+        &g,
+        &[
+            json!({"kind": "venn", "description": "two sets"}),
+            json!({"spec": {}}),
+            json!({"spec": {"sets": 7}}),
+        ],
+    )
+    .await;
+    let r = router(settings(&g.uri(), "http://127.0.0.1:1"), &[G]);
+    assert_eq!(
+        redraw_figure(&r, vec![1]).await.unwrap_err(),
+        AiError::BadResponse
+    );
+}

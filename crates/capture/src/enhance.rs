@@ -246,6 +246,36 @@ pub fn figure_soft(page: &GrayImage, bbox: [f32; 4]) -> Result<GrayImage, Enhanc
     crop_normalized(page, bbox)
 }
 
+/// A whole photo of a hand-drawn figure, ready for print (the "ábra a telefonról" flow): the cleaned page,
+/// binarized like an inbox figure crop, then trimmed to the ink with a small white margin. A blank photo keeps its
+/// full size.
+pub fn photo_figure(bytes: &[u8]) -> Result<GrayImage, EnhanceError> {
+    let page = enhance_page(bytes)?;
+    let full = figure_binarized(&page, [0.0, 0.0, 1.0, 1.0])?;
+    let Some((x1, y1, x2, y2)) = ink_bounds(&full) else {
+        return Ok(full);
+    };
+    let pad = (full.width().max(full.height()) / 40).max(8);
+    let (cx1, cy1) = (x1.saturating_sub(pad), y1.saturating_sub(pad));
+    let cx2 = (x2 + 1 + pad).min(full.width());
+    let cy2 = (y2 + 1 + pad).min(full.height());
+    Ok(imageops::crop_imm(&full, cx1, cy1, cx2 - cx1, cy2 - cy1).to_image())
+}
+
+/// Inclusive pixel bounds of the black pixels of a binarized image.
+fn ink_bounds(bin: &GrayImage) -> Option<(u32, u32, u32, u32)> {
+    let mut b: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, p) in bin.enumerate_pixels() {
+        if p.0[0] == 0 {
+            b = Some(match b {
+                None => (x, y, x, y),
+                Some((x1, y1, x2, y2)) => (x1.min(x), y1.min(y), x2.max(x), y2.max(y)),
+            });
+        }
+    }
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,5 +424,35 @@ mod tests {
             figure_binarized(&page, [0.5, 0.5, 0.4, 0.9]),
             Err(EnhanceError::BadBox)
         ));
+    }
+
+    #[test]
+    fn photo_figure_is_trimmed_to_the_drawing() {
+        // A shadowed photo-like page with a square outline in its middle third.
+        let mut page = GrayImage::from_pixel(900, 600, Luma([235]));
+        for (x, y, p) in page.enumerate_pixels_mut() {
+            p.0[0] = (235.0 - 50.0 * (x as f32 / 900.0)) as u8;
+            let on_x = (300..600).contains(&x) && ((200..206).contains(&y) || (394..400).contains(&y));
+            let on_y = (200..400).contains(&y) && ((300..306).contains(&x) || (594..600).contains(&x));
+            if on_x || on_y {
+                p.0[0] = 30;
+            }
+        }
+        let fig = photo_figure(&png(&page)).unwrap();
+        assert!(fig.pixels().all(|p| p.0[0] == 0 || p.0[0] == 255));
+        // Trimmed to the 300 × 200 square plus a margin of at most 2.5 % of the long edge (≥ 8 px) per side.
+        assert!((300..=360).contains(&fig.width()), "w {}", fig.width());
+        assert!((200..=260).contains(&fig.height()), "h {}", fig.height());
+        assert!(fig.pixels().filter(|p| p.0[0] == 0).count() > 3000);
+        // White margin all around.
+        assert!((0..fig.width()).all(|x| fig.get_pixel(x, 0).0[0] == 255));
+        assert!((0..fig.height()).all(|y| fig.get_pixel(0, y).0[0] == 255));
+    }
+
+    #[test]
+    fn blank_photo_figure_keeps_its_size() {
+        let page = GrayImage::from_pixel(300, 200, Luma([240]));
+        let fig = photo_figure(&png(&page)).unwrap();
+        assert_eq!((fig.width(), fig.height()), (300, 200));
     }
 }

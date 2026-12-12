@@ -90,6 +90,8 @@ export const editor = {
     addFigureTitle: "Ábra rajzolása és beillesztése a feladatba",
     uploadImage: "+ Kép",
     uploadImageTitle: "Kép feltöltése a számítógépről (vagy beillesztés szerkesztés közben)",
+    photoFigure: "+ Ábra fotóról",
+    photoFigureTitle: "Fotózd le a kézzel rajzolt ábrát, küldd el a Telegram-botnak, és a program megrajzolja ide",
     imageFilter: "Képfájlok",
     imageUploaded: "A képet beillesztettük a feladatba.",
     imageUploadFailed: "A kép feltöltése nem sikerült. Próbálj egy másik képfájlt!",
@@ -142,6 +144,35 @@ export const editor = {
     regenerateBTitle: "Új pár készítése ehhez az egy feladathoz",
     deleted: (n: number) => `A(z) ${n}. feladat lekerült a lapról.`,
     undo: "Visszavonás",
+  },
+
+  /** „Ábra fotóról”: the placeholder that waits for a photo of a hand-drawn figure. */
+  photoFigure: {
+    region: "Ábra fotóról",
+    waitingTitle: "Várom a fotót a Telegramon…",
+    waitingBot: (bot: string) =>
+      `Fotózd le a rajzot, és küldd el a telefonodról a @${bot} botnak. Az első fotóból ábra lesz, és ide kerül.`,
+    waitingNoBot:
+      "A Telegram még nincs beállítva ezen a gépen. Válassz egy fotót a számítógépről, vagy állítsd be a Telegramot.",
+    workingTitle: "Megérkezett a fotó, most rajzolom meg az ábrát…",
+    workingHint: "Ez fél percig is eltarthat. Közben nyugodtan dolgozhatsz tovább.",
+    failedTitle: "Ebből a fotóból nem sikerült ábrát készíteni.",
+    failedHint: "Próbáld újra egy élesebb fotóval, jobb fényben.",
+    closedTitle: "Most egy másik feladatnál várom a fotót.",
+    startFailed: "A fotó fogadását most nem sikerült elindítani. Próbáld újra!",
+    fromComputer: "Fotó választása a gépről",
+    fromComputerTitle: "Ha nem a telefonról küldöd: egy fotó vagy kép a számítógépről, ugyanúgy ábra lesz belőle",
+    openTelegram: "Telegram beállítása",
+    retry: "Újra várom a fotót",
+    cancel: "Mégse",
+    inserted: "Az ábra elkészült és bekerült a feladatba. Kattints rá, ha módosítanád.",
+    fallback: {
+      not_drawable: "Ezt a rajzot a program nem tudja újrarajzolni, ezért a megtisztított fotó került a feladatba.",
+      no_key:
+        "Szerkeszthető ábrához add meg a mesterséges intelligencia kulcsát a Beállításokban. Addig a megtisztított fotó került a feladatba.",
+      offline: "Most nincs internet, ezért a megtisztított fotó került a feladatba.",
+      failed: "Az ábrát nem sikerült újrarajzolni, ezért a megtisztított fotó került a feladatba.",
+    },
   },
 
   drop: {

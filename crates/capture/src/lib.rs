@@ -6,11 +6,13 @@
 //! * [`ingest`]: Capture Inbox ingestion shared by Telegram and the desktop photo drop (SPEC §4.1): preprocessing,
 //!   Vision OCR through [`ingest::OcrEngine`], offline retry.
 //! * [`enhance`]: deterministic handwriting image enhancement (ADR-011).
+//! * [`figure_claim`]: an editor placeholder that takes the next Telegram photo as a figure.
 //! * [`token`]: bot token in the OS keyring.
 //!
 //! This crate and `hm-ai` are the only places that touch the network.
 
 pub mod enhance;
+pub mod figure_claim;
 pub mod ingest;
 pub mod pairing;
 pub mod telegram;

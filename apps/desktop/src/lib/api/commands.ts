@@ -161,6 +161,19 @@ export const api = {
       "upload_image",
       altHu ? { path, alt_hu: altHu } : { path },
     ),
+  /** „Ábra fotóról”: a placeholder starts waiting for the next photo sent to the Telegram bot. */
+  figureListenStart: () => call<import("../bindings/FigureListen").FigureListen>("figure_listen_start"),
+  figureListenStatus: (claimId: string) =>
+    call<import("../bindings/FigureListenStatus").FigureListenStatus>("figure_listen_status", { claim_id: claimId }),
+  figureListenCancel: (claimId: string) => call<null>("figure_listen_cancel", { claim_id: claimId }),
+  /** A photo from this computer for the waiting placeholder (desktop: `path`; browser: the file's bytes). */
+  figureListenPhoto: (claimId: string, photo: { path: string } | { fileName: string; bytesBase64: string }) =>
+    call<import("../bindings/FigureListenStatus").FigureListenStatus>(
+      "figure_listen_photo",
+      "path" in photo
+        ? { claim_id: claimId, path: photo.path }
+        : { claim_id: claimId, file_name: photo.fileName, bytes_base64: photo.bytesBase64 },
+    ),
   uploadImageBytes: (fileName: string, bytesBase64: string, altHu?: string) =>
     call<import("../bindings/Figure").Figure>(
       "upload_image_bytes",

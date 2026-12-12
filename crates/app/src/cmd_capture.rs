@@ -1,6 +1,7 @@
 //! Telegram capture bridge + Capture Inbox (ADR-010, ADR-011). Command handlers for: `telegram_status`,
 //! `telegram_set_token`, `telegram_start_pairing`, `telegram_unpair`, `list_inbox`, `inbox_drop_photo`, `inbox_retry`,
-//! `inbox_commit`, `inbox_discard`.
+//! `inbox_commit`, `inbox_discard`, and the editor's „Ábra fotóról” placeholder: `figure_listen_start`,
+//! `figure_listen_status`, `figure_listen_cancel`, `figure_listen_photo`.
 //!
 //! Contract types: [`crate::contracts`]. The background worker is started with
 //! [`AppService::start_capture_worker`]; every command also works without it (no polling then).
@@ -9,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::SystemTime;
 
 use base64::Engine as _;
+use hm_capture::figure_claim::{ClaimState, FigureClaims, RedrawFallback as CaptureFallback};
 use hm_capture::ingest::{Ingestor, OcrEngine, WAITING_KEY_HU, WAITING_OFFLINE_HU};
 use hm_capture::pairing;
 use hm_capture::telegram::{ApiError, HttpTelegram, TelegramApi};
@@ -25,9 +27,9 @@ use serde_json::Value;
 use tokio::task::JoinHandle;
 
 use crate::contracts::{
-    INBOX_CHANGED_EVENT, INBOX_READY_EVENT, InboxCommitResult, InboxJob, InboxOcr, InboxReadyEvent,
-    InboxSource, InboxStatus, PairingInfo, PollingState, TELEGRAM_STATUS_EVENT, TelegramStatus,
-    WaitingReason,
+    FigureListen, FigureListenStatus, INBOX_CHANGED_EVENT, INBOX_READY_EVENT, InboxCommitResult, InboxJob,
+    InboxOcr, InboxReadyEvent, InboxSource, InboxStatus, PairingInfo, PollingState, RedrawFallback,
+    TELEGRAM_STATUS_EVENT, TelegramStatus, WaitingReason,
 };
 use crate::service::{parse, to_json};
 use crate::{AppService, CommandError, EventSink};
@@ -50,6 +52,8 @@ pub(crate) struct CaptureState {
     config: Mutex<Option<WorkerConfig>>,
     worker: Mutex<Option<WorkerHandle>>,
     tasks: Mutex<Vec<JoinHandle<()>>>,
+    /// Editor placeholders waiting for the next Telegram photo (shared with every ingestor).
+    figure_claims: Arc<FigureClaims>,
 }
 
 // ------------------------------------------------------------------ argument shapes
@@ -72,6 +76,27 @@ struct DropArgs {
     #[allow(dead_code)] // kept for the contract; the stored name is generated
     file_name: String,
     bytes_base64: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimArgs {
+    claim_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClaimPhotoArgs {
+    claim_id: String,
+    /// A file on this computer (desktop app file dialog)…
+    #[serde(default)]
+    path: Option<String>,
+    /// …or the file's bytes (browser file picker).
+    #[serde(default)]
+    bytes_base64: Option<String>,
+    #[serde(default)]
+    #[allow(dead_code)] // kept for the contract; the stored name is generated
+    file_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +201,15 @@ impl OcrEngine for LiveOcr {
             .and_then(|s| s.router().ok())
             .ok_or(hm_ai::AiError::KeyMissing)?;
         router.recognize(png, teacher_hint, sources).await
+    }
+
+    async fn redraw(&self, png: Vec<u8>) -> Result<hm_ai::figure_redraw::Redraw, hm_ai::AiError> {
+        let router = self
+            .0
+            .upgrade()
+            .and_then(|s| s.router().ok())
+            .ok_or(hm_ai::AiError::KeyMissing)?;
+        router.redraw(png).await
     }
 }
 
@@ -330,12 +364,15 @@ impl AppService {
             Some(e) => e,
             None => Arc::new(self.router()?),
         };
-        Ok(Arc::new(Ingestor::new(
-            self.store.clone(),
-            self.assets_dir.clone(),
-            engine,
-            self.capture.event_fn(),
-        )))
+        Ok(Arc::new(
+            Ingestor::new(
+                self.store.clone(),
+                self.assets_dir.clone(),
+                engine,
+                self.capture.event_fn(),
+            )
+            .with_figure_claims(self.capture.figure_claims.clone()),
+        ))
     }
 
     /// (Re)starts the worker from the stored token; a no-op without token or without `start_capture_worker`.
@@ -351,12 +388,15 @@ impl AppService {
             Some(e) => e,
             None => Arc::new(LiveOcr(Arc::downgrade(&svc))),
         };
-        let ingest = Arc::new(Ingestor::new(
-            self.store.clone(),
-            self.assets_dir.clone(),
-            engine,
-            self.capture.event_fn(),
-        ));
+        let ingest = Arc::new(
+            Ingestor::new(
+                self.store.clone(),
+                self.assets_dir.clone(),
+                engine,
+                self.capture.event_fn(),
+            )
+            .with_figure_claims(self.capture.figure_claims.clone()),
+        );
         let worker = Worker::new(
             self.capture.api(&token),
             ingest,
@@ -502,13 +542,7 @@ impl AppService {
     }
 
     fn drop_photo(&self, args: DropArgs) -> Result<(Arc<Ingestor>, InboxRow), CommandError> {
-        let b64 = args
-            .bytes_base64
-            .rsplit_once("base64,")
-            .map_or(args.bytes_base64.as_str(), |(_, rest)| rest);
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(b64.trim())
-            .map_err(|_| CommandError::InvalidArgs)?;
+        let bytes = decode_b64(&args.bytes_base64)?;
         let ingest = self.ingestor()?;
         let row = ingest
             .ingest_desktop(&bytes)
@@ -590,7 +624,7 @@ pub(crate) async fn dispatch(
     args: &Value,
     events: &dyn EventSink,
 ) -> Option<Result<Value, CommandError>> {
-    const COMMANDS: [&str; 9] = [
+    const COMMANDS: [&str; 13] = [
         "telegram_status",
         "telegram_set_token",
         "telegram_start_pairing",
@@ -600,6 +634,10 @@ pub(crate) async fn dispatch(
         "inbox_retry",
         "inbox_commit",
         "inbox_discard",
+        "figure_listen_start",
+        "figure_listen_status",
+        "figure_listen_cancel",
+        "figure_listen_photo",
     ];
     if !COMMANDS.contains(&cmd) {
         return None;
@@ -694,6 +732,73 @@ async fn run(
             events.emit(INBOX_CHANGED_EVENT, Value::Null);
             Ok(Value::Null)
         }
+        "figure_listen_start" => {
+            parse::<NoArgs>(args)?;
+            to_json(FigureListen {
+                claim_id: svc.capture.figure_claims.open(),
+            })
+        }
+        "figure_listen_status" => {
+            let a: ClaimArgs = parse(args)?;
+            to_json(match svc.capture.figure_claims.status(&a.claim_id) {
+                Some(ClaimState::Waiting) => FigureListenStatus::Waiting,
+                Some(ClaimState::Working) => FigureListenStatus::Working,
+                Some(ClaimState::Ready(figure, fallback)) => FigureListenStatus::Ready {
+                    figure,
+                    fallback: fallback.map(fallback_dto),
+                },
+                Some(ClaimState::Failed) => FigureListenStatus::Failed,
+                None => FigureListenStatus::Closed,
+            })
+        }
+        "figure_listen_cancel" => {
+            let a: ClaimArgs = parse(args)?;
+            svc.capture.figure_claims.close(&a.claim_id);
+            Ok(Value::Null)
+        }
+        "figure_listen_photo" => {
+            // A photo picked on this computer goes through exactly what a Telegram photo goes through.
+            let a: ClaimPhotoArgs = parse(args)?;
+            let bytes = match (&a.path, &a.bytes_base64) {
+                (Some(path), None) => std::fs::read(path).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::NotFound => CommandError::NotFound,
+                    _ => CommandError::Storage,
+                })?,
+                (None, Some(b64)) => decode_b64(b64)?,
+                _ => return Err(CommandError::InvalidArgs),
+            };
+            if !hm_capture::enhance::is_decodable(&bytes) {
+                return Err(CommandError::ImageUnreadable);
+            }
+            if !svc.capture.figure_claims.take(&a.claim_id) {
+                return Err(CommandError::InvalidInput {
+                    field: "claim_id".into(),
+                });
+            }
+            let ingest = svc.ingestor()?;
+            let claim = a.claim_id;
+            svc.capture.spawn_tracked(async move {
+                ingest.fill_figure_claim(&claim, bytes).await;
+            });
+            to_json(FigureListenStatus::Working)
+        }
         _ => Err(CommandError::UnknownCommand),
     }
+}
+
+fn fallback_dto(f: CaptureFallback) -> RedrawFallback {
+    match f {
+        CaptureFallback::NotDrawable => RedrawFallback::NotDrawable,
+        CaptureFallback::NoKey => RedrawFallback::NoKey,
+        CaptureFallback::Offline => RedrawFallback::Offline,
+        CaptureFallback::Failed => RedrawFallback::Failed,
+    }
+}
+
+/// Bytes of a base64 upload (a `data:` URL prefix is accepted).
+fn decode_b64(b64: &str) -> Result<Vec<u8>, CommandError> {
+    let b64 = b64.rsplit_once("base64,").map_or(b64, |(_, rest)| rest);
+    base64::engine::general_purpose::STANDARD
+        .decode(b64.trim())
+        .map_err(|_| CommandError::InvalidArgs)
 }

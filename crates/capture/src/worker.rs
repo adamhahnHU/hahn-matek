@@ -21,6 +21,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::enhance;
+use crate::figure_claim::ClaimState;
 use crate::ingest::{Ingestor, Outcome};
 use crate::pairing::{Pairing, parse_pairing_command};
 use crate::telegram::{ApiError, Message, TelegramApi};
@@ -47,6 +48,9 @@ const NOT_IMAGE_HU: &str = "Ezt a fájlt nem tudtam képként megnyitni. Küldj 
 const SINGLE_DONE_HU: &str = "Megérkezett és feldolgozva (1 fotó). Megtalálod a Beérkezett fotók között!";
 const SINGLE_WAITING_HU: &str =
     "Megérkezett (1 fotó). A feldolgozás megtörténik, amint lehet. Megtalálod a Beérkezett fotók között!";
+const FIGURE_DONE_HU: &str = "Megkaptam! Az ábra bekerült a feladatba a Hahn-Matek programban.";
+const FIGURE_FAILED_HU: &str =
+    "Ebből a képből nem sikerült ábrát készíteni. Próbáld újra egy élesebb fotóval, jobb fényben.";
 const MAX_DOWNLOAD_BYTES: u64 = 20 * 1024 * 1024;
 
 fn album_text(n: usize) -> String {
@@ -492,6 +496,11 @@ impl Worker {
                     self.reply(chat_id, NOT_IMAGE_HU).await;
                     return Ok(None);
                 }
+                if let Some(claim) = self.ingest.figure_claims().take_waiting() {
+                    // An editor placeholder waits for this photo: it becomes a figure, not an inbox job.
+                    self.spawn_figure_claim(chat_id, claim, bytes);
+                    return Ok(None);
+                }
                 let job_id = uuid::Uuid::now_v7().to_string();
                 let Ok(raw) = self.ingest.store_raw(&job_id, &bytes) else {
                     return Err(ApiError::Rejected);
@@ -513,6 +522,19 @@ impl Worker {
                 }))
             }
         }
+    }
+
+    /// Turns a claimed photo into a figure for the editor placeholder (in the background: the AI redraw takes a
+    /// while and polling goes on), then tells the phone how it went.
+    fn spawn_figure_claim(&self, chat_id: i64, claim: String, bytes: Vec<u8>) {
+        let (ingest, api) = (self.ingest.clone(), self.api.clone());
+        self.track(tokio::spawn(async move {
+            let text = match ingest.fill_figure_claim(&claim, bytes).await {
+                ClaimState::Ready(..) => FIGURE_DONE_HU,
+                _ => FIGURE_FAILED_HU,
+            };
+            let _ = api.send_message(chat_id, text).await;
+        }));
     }
 
     // ------------------------------------------------------------------ batches
